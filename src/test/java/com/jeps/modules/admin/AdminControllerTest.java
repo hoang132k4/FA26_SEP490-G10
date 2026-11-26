@@ -1,5 +1,6 @@
 package com.jeps.modules.admin;
 
+import com.jeps.common.constants.RoleEnum;
 import com.jeps.modules.admin.entity.AdminUser;
 import com.jeps.modules.admin.entity.AdminSystemLog;
 import com.jeps.modules.admin.repository.AdminSystemLogRepository;
@@ -68,14 +69,18 @@ class AdminControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/admin/user/detail"));
 
-        mockMvc.perform(get("/admin/users/{userId}/edit", user.getUserId()))
+        var editResult = mockMvc.perform(get("/admin/users/{userId}/edit", user.getUserId()))
                 .andExpect(status().isOk())
-                .andExpect(view().name("pages/admin/user/edit"));
+                .andExpect(view().name("pages/admin/user/edit"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("readonly")))
+                .andReturn();
+        assertThat((RoleEnum[]) editResult.getModelAndView().getModel().get("roles"))
+                .containsExactly(RoleEnum.LEARNER, RoleEnum.MANAGER);
 
         mockMvc.perform(post("/admin/users/{userId}", user.getUserId())
                         .with(csrf())
                         .param("fullName", "Admin Test Updated")
-                        .param("username", "admin-test-user")
+                        .param("username", "tampered-username")
                         .param("email", "updated@example.com")
                         .param("role", "LEARNER")
                         .param("accountStatus", "INACTIVE"))
@@ -83,9 +88,10 @@ class AdminControllerTest {
                 .andExpect(redirectedUrl("/admin/users/" + user.getUserId()));
 
         AdminUser updated = userRepository.findById(user.getUserId()).orElseThrow();
-        assertThat(updated.getFullName()).isEqualTo("Admin Test Updated");
-        assertThat(updated.getEmail()).isEqualTo("updated@example.com");
-        assertThat(updated.getEmailAddress()).isEqualTo("updated@example.com");
+        assertThat(updated.getFullName()).isEqualTo("Admin Test");
+        assertThat(updated.getUsername()).isEqualTo("admin-test-user");
+        assertThat(updated.getEmail()).isEqualTo("admin-test@example.com");
+        assertThat(updated.getEmailAddress()).isEqualTo("admin-test@example.com");
         assertThat(updated.getRole()).isEqualTo("LEARNER");
         assertThat(updated.getAccountStatus()).isEqualTo("INACTIVE");
         assertThat(systemLogRepository.findAll()).hasSize(1);
@@ -98,24 +104,74 @@ class AdminControllerTest {
 
     @Test
     @WithMockUser(roles = "ADMIN")
-    void duplicateEmailIsRejectedWithoutUpdatingUser() throws Exception {
+    void updateIgnoresSubmittedIdentityFieldChanges() throws Exception {
         AdminUser target = userRepository.save(createUser(91002L, "target-user", "target@example.com"));
         userRepository.save(createUser(91003L, "other-user", "other@example.com"));
 
         mockMvc.perform(post("/admin/users/{userId}", target.getUserId())
                         .with(csrf())
-                        .param("fullName", target.getFullName())
-                        .param("username", target.getUsername())
+                        .param("fullName", "Changed Name")
+                        .param("username", "other-user")
                         .param("email", "other@example.com")
-                        .param("role", "LEARNER")
+                        .param("role", "MANAGER")
                         .param("accountStatus", "ACTIVE"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("pages/admin/user/edit"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Email đã được sử dụng.")));
+                .andExpect(status().is3xxRedirection());
 
-        assertThat(userRepository.findById(target.getUserId()).orElseThrow().getEmail())
-                .isEqualTo("target@example.com");
+        AdminUser updated = userRepository.findById(target.getUserId()).orElseThrow();
+        assertThat(updated.getFullName()).isEqualTo("Admin Test");
+        assertThat(updated.getUsername()).isEqualTo("target-user");
+        assertThat(updated.getEmail()).isEqualTo("target@example.com");
+        assertThat(updated.getRole()).isEqualTo("MANAGER");
+        assertThat(systemLogRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void userCannotBeAssignedAdminOrGuestRole() throws Exception {
+        AdminUser target = userRepository.save(createUser(91009L, "role-target", "role-target@example.com"));
+
+        for (String role : new String[]{"ADMIN", "GUEST"}) {
+            mockMvc.perform(post("/admin/users/{userId}", target.getUserId())
+                            .with(csrf())
+                            .param("fullName", target.getFullName())
+                            .param("username", target.getUsername())
+                            .param("email", target.getEmail())
+                            .param("role", role)
+                            .param("accountStatus", "ACTIVE"))
+                    .andExpect(status().isOk())
+                    .andExpect(view().name("pages/admin/user/edit"))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "Vai trò chỉ được phép là LEARNER hoặc MANAGER.")));
+        }
+
+        assertThat(userRepository.findById(target.getUserId()).orElseThrow().getRole()).isEqualTo("LEARNER");
         assertThat(systemLogRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void existingAdminCanBeEditedWithoutOfferingAdminAsAssignableRole() throws Exception {
+        AdminUser target = createUser(91010L, "existing-admin", "existing-admin@example.com");
+        target.setRole("ADMIN");
+        userRepository.save(target);
+
+        mockMvc.perform(get("/admin/users/{userId}/edit", target.getUserId()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "ADMIN (không thể gán cho tài khoản khác)")));
+
+        mockMvc.perform(post("/admin/users/{userId}", target.getUserId())
+                        .with(csrf())
+                        .param("fullName", "Existing Admin Updated")
+                        .param("username", target.getUsername())
+                        .param("email", target.getEmail())
+                        .param("role", "ADMIN")
+                        .param("accountStatus", "ACTIVE"))
+                .andExpect(status().is3xxRedirection());
+
+        AdminUser updated = userRepository.findById(target.getUserId()).orElseThrow();
+        assertThat(updated.getFullName()).isEqualTo("Admin Test");
+        assertThat(updated.getRole()).isEqualTo("ADMIN");
     }
 
     @Test

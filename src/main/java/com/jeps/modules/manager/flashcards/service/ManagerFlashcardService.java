@@ -6,14 +6,19 @@ import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardForm;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetCardForm;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetForm;
 import com.jeps.modules.manager.flashcards.model.ManagerFlashcard;
+import com.jeps.modules.manager.flashcards.model.ManagerFlashcardDeck;
 import com.jeps.modules.manager.flashcards.repository.ManagerFlashcardRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class ManagerFlashcardService {
@@ -29,6 +34,16 @@ public class ManagerFlashcardService {
     @Transactional(readOnly = true)
     public List<ManagerFlashcard> findFlashcards() {
         return flashcardRepository.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ManagerFlashcardDeck> findFlashcardDecks() {
+        return flashcardRepository.findDecks();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ManagerFlashcard> findFlashcardSet(long representativeId) {
+        return flashcardRepository.findDeckCards(representativeId);
     }
 
     @Transactional(readOnly = true)
@@ -60,9 +75,75 @@ public class ManagerFlashcardService {
             flashcard.setCreatorId(creatorId);
             flashcard.setCustomDeckName(deckName);
             flashcard.setCustom(true);
-            savedCards.add(flashcardRepository.insert(flashcard));
+            savedCards.add(flashcard);
         }
-        return savedCards;
+        return flashcardRepository.insertAll(savedCards);
+    }
+
+    @Transactional
+    public int updateFlashcardSet(long representativeId, ManagerFlashcardSetForm form) {
+        List<ManagerFlashcard> existingCards = flashcardRepository.findDeckCards(representativeId);
+        if (existingCards.isEmpty()) {
+            throw new IllegalArgumentException("Không tìm thấy bộ thẻ cần cập nhật.");
+        }
+        if (form.getCards() == null || form.getCards().isEmpty()) {
+            throw new IllegalArgumentException("Bộ thẻ cần có ít nhất một thẻ.");
+        }
+        if (form.getCards().size() > 200) {
+            throw new IllegalArgumentException("Mỗi bộ thẻ tối đa 200 flashcard.");
+        }
+
+        requireLesson(form.getLessonId());
+        String deckName = required(form.getDeckName(), "Tên bộ thẻ");
+        Map<Long, ManagerFlashcard> existingById = new HashMap<>();
+        for (ManagerFlashcard card : existingCards) {
+            existingById.put(card.getFlashcardId(), card);
+        }
+
+        Set<Long> retainedIds = new HashSet<>();
+        List<ManagerFlashcard> newCards = new ArrayList<>();
+        for (ManagerFlashcardSetCardForm cardForm : form.getCards()) {
+            if (cardForm == null) {
+                throw new IllegalArgumentException("Thông tin flashcard không hợp lệ.");
+            }
+
+            Long cardId = cardForm.getFlashcardId();
+            ManagerFlashcard flashcard;
+            if (cardId == null) {
+                flashcard = new ManagerFlashcard();
+                flashcard.setCreatorId(existingCards.get(0).getCreatorId());
+                flashcard.setReviewStatus("NEW");
+                newCards.add(flashcard);
+            } else {
+                flashcard = existingById.get(cardId);
+                if (flashcard == null || !retainedIds.add(cardId)) {
+                    throw new IllegalArgumentException("Flashcard không thuộc bộ thẻ này.");
+                }
+            }
+
+            flashcard.setLessonId(form.getLessonId());
+            flashcard.setVocabulary(required(cardForm.getVocabulary(), "Thuật ngữ"));
+            flashcard.setMeaning(required(cardForm.getMeaning(), "Định nghĩa"));
+            flashcard.setReading(optional(cardForm.getReading()));
+            flashcard.setExampleSentence(optional(cardForm.getExampleSentence()));
+            flashcard.setFrontContent(flashcard.getVocabulary());
+            flashcard.setBackContent(flashcard.getMeaning());
+            flashcard.setJlptLevel(optional(form.getJlptLevel()));
+            flashcard.setCustomDeckName(deckName);
+            flashcard.setCustom(true);
+
+            if (cardId != null && !flashcardRepository.update(flashcard)) {
+                throw new IllegalArgumentException("Flashcard đã bị xóa hoặc không còn tồn tại.");
+            }
+        }
+
+        for (ManagerFlashcard card : existingCards) {
+            if (!retainedIds.contains(card.getFlashcardId()) && !flashcardRepository.delete(card.getFlashcardId())) {
+                throw new IllegalArgumentException("Flashcard đã bị xóa hoặc không còn tồn tại.");
+            }
+        }
+        flashcardRepository.insertAll(newCards);
+        return form.getCards().size();
     }
 
     @Transactional

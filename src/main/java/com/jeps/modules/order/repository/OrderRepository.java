@@ -28,5 +28,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Optional<Order> findByOrderNumber(String orderNumber);
 
+    Optional<Order> findByRegistrationId(Long registrationId);
+
     boolean existsByOrderNumber(String orderNumber);
 }

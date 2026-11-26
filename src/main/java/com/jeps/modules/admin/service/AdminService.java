@@ -101,19 +101,12 @@ public class AdminService {
     @Transactional
     public void updateUser(Long userId, UserUpdateRequest request, String ipAddress) {
         AdminUser user = getUser(userId);
-        String username = request.getUsername().trim();
-        String email = request.getEmail().trim();
-
-        if (userRepository.existsByUsernameIgnoreCaseAndUserIdNot(username, userId)) {
-            throw new IllegalArgumentException("Tên đăng nhập đã được sử dụng.");
-        }
-        if (userRepository.existsByEmailIgnoreCaseAndUserIdNot(email, userId)) {
-            throw new IllegalArgumentException("Email đã được sử dụng.");
+        RoleEnum requestedRole = request.getRole();
+        if (requestedRole != RoleEnum.LEARNER && requestedRole != RoleEnum.MANAGER
+                && !(requestedRole == RoleEnum.ADMIN && "ADMIN".equalsIgnoreCase(user.getRole()))) {
+            throw new IllegalArgumentException("Vai trò chỉ được phép là LEARNER hoặc MANAGER.");
         }
 
-        user.setFullName(request.getFullName().trim());
-        user.setUsername(username);
-        user.setEmail(email);
         user.setRole(request.getRole().name());
         user.setAccountStatus(normalizeStatus(request.getAccountStatus()));
         user.setUpdatedAt(Instant.now());
@@ -134,7 +127,7 @@ public class AdminService {
     }
 
     public RoleEnum[] getAvailableRoles() {
-        return RoleEnum.values();
+        return new RoleEnum[]{RoleEnum.LEARNER, RoleEnum.MANAGER};
     }
 
     public String normalizeStatus(String status) {

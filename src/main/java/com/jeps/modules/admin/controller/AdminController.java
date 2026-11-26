@@ -73,9 +73,6 @@ public class AdminController {
     public String editUser(@PathVariable Long userId, Model model) {
         AdminUser user = adminService.getUser(userId);
         UserUpdateRequest request = new UserUpdateRequest();
-        request.setFullName(user.getFullName());
-        request.setUsername(user.getUsername());
-        request.setEmail(user.getEmail());
         request.setRole(RoleEnum.valueOf(user.getRole().toUpperCase(Locale.ROOT)));
         request.setAccountStatus(user.getDisplayStatus() == null ? "ACTIVE" : user.getDisplayStatus());
         model.addAttribute("user", user);

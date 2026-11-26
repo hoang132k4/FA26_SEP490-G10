@@ -13,7 +13,7 @@
                         <li class="breadcrumb-item active" aria-current="page">Lịch sử đơn hàng</li>
                     </ol>
                 </nav>
-                <h3 class="fw-bold mb-0" style="color: var(--navy-dark)">Lịch sử đơn hàng (Order History)</h3>
+                <h3 class="fw-bold mb-0" style="color: var(--navy-dark)">Lịch sử đơn hàng</h3>
             </div>
         </div>
 
@@ -30,12 +30,12 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light text-secondary small text-uppercase fw-semibold" style="border-bottom: 2px solid var(--border-subtle);">
                         <tr>
-                            <th scope="col" class="ps-4 py-3">Order No.</th>
-                            <th scope="col" class="py-3">Date</th>
-                            <th scope="col" class="py-3">Course / Summary</th>
-                            <th scope="col" class="py-3">Total</th>
-                            <th scope="col" class="py-3">Status</th>
-                            <th scope="col" class="text-end pe-4 py-3">Action</th>
+                            <th scope="col" class="ps-4 py-3">Mã đơn hàng</th>
+                            <th scope="col" class="py-3">Ngày đăng ký</th>
+                            <th scope="col" class="py-3">Khóa học</th>
+                            <th scope="col" class="py-3">Giá tiền</th>
+                            <th scope="col" class="py-3">Trạng thái</th>
+                            <th scope="col" class="text-end pe-4 py-3">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -59,13 +59,13 @@
                             <!-- Order Status Badge -->
                             <td class="py-3">
                                 <span th:if="${order.orderStatus.name() == 'COMPLETED'}" class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill fw-semibold">
-                                    <i class="bi bi-check-circle me-1"></i> Completed
+                                    <i class="bi bi-check-circle me-1"></i> Hoàn thành
                                 </span>
                                 <span th:if="${order.orderStatus.name() == 'PROCESSING'}" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2 rounded-pill fw-semibold">
-                                    <i class="bi bi-clock-history me-1"></i> Processing
+                                    <i class="bi bi-clock-history me-1"></i> Đang xử lý
                                 </span>
                                 <span th:if="${order.orderStatus.name() == 'CANCELLED'}" class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill fw-semibold">
-                                    <i class="bi bi-x-circle me-1"></i> Cancelled
+                                    <i class="bi bi-x-circle me-1"></i> Đã hủy
                                 </span>
                             </td>
 
@@ -73,7 +73,7 @@
                             <td class="text-end pe-4 py-3">
                                 <a th:href="@{/orders/{orderNumber}(orderNumber=${order.orderNumber})}"
                                    class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
-                                    View Detail <i class="bi bi-chevron-right small ms-1"></i>
+                                    Xem chi tiết <i class="bi bi-chevron-right small ms-1"></i>
                                 </a>
                             </td>
                         </tr>

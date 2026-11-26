@@ -6,6 +6,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,6 +22,12 @@ public class Order extends BaseEntity {
 
     @Column(name = "order_number", nullable = false, unique = true, length = 50)
     private String orderNumber;
+
+    @Column(name = "registration_id", unique = true)
+    private Long registrationId;
+
+    @Column(name = "registered_at")
+    private LocalDateTime registeredAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)

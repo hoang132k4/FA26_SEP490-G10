@@ -7,6 +7,7 @@ import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.service.CoursePriceCalculator;
 import com.jeps.modules.course.service.CourseRegistrationService;
+import com.jeps.modules.order.service.OrderService;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
     private final CourseRepository courseRepository;
     private final UserRepository userRepository;
     private final CoursePriceCalculator priceCalculator;
+    private final OrderService orderService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.jeps.modules.learningpath.repository.LearningPathRepository learningPathRepository;
@@ -138,6 +140,7 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
         CourseRegistration saved = registrationRepository.save(registration);
         incrementEnrollmentCount(registration.getCourse());
         onRegistrationActivated(registration.getUser(), registration.getCourse());
+        orderService.createForRegistration(saved);
         return saved;
     }
 
@@ -212,6 +215,7 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
         if (CourseRegistration.STATUS_ACTIVE.equals(status)) {
             incrementEnrollmentCount(course);
             onRegistrationActivated(user, course);
+            orderService.createForRegistration(saved);
         }
         return saved;
     }

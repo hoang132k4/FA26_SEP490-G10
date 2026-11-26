@@ -45,6 +45,7 @@ import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -869,12 +870,17 @@ class PaymentServiceIdempotencyTest {
     }
 
     @Test
-    void successfulPaymentAndInvoicePagesShowActivatedAccessAndTransactionDetails() throws Exception {
+    void successfulPaymentActivatesAccessAndShowsOrderHistoryAndInvoiceDetails() throws Exception {
         PaymentResponseDTO payment = createPayment();
         String transactionId = "TX-INVOICE-" + UUID.randomUUID();
         String referenceCode = "REF-" + UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(webhookPayload(payment, transactionId));
         payload.put("referenceCode", referenceCode);
+
+        mockMvc.perform(get("/orders").with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Không tìm thấy đơn hàng")));
+
         assertEquals(SePayWebhookResult.Outcome.PROCESSED,
                 paymentService.processSePayWebhook(payload).outcome());
 
@@ -896,6 +902,20 @@ class PaymentServiceIdempotencyTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(user.getEmail())))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Vào học ngay")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Xem đơn hàng")));
+
+        CourseRegistration registration = courseRegistrationRepository
+                .findByUserIdAndCourseId(user.getId(), course.getId())
+                .orElseThrow();
+        mockMvc.perform(get("/orders").with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Mã đơn hàng")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Ngày đăng ký")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Khóa học")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Giá tiền")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(course.getTitle())))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        registration.getRegisteredAt().format(DateTimeFormatter.ofPattern("yyyy/MM/dd")))))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("250,000 VND")));
     }
 
     @Test
