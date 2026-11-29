@@ -11,10 +11,12 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -41,17 +43,13 @@ public class CourseServiceImpl implements CourseService {
     @Override
     @Cacheable(value = "courses", key = "'other_' + #excludedId + '_' + (#level ?: 'ALL') + '_' + #limit")
     public List<Course> getOtherCourses(Long excludedId, String level, int limit) {
-        List<Course> list = courseRepository.findTop3ByLevelAndStatusAndIdNot(level, "PUBLISHED", excludedId);
-        if (list.size() < limit) {
-            List<Course> all = courseRepository.findByStatusOrderByCreatedAtDesc("PUBLISHED");
-            for (Course c : all) {
-                if (!c.getId().equals(excludedId) && !list.contains(c)) {
-                    list.add(c);
-                    if (list.size() >= limit) break;
-                }
-            }
+        if (limit <= 0) {
+            return List.of();
         }
-        return list;
+        return courseRepository.findByLevelAndStatus(level, "PUBLISHED").stream()
+                .filter(course -> !Objects.equals(course.getId(), excludedId))
+                .limit(limit)
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     @Override

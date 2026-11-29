@@ -95,6 +95,8 @@ class ManagerFlashcardRepositoryTest {
         first.setCreatorId(9L);
         ManagerFlashcard second = newFlashcard("先生", "giáo viên");
         second.setCreatorId(9L);
+        ManagerFlashcard sameNameDifferentCreator = newFlashcard("日本語", "tiếng Nhật");
+        sameNameDifferentCreator.setCreatorId(10L);
         ManagerFlashcard separateLesson = newFlashcard("日本語", "tiếng Nhật");
         separateLesson.setLessonId(8L);
         separateLesson.setCreatorId(9L);
@@ -106,20 +108,39 @@ class ManagerFlashcardRepositoryTest {
         standardSecond.setCustomDeckName(null);
         standardSecond.setCreatorId(null);
         standardSecond.setCustom(false);
-        repository.insertAll(java.util.List.of(first, second, separateLesson, standardFirst, standardSecond));
+        ManagerFlashcard customWithoutName = newFlashcard("道", "con đường");
+        customWithoutName.setCustomDeckName(null);
+        customWithoutName.setCreatorId(null);
+        customWithoutName.setCustom(true);
+        repository.insertAll(java.util.List.of(first, second, sameNameDifferentCreator, separateLesson,
+                standardFirst, standardSecond, customWithoutName));
 
         java.util.List<ManagerFlashcardDeck> decks = repository.findDecks();
 
-        assertEquals(3, decks.size());
+        assertEquals(5, decks.size());
         ManagerFlashcardDeck namedDeck = decks.stream()
                 .filter(deck -> "test".equals(deck.deckName()) && deck.lessonId().equals(7L))
+                .filter(deck -> deck.creatorId().equals(9L))
                 .findFirst().orElseThrow();
         assertEquals(2, namedDeck.cardCount());
         assertEquals(2, repository.findDeckCards(namedDeck.representativeId()).size());
+        ManagerFlashcardDeck otherCreatorDeck = decks.stream()
+                .filter(deck -> "test".equals(deck.deckName()) && deck.lessonId().equals(7L))
+                .filter(deck -> deck.creatorId().equals(10L))
+                .findFirst().orElseThrow();
+        assertEquals(1, otherCreatorDeck.cardCount());
+        assertEquals(1, repository.findDeckCards(otherCreatorDeck.representativeId()).size());
         ManagerFlashcardDeck standardDeck = decks.stream()
                 .filter(deck -> deck.deckName() == null)
+                .filter(deck -> !deck.custom())
                 .findFirst().orElseThrow();
         assertEquals(2, repository.findDeckCards(standardDeck.representativeId()).size());
+        ManagerFlashcardDeck unnamedCustomDeck = decks.stream()
+                .filter(deck -> deck.deckName() == null)
+                .filter(ManagerFlashcardDeck::custom)
+                .findFirst().orElseThrow();
+        assertEquals(1, unnamedCustomDeck.cardCount());
+        assertEquals(1, repository.findDeckCards(unnamedCustomDeck.representativeId()).size());
     }
 
     private ManagerFlashcard missingFlashcard() {

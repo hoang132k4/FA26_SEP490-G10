@@ -65,10 +65,15 @@ public class PublicCourseController {
      * widget
      */
     @GetMapping("/")
-    public String home(Principal principal, HttpSession session, Model model) {
+    public String home(Principal principal, HttpSession session, Model model,
+                       @RequestParam(name = "featuredLevel", required = false) String featuredLevel) {
         User currentUser = resolveCurrentUser(principal, session);
-        List<Course> featuredCourses = catalogService.getFeaturedCourses();
+        String normalizedFeaturedLevel = normalizeFeaturedLevel(featuredLevel);
+        List<Course> featuredCourses = "ALL".equals(normalizedFeaturedLevel)
+                ? catalogService.getFeaturedCourses()
+                : catalogService.getFeaturedCourses(normalizedFeaturedLevel);
         model.addAttribute("featuredCourses", featuredCourses);
+        model.addAttribute("featuredLevel", normalizedFeaturedLevel);
 
         if (currentUser != null) {
             List<CourseRegistration> registrations = courseRegistrationRepository
@@ -116,6 +121,16 @@ public class PublicCourseController {
 
         model.addAttribute("activeMenu", "home");
         return "pages/public/public-home";
+    }
+
+    private String normalizeFeaturedLevel(String featuredLevel) {
+        if (featuredLevel == null || featuredLevel.isBlank()) {
+            return "ALL";
+        }
+        String normalized = featuredLevel.trim().toUpperCase(Locale.ROOT);
+        return Set.of("N5", "N4", "N3", "N2", "N1").contains(normalized)
+                ? normalized
+                : "ALL";
     }
 
     @GetMapping("/about")

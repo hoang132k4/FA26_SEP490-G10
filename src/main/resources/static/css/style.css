@@ -2933,6 +2933,34 @@ textarea.lesson-field {
   box-shadow: 0 3px 10px rgba(23, 59, 87, 0.25);
 }
 
+#featuredCoursesGrid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem !important;
+  align-items: stretch;
+  margin: 0 !important;
+  width: 100%;
+}
+
+#featuredCoursesGrid > .course-card-wrapper {
+  width: 100% !important;
+  max-width: none !important;
+  padding: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+@media (max-width: 991.98px) {
+  #featuredCoursesGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767.98px) {
+  #featuredCoursesGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Hover elevation helper */
 .hover-elevate {
   transition: transform 0.2s ease, box-shadow 0.2s ease;
