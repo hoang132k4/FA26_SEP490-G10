@@ -80,6 +80,16 @@ public class PublicCatalogService {
                 .toList();
     }
 
+    public List<Exam> getJlptMockExams(String level) {
+        String normalizedLevel = normalize(level);
+        if (normalizedLevel.isEmpty() || "ALL".equals(normalizedLevel)) {
+            return getJlptMockExams();
+        }
+        return getJlptMockExams().stream()
+                .filter(exam -> normalizedLevel.equals(normalize(exam.getJlptLevel())))
+                .toList();
+    }
+
     @Cacheable(value = "exams", key = "'jlpt_mock_' + #id")
     public Optional<Exam> findJlptMockExam(Long id) {
         return examRepository.findById(id)
