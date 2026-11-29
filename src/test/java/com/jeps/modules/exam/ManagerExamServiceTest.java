@@ -17,6 +17,8 @@ import com.jeps.modules.question.repository.QuestionRepository;
 import com.jeps.modules.question.service.QuestionImportService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
+import org.hibernate.Session;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -66,6 +68,16 @@ class ManagerExamServiceTest {
     @InjectMocks
     private ManagerExamService service;
 
+    // Session extends EntityManager, and @InjectMocks would inject any mock-valued field in its place,
+    // so the Session mock is only created after the service has been built.
+    private Session session;
+
+    @BeforeEach
+    void unwrapHibernateSession() {
+        session = mock(Session.class);
+        lenient().when(entityManager.unwrap(Session.class)).thenReturn(session);
+    }
+
     // ── JLPT structure ──
 
     @ParameterizedTest
@@ -88,9 +100,10 @@ class ManagerExamServiceTest {
 
     @Test
     void searchTrimsFiltersAndReplacesNullWithEmpty() {
-        service.search("  đề N5 ", null, " N5 ", null);
+        service.search("  đề N5 ", null, " N5 ", null, -1);
 
-        verify(examRepository).searchForManager("đề N5", "", "N5", "");
+        verify(examRepository).searchForManager("đề N5", "", "N5", "",
+                org.springframework.data.domain.PageRequest.of(0, ManagerExamService.PAGE_SIZE));
     }
 
     @Test
@@ -142,6 +155,7 @@ class ManagerExamServiceTest {
         assertEquals(6, saved.getListeningQuestions());
         assertEquals(20, saved.getTotalQuestions());
         assertEquals(180, saved.getTotalPoints());
+        assertEquals(90, saved.getPassingScore());
         assertEquals("DRAFT", saved.getStatus());
     }
 
@@ -197,12 +211,12 @@ class ManagerExamServiceTest {
         Exam existing = exam(EXAM_ID, "DRAFT");
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(existing));
         when(examRepository.save(existing)).thenReturn(existing);
-        ManagerExamForm form = examForm("MILESTONE", "N1", "DRAFT", 20, 5, 5);
+        ManagerExamForm form = examForm("JLPT_MOCK", "N1", "DRAFT", 20, 5, 5);
         form.setDescription(" Mô tả ");
 
         Exam saved = service.update(EXAM_ID, form);
 
-        assertEquals("MILESTONE", saved.getExamType());
+        assertEquals("JLPT_MOCK", saved.getExamType());
         assertEquals("N1", saved.getJlptLevel());
         assertEquals(165, saved.getDurationMinutes());
         assertEquals(100, saved.getPassingScore());
@@ -311,11 +325,12 @@ class ManagerExamServiceTest {
     @Test
     void sectionProgressReportsLinkedAgainstRequiredInJlptOrder() {
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(exam(EXAM_ID, "DRAFT", 3, 2, 1)));
-        stubLinked("LANGUAGE", 3);
-        stubLinked("READING", 1);
+        when(examQuestionRepository.countPerSection(EXAM_ID)).thenReturn(List.of(
+                new Object[]{"LANGUAGE", 3L}, new Object[]{"READING", 1L}));
 
         List<SectionProgress> progress = service.sectionProgress(EXAM_ID);
 
+        verify(examQuestionRepository, never()).countByExamIdAndSection(anyLong(), anyString());
         assertEquals(List.of("LANGUAGE", "READING", "LISTENING"), progress.stream().map(SectionProgress::section).toList());
         assertTrue(progress.get(0).complete());
         assertEquals(1, progress.get(1).linked());
@@ -444,6 +459,16 @@ class ManagerExamServiceTest {
         verify(examQuestionRepository, never()).existsById(any());
         verify(examQuestionRepository).saveAll(any());
         verify(examQuestionRepository, never()).save(any());
+        verify(session).setJdbcBatchSize(ManagerExamService.INSERT_BATCH_SIZE);
+    }
+
+    @Test
+    void newLinksAreInsertedWithoutLookupWhileLoadedLinksAreNot() {
+        ExamQuestion link = link(10L, 1);
+        assertTrue(link.isNew());
+
+        link.markNotNew();
+        assertFalse(link.isNew());
     }
 
     @Test
@@ -530,17 +555,17 @@ class ManagerExamServiceTest {
     }
 
     @Test
-    void updateKeepsCourseExamTimingAndScaleWhenLevelIsUnchanged() {
-        Exam midterm = new Exam(EXAM_ID, "Giữa kỳ", "MIDTERM", "N5", 35, 5, 50, "DRAFT", null);
-        midterm.setTotalPoints(100);
+    void updateKeepsCourseExamScaleButUsesConfiguredDuration() {
+        Exam midterm = new Exam(EXAM_ID, "Giữa kỳ", "MIDTERM", "N5", 35, 5, 80, "DRAFT", null);
+        midterm.setTotalPoints(180);
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(midterm));
         when(examRepository.save(midterm)).thenReturn(midterm);
 
         Exam saved = service.update(EXAM_ID, examForm("MIDTERM", "N5", "DRAFT", 5, 0, 0));
 
-        assertEquals(35, saved.getDurationMinutes());
-        assertEquals(50, saved.getPassingScore());
-        assertEquals(100, saved.getTotalPoints());
+        assertEquals(90, saved.getDurationMinutes());
+        assertEquals(80, saved.getPassingScore());
+        assertEquals(180, saved.getTotalPoints());
         assertEquals(5, saved.getTotalQuestions());
     }
 
@@ -591,11 +616,12 @@ class ManagerExamServiceTest {
         service.reorderSection(EXAM_ID, "LANGUAGE", List.of(30L, 10L, 20L));
 
         ArgumentCaptor<Object> values = ArgumentCaptor.forClass(Object.class);
-        verify(query, times(18)).setParameter(anyInt(), values.capture());
+        verify(query, times(16)).setParameter(anyInt(), values.capture());
         assertEquals(List.of(
-                6, EXAM_ID, 30L, 7, EXAM_ID, 10L, 8, EXAM_ID, 20L,
-                1, EXAM_ID, 30L, 2, EXAM_ID, 10L, 3, EXAM_ID, 20L), values.getAllValues());
-        verify(query, times(6)).executeUpdate();
+                30L, 6, 10L, 7, 20L, 8, EXAM_ID, "LANGUAGE",
+                30L, 1, 10L, 2, 20L, 3, EXAM_ID, "LANGUAGE"), values.getAllValues());
+        verify(entityManager, times(2)).createNativeQuery(anyString());
+        verify(query, times(2)).executeUpdate();
     }
 
     @ParameterizedTest
@@ -1061,10 +1087,16 @@ class ManagerExamServiceTest {
     }
 
     @Test
-    void countByType_delegatesToRepository() {
-        when(examRepository.countByExamTypeIgnoreCase("JLPT_MOCK")).thenReturn(4L);
+    void countsByTypeReadsEveryTypeInOneQueryAndDefaultsMissingToZero() {
+        when(examRepository.countPerType()).thenReturn(List.of(
+                new Object[]{"JLPT_MOCK", 4L}, new Object[]{"MILESTONE", 2L}));
 
-        assertEquals(4L, service.countByType("JLPT_MOCK"));
+        Map<String, Long> counts = service.countsByType();
+
+        assertEquals(4L, counts.get("JLPT_MOCK"));
+        assertEquals(2L, counts.get("MILESTONE"));
+        assertEquals(0L, counts.getOrDefault("PLACEMENT_TEST", 0L));
+        verify(examRepository, never()).countByExamTypeIgnoreCase(anyString());
     }
 
     @Test
@@ -1114,6 +1146,188 @@ class ManagerExamServiceTest {
         Question q = question(id, "ACTIVE", skill);
         q.setParentId(parentId);
         return q;
+    }
+
+    // ── course and placement exams use the unified JLPT 180-point scale ──
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MILESTONE", "MIDTERM", "FINAL"})
+    void createCourseExamIsScoredOutOf180WithJlptPassingScore(String type) {
+        when(examRepository.save(any(Exam.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Exam saved = service.create(examForm(type, "N5", "DRAFT", 5, 0, 0));
+
+        assertEquals(180, saved.getTotalPoints());
+        assertEquals(80, saved.getPassingScore());
+        assertEquals(90, saved.getDurationMinutes());
+    }
+
+    @Test
+    void updateMilestoneUsesJlptScaleAndFillsMissingDuration() {
+        Exam milestone = new Exam(EXAM_ID, "Cột mốc", "MILESTONE", "N5", null, 5, 120, "DRAFT", null);
+        milestone.setTotalPoints(JlptExamStructure.TOTAL_SCORE);
+        when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(milestone));
+        when(examRepository.save(milestone)).thenReturn(milestone);
+
+        Exam saved = service.update(EXAM_ID, examForm("MILESTONE", "N5", "DRAFT", 5, 0, 0));
+
+        assertEquals(90, saved.getDurationMinutes());
+        assertEquals(180, saved.getTotalPoints());
+        assertEquals(120, saved.getPassingScore());
+    }
+
+    @Test
+    void updateFinalFillsMissingScale() {
+        Exam finalExam = new Exam(EXAM_ID, "Cuối kỳ", "FINAL", "N5", 40, 5, null, "DRAFT", null);
+        finalExam.setTotalPoints(null); // legacy row without a scale
+        when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(finalExam));
+        when(examRepository.save(finalExam)).thenReturn(finalExam);
+
+        Exam saved = service.update(EXAM_ID, examForm("FINAL", "N5", "DRAFT", 5, 0, 0));
+
+        assertEquals(90, saved.getDurationMinutes());
+        assertEquals(180, saved.getTotalPoints());
+        assertEquals(80, saved.getPassingScore());
+    }
+
+    @Test
+    void updatePlacementUsesJlptScale() {
+        Exam placement = new Exam(EXAM_ID, "Đầu vào", "PLACEMENT_TEST", "N5", 30, 5, 70, "DRAFT", null);
+        placement.setTotalPoints(100);
+        when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(placement));
+        when(examRepository.save(placement)).thenReturn(placement);
+
+        Exam saved = service.update(EXAM_ID, examForm("PLACEMENT_TEST", "N5", "DRAFT", 5, 0, 0));
+
+        assertEquals(180, saved.getTotalPoints());
+        assertEquals(70, saved.getPassingScore());
+    }
+
+    @Test
+    void updateMockExamFillsMissingJlptScaleWithoutLevelChange() {
+        Exam mock = new Exam(EXAM_ID, "Thi thử", "JLPT_MOCK", "N5", 90, 67, null, "DRAFT", null);
+        mock.setTotalPoints(null); // legacy row without a scale
+        when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(mock));
+        when(examRepository.save(mock)).thenReturn(mock);
+
+        Exam saved = service.update(EXAM_ID, examForm("JLPT_MOCK", "N5", "DRAFT"));
+
+        assertEquals(JlptExamStructure.TOTAL_SCORE, saved.getTotalPoints());
+        assertEquals(80, saved.getPassingScore());
+        verify(examQuestionRepository, never()).countByExamId(anyLong());
+    }
+
+    @Test
+    void toFormUsesStoredCountsWhenOnlyReadingIsStored() {
+        Exam exam = exam(EXAM_ID, "DRAFT");
+        exam.setReadingQuestions(4);
+
+        ManagerExamForm form = service.toForm(exam);
+
+        assertEquals(38, form.getLanguageQuestions());
+        assertEquals(4, form.getReadingQuestions());
+        assertEquals(24, form.getListeningQuestions());
+        verify(examQuestionRepository, never()).countByExamId(anyLong());
+    }
+
+    @Test
+    void toFormUsesStoredCountsWhenOnlyListeningIsStored() {
+        Exam exam = exam(EXAM_ID, "DRAFT");
+        exam.setListeningQuestions(10);
+
+        ManagerExamForm form = service.toForm(exam);
+
+        assertEquals(10, form.getListeningQuestions());
+        verify(examQuestionRepository, never()).countByExamId(anyLong());
+    }
+
+    // ── bulk status ──
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    void bulkUpdateStatusRequiresAtLeastOneExam(List<Long> ids) {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.bulkUpdateStatus(ids, "DRAFT"));
+
+        assertEquals("Vui lòng chọn ít nhất một đề thi.", ex.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "PENDING", "draft"})
+    void bulkUpdateStatusRejectsUnknownStatus(String status) {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.bulkUpdateStatus(List.of(EXAM_ID), status));
+
+        assertEquals("Trạng thái không hợp lệ.", ex.getMessage());
+        verify(examRepository, never()).findAllById(any());
+    }
+
+    @Test
+    void bulkUpdateStatusFailsWhenAnExamIsMissing() {
+        when(examRepository.findAllById(List.of(EXAM_ID, 99L))).thenReturn(List.of(exam(EXAM_ID, "DRAFT")));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.bulkUpdateStatus(List.of(EXAM_ID, 99L), "ARCHIVED"));
+
+        assertEquals("Một số đề thi không tồn tại.", ex.getMessage());
+        verify(examRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void bulkUpdateToDraftSkipsExamsAlreadyInDraftWithoutStructureChecks() {
+        Exam draft = exam(1L, "DRAFT");
+        Exam published = exam(2L, "PUBLISHED");
+        when(examRepository.findAllById(List.of(1L, 2L))).thenReturn(List.of(draft, published));
+
+        assertEquals(1, service.bulkUpdateStatus(List.of(1L, 2L), "DRAFT"));
+
+        assertEquals("DRAFT", published.getStatus());
+        verify(examRepository).saveAll(List.of(draft, published));
+        verify(examQuestionRepository, never()).countByExamIdAndSection(anyLong(), anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PUBLISHED", "ACTIVE"})
+    void bulkPublishSucceedsWhenEverySectionMatchesAndQuestionsAreActive(String status) {
+        Exam exam = exam(EXAM_ID, "DRAFT", 2, 1, 1);
+        when(examRepository.findAllById(List.of(EXAM_ID))).thenReturn(List.of(exam));
+        stubLinked("LANGUAGE", 2);
+        stubLinked("READING", 1);
+        stubLinked("LISTENING", 1);
+        when(examQuestionRepository.findInactiveQuestionIds(EXAM_ID)).thenReturn(List.of());
+
+        assertEquals(1, service.bulkUpdateStatus(List.of(EXAM_ID), status));
+        assertEquals(status, exam.getStatus());
+    }
+
+    @Test
+    void bulkPublishRejectsExamWhoseSectionDoesNotMatch() {
+        Exam exam = exam(EXAM_ID, "DRAFT", 2, 1, 1);
+        when(examRepository.findAllById(List.of(EXAM_ID))).thenReturn(List.of(exam));
+        stubLinked("LANGUAGE", 1);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.bulkUpdateStatus(List.of(EXAM_ID), "PUBLISHED"));
+
+        assertEquals("Đề thi #" + EXAM_ID + ": số câu chưa khớp cấu trúc. Không thể chuyển sang PUBLISHED.", ex.getMessage());
+        assertEquals("DRAFT", exam.getStatus());
+        verify(examRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void bulkPublishRejectsExamWithInactiveQuestions() {
+        Exam exam = exam(EXAM_ID, "DRAFT", 2, 1, 1);
+        when(examRepository.findAllById(List.of(EXAM_ID))).thenReturn(List.of(exam));
+        stubLinked("LANGUAGE", 2);
+        stubLinked("READING", 1);
+        stubLinked("LISTENING", 1);
+        when(examQuestionRepository.findInactiveQuestionIds(EXAM_ID)).thenReturn(List.of(5L));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.bulkUpdateStatus(List.of(EXAM_ID), "ACTIVE"));
+
+        assertEquals("Đề thi #" + EXAM_ID + " còn câu hỏi không ACTIVE. Không thể chuyển sang ACTIVE.", ex.getMessage());
+        verify(examRepository, never()).saveAll(any());
     }
 
     // ── helpers ──

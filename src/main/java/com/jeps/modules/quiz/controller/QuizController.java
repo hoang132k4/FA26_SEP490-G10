@@ -1,5 +1,6 @@
 package com.jeps.modules.quiz.controller;
 
+import com.jeps.common.util.CurrentUserSession;
 import com.jeps.modules.auth.model.CustomUserDetails;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.Lesson;
@@ -8,7 +9,6 @@ import com.jeps.modules.quiz.dto.QuizQuestionDto;
 import com.jeps.modules.quiz.dto.QuizResultDto;
 import com.jeps.modules.quiz.entity.Exercise;
 import com.jeps.modules.quiz.service.QuizService;
-import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +17,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.security.Principal;
 import java.util.*;
@@ -32,35 +31,52 @@ public class QuizController {
     private final LessonRepository lessonRepository;
     private final UserRepository userRepository;
 
-    /**
-     * Start doing quiz / exercise for a lesson
-     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.course.repository.CourseRegistrationRepository courseRegistrationRepository;
+
     private Long resolveUserId(CustomUserDetails userDetails, Principal principal, HttpSession session) {
-        if (userDetails != null && userDetails.getId() != null) {
-            return userDetails.getId();
+        return CurrentUserSession.resolveUserId(userDetails, principal, session, userRepository);
+    }
+
+    private boolean canAccessLessonQuiz(Long userId, Lesson lesson) {
+        if (lesson == null || lesson.getCourse() == null || courseRegistrationRepository == null) {
+            return true;
         }
-        if (principal != null) {
-            String name = principal.getName();
-            return userRepository.findByEmailIgnoreCase(name)
-                    .or(() -> userRepository.findByUsername(name))
-                    .map(User::getId)
-                    .orElse(null);
+        if ("INACTIVE".equalsIgnoreCase(lesson.getStatus())) {
+            return false;
         }
-        if (session != null) {
-            Object id = session.getAttribute("CURRENT_LEARNER_ID");
-            if (id instanceof Long l) return l;
+        if (lesson.isFreePreview()) {
+            return true;
         }
-        return null;
+        return userId != null && courseRegistrationRepository.existsByUserIdAndCourseId(userId, lesson.getCourse().getId());
     }
 
     @GetMapping("/do")
     public String doQuiz(
             @RequestParam(required = false) Long lessonId,
             @RequestParam(required = false) Long exerciseId,
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            Principal principal,
+            HttpSession session,
             Model model
     ) {
         if (lessonId == null && exerciseId == null) {
             return "redirect:/learning/dashboard";
+        }
+
+        Long userId = resolveUserId(userDetails, principal, session);
+        if (userId == null) {
+            String target = exerciseId != null ? "/quiz/do?exerciseId=" + exerciseId : "/quiz/do?lessonId=" + lessonId;
+            return "redirect:/auth/login?continue=" + target;
+        }
+
+        if (lessonId != null) {
+            Lesson requestedLesson = lessonRepository.findById(lessonId).orElse(null);
+            if (requestedLesson != null && !canAccessLessonQuiz(userId, requestedLesson)) {
+                return requestedLesson.getCourse() != null
+                        ? "redirect:/courses/" + requestedLesson.getCourse().getId()
+                        : "redirect:/learning/dashboard";
+            }
         }
 
         Exercise exercise;
@@ -70,8 +86,14 @@ public class QuizController {
             exercise = quizService.getOrCreateExerciseForLesson(lessonId);
         }
 
-        List<QuizQuestionDto> questions = quizService.getQuestionsForExercise(exercise.getExerciseId());
         Lesson lesson = (exercise.getLessonId() != null) ? lessonRepository.findById(exercise.getLessonId()).orElse(null) : null;
+        if (lesson != null && !canAccessLessonQuiz(userId, lesson)) {
+            return lesson.getCourse() != null
+                    ? "redirect:/courses/" + lesson.getCourse().getId()
+                    : "redirect:/learning/dashboard";
+        }
+
+        List<QuizQuestionDto> questions = quizService.getQuestionsForExercise(exercise.getExerciseId());
         Course course = (lesson != null) ? lesson.getCourse() : null;
 
         model.addAttribute("exercise", exercise);
@@ -93,12 +115,22 @@ public class QuizController {
             @RequestParam Map<String, String> allParams,
             @AuthenticationPrincipal CustomUserDetails userDetails,
             Principal principal,
-            HttpSession session,
-            RedirectAttributes redirectAttributes
+            HttpSession session
     ) {
         Long userId = resolveUserId(userDetails, principal, session);
         if (userId == null) {
             return "redirect:/auth/login?continue=/quiz/do?exerciseId=" + exerciseId;
+        }
+
+        if (courseRegistrationRepository != null) {
+            Exercise ex = quizService.getExercise(exerciseId);
+            if (ex != null && ex.getLessonId() != null) {
+                Lesson lesson = lessonRepository.findById(ex.getLessonId()).orElse(null);
+                if (lesson != null && !canAccessLessonQuiz(userId, lesson)) {
+                    throw new org.springframework.web.server.ResponseStatusException(
+                            org.springframework.http.HttpStatus.FORBIDDEN, "Bạn cần đăng ký khóa học để nộp bài tập này.");
+                }
+            }
         }
 
         // Parse answers from inputs named: "answer_{questionId}"
@@ -132,7 +164,13 @@ public class QuizController {
             return "redirect:/auth/login?continue=/quiz/result/" + resultId;
         }
 
-        QuizResultDto result = quizService.getResult(resultId);
+        QuizResultDto result;
+        try {
+            result = quizService.getResult(resultId);
+        } catch (IllegalArgumentException ex) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.NOT_FOUND, ex.getMessage());
+        }
         if (!userId.equals(result.getUserId())) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền xem kết quả này.");

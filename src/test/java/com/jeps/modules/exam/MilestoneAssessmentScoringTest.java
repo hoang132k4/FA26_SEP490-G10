@@ -12,13 +12,13 @@ import com.jeps.modules.exam.service.AssessmentScoringService;
 import com.jeps.modules.exam.service.ExamService;
 import com.jeps.modules.exam.service.impl.AssessmentScoringServiceImpl;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.LessonSkillFocusDto;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.SkillProfileDto;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.SkillProficiency;
-import com.jeps.modules.learningpath.service.SkillAnalysisService;
-import com.jeps.modules.learningpath.service.SkillFocusRecommendationService;
-import com.jeps.modules.learningpath.service.impl.SkillAnalysisServiceImpl;
-import com.jeps.modules.learningpath.service.impl.SkillFocusRecommendationServiceImpl;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.LessonSkillFocusDto;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.SkillProfileDto;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.SkillProficiency;
+import com.jeps.modules.learningschedule.service.SkillAnalysisService;
+import com.jeps.modules.learningschedule.service.SkillFocusRecommendationService;
+import com.jeps.modules.learningschedule.service.impl.SkillAnalysisServiceImpl;
+import com.jeps.modules.learningschedule.service.impl.SkillFocusRecommendationServiceImpl;
 import com.jeps.modules.quiz.repository.ExerciseRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -243,8 +243,8 @@ class MilestoneAssessmentScoringTest {
     }
 
     @Test
-    @DisplayName("Learning Path Safety - Milestone assessments do not corrupt Placement baseline")
-    void testLearningPathSafety_MilestoneDoesNotOverwritePlacementBaseline() {
+    @DisplayName("Learning Schedule Safety - Milestone assessments do not corrupt Placement baseline")
+    void testLearningScheduleSafety_MilestoneDoesNotOverwritePlacementBaseline() {
         Long userId = 100L;
 
         // User exam history contains both PLACEMENT_TEST (resultId 10) and later MILESTONE (resultId 20)
@@ -301,8 +301,8 @@ class MilestoneAssessmentScoringTest {
     }
 
     @Test
-    @DisplayName("Risk 3 Validation: Untested skills are treated as UNKNOWN in SkillAnalysisService and receive 1.0x duration in Learning Path")
-    void testUntestedSkill_TreatedAsUnknownInSkillAnalysisAndLearningPath() {
+    @DisplayName("Risk 3 Validation: Untested skills are treated as UNKNOWN in SkillAnalysisService and receive 1.0x duration in Learning Schedule")
+    void testUntestedSkill_TreatedAsUnknownInSkillAnalysisAndLearningSchedule() {
         Long userId = 200L;
 
         // User exam result only tested Reading (5 questions, 4 correct -> 80% accuracy)
@@ -363,7 +363,7 @@ class MilestoneAssessmentScoringTest {
         // Crucial verification: weak skills must be completely empty!
         assertTrue(profile.getWeakSkills().isEmpty(), "Untested skills MUST NOT be classified as WEAK");
 
-        // Now verify Learning Path recommendation duration multipliers
+        // Now verify Learning Schedule recommendation duration multipliers
         Lesson kanjiLesson = new Lesson();
         kanjiLesson.setId(101L);
         kanjiLesson.setTitle("Chữ Hán cơ bản");

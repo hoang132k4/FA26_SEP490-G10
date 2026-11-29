@@ -5,13 +5,14 @@ import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
-import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
+import com.jeps.modules.course.service.CoursePriceCalculator;
 import com.jeps.modules.course.service.CourseService;
 import com.jeps.modules.course.service.PublicCatalogService;
 import com.jeps.modules.exam.entity.Exam;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
+import com.jeps.modules.course.service.CoursePriceCalculator;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,12 +37,12 @@ public class PublicCourseController {
 
     private final PublicCatalogService catalogService;
     private final CourseService courseService;
-    private final CourseRepository courseRepository;
     private final CourseRegistrationRepository courseRegistrationRepository;
     private final LessonRepository lessonRepository;
     private final UserRepository userRepository;
     private final CurrentUserSession currentUserSession;
-    private final com.jeps.modules.exam.repository.ExamRepository examRepository;
+    private final CoursePriceCalculator priceCalculator;
+    private final com.jeps.modules.exam.service.ExamService examService;
 
     @ModelAttribute("currentRole")
     public String currentRole(HttpSession session) {
@@ -55,25 +56,7 @@ public class PublicCourseController {
     }
 
     private User resolveCurrentUser(Principal principal, HttpSession session) {
-        if (principal != null && principal.getName() != null) {
-            String identifier = principal.getName().trim();
-            Optional<User> userOpt = userRepository.findByEmailIgnoreCase(identifier)
-                    .or(() -> userRepository.findByUsername(identifier));
-            if (userOpt.isPresent()) {
-                return userOpt.get();
-            }
-        }
-        if (session != null) {
-            Long userId = (Long) session.getAttribute("CURRENT_LEARNER_ID");
-            if (userId != null) {
-                return userRepository.findById(userId).orElse(null);
-            }
-            String email = (String) session.getAttribute("CURRENT_USER_EMAIL");
-            if (email != null) {
-                return userRepository.findByEmailIgnoreCase(email).orElse(null);
-            }
-        }
-        return null;
+        return CurrentUserSession.resolveSessionUser(principal, session, userRepository, false);
     }
 
     /**
@@ -91,8 +74,12 @@ public class PublicCourseController {
             List<CourseRegistration> registrations = courseRegistrationRepository
                     .findByUserIdWithCourse(currentUser.getId());
             Set<Long> enrolledCourseIds = registrations.stream()
+                    .filter(registration -> isAccessEligible(registration.getStatus()))
                     .map(r -> r.getCourse().getId())
                     .collect(Collectors.toSet());
+            registrations = registrations.stream()
+                    .filter(registration -> isAccessEligible(registration.getStatus()))
+                    .toList();
 
             CourseRegistration activeReg = registrations.stream()
                     .filter(r -> "ACTIVE".equalsIgnoreCase(r.getStatus()))
@@ -157,8 +144,12 @@ public class PublicCourseController {
             List<CourseRegistration> registrations = courseRegistrationRepository
                     .findByUserIdWithCourse(currentUser.getId());
             enrolledCourseIds = registrations.stream()
+                    .filter(registration -> isAccessEligible(registration.getStatus()))
                     .map(r -> r.getCourse().getId())
                     .collect(Collectors.toSet());
+            registrations = registrations.stream()
+                    .filter(registration -> isAccessEligible(registration.getStatus()))
+                    .toList();
             model.addAttribute("learner", currentUser);
             model.addAttribute("registeredCourseCount", registrations.size());
         }
@@ -182,37 +173,49 @@ public class PublicCourseController {
             Model model) {
         Course course = catalogService.findCourse(id)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Không tìm thấy khóa học"));
-        List<Lesson> lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(id);
+        java.math.BigDecimal finalPrice = priceCalculator.calculateFinalPrice(course);
+        List<Lesson> lessons = courseService.getCourseLessons(id);
         List<Course> relatedCourses = courseService.getOtherCourses(id, course.getLevel(), 3);
 
-        Map<String, List<Lesson>> groupedLessons = lessons.stream()
-                .collect(Collectors.groupingBy(
-                        l -> (l.getSectionName() != null && !l.getSectionName().isBlank()) ? l.getSectionName() : "Chương 1: Bài học căn bản",
-                        LinkedHashMap::new,
-                        Collectors.toList()
-                ));
+        Map<String, List<Lesson>> groupedLessons = courseService.groupLessonsBySection(lessons);
 
         User currentUser = resolveCurrentUser(principal, session);
         boolean isEnrolled = false;
         CourseRegistration registration = null;
 
         if (currentUser != null) {
-            isEnrolled = courseRegistrationRepository.existsByUserIdAndCourseId(currentUser.getId(), id);
+            isEnrolled = courseRegistrationRepository.existsEligibleByUserIdAndCourseId(currentUser.getId(), id);
             registration = courseRegistrationRepository.findByUserIdAndCourseId(currentUser.getId(), id).orElse(null);
             model.addAttribute("learner", currentUser);
+            model.addAttribute("currentUser", currentUser);
         }
 
-        com.jeps.modules.exam.entity.Exam midtermExam = examRepository
-                .findByCourseIdAndExamTypeIgnoreCase(id, "MIDTERM").stream().findFirst().orElse(null);
-        com.jeps.modules.exam.entity.Exam finalExam = examRepository.findByCourseIdAndExamTypeIgnoreCase(id, "FINAL")
-                .stream().findFirst().orElse(null);
+        com.jeps.modules.exam.entity.Exam midtermExam = examService
+                .getCourseExamsByType(id, "MIDTERM").stream().findFirst().orElse(null);
+        com.jeps.modules.exam.entity.Exam finalExam = examService
+                .getCourseExamsByType(id, "FINAL").stream().findFirst().orElse(null);
+
+        Set<Long> unlockedExamIds = new HashSet<>();
+        Map<Long, com.jeps.modules.exam.dto.ExamPrerequisiteResult> examPrereqMap = new HashMap<>();
+        CourseViewHelper.populateExamPrerequisites(
+                examService,
+                currentUser != null ? currentUser.getId() : null,
+                lessons,
+                midtermExam,
+                finalExam,
+                unlockedExamIds,
+                examPrereqMap);
 
         model.addAttribute("course", course);
+        model.addAttribute("finalCoursePrice", finalPrice);
+        model.addAttribute("isFreeCourse", finalPrice.signum() == 0);
         model.addAttribute("lessons", lessons);
         model.addAttribute("groupedLessons", groupedLessons);
         model.addAttribute("lessonCount", lessons.size());
         model.addAttribute("midtermExam", midtermExam);
         model.addAttribute("finalExam", finalExam);
+        model.addAttribute("unlockedExamIds", unlockedExamIds);
+        model.addAttribute("examPrereqMap", examPrereqMap);
         model.addAttribute("isEnrolled", isEnrolled);
         model.addAttribute("registration", registration);
         model.addAttribute("relatedCourses", relatedCourses);
@@ -220,9 +223,34 @@ public class PublicCourseController {
         return "pages/learning/course-detail";
     }
 
+    private boolean isAccessEligible(String status) {
+        return com.jeps.modules.course.entity.CourseRegistration.STATUS_ACTIVE.equalsIgnoreCase(status)
+                || com.jeps.modules.course.entity.CourseRegistration.STATUS_COMPLETED.equalsIgnoreCase(status);
+    }
+
     @GetMapping("/mock-exam")
-    public String mockExamIntro(Model model) {
-        model.addAttribute("mockExams", catalogService.getJlptMockExams());
+    public String mockExamIntro(@RequestParam(value = "level", required = false) String level,
+                                @RequestParam(value = "page", defaultValue = "1") int page,
+                                Model model) {
+        String activeLevel = (level != null && !level.trim().isEmpty()) ? level.trim().toUpperCase() : "ALL";
+        List<Exam> allFiltered = catalogService.getJlptMockExams(activeLevel);
+
+        int pageSize = 6; // 3 bài / 1 hàng (2 hàng / trang)
+        int totalExams = allFiltered.size();
+        int totalPages = Math.max(1, (int) Math.ceil(totalExams / (double) pageSize));
+        int currentPage = Math.max(1, Math.min(page, totalPages));
+        int fromIndex = (currentPage - 1) * pageSize;
+        int toIndex = Math.min(fromIndex + pageSize, totalExams);
+        List<Exam> pagedExams = totalExams > 0 ? allFiltered.subList(fromIndex, toIndex) : List.of();
+
+        model.addAttribute("mockExams", pagedExams);
+        model.addAttribute("totalMockExams", totalExams);
+        model.addAttribute("fromExamIndex", totalExams > 0 ? fromIndex + 1 : 0);
+        model.addAttribute("toExamIndex", toIndex);
+        model.addAttribute("currentPage", currentPage);
+        model.addAttribute("totalPages", totalPages);
+        model.addAttribute("activeLevel", activeLevel);
+        model.addAttribute("levels", List.of("ALL", "N5", "N4", "N3", "N2", "N1"));
         model.addAttribute("activeMenu", "mock-exam");
         return "pages/public/public-JLPT-mock-exam";
     }

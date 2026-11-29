@@ -10,7 +10,7 @@ import com.jeps.modules.manager.courses.dto.CourseOption;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetCardForm;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetForm;
 import com.jeps.modules.manager.flashcards.service.ManagerFlashcardService;
-import com.jeps.modules.lesson.entity.Lesson;
+import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonDetail;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.ChapterGroup;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.SkillColumn;
@@ -57,9 +57,8 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
- * Manager workspace for the lessons of a course. Lessons are grouped by the five fixed skills,
- * ordered automatically inside their skill, and created or edited through a popup whose fields
- * depend on the skill.
+ * Trang quản lý bài học của khóa học (/manager/lessons): bài học được nhóm theo chương và năm kỹ năng cố định,
+ * được tạo/sửa qua popup có các trường thay đổi theo kỹ năng.
  */
 @Controller
 @RequestMapping("/manager/lessons")
@@ -81,6 +80,9 @@ public class ManagerLessonController {
     private final ManagerFlashcardService managerFlashcardService;
     private final ManagerQuizService managerQuizService;
 
+    /**
+     * Khởi tạo controller với các service và repository cần dùng.
+     */
     public ManagerLessonController(LessonService lessonService, CourseService courseService,
                                    LessonDetailService lessonDetailService,
                                    LessonAudioStorageService lessonAudioStorageService,
@@ -102,9 +104,36 @@ public class ManagerLessonController {
         this.managerQuizService = managerQuizService;
     }
 
+    private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+
+    /**
+     * Gắn TransactionManager (nếu có) để chạy các bước lưu bài học trong một transaction.
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTransactionManager(org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        this.transactionTemplate = transactionManager == null
+                ? null : new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+    }
+
+    /** Chạy các bước lưu bài học trong cùng một transaction để không bị lưu nửa chừng khi bước sau lỗi. */
+    private void inTransaction(Runnable work) {
+        if (transactionTemplate == null) {
+            work.run();
+            return;
+        }
+        transactionTemplate.executeWithoutResult(status -> work.run());
+    }
+
+    /**
+     * Danh sách tên chương nháp (chưa có bài học) theo từng khóa học, lưu trong session.
+     */
     @ModelAttribute("draftChapterNames")
     public Map<Long, List<String>> draftChapterNames() { return new java.util.LinkedHashMap<>(); }
 
+    /**
+     * Hiển thị trang quản lý bài học: chọn khóa học, tìm kiếm/lọc, nhóm bài theo chương và kỹ năng, thống kê,
+     * mở popup thêm/sửa (kèm thư viện nội dung) và nạp chi tiết bài học khi được yêu cầu.
+     */
     @GetMapping
     public String workspace(@RequestParam(name = "courseId", required = false) Long courseId,
                             @RequestParam(name = "skill", required = false) String skill,
@@ -193,7 +222,7 @@ public class ManagerLessonController {
             lessonTags.put(lesson.id(), List.copyOf(tags));
         }
 
-        // Lazy load: chi nap LessonStudyView khi co detailId duoc yeu cau
+        // Chỉ nạp dữ liệu chi tiết bài học khi có detailId được yêu cầu
         List<LessonStudyView> lessonStudyViews = new ArrayList<>();
         if (detailId != null) {
             allLessons.stream()
@@ -414,6 +443,9 @@ public class ManagerLessonController {
         return VIEW;
     }
 
+    /**
+     * Tạo một cột kỹ năng trong chương, gồm các bài thuộc những kỹ năng được nhận.
+     */
     private SkillColumn chapterColumn(String chapter, String skillValues, String label, String glyph,
                                       List<LessonRow> lessons) {
         List<String> accepted = List.of(skillValues.split(","));
@@ -425,15 +457,24 @@ public class ManagerLessonController {
                 }).toList());
     }
 
+    /**
+     * Tên chương của bài học, bài chưa có chương thì là "Chưa phân chương".
+     */
     private String chapterName(LessonRow lesson) {
         String sectionName = lesson.sectionName();
         return sectionName == null || sectionName.isBlank() ? "Chưa phân chương" : sectionName.trim();
     }
 
+    /**
+     * Kỹ năng có thuộc năm kỹ năng chuẩn không.
+     */
     private boolean isKnownSkill(String skillValue) {
         return SkillTypeEnum.fromParam(skillValue) != null;
     }
 
+    /**
+     * Tạo chương nháp (lưu trong session cho tới khi có bài học); tên chương dài 1–150 ký tự.
+     */
     @PostMapping("/sections")
     public String createDraftSection(@RequestParam(name = "courseId") Long courseId,
                                      @RequestParam(name = "sectionName") String sectionName,
@@ -454,6 +495,9 @@ public class ManagerLessonController {
         return REDIRECT;
     }
 
+    /**
+     * Đổi tên chương cho các bài học thuộc chương và trong danh sách chương nháp.
+     */
     @PostMapping("/sections/rename")
     public String renameSection(@RequestParam(name = "courseId") Long courseId,
                                 @RequestParam(name = "oldName") String oldName,
@@ -485,21 +529,34 @@ public class ManagerLessonController {
         return REDIRECT;
     }
 
+    /**
+     * Xóa chương: bài học trong chương chuyển về "Chưa phân chương" và chương bị bỏ khỏi danh sách nháp.
+     */
     @PostMapping("/sections/delete")
     public String deleteSection(@RequestParam(name = "courseId") Long courseId,
                                 @RequestParam(name = "sectionName") String sectionName,
                                 @ModelAttribute("draftChapterNames") Map<Long, List<String>> draftChapterNames,
                                 RedirectAttributes redirectAttributes) {
         String name = sectionName == null ? "" : sectionName.trim();
-        lessonService.deleteSection(courseId, name);
-        List<String> names = new ArrayList<>(draftChapterNames.getOrDefault(courseId, List.of()));
-        names.removeIf(name::equals);
-        draftChapterNames.put(courseId, names);
-        redirectAttributes.addFlashAttribute("lessonSuccess", "Đã xóa chương. Bài học trong chương được giữ lại và chuyển sang “Chưa phân chương”.");
+        try {
+            lessonService.deleteSection(courseId, name);
+            List<String> names = new ArrayList<>(draftChapterNames.getOrDefault(courseId, List.of()));
+            names.removeIf(name::equals);
+            draftChapterNames.put(courseId, names);
+            redirectAttributes.addFlashAttribute("lessonSuccess", "Đã xóa chương. Bài học trong chương được giữ lại và chuyển sang “Chưa phân chương”.");
+        } catch (IllegalArgumentException exception) {
+            redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
+        } catch (DataAccessException exception) {
+            redirectAttributes.addFlashAttribute("lessonError", "Không xóa được chương: " + describe(exception));
+        }
         redirectAttributes.addAttribute("courseId", courseId);
         return REDIRECT;
     }
 
+    /**
+     * Tạo bài học mới từ popup: kiểm tra dữ liệu, lưu file nghe (bài Nghe), tạo bài học và dữ liệu chi tiết theo kỹ năng.
+     * Lưu lỗi thì xóa bài vừa tạo và giữ lại dữ liệu đã nhập để mở lại popup.
+     */
     @PostMapping
     public String create(@RequestParam MultiValueMap<String, String> params,
                          @RequestParam(name = "questionAudioFile", required = false) List<MultipartFile> questionAudioFiles,
@@ -596,6 +653,10 @@ public class ManagerLessonController {
         return redirectToWorkspace(courseId, skill.getValue(), redirectAttributes);
     }
 
+    /**
+     * Cập nhật bài học từ popup: lưu thông tin chung và dữ liệu chi tiết theo kỹ năng trong cùng một transaction;
+     * lỗi thì giữ lại dữ liệu đã nhập để mở lại popup.
+     */
     @PostMapping("/{lessonId}")
     public String update(@PathVariable(name = "lessonId") long lessonId,
                          @RequestParam MultiValueMap<String, String> params,
@@ -652,9 +713,13 @@ public class ManagerLessonController {
                     integerValue(params, "durationMinutes"),
                     booleanValue(params, "freePreview"));
 
-            lessonService.update(lessonId, input);
-            lessonDetailService.save(lessonId, resolvedSkill, longValue(params, "entryId"), params,
-                    booleanValue(params, "saveToLibrary"), courseLevelOf(courseId));
+            SkillTypeEnum detailSkill = resolvedSkill;
+            String courseLevel = courseLevelOf(targetCourseId);
+            inTransaction(() -> {
+                lessonService.update(lessonId, input);
+                lessonDetailService.save(lessonId, detailSkill, longValue(params, "entryId"), params,
+                        booleanValue(params, "saveToLibrary"), courseLevel);
+            });
             redirectAttributes.addFlashAttribute("lessonSuccess", "Đã lưu bài học “" + trimmed(title) + "”.");
             return redirectToWorkspace(courseId, resolvedSkill.getValue(), redirectAttributes);
         } catch (IllegalArgumentException exception) {
@@ -674,6 +739,9 @@ public class ManagerLessonController {
         return redirectToWorkspace(courseId, redirectSkill, redirectAttributes);
     }
 
+    /**
+     * Xóa bài học (không cho xóa nếu đã có học viên học).
+     */
     @PostMapping("/{lessonId}/delete")
     public String delete(@PathVariable(name = "lessonId") long lessonId,
                          @RequestParam(name = "courseId", required = false) Long courseId,
@@ -692,27 +760,9 @@ public class ManagerLessonController {
         return redirectToWorkspace(courseId, skill, redirectAttributes);
     }
 
-    @PostMapping("/{lessonId}/duplicate")
-    public String duplicate(@PathVariable(name = "lessonId") long lessonId,
-                            @RequestParam(name = "courseId", required = false) Long courseId,
-                            @RequestParam(name = "skill", required = false) String skill,
-                            RedirectAttributes redirectAttributes) {
-        try {
-            LessonRow source = lessonService.findLesson(lessonId).orElse(null);
-            long copyId = lessonService.duplicate(lessonId);
-            copyDetail(lessonId, copyId);
-            redirectAttributes.addFlashAttribute("lessonSuccess",
-                    "Đã nhân bản “" + (source == null ? "bài học" : source.title())
-                            + "”. Bản sao đang ẩn, sửa lại rồi hiển thị khi đã sẵn sàng.");
-        } catch (IllegalArgumentException exception) {
-            redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
-        } catch (DataAccessException exception) {
-            redirectAttributes.addFlashAttribute("lessonError",
-                    "Không nhân bản được bài học: " + describe(exception));
-        }
-        return redirectToWorkspace(courseId, skill, redirectAttributes);
-    }
-
+    /**
+     * Đổi trạng thái hiển thị của bài học.
+     */
     @PostMapping("/{lessonId}/status")
     public String changeStatus(@PathVariable(name = "lessonId") long lessonId,
                                @RequestParam(name = "status", required = false) String status,
@@ -738,6 +788,9 @@ public class ManagerLessonController {
         return destination;
     }
 
+    /**
+     * Di chuyển bài học lên/xuống trong cột; yêu cầu AJAX thì trả về JSON, ngược lại chuyển hướng về trang quản lý.
+     */
     @PostMapping("/{lessonId}/move")
     public Object move(@PathVariable(name = "lessonId") long lessonId,
                        @RequestParam(name = "direction", defaultValue = "up") String direction,
@@ -785,6 +838,9 @@ public class ManagerLessonController {
         return redirectToWorkspace(courseId, skill, redirectAttributes);
     }
 
+    /**
+     * Lưu thứ tự kéo thả của các bài học trong một cột; yêu cầu AJAX thì trả về JSON, ngược lại chuyển hướng về trang quản lý.
+     */
     @PostMapping("/reorder")
     public Object reorder(@RequestParam(name = "courseId", required = false) Long courseId,
                           @RequestParam(name = "skill", required = false) String skill,
@@ -848,6 +904,9 @@ public class ManagerLessonController {
         return redirectToWorkspace(courseId, skill, redirectAttributes);
     }
 
+    /**
+     * Nhận biết yêu cầu AJAX (header X-Requested-With, hoặc Accept/Content-Type là JSON).
+     */
     private boolean isAjaxRequest(HttpServletRequest request) {
         if (request == null) return false;
         String requestedWith = request.getHeader("X-Requested-With");
@@ -859,8 +918,8 @@ public class ManagerLessonController {
     }
 
     /**
-     * Keeps {@code lessons.content} readable for the learner pages even though the structured data
-     * now lives in {@code lesson_details}.
+     * Tạo nội dung dạng chữ cho cột lessons.content để trang học viên vẫn đọc được,
+     * dù dữ liệu có cấu trúc đã nằm ở lesson_details.
      */
     private String buildLessonContent(SkillTypeEnum skill, MultiValueMap<String, String> params) {
         return switch (skill) {
@@ -872,6 +931,9 @@ public class ManagerLessonController {
         };
     }
 
+    /**
+     * Tạo nội dung dạng chữ cho bài Ngữ pháp từ dữ liệu form.
+     */
     private String buildGrammarLessonContent(MultiValueMap<String, String> params) {
         String pattern = params.getFirst("pattern");
         if (pattern == null || pattern.isBlank()) return "";
@@ -906,6 +968,9 @@ public class ManagerLessonController {
         return sb.toString();
     }
 
+    /**
+     * Tạo nội dung dạng chữ cho bài Từ vựng từ dữ liệu form.
+     */
     private String buildVocabularyLessonContent(MultiValueMap<String, String> params) {
         List<String> words = params.get("word");
         if (words == null || words.isEmpty()) return "";
@@ -935,6 +1000,9 @@ public class ManagerLessonController {
         return sb.toString();
     }
 
+    /**
+     * Tạo nội dung dạng chữ cho bài Kanji từ dữ liệu form.
+     */
     private String buildKanjiLessonContent(MultiValueMap<String, String> params) {
         String character = params.getFirst("character");
         if (character == null || character.isBlank()) return "";
@@ -999,6 +1067,9 @@ public class ManagerLessonController {
         return sb.toString();
     }
 
+    /**
+     * Ghép các dòng "từ（cách đọc）: nghĩa" từ các tham số dạng mảng; không có dòng nào thì trả về null.
+     */
     private String joinCells(MultiValueMap<String, String> params, String... keys) {
         List<String> cells = params.get(keys[0]);
         if (cells == null) {
@@ -1024,6 +1095,9 @@ public class ManagerLessonController {
         return lines.isEmpty() ? null : String.join("\n", lines);
     }
 
+    /**
+     * Lấy phần tử thứ index đã cắt khoảng trắng, không có thì trả về chuỗi rỗng.
+     */
     private String valueAt(List<String> values, int index) {
         if (values == null || index >= values.size() || values.get(index) == null) {
             return "";
@@ -1031,6 +1105,9 @@ public class ManagerLessonController {
         return values.get(index).trim();
     }
 
+    /**
+     * Nối hai chuỗi không rỗng bằng dấu " — ", cả hai đều rỗng thì trả về null.
+     */
     private String joinNonBlank(String first, String second) {
         List<String> parts = new ArrayList<>(2);
         if (first != null && !first.isBlank()) {
@@ -1042,14 +1119,9 @@ public class ManagerLessonController {
         return parts.isEmpty() ? null : String.join(" — ", parts);
     }
 
-    private void copyDetail(long sourceLessonId, long targetLessonId) {
-        try {
-            lessonDetailService.copyDetail(sourceLessonId, targetLessonId);
-        } catch (Exception exception) {
-            log.warn("Could not copy the skill detail of lesson {}", sourceLessonId, exception);
-        }
-    }
-
+    /**
+     * Xóa bài học vừa tạo khi lưu lỗi; lỗi khi xóa chỉ ghi log.
+     */
     private void deleteQuietly(long lessonId) {
         if (lessonId <= 0) {
             return;
@@ -1061,6 +1133,9 @@ public class ManagerLessonController {
         }
     }
 
+    /**
+     * Cấp độ JLPT của khóa học, mặc định là N5.
+     */
     private String courseLevelOf(Long courseId) {
         if (courseId == null) {
             return "N5";
@@ -1068,6 +1143,9 @@ public class ManagerLessonController {
         return courseService.findCourse(courseId).map(CourseOption::level).orElse("N5");
     }
 
+    /**
+     * Chọn tab của popup: "create" (tạo mới) hoặc "library" (chọn từ thư viện).
+     */
     private String resolveLibraryTab(String requestedTab, List<LibraryItem> items, boolean modalOpen) {
         if (!modalOpen) {
             return "create";
@@ -1081,6 +1159,9 @@ public class ManagerLessonController {
         return items.isEmpty() ? "create" : "library";
     }
 
+    /**
+     * Xác định kỹ năng đang chọn: theo tham số, nếu không có thì lấy kỹ năng đầu tiên có bài học, mặc định là Từ vựng.
+     */
     private SkillTypeEnum resolveSelectedSkill(String requestedSkill, List<LessonRow> lessons) {
         SkillTypeEnum explicitSkill = SkillTypeEnum.fromParam(requestedSkill);
         if (explicitSkill != null) {
@@ -1096,6 +1177,9 @@ public class ManagerLessonController {
         return SkillTypeEnum.VOCABULARY;
     }
 
+    /**
+     * Chuyển hướng về trang quản lý bài học, giữ khóa học và kỹ năng đang chọn.
+     */
     private String redirectToWorkspace(Long courseId, String skill, RedirectAttributes redirectAttributes) {
         if (courseId != null) {
             redirectAttributes.addAttribute("courseId", courseId);
@@ -1107,6 +1191,9 @@ public class ManagerLessonController {
         return REDIRECT;
     }
 
+    /**
+     * Đọc tham số kiểu Long, rỗng hoặc sai định dạng thì trả về null.
+     */
     private Long longValue(MultiValueMap<String, String> params, String key) {
         String value = params.getFirst(key);
         if (value == null || value.isBlank()) {
@@ -1119,6 +1206,9 @@ public class ManagerLessonController {
         }
     }
 
+    /**
+     * Đọc tham số kiểu Integer, rỗng hoặc sai định dạng thì trả về null.
+     */
     private Integer integerValue(MultiValueMap<String, String> params, String key) {
         String value = params.getFirst(key);
         if (value == null || value.isBlank()) {
@@ -1131,20 +1221,32 @@ public class ManagerLessonController {
         }
     }
 
+    /**
+     * Đọc tham số checkbox (giá trị "true" hoặc "on").
+     */
     private boolean booleanValue(MultiValueMap<String, String> params, String key) {
         String value = params.getFirst(key);
         return value != null && ("true".equalsIgnoreCase(value.trim()) || "on".equalsIgnoreCase(value.trim()));
     }
 
+    /**
+     * Tên hiển thị của kỹ năng dùng trong thông báo.
+     */
     private String labelOf(String skill) {
         SkillTypeEnum resolved = SkillTypeEnum.fromParam(skill);
         return resolved == null ? "đã chọn" : resolved.getLabel();
     }
 
+    /**
+     * Tên bài học dùng trong thông báo, rỗng thì là "bài học mới".
+     */
     private String trimmed(String value) {
         return value == null || value.isBlank() ? "bài học mới" : value.trim();
     }
 
+    /**
+     * Dựng lại dữ liệu form từ các tham số đã gửi để mở lại popup khi lưu lỗi.
+     */
     private Map<String, Object> reconstructFormFromParams(SkillTypeEnum skill, MultiValueMap<String, String> params) {
         if (params == null) {
             return Map.of();
@@ -1294,6 +1396,9 @@ public class ManagerLessonController {
         return form;
     }
 
+    /**
+     * Lấy thông báo lỗi gốc từ lỗi database để hiển thị, đồng thời ghi log.
+     */
     private String describe(DataAccessException exception) {
         Throwable rootCause = exception.getMostSpecificCause();
         String message = rootCause.getMessage();
@@ -1319,13 +1424,11 @@ public class ManagerLessonController {
                         form.setDeckName(title.trim());
                     }
 
-                    // Tự động điền cấp độ JLPT từ khóa học chứa bài học
                     String jlptLevel = courseLevelOf(lesson.courseId());
                     if (jlptLevel != null && !jlptLevel.isBlank()) {
                         form.setJlptLevel(jlptLevel.trim().toUpperCase());
                     }
 
-                    // Tự động điền từ vựng / kanji / ngữ pháp của bài học
                     List<ManagerFlashcardSetCardForm> cards = extractCardsFromLesson(lesson);
                     if (!cards.isEmpty()) {
                         form.setCards(cards);
@@ -1342,10 +1445,9 @@ public class ManagerLessonController {
             List<FlashcardLessonOption> lessonOptions = new ArrayList<>();
             for (Lesson l : allLessons) {
                 String t = l.getTitle() != null && !l.getTitle().isBlank() ? l.getTitle().trim()
-                         : l.getLessonTitle() != null && !l.getLessonTitle().isBlank() ? l.getLessonTitle().trim()
-                         : "Bài học #" + l.getLessonId();
-                lessonTitles.put(l.getLessonId(), t);
-                lessonOptions.add(new FlashcardLessonOption(l.getLessonId(), t));
+                         : "Bài học #" + l.getId();
+                lessonTitles.put(l.getId(), t);
+                lessonOptions.add(new FlashcardLessonOption(l.getId(), t));
             }
             model.addAttribute("lessons", lessonOptions);
             model.addAttribute("lessonTitles", lessonTitles);
@@ -1394,6 +1496,9 @@ public class ManagerLessonController {
         return "pages/manager/quiz/form";
     }
 
+    /**
+     * Mở trang sửa bộ flashcard của bài học, chưa có thì về danh sách flashcard.
+     */
     @GetMapping("/{lessonId}/flashcard/edit")
     public String editFlashcardForLesson(@PathVariable(name = "lessonId") long lessonId) {
         List<Flashcard> cards = flashcardRepository.findByLessonId(lessonId);
@@ -1403,6 +1508,9 @@ public class ManagerLessonController {
         return "redirect:/manager/flashcards";
     }
 
+    /**
+     * Mở trang sửa bài luyện tập của bài học, chưa có thì về danh sách bài luyện tập lọc theo bài học.
+     */
     @GetMapping("/{lessonId}/quiz/edit")
     public String editQuizForLesson(@PathVariable(name = "lessonId") long lessonId) {
         Optional<Exercise> exercise = exerciseRepository.findByLessonId(lessonId);
@@ -1511,6 +1619,9 @@ public class ManagerLessonController {
         return cards;
     }
 
+    /**
+     * Tạo thẻ flashcard từ danh sách từ vựng của bài học.
+     */
     private void extractVocabularyCards(List<ManagerFlashcardSetCardForm> cards, Map<String, Object> form, LessonRow lesson) {
         Object wordsObj = form.get("words");
         if (wordsObj instanceof List<?> wordsList) {
@@ -1612,6 +1723,9 @@ public class ManagerLessonController {
         }
     }
 
+    /**
+     * Tạo thẻ flashcard từ dữ liệu Kanji của bài học.
+     */
     private void extractKanjiCards(List<ManagerFlashcardSetCardForm> cards, Map<String, Object> form, LessonRow lesson) {
         String character = stringValue(form.get("character"));
         String onReading = stringValue(form.get("onReading"));
@@ -1689,6 +1803,9 @@ public class ManagerLessonController {
         }
     }
 
+    /**
+     * Tạo thẻ flashcard từ dữ liệu Ngữ pháp của bài học.
+     */
     private void extractGrammarCards(List<ManagerFlashcardSetCardForm> cards, Map<String, Object> form, LessonRow lesson) {
         String pattern = stringValue(form.get("pattern"));
         String grammarMeaning = stringValue(form.get("meaning"));
@@ -1744,6 +1861,9 @@ public class ManagerLessonController {
         }
     }
 
+    /**
+     * Đổi giá trị sang chuỗi đã cắt khoảng trắng, null thì trả về chuỗi rỗng.
+     */
     private String stringValue(Object value) {
         return value == null ? "" : String.valueOf(value).trim();
     }

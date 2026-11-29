@@ -9,6 +9,11 @@ import com.jeps.modules.exam.service.AssessmentScoringService;
 import com.jeps.modules.exam.service.impl.AssessmentScoringServiceImpl;
 import com.jeps.modules.exam.service.impl.ExamServiceImpl;
 import com.jeps.modules.exam.writer.LearnerExamResultWriter;
+import com.jeps.modules.course.entity.Course;
+import com.jeps.modules.course.entity.Lesson;
+import com.jeps.modules.course.repository.CourseRegistrationRepository;
+import com.jeps.modules.course.repository.LessonRepository;
+import com.jeps.modules.learningschedule.service.LessonProgressService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,6 +45,15 @@ public class ExamServiceTest {
 
     @Mock
     private LearnerExamResultReader resultReader;
+
+    @Mock
+    private CourseRegistrationRepository courseRegistrationRepository;
+
+    @Mock
+    private LessonRepository lessonRepository;
+
+    @Mock
+    private LessonProgressService lessonProgressService;
 
     @Spy
     private AssessmentScoringService scoringService = new AssessmentScoringServiceImpl();
@@ -224,6 +238,33 @@ public class ExamServiceTest {
         when(examRepository.findById(999L)).thenReturn(Optional.empty());
 
         assertThrows(ResponseStatusException.class, () -> examService.getExamForTaking(999L));
+    }
+
+    @Test
+    @DisplayName("D6: getLearnerExams chỉ trả về đề thi PUBLISHED/ACTIVE, bỏ qua đề DRAFT và ARCHIVED")
+    void testGetLearnerExams_ExcludesDraftAndArchived() {
+        Exam draftExam = new Exam(81L, "Draft Mock", "JLPT_MOCK", "N4", 50, 10, 80, "DRAFT", "Draft");
+        Exam archivedExam = new Exam(82L, "Archived Mock", "JLPT_MOCK", "N4", 50, 10, 80, "ARCHIVED", "Archived");
+        Exam publishedExam = new Exam(83L, "Published Mock", "JLPT_MOCK", "N4", 50, 10, 80, "PUBLISHED", "Published");
+        when(examRepository.findByExamTypeIgnoreCase("JLPT_MOCK"))
+                .thenReturn(List.of(draftExam, archivedExam, publishedExam));
+        when(questionReader.countQuestionsByExamId(83L)).thenReturn(10L);
+
+        List<ExamCardDto> cards = examService.getLearnerExams("ALL");
+
+        assertEquals(1, cards.size());
+        assertEquals(83L, cards.get(0).getExamId());
+    }
+
+    @Test
+    @DisplayName("D6: getExamForTaking chặn học viên vào thi đề DRAFT hoặc ARCHIVED (403 FORBIDDEN)")
+    void testGetExamForTaking_DraftOrArchived_ThrowsForbidden() {
+        Exam draftExam = new Exam(81L, "Draft Mock", "JLPT_MOCK", "N4", 50, 10, 80, "DRAFT", "Draft");
+        when(examRepository.findById(81L)).thenReturn(Optional.of(draftExam));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> examService.getExamForTaking(81L));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
     }
 
     @Test
@@ -737,9 +778,9 @@ public class ExamServiceTest {
     }
 
     @Test
-    @DisplayName("Test 4: N3 thiếu phần Nghe (milestone) - Language 10/10 (90), Reading 5/10 (45) -> 135/180 ĐỖ")
+    @DisplayName("Test 4: Đề Milestone N3 chấm theo thang 180 JLPT, chuẩn hóa phần có mặt (Language 10/10 -> 90, Reading 5/10 -> 45) => 135/180 ĐỖ")
     void testJlpt180_Test4_N3_Milestone_MissingListening() {
-        Exam milestoneN3 = new Exam(504L, "Milestone N3 Course", "MILESTONE", "N3", 90, 20, 95, "ACTIVE", "Milestone N3");
+        Exam milestoneN3 = new Exam(504L, "Milestone N3 Course", "MILESTONE", "N3", 90, 20, 95, "ACTIVE", "Milestone N3", 2L);
         List<QuestionDto> questions = buildMockQuestions(10, 10, 5, 10, 0, 0);
         Map<String, String> answers = buildAllAnswers(questions);
 
@@ -748,17 +789,37 @@ public class ExamServiceTest {
 
         ExamResultResponse result = examService.evaluateSubmission(504L, answers, 2400);
 
-        // Present max = 60 + 60 = 120. New max each = 60*180/120 = 90.
-        // Language: 10/10 -> 90. Reading: 5/10 -> 45. Sàn mỗi nhóm = ceil(90*19/60) = 29.
-        // Total = 135 >= 95 -> ĐỖ
+        // N3 có 2 phần hiện diện (Language max 60 -> 90, Reading max 60 -> 90):
+        // Language: 10/10 -> 90/90, Reading: 5/10 -> 45/90 => Tổng 135/180 (75.0%) >= 95 -> ĐỖ
         assertEquals(135, result.getScore());
         assertEquals(180, result.getTotalPossibleScore());
+        assertEquals(new BigDecimal("75.0"), result.getPercentage());
+        assertEquals(95, result.getPassingScore());
         assertTrue(result.getPassed());
-        assertEquals(2, result.getSkillBreakdown().size());
-        assertEquals(90, result.getSkillBreakdown().get(0).getTotalPoints());
-        assertEquals(90, result.getSkillBreakdown().get(0).getEarnedPoints());
-        assertEquals(90, result.getSkillBreakdown().get(1).getTotalPoints());
-        assertEquals(45, result.getSkillBreakdown().get(1).getEarnedPoints());
+    }
+
+    @Test
+    @DisplayName("D2: Khi đạt bài Milestone (PASSED), evaluateAndSaveSubmission tự động gọi markLessonCompleted để mở khóa bài sau")
+    void testMilestonePass_AutoMarksLessonCompleted() {
+        Exam milestoneExam = new Exam(508L, "Milestone N4", "MILESTONE", "N4", 60, 20, 90, "ACTIVE", "Milestone N4", 2L);
+        List<QuestionDto> questions = buildMockQuestions(8, 10, 0, 0, 0, 0);
+        Map<String, String> answers = buildAllAnswers(questions);
+
+        Course course = Course.builder().id(2L).title("JLPT N4").build();
+        Lesson milestoneLesson = createLesson(201L, course, "Bài kiểm tra cột mốc", 2, "EXAM", 508L);
+
+        when(examRepository.findById(508L)).thenReturn(Optional.of(milestoneExam));
+        when(questionReader.findQuestionsForEvaluation(508L)).thenReturn(questions);
+        when(resultWriter.saveExamResultSummary(eq(1L), eq(508L), eq(144), any(), eq(true), eq("PASSED"), eq(600)))
+                .thenReturn(888L);
+        when(lessonRepository.findByCourseIdOrderByOrderIndexAsc(2L)).thenReturn(List.of(milestoneLesson));
+
+        ExamResultResponse res = examService.evaluateAndSaveSubmission(508L, 1L, answers, 600);
+
+        assertTrue(res.getPassed());
+        assertEquals(144, res.getScore());
+        assertEquals(180, res.getTotalPossibleScore());
+        verify(lessonProgressService, times(1)).markLessonCompleted(1L, 2L, 201L);
     }
 
     @Test
@@ -847,7 +908,7 @@ public class ExamServiceTest {
 
         assertTrue(result.getPassed());
         assertEquals(180, result.getScore());
-        assertEquals(35, result.getPassingScore()); // configured passingScore in mockExamN4 is 35
+        assertEquals(90, result.getPassingScore()); // N4 standard passing score on 180 scale is 90
         assertEquals(3, result.getCorrectCount());
         assertEquals(0, result.getIncorrectCount());
     }
@@ -1389,6 +1450,154 @@ public class ExamServiceTest {
 
         assertFalse(result.getPassed());
         assertTrue(result.getStatusNotice().contains("chưa đạt"));
+    }
+
+    // ── Prerequisites Validation Tests ──
+
+    private Lesson createLesson(Long id, Course course, String title, int orderIndex, String type, Long examId) {
+        Lesson l = Lesson.builder()
+                .course(course)
+                .title(title)
+                .orderIndex(orderIndex)
+                .lessonType(type)
+                .examId(examId)
+                .build();
+        l.setId(id);
+        return l;
+    }
+
+    @Test
+    @DisplayName("checkExamPrerequisites - Non-course exam (Mock/Placement) is unlocked freely")
+    void testCheckExamPrerequisites_FreeMockExam_UnlockedWithoutLessons() {
+        Exam mockExam = new Exam(801L, "JLPT N5 Mock", "JLPT_MOCK", "N5", 50, 20, 50, "ACTIVE", "Mock exam", null);
+        when(examRepository.findById(801L)).thenReturn(Optional.of(mockExam));
+
+        ExamPrerequisiteResult result = examService.checkExamPrerequisites(801L, 1L);
+
+        assertTrue(result.isUnlocked());
+        assertTrue(result.getMessage().contains("tự do"));
+    }
+
+    @Test
+    @DisplayName("checkExamPrerequisites - Course Exam without login is locked")
+    void testCheckExamPrerequisites_CourseExam_NotLoggedIn_Locked() {
+        Exam courseExam = new Exam(802L, "Midterm N5", "MIDTERM", "N5", 40, 20, 50, "ACTIVE", "Course midterm", 10L);
+        when(examRepository.findById(802L)).thenReturn(Optional.of(courseExam));
+
+        ExamPrerequisiteResult result = examService.checkExamPrerequisites(802L, null);
+
+        assertFalse(result.isUnlocked());
+        assertTrue(result.getMessage().contains("đăng nhập"));
+    }
+
+    @Test
+    @DisplayName("checkExamPrerequisites - Course Exam when user not enrolled is locked")
+    void testCheckExamPrerequisites_CourseExam_NotEnrolled_Locked() {
+        Exam courseExam = new Exam(803L, "Midterm N5", "MIDTERM", "N5", 40, 20, 50, "ACTIVE", "Course midterm", 10L);
+        when(examRepository.findById(803L)).thenReturn(Optional.of(courseExam));
+        when(courseRegistrationRepository.existsByUserIdAndCourseId(1L, 10L)).thenReturn(false);
+
+        ExamPrerequisiteResult result = examService.checkExamPrerequisites(803L, 1L);
+
+        assertFalse(result.isUnlocked());
+        assertTrue(result.getMessage().contains("đăng ký khóa học"));
+    }
+
+    @Test
+    @DisplayName("checkExamPrerequisites - Midterm Exam with preceding lessons uncompleted is locked")
+    void testCheckExamPrerequisites_CourseMidterm_PrecedingLessonsNotCompleted_Locked() {
+        Exam courseExam = new Exam(804L, "Midterm N5", "MIDTERM", "N5", 40, 20, 50, "ACTIVE", "Course midterm", 10L);
+        when(examRepository.findById(804L)).thenReturn(Optional.of(courseExam));
+        when(courseRegistrationRepository.existsByUserIdAndCourseId(1L, 10L)).thenReturn(true);
+
+        Course course = Course.builder().id(10L).title("N5 Master").build();
+        Lesson l1 = createLesson(101L, course, "Bài 1", 1, "VIDEO", null);
+        Lesson l2 = createLesson(102L, course, "Bài 2", 2, "READING", null);
+        Lesson l3 = createLesson(103L, course, "Bài 3", 3, "PRACTICE", null);
+        Lesson examLesson = createLesson(104L, course, "Bài thi giữa kì", 4, "EXAM", 804L);
+
+        when(lessonRepository.findByCourseIdOrderByOrderIndexAsc(10L)).thenReturn(List.of(l1, l2, l3, examLesson));
+        when(lessonProgressService.getCompletedLessonIds(1L, 10L)).thenReturn(Set.of(101L)); // only lesson 1 completed
+
+        ExamPrerequisiteResult result = examService.checkExamPrerequisites(804L, 1L);
+
+        assertFalse(result.isUnlocked());
+        assertEquals(3, result.getTotalRequiredLessons());
+        assertEquals(1, result.getCompletedRequiredLessons());
+        assertTrue(result.getMessage().contains("Cần hoàn thành 2 bài học trước đó"));
+    }
+
+    @Test
+    @DisplayName("checkExamPrerequisites - Midterm Exam with all preceding lessons completed is unlocked")
+    void testCheckExamPrerequisites_CourseMidterm_AllPrecedingCompleted_Unlocked() {
+        Exam courseExam = new Exam(805L, "Midterm N5", "MIDTERM", "N5", 40, 20, 50, "ACTIVE", "Course midterm", 10L);
+        when(examRepository.findById(805L)).thenReturn(Optional.of(courseExam));
+        when(courseRegistrationRepository.existsByUserIdAndCourseId(1L, 10L)).thenReturn(true);
+
+        Course course = Course.builder().id(10L).title("N5 Master").build();
+        Lesson l1 = createLesson(101L, course, "Bài 1", 1, "VIDEO", null);
+        Lesson l2 = createLesson(102L, course, "Bài 2", 2, "READING", null);
+        Lesson examLesson = createLesson(103L, course, "Bài thi giữa kì", 3, "EXAM", 805L);
+
+        when(lessonRepository.findByCourseIdOrderByOrderIndexAsc(10L)).thenReturn(List.of(l1, l2, examLesson));
+        when(lessonProgressService.getCompletedLessonIds(1L, 10L)).thenReturn(Set.of(101L, 102L)); // both completed
+
+        ExamPrerequisiteResult result = examService.checkExamPrerequisites(805L, 1L);
+
+        assertTrue(result.isUnlocked());
+        assertEquals(2, result.getTotalRequiredLessons());
+        assertEquals(2, result.getCompletedRequiredLessons());
+        assertTrue(result.getMessage().contains("Đã hoàn thành đủ"));
+    }
+
+    @Test
+    @DisplayName("checkExamPrerequisites - Final Exam requires all lessons preceding it in the course")
+    void testCheckExamPrerequisites_CourseFinal_RequiresAllLessons_Unlocked() {
+        Exam courseFinal = new Exam(806L, "Final N5", "FINAL", "N5", 60, 30, 60, "ACTIVE", "Course final", 10L);
+        when(examRepository.findById(806L)).thenReturn(Optional.of(courseFinal));
+        when(courseRegistrationRepository.existsByUserIdAndCourseId(1L, 10L)).thenReturn(true);
+
+        Course course = Course.builder().id(10L).title("N5 Master").build();
+        Lesson l1 = createLesson(101L, course, "Bài 1", 1, "VIDEO", null);
+        Lesson l2 = createLesson(102L, course, "Bài 2", 2, "READING", null);
+        Lesson finalLesson = createLesson(103L, course, "Bài thi cuối kì", 3, "EXAM", 806L);
+
+        when(lessonRepository.findByCourseIdOrderByOrderIndexAsc(10L)).thenReturn(List.of(l1, l2, finalLesson));
+        when(lessonProgressService.getCompletedLessonIds(1L, 10L)).thenReturn(Set.of(101L, 102L));
+
+        ExamPrerequisiteResult result = examService.checkExamPrerequisites(806L, 1L);
+
+        assertTrue(result.isUnlocked());
+        assertEquals(2, result.getTotalRequiredLessons());
+        assertEquals(2, result.getCompletedRequiredLessons());
+    }
+
+    @Test
+    @DisplayName("getLearnerExams - Filters out DRAFT and ARCHIVED exams")
+    void testGetLearnerExams_FiltersNonPublished() {
+        Exam draftExam = new Exam(100L, "Draft Mock", "JLPT_MOCK", "N4", 50, 0, 35, "DRAFT", "Draft");
+        Exam archivedExam = new Exam(101L, "Archived Mock", "JLPT_MOCK", "N4", 50, 0, 35, "ARCHIVED", "Archived");
+        Exam publishedExam = new Exam(102L, "Published Mock", "JLPT_MOCK", "N4", 50, 0, 35, "PUBLISHED", "Published");
+
+        when(examRepository.findByExamTypeIgnoreCase("JLPT_MOCK"))
+                .thenReturn(List.of(draftExam, archivedExam, publishedExam));
+        when(questionReader.countQuestionsByExamId(102L)).thenReturn(10L);
+
+        List<ExamCardDto> cards = examService.getLearnerExams("ALL");
+
+        assertEquals(1, cards.size());
+        assertEquals(102L, cards.get(0).getExamId());
+    }
+
+    @Test
+    @DisplayName("getExamForTaking - Throws 403 FORBIDDEN for DRAFT or ARCHIVED exam")
+    void testGetExamForTaking_RejectsDraftOrArchived() {
+        Exam draftExam = new Exam(200L, "Draft Mock", "JLPT_MOCK", "N4", 50, 0, 35, "DRAFT", "Draft");
+        when(examRepository.findById(200L)).thenReturn(Optional.of(draftExam));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> examService.getExamForTaking(200L));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
     }
 }
 

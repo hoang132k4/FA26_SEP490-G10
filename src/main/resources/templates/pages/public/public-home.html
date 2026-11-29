@@ -10,7 +10,7 @@
         <section th:if="${isAuthenticated}" class="card kotoba-card p-4 p-md-5 mb-5 border-0 shadow-sm"
                  style="background: linear-gradient(135deg, #173B57 0%, #244F70 100%); color: #FFFFFF; border-radius: 20px;">
             <div class="row align-items-center mb-4">
-                <div class="col-lg-8">
+                <div class="col-12">
                     <div class="d-flex align-items-center gap-2 mb-2">
                         <span class="badge px-3 py-1 rounded-pill" style="background-color: var(--sakura-accent); color: white; font-weight: 700;">
                             <i class="bi bi-person-check-fill me-1"></i> Không gian học tập cá nhân
@@ -23,11 +23,6 @@
                         Xin chào, <span th:text="${currentUserFullName != null and !currentUserFullName.isBlank() ? currentUserFullName : 'Học viên'}">Học viên</span>! 🌸
                     </h1>
                     <p class="text-white-50 mb-0">Hôm nay bạn muốn học nội dung gì? Chọn nhanh các mục học tập bên dưới để bắt đầu ngay.</p>
-                </div>
-                <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
-                    <a th:href="@{/learning/dashboard}" class="btn btn-light rounded-pill px-4 py-2 fw-semibold shadow-sm">
-                        <i class="bi bi-speedometer2 text-primary me-1"></i> Xem Dashboard đầy đủ
-                    </a>
                 </div>
             </div>
 
@@ -108,16 +103,16 @@
                     </a>
                 </div>
 
-                <!-- 4. Learning Path -->
+                <!-- 4. Learning Schedule -->
                 <div class="col-6 col-lg-3">
-                    <a th:href="@{/learning-path}" class="card p-3 h-100 text-decoration-none border-0 rounded-4 transition-all" style="background-color: #FFFFFF; color: var(--navy-dark);">
+                    <a th:href="@{/learning-schedule}" class="card p-3 h-100 text-decoration-none border-0 rounded-4 transition-all" style="background-color: #FFFFFF; color: var(--navy-dark);">
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px; background-color: #F3EBF9;">
                                 <i class="bi bi-diagram-3 fs-5" style="color: #8E44AD;"></i>
                             </div>
                             <span class="badge bg-light text-muted border rounded-pill px-2 py-0.5" style="font-size: 0.72rem;">Lộ trình</span>
                         </div>
-                        <h6 class="fw-bold mb-1" style="color: var(--navy-dark);">Lộ trình học tập</h6>
+                        <h6 class="fw-bold mb-1" style="color: var(--navy-dark);">Lịch trình học tập</h6>
                         <p class="small text-muted mb-0" style="font-size: 0.8rem;">Theo dõi tiến độ và giai đoạn chinh phục tiếng Nhật</p>
                     </a>
                 </div>
@@ -295,7 +290,7 @@
         <section class="mb-5">
             <div class="d-flex justify-content-between align-items-end mb-4">
                 <div>
-                    <span class="text-uppercase fw-bold small text-muted">Lộ trình học theo cấp độ</span>
+                    <span class="text-uppercase fw-bold small text-muted">Lịch trình học theo cấp độ</span>
                     <h2 class="fw-bold mb-0 text-dark">Chọn Cấp độ JLPT Mục tiêu của Bạn</h2>
                 </div>
                 <a th:href="@{/courses}" class="small text-decoration-none fw-semibold" style="color: var(--steel-blue)">

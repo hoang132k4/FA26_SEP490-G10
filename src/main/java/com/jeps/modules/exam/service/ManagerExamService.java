@@ -17,6 +17,9 @@ import com.jeps.modules.question.repository.QuestionRepository;
 import com.jeps.modules.question.service.QuestionImportService;
 import com.jeps.modules.question.service.QuestionPicker;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import org.hibernate.Session;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -73,8 +76,9 @@ public class ManagerExamService {
     // ── Exam CRUD ──
 
     @Transactional(readOnly = true)
-    public List<Exam> search(String search, String examType, String jlptLevel, String status) {
-        return examRepository.searchForManager(norm(search), norm(examType), norm(jlptLevel), norm(status));
+    public Page<Exam> search(String search, String examType, String jlptLevel, String status, int page) {
+        return examRepository.searchForManager(norm(search), norm(examType), norm(jlptLevel), norm(status),
+                PageRequest.of(Math.max(page, 0), PAGE_SIZE));
     }
 
     @Transactional(readOnly = true)
@@ -84,20 +88,24 @@ public class ManagerExamService {
     }
 
     @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
     public Exam create(ManagerExamForm form) {
         validateDomainValues(form);
         validateSectionCounts(form);
         validatePublishReady(null, form);
         JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
+        int passingScore = jlpt.passingScore();
+        int totalPoints = JlptExamStructure.TOTAL_SCORE;
         Exam exam = new Exam(null, clean(form.getExamTitle()), form.getExamType(), form.getJlptLevel(),
-                jlpt.durationMinutes(), totalQuestions(form), jlpt.passingScore(),
+                jlpt.durationMinutes(), totalQuestions(form), passingScore,
                 form.getStatus(), optional(form.getDescription()));
-        exam.setTotalPoints(JlptExamStructure.TOTAL_SCORE);
+        exam.setTotalPoints(totalPoints);
         applySectionCounts(exam, form);
         return examRepository.save(exam);
     }
 
     @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
     public Exam update(long examId, ManagerExamForm form) {
         validateDomainValues(form);
         validateSectionCounts(form);
@@ -107,11 +115,13 @@ public class ManagerExamService {
         if (levelChanged && examQuestionRepository.countByExamId(examId) > 0) {
             throw new IllegalArgumentException("Không thể đổi cấp độ khi đề thi đã có câu hỏi. Hãy gỡ hết câu hỏi trước.");
         }
-        // Course exams keep their own duration and 100-point scale; only a new level resets them to the JLPT standard.
+        // Duration, passingScore, and totalPoints (180) follow the level's configured JLPT structure for all exam types.
         JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
-        if (levelChanged || exam.getDurationMinutes() == null) exam.setDurationMinutes(jlpt.durationMinutes());
-        if (levelChanged || exam.getTotalPoints() == null) exam.setTotalPoints(JlptExamStructure.TOTAL_SCORE);
-        if (levelChanged || exam.getPassingScore() == null) exam.setPassingScore(jlpt.passingScore());
+        exam.setDurationMinutes(jlpt.durationMinutes());
+        exam.setTotalPoints(JlptExamStructure.TOTAL_SCORE);
+        if (levelChanged || exam.getPassingScore() == null) {
+            exam.setPassingScore(jlpt.passingScore());
+        }
         exam.setExamTitle(clean(form.getExamTitle()));
         exam.setExamType(form.getExamType());
         exam.setJlptLevel(form.getJlptLevel());
@@ -123,6 +133,7 @@ public class ManagerExamService {
     }
 
     @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
     public int bulkUpdateStatus(List<Long> ids, String newStatus) {
         if (ids == null || ids.isEmpty()) {
             throw new IllegalArgumentException("Vui lòng chọn ít nhất một đề thi.");
@@ -167,9 +178,14 @@ public class ManagerExamService {
                 Arrays.stream(ExamStatusEnum.values()).map(Enum::name).toList());
     }
 
+    /** Number of exams per upper-cased exam type, read in one query. */
     @Transactional(readOnly = true)
-    public long countByType(String examType) {
-        return examRepository.countByExamTypeIgnoreCase(examType);
+    public Map<String, Long> countsByType() {
+        Map<String, Long> counts = new HashMap<>();
+        for (Object[] row : examRepository.countPerType()) {
+            counts.put((String) row[0], ((Number) row[1]).longValue());
+        }
+        return counts;
     }
 
     public ManagerExamForm newForm() {
@@ -208,11 +224,19 @@ public class ManagerExamService {
 
     @Transactional(readOnly = true)
     public List<SectionProgress> sectionProgress(long examId) {
-        Exam exam = findById(examId);
+        return sectionProgress(findById(examId));
+    }
+
+    /** Linked counts of all sections come from one grouped query. */
+    @Transactional(readOnly = true)
+    public List<SectionProgress> sectionProgress(Exam exam) {
+        Map<String, Long> linked = new HashMap<>();
+        for (Object[] row : examQuestionRepository.countPerSection(exam.getExamId())) {
+            linked.put((String) row[0], ((Number) row[1]).longValue());
+        }
         return SECTIONS.stream()
                 .map(section -> new SectionProgress(section, SECTION_LABELS.get(section),
-                        examQuestionRepository.countByExamIdAndSection(examId, section),
-                        requiredQuestions(exam, section)))
+                        linked.getOrDefault(section, 0L), requiredQuestions(exam, section)))
                 .toList();
     }
 
@@ -238,6 +262,9 @@ public class ManagerExamService {
 
     public static final int PAGE_SIZE = 20;
 
+    /** A full JLPT exam has at most 107 questions; batching sends their inserts in a few round trips. */
+    public static final int INSERT_BATCH_SIZE = 50;
+
     @Transactional(readOnly = true)
     public Page<Question> findAvailableQuestions(long examId, String jlptLevel, String skillType, int page) {
         return questionRepository.findAvailableForExam(examId, norm(jlptLevel), norm(skillType),
@@ -246,6 +273,7 @@ public class ManagerExamService {
 
     /** Gắn câu hỏi vào đề; mỗi phần không được vượt số câu đã cấu hình. */
     @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
     public void addQuestionsToExam(long examId, ExamQuestionForm form) {
         Exam exam = findById(examId);
         if (form.getQuestionIds() == null || form.getQuestionIds().isEmpty()) {
@@ -304,7 +332,7 @@ public class ManagerExamService {
                         .points(1)
                         .build());
             }
-            examQuestionRepository.saveAll(links);
+            saveLinks(links);
         }
     }
 
@@ -321,17 +349,26 @@ public class ManagerExamService {
             throw new IllegalArgumentException("Danh sách câu hỏi của phần này đã thay đổi. Hãy tải lại trang rồi kéo thả lại.");
         }
         // Two passes so no intermediate row breaks CHECK(order_index > 0) or UNIQUE(exam_id, section, order_index):
-        // first park every row above the current max, then write the final 1..n.
+        // first park every row above the current max, then write the final 1..n. Each pass is one statement.
         int offset = current.stream().mapToInt(ExamQuestion::getOrderIndex).max().orElse(0);
-        String sql = "UPDATE exam_questions SET order_index = ? WHERE exam_id = ? AND question_id = ?";
+        writeSectionOrder(examId, section, orderedQuestionIds, offset);
+        writeSectionOrder(examId, section, orderedQuestionIds, 0);
+    }
+
+    /** The ids were checked to be exactly the section's questions, so the CASE covers every updated row. */
+    private void writeSectionOrder(long examId, String section, List<Long> orderedQuestionIds, int offset) {
+        StringBuilder sql = new StringBuilder("UPDATE exam_questions SET order_index = CASE question_id");
+        for (int i = 0; i < orderedQuestionIds.size(); i++) sql.append(" WHEN ? THEN CAST(? AS INTEGER)");
+        sql.append(" END WHERE exam_id = ? AND section = ?");
+        Query query = entityManager.createNativeQuery(sql.toString());
+        int position = 1;
         for (int i = 0; i < orderedQuestionIds.size(); i++) {
-            entityManager.createNativeQuery(sql).setParameter(1, offset + i + 1).setParameter(2, examId)
-                    .setParameter(3, orderedQuestionIds.get(i)).executeUpdate();
+            query.setParameter(position++, orderedQuestionIds.get(i));
+            query.setParameter(position++, offset + i + 1);
         }
-        for (int i = 0; i < orderedQuestionIds.size(); i++) {
-            entityManager.createNativeQuery(sql).setParameter(1, i + 1).setParameter(2, examId)
-                    .setParameter(3, orderedQuestionIds.get(i)).executeUpdate();
-        }
+        query.setParameter(position++, examId);
+        query.setParameter(position, section);
+        query.executeUpdate();
     }
 
     /** Preview: chọn câu ngẫu nhiên nhưng chưa lưu. */
@@ -369,6 +406,7 @@ public class ManagerExamService {
 
     /** Lưu kết quả preview đã xác nhận. */
     @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
     public int confirmGenerate(long examId, GeneratePreview preview) {
         Exam exam = findById(examId);
         requireDraft(exam);
@@ -397,9 +435,14 @@ public class ManagerExamService {
                         .points(1)
                         .build());
             }
-            examQuestionRepository.saveAll(links);
+            saveLinks(links);
         });
         return preview.totalAdded();
+    }
+
+    private void saveLinks(List<ExamQuestion> links) {
+        entityManager.unwrap(Session.class).setJdbcBatchSize(INSERT_BATCH_SIZE);
+        examQuestionRepository.saveAll(links);
     }
 
     private static final String STALE_PREVIEW =
@@ -525,6 +568,7 @@ public class ManagerExamService {
     }
 
     @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
     public void removeQuestionFromExam(long examId, long questionId) {
         ExamQuestionId eqId = new ExamQuestionId(examId, questionId);
         if (!examQuestionRepository.existsById(eqId)) {

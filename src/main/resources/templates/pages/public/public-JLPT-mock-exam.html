@@ -1,5 +1,5 @@
 <div th:replace="~{layouts/public-layout :: html(
-    pageTitle='JLPT Mock Exam',
+    pageTitle='Đề thi thử JLPT - Kotoba JEPS',
     content=~{::#mainContent}
 )}">
     <div id="mainContent">
@@ -7,13 +7,39 @@
             <div class="row align-items-center g-3">
                 <div class="col-lg-8">
                     <span class="text-uppercase fw-bold small text-muted">Luyện tập theo cấp độ</span>
-                    <h1 class="fw-bold mb-2">JLPT Mock Exam</h1>
+                    <h1 class="fw-bold mb-2">Đề thi thử JLPT</h1>
                     <p class="text-muted mb-0">Xem các đề thi thử được công bố từ hệ thống.</p>
                 </div>
                 <div class="col-lg-4 text-lg-end">
                     <span class="badge rounded-pill px-3 py-2" style="background-color: #EBF4FA; color: var(--navy-dark);">
                         <i class="bi bi-unlock me-1"></i> Xem công khai
                     </span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Thanh lọc cố định theo cấp độ JLPT (N5, N4, N3, N2, N1) -->
+        <section th:if="${exam == null}" class="card kotoba-card p-3 mb-4 border-0 shadow-sm" aria-label="Lọc đề thi thử theo cấp độ JLPT">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small fw-bold text-muted me-1 text-nowrap">
+                        <i class="bi bi-funnel me-1"></i>Cấp độ JLPT:
+                    </span>
+                    <a th:href="@{/mock-exam}"
+                       class="btn btn-sm rounded-pill px-3 py-1.5 fw-semibold text-nowrap transition-all"
+                       th:classappend="${activeLevel == null or activeLevel == 'ALL'} ? 'btn-steel shadow-sm text-white' : 'btn-light border bg-white text-dark'">
+                        <i class="bi bi-grid-fill me-1"></i> Tất cả
+                    </a>
+                    <a th:each="lvl : ${ {'N5', 'N4', 'N3', 'N2', 'N1'} }"
+                       th:href="@{/mock-exam(level=${lvl})}"
+                       class="btn btn-sm rounded-pill px-3 py-1.5 fw-semibold text-nowrap transition-all"
+                       th:classappend="${activeLevel == lvl} ? 'btn-steel shadow-sm text-white' : 'btn-light border bg-white text-dark'"
+                       th:text="${lvl}">
+                        N5
+                    </a>
+                </div>
+                <div class="small text-muted fw-medium text-nowrap">
+                    Hiển thị <strong th:text="${totalMockExams != null ? totalMockExams : mockExams.size()}">0</strong> đề thi phù hợp
                 </div>
             </div>
         </section>
@@ -25,68 +51,115 @@
                     <h2 class="fw-bold mb-2 text-dark" th:text="${exam.examTitle}">Đề thi thử JLPT N3 – Chiến lược bứt phá</h2>
                     <p class="text-muted mb-0 small" th:if="${exam.description != null}" th:text="${exam.description}">Mô tả đề thi...</p>
                 </div>
-                <a th:href="@{/mock-exam}" class="btn btn-white border rounded-pill px-4 py-2 fw-medium text-dark shadow-sm bg-white" style="font-size: 0.9rem;">Back to JLPT Mock Exam</a>
+                <a th:href="@{/mock-exam}" class="btn btn-white border rounded-pill px-4 py-2 fw-medium text-dark shadow-sm bg-white" style="font-size: 0.9rem;">Quay lại danh sách đề thi</a>
             </div>
             <div class="row g-3">
                 <div class="col-sm-6 col-lg-3">
                     <div class="p-3 rounded-3 h-100" style="background-color: #F8FAFC; border: 1px solid #F1F5F9;">
-                        <span class="small text-muted d-block mb-1">JLPT level</span>
-                        <strong class="fs-4 fw-bold text-dark" th:text="${exam.jlptLevel != null ? exam.jlptLevel : 'N/A'}">N3</strong>
+                        <span class="small text-muted d-block mb-1">Cấp độ JLPT</span>
+                        <strong class="fs-4 fw-bold text-dark" th:text="${exam.jlptLevel != null ? exam.jlptLevel : 'Chưa xác định'}">N3</strong>
                     </div>
                 </div>
                 <div class="col-sm-6 col-lg-3">
                     <div class="p-3 rounded-3 h-100" style="background-color: #F8FAFC; border: 1px solid #F1F5F9;">
-                        <span class="small text-muted d-block mb-1">Duration</span>
-                        <strong class="fs-4 fw-bold text-dark" th:text="${exam.durationMinutes != null ? exam.durationMinutes + ' minutes' : '--'}">70 minutes</strong>
+                        <span class="small text-muted d-block mb-1">Thời lượng</span>
+                        <strong class="fs-4 fw-bold text-dark" th:text="${exam.durationMinutes != null ? exam.durationMinutes + ' phút' : '--'}">70 phút</strong>
                     </div>
                 </div>
                 <div class="col-sm-6 col-lg-3">
                     <div class="p-3 rounded-3 h-100" style="background-color: #F8FAFC; border: 1px solid #F1F5F9;">
-                        <span class="small text-muted d-block mb-1">Questions</span>
+                        <span class="small text-muted d-block mb-1">Số câu hỏi</span>
                         <strong class="fs-4 fw-bold text-dark" th:text="${exam.totalQuestions != null ? exam.totalQuestions : '0'}">0</strong>
                     </div>
                 </div>
                 <div class="col-sm-6 col-lg-3">
                     <div class="p-3 rounded-3 h-100" style="background-color: #F8FAFC; border: 1px solid #F1F5F9;">
-                        <span class="small text-muted d-block mb-1">Passing score</span>
-                        <strong class="fs-4 fw-bold text-dark" th:text="${exam.passingScore != null ? exam.passingScore : '0'}">35</strong>
+                        <span class="small text-muted d-block mb-1">Điểm chuẩn</span>
+                        <strong class="fs-4 fw-bold text-dark" th:text="${(exam.passingScore != null ? exam.passingScore : 0) + ' / 180 điểm'}">90 / 180 điểm</strong>
                     </div>
                 </div>
             </div>
             <a th:href="@{/exams/{id}/start(id=${exam.examId})}" class="btn rounded-pill w-100 py-3 fw-bold text-white shadow-sm mt-4 text-center d-block text-decoration-none" style="background-color: #173B57; font-size: 1.05rem;">
-                <span th:if="${isAuthenticated}">Start exam &rarr;</span>
-                <span th:unless="${isAuthenticated}">Register to take the test &rarr;</span>
+                <span th:if="${isAuthenticated}">Bắt đầu làm bài &rarr;</span>
+                <span th:unless="${isAuthenticated}">Đăng ký để làm bài thi &rarr;</span>
             </a>
         </section>
 
-        <section th:if="${exam == null and !mockExams.isEmpty()}" class="row g-3 mb-4">
-            <div th:each="mockExam : ${mockExams}" class="col-md-6 col-xl-4">
-                <article class="card kotoba-card h-100 p-4">
-                    <div class="d-flex align-items-start justify-content-between mb-3">
-                        <div>
-                            <span class="badge rounded-pill mb-2" style="background-color: #EBF4FA; color: var(--navy-dark);"
-                                  th:if="${mockExam.jlptLevel != null}" th:text="${mockExam.jlptLevel}">N5</span>
-                            <h2 class="h4 fw-bold mb-0" th:text="${mockExam.examTitle}">Exam title</h2>
+        <!-- Danh sách đề thi thử JLPT: cố định 3 bài / 1 hàng (col-lg-4) -->
+        <section th:if="${exam == null and !mockExams.isEmpty()}" class="row g-4 mb-4">
+            <div th:each="mockExam : ${mockExams}" class="col-12 col-md-6 col-lg-4 mock-exam-card-item">
+                <article class="card kotoba-card h-100 p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex align-items-start justify-content-between mb-3">
+                            <div>
+                                <span class="badge rounded-pill mb-2" style="background-color: #EBF4FA; color: var(--navy-dark);"
+                                      th:if="${mockExam.jlptLevel != null}" th:text="${mockExam.jlptLevel}">N5</span>
+                                <h2 class="h4 fw-bold mb-0" th:text="${mockExam.examTitle}">Tên đề thi</h2>
+                            </div>
+                            <i class="bi bi-pencil-square fs-3" style="color: var(--steel-blue);"></i>
                         </div>
-                        <i class="bi bi-pencil-square fs-3" style="color: var(--steel-blue);"></i>
+                        <p class="text-muted" th:if="${mockExam.description != null}" th:text="${mockExam.description}"></p>
                     </div>
-                    <p class="text-muted flex-grow-1" th:if="${mockExam.description != null}" th:text="${mockExam.description}"></p>
-                    <div class="small text-muted mb-3">
-                        <span th:if="${mockExam.durationMinutes != null}" th:text="${mockExam.durationMinutes + ' minutes'}"></span>
-                        <span th:if="${mockExam.durationMinutes != null and mockExam.totalQuestions != null}"> &bull; </span>
-                        <span th:if="${mockExam.totalQuestions != null}" th:text="${mockExam.totalQuestions + ' questions'}"></span>
+                    <div>
+                        <div class="small text-muted mb-3">
+                            <span th:if="${mockExam.durationMinutes != null}" th:text="${mockExam.durationMinutes + ' phút'}"></span>
+                            <span th:if="${mockExam.durationMinutes != null and mockExam.totalQuestions != null}"> &bull; </span>
+                            <span th:if="${mockExam.totalQuestions != null}" th:text="${mockExam.totalQuestions + ' câu hỏi'}"></span>
+                        </div>
+                        <a class="btn btn-steel-outline w-100" th:href="@{/mock-exam/{id}(id=${mockExam.examId})}">
+                            Xem chi tiết đề thi <i class="bi bi-arrow-right ms-1"></i>
+                        </a>
                     </div>
-                    <a class="btn btn-steel-outline w-100" th:href="@{/mock-exam/{id}(id=${mockExam.examId})}">
-                        View exam details <i class="bi bi-arrow-right ms-1"></i>
-                    </a>
                 </article>
             </div>
         </section>
 
+        <!-- Thanh phân trang đề thi thử JLPT -->
+        <div th:if="${exam == null and !mockExams.isEmpty()}"
+             class="card kotoba-card p-3 mb-4 border-0 shadow-sm d-flex flex-wrap flex-row justify-content-between align-items-center gap-2">
+            <div class="text-muted small">
+                Hiển thị <strong th:text="${fromExamIndex != null ? fromExamIndex : 1}">1</strong>
+                &ndash; <strong th:text="${toExamIndex != null ? toExamIndex : mockExams.size()}">2</strong>
+                trong tổng số <strong th:text="${totalMockExams != null ? totalMockExams : mockExams.size()}">2</strong> đề thi
+            </div>
+            <nav aria-label="Phân trang đề thi thử JLPT" th:if="${totalPages != null and totalPages >= 1}">
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item" th:classappend="${currentPage == null or currentPage <= 1} ? 'disabled'">
+                        <a class="page-link"
+                           th:href="@{/mock-exam(level=${activeLevel != null and activeLevel != 'ALL' ? activeLevel : null}, page=${(currentPage != null ? currentPage : 1) - 1})}"
+                           aria-label="Trang trước">&laquo;</a>
+                    </li>
+                    <li class="page-item"
+                        th:each="p : ${#numbers.sequence(1, totalPages != null ? totalPages : 1)}"
+                        th:classappend="${p == (currentPage != null ? currentPage : 1)} ? 'active'">
+                        <a class="page-link"
+                           th:href="@{/mock-exam(level=${activeLevel != null and activeLevel != 'ALL' ? activeLevel : null}, page=${p})}"
+                           th:text="${p}">1</a>
+                    </li>
+                    <li class="page-item" th:classappend="${currentPage == null or currentPage >= totalPages} ? 'disabled'">
+                        <a class="page-link"
+                           th:href="@{/mock-exam(level=${activeLevel != null and activeLevel != 'ALL' ? activeLevel : null}, page=${(currentPage != null ? currentPage : 1) + 1})}"
+                           aria-label="Trang sau">&raquo;</a>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+
         <div th:if="${exam == null and mockExams.isEmpty()}" class="card kotoba-card text-center p-5">
             <i class="bi bi-journal-x fs-1 text-muted mb-3"></i>
-            <h2 class="h4 fw-bold">No JLPT mock exams are available</h2>
-            <p class="text-muted mb-0">There are currently no JLPT mock exam records in the database.</p>
+            <h2 class="h4 fw-bold">
+                <span th:if="${activeLevel == null or activeLevel == 'ALL'}">Hiện chưa có đề thi thử JLPT nào</span>
+                <span th:if="${activeLevel != null and activeLevel != 'ALL'}" th:text="'Hiện chưa có đề thi thử JLPT cấp độ ' + ${activeLevel}">Hiện chưa có đề thi thử JLPT</span>
+            </h2>
+            <p class="text-muted mb-3">
+                <span th:if="${activeLevel == null or activeLevel == 'ALL'}">Hệ thống hiện chưa có đề thi thử JLPT nào được công bố.</span>
+                <span th:if="${activeLevel != null and activeLevel != 'ALL'}">Bạn có thể chọn cấp độ khác hoặc xem tất cả các đề thi thử hiện có.</span>
+            </p>
+            <div th:if="${activeLevel != null and activeLevel != 'ALL'}">
+                <a th:href="@{/mock-exam}" class="btn btn-steel-outline rounded-pill px-4">
+                    <i class="bi bi-arrow-left me-1"></i> Xem tất cả đề thi thử JLPT
+                </a>
+            </div>
         </div>
     </div>
 </div>

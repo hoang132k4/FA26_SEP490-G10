@@ -7,10 +7,12 @@ import com.jeps.modules.auth.dto.ResetPasswordRequest;
 import com.jeps.modules.auth.dto.RegisterRequest;
 import com.jeps.modules.auth.exception.DuplicateEmailException;
 import com.jeps.modules.auth.exception.DuplicatePhoneException;
+import com.jeps.modules.auth.security.AuthRedirectTarget;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.auth.service.ChangePasswordService;
 import com.jeps.modules.auth.service.PasswordResetService;
 import com.jeps.modules.auth.service.RegisterService;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,7 +42,14 @@ public class AuthController {
             @RequestParam(name = "disabled", required = false) String disabled,
             @RequestParam(name = "unverified", required = false) String unverified,
             @RequestParam(name = "emailVerified", required = false) String emailVerified,
+            @RequestParam(name = "continue", required = false) String continuePath,
+            HttpSession session,
             Model model) {
+
+        String validatedContinuePath = rememberContinuePath(continuePath, session);
+        if (validatedContinuePath != null) {
+            model.addAttribute("continuePath", validatedContinuePath);
+        }
 
         if (error != null) {
             if ("email_conflict".equalsIgnoreCase(error)) {
@@ -76,7 +85,14 @@ public class AuthController {
     }
 
     @GetMapping("/register")
-    public String registerPage(Model model) {
+    public String registerPage(
+            @RequestParam(name = "continue", required = false) String continuePath,
+            HttpSession session,
+            Model model) {
+        String validatedContinuePath = rememberContinuePath(continuePath, session);
+        if (validatedContinuePath != null) {
+            model.addAttribute("continuePath", validatedContinuePath);
+        }
         if (!model.containsAttribute("registerRequest")) {
             model.addAttribute("registerRequest", new RegisterRequest());
         }
@@ -87,8 +103,15 @@ public class AuthController {
     public String handleRegister(
             @Valid @ModelAttribute("registerRequest") RegisterRequest request,
             BindingResult bindingResult,
+            @RequestParam(name = "continue", required = false) String continuePath,
+            HttpSession session,
             Model model,
             RedirectAttributes redirectAttributes) {
+
+        String validatedContinuePath = rememberContinuePath(continuePath, session);
+        if (validatedContinuePath != null) {
+            model.addAttribute("continuePath", validatedContinuePath);
+        }
 
         // A2: Additional check for spaces or trimmed name length
         if (request.getFullName() != null) {
@@ -283,7 +306,7 @@ public class AuthController {
     }
 
     @GetMapping("/complete-profile")
-    public String completeProfilePage(Model model, Principal principal) {
+    public String completeProfilePage(Model model, Principal principal, HttpSession session) {
         if (principal == null) {
             return "redirect:/auth/login";
         }
@@ -294,7 +317,7 @@ public class AuthController {
 
         // If phone already completed, forward to homepage
         if (user.getPhone() != null && !user.getPhone().isBlank()) {
-            return "redirect:/";
+            return redirectAfterAuthentication(session);
         }
 
         if (!model.containsAttribute("completeProfileRequest")) {
@@ -313,6 +336,7 @@ public class AuthController {
             @Valid @ModelAttribute("completeProfileRequest") CompleteProfileRequest request,
             BindingResult bindingResult,
             Principal principal,
+            HttpSession session,
             Model model,
             RedirectAttributes redirectAttributes) {
 
@@ -346,6 +370,36 @@ public class AuthController {
 
         log.info("Profile completed for Google user: {} with phone: {}", user.getEmail(), user.getPhone());
         redirectAttributes.addFlashAttribute("successMessage", "Cập nhật hồ sơ thành công! Chào mừng bạn đến với JEPS.");
-        return "redirect:/";
+        return redirectAfterAuthentication(session);
+    }
+
+    private String rememberContinuePath(String requestedPath, HttpSession session) {
+        String validatedRequestedPath = AuthRedirectTarget.validate(requestedPath);
+        if (requestedPath != null) {
+            if (session != null) {
+                if (validatedRequestedPath == null) {
+                    session.removeAttribute(AuthRedirectTarget.SESSION_ATTRIBUTE);
+                } else {
+                    session.setAttribute(AuthRedirectTarget.SESSION_ATTRIBUTE, validatedRequestedPath);
+                }
+            }
+            return validatedRequestedPath;
+        }
+        if (session == null) {
+            return null;
+        }
+        Object storedPath = session.getAttribute(AuthRedirectTarget.SESSION_ATTRIBUTE);
+        String validatedStoredPath = storedPath instanceof String path ? AuthRedirectTarget.validate(path) : null;
+        if (storedPath != null && validatedStoredPath == null) {
+            session.removeAttribute(AuthRedirectTarget.SESSION_ATTRIBUTE);
+        }
+        return validatedStoredPath;
+    }
+
+    private String redirectAfterAuthentication(HttpSession session) {
+        Object storedPath = session.getAttribute(AuthRedirectTarget.SESSION_ATTRIBUTE);
+        session.removeAttribute(AuthRedirectTarget.SESSION_ATTRIBUTE);
+        String target = storedPath instanceof String path ? AuthRedirectTarget.validate(path) : null;
+        return "redirect:" + (target != null ? target : "/");
     }
 }

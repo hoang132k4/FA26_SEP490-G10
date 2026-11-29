@@ -3,6 +3,7 @@ package com.jeps.modules.course.service.impl;
 import com.jeps.modules.course.dto.ExamRecommendationDto;
 import com.jeps.modules.course.dto.RecommendedCourseItem;
 import com.jeps.modules.course.entity.Course;
+import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.service.CourseRecommendationService;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 @Slf4j
@@ -46,14 +48,28 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
 
         List<RecommendedCourseItem> items = new ArrayList<>();
 
+        // Fetch enrolled course IDs once instead of querying DB in a loop
+        java.util.Set<Long> enrolledCourseIds = new java.util.HashSet<>();
+        if (userId != null) {
+            List<com.jeps.modules.course.entity.CourseRegistration> userRegs = registrationRepository.findByUserIdWithCourse(userId);
+            for (var r : userRegs) {
+                String status = r.getStatus();
+                boolean eligible = CourseRegistration.STATUS_ACTIVE.equalsIgnoreCase(status)
+                        || CourseRegistration.STATUS_COMPLETED.equalsIgnoreCase(status);
+                if (r.getCourse() != null && eligible) {
+                    enrolledCourseIds.add(r.getCourse().getId());
+                }
+            }
+        }
+
         // 1. Primary Recommendation: Target Level Course
         List<Course> targetCourses = courseRepository.findByLevelAndStatus(targetLevel, "PUBLISHED");
         for (Course c : targetCourses) {
-            boolean enrolled = userId != null && registrationRepository.existsByUserIdAndCourseId(userId, c.getId());
+            boolean enrolled = enrolledCourseIds.contains(c.getId());
             items.add(RecommendedCourseItem.builder()
                     .course(c)
                     .matchPercentage(98)
-                    .matchReason("Phù hợp 100% với mục tiêu đỗ JLPT " + targetLevel + " trong lộ trình học tập của bạn.")
+                    .matchReason("Phù hợp 100% với mục tiêu đỗ JLPT " + targetLevel + " trong lịch trình học tập của bạn.")
                     .tag("Mục tiêu trọng tâm")
                     .isEnrolled(enrolled)
                     .build());
@@ -63,7 +79,7 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
         if (!currentLevel.equalsIgnoreCase(targetLevel)) {
             List<Course> currentCourses = courseRepository.findByLevelAndStatus(currentLevel, "PUBLISHED");
             for (Course c : currentCourses) {
-                boolean enrolled = userId != null && registrationRepository.existsByUserIdAndCourseId(userId, c.getId());
+                boolean enrolled = enrolledCourseIds.contains(c.getId());
                 items.add(RecommendedCourseItem.builder()
                         .course(c)
                         .matchPercentage(92)
@@ -78,7 +94,7 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
         if (items.isEmpty()) {
             List<Course> all = courseRepository.findByStatusOrderByCreatedAtDesc("PUBLISHED");
             for (Course c : all) {
-                boolean enrolled = userId != null && registrationRepository.existsByUserIdAndCourseId(userId, c.getId());
+                boolean enrolled = enrolledCourseIds.contains(c.getId());
                 items.add(RecommendedCourseItem.builder()
                         .course(c)
                         .matchPercentage(85)
@@ -95,11 +111,7 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
 
     @Override
     public List<Course> getOtherAvailableCourses(Long userId) {
-        List<Course> all = courseRepository.findByStatusOrderByCreatedAtDesc("PUBLISHED");
-        if (userId == null) {
-            return all;
-        }
-        return all;
+        return courseRepository.findByStatusOrderByCreatedAtDesc("PUBLISHED");
     }
 
     @Override
@@ -184,7 +196,8 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
         }
         if (primaryCourse != null) {
             addedCourseIds.add(primaryCourse.getId());
-            boolean enrolled = userId != null && registrationRepository.existsByUserIdAndCourseId(userId, primaryCourse.getId());
+            boolean enrolled = userId != null
+                    && registrationRepository.existsEligibleByUserIdAndCourseId(userId, primaryCourse.getId());
             String reason = percentage >= 60 
                     ? "Khóa học mục tiêu trọng tâm giúp bạn chinh phục JLPT " + primaryRecommendedLevel + " theo lộ trình chuẩn."
                     : "Củng cố toàn diện nền móng kiến thức " + primaryRecommendedLevel + " trước khi tiến lên cấp độ cao hơn.";
@@ -197,25 +210,87 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
                     .build());
         }
 
-        // Tier 2: Skill-gap Course (khắc phục kỹ năng yếu nhất)
-        Course skillGapCourse = findSkillGapCourse(allPublished, primaryRecommendedLevel, assignedLevel, weakestSkill, addedCourseIds);
-        if (skillGapCourse != null) {
-            addedCourseIds.add(skillGapCourse.getId());
-            boolean enrolled = userId != null && registrationRepository.existsByUserIdAndCourseId(userId, skillGapCourse.getId());
-            recommendations.add(RecommendedCourseItem.builder()
-                    .course(skillGapCourse)
-                    .matchPercentage(88)
-                    .matchReason("Tập trung bồi dưỡng chuyên sâu kỹ năng " + weakestSkill + " để không bị điểm liệt và cân bằng năng lực.")
-                    .tag("Khắc phục điểm yếu")
-                    .isEnrolled(enrolled)
-                    .build());
+        // Tier 2: Skill-gap Courses (chuyên sâu theo từng kỹ năng yếu thực tế từ bài đánh giá đầu vào)
+        List<ExamResultResponse.SkillScoreDto> assessedSkills = new ArrayList<>();
+        if (examResult.getCanonicalSkills() != null && !examResult.getCanonicalSkills().isEmpty()) {
+            assessedSkills.addAll(examResult.getCanonicalSkills());
+        } else if (examResult.getSkillBreakdown() != null) {
+            assessedSkills.addAll(examResult.getSkillBreakdown());
         }
 
-        // Tier 3: Practice / Exam-prep Course (Luyện đề thực chiến)
+        List<ExamResultResponse.SkillScoreDto> weakSkills = assessedSkills.stream()
+                .filter(s -> s.getTotalQuestions() > 0 && !"NOT_ASSESSED".equalsIgnoreCase(s.getStatus()))
+                .filter(s -> Boolean.TRUE.equals(s.getBelowMinimum()) || (s.getPercentage() != null && s.getPercentage().doubleValue() < 65.0))
+                .sorted(Comparator.comparing(s -> s.getPercentage() != null ? s.getPercentage().doubleValue() : 100.0))
+                .toList();
+
+        int skillRecAdded = 0;
+        for (var ws : weakSkills) {
+            if (skillRecAdded >= 2) break;
+            String sLabel = ws.getSkillName() != null && !ws.getSkillName().isBlank() ? ws.getSkillName() : ws.getSkillGroup();
+            Course gapCourse = findSkillGapCourse(allPublished, primaryRecommendedLevel, assignedLevel, sLabel, addedCourseIds);
+            if (gapCourse != null) {
+                addedCourseIds.add(gapCourse.getId());
+                boolean enrolled = userId != null
+                        && registrationRepository.existsEligibleByUserIdAndCourseId(userId, gapCourse.getId());
+                String pctText = ws.getPercentage() != null ? ws.getPercentage().intValue() + "%" : "thấp";
+                recommendations.add(RecommendedCourseItem.builder()
+                        .course(gapCourse)
+                        .matchPercentage(89 - skillRecAdded * 2)
+                        .matchReason("Kỹ năng " + sLabel + " trong bài đầu vào chỉ đạt " + pctText + ". Khóa chuyên sâu này giúp bù đắp trực tiếp lỗ hổng trước khi học lên cao.")
+                        .tag("Chuyên sâu " + sLabel)
+                        .isEnrolled(enrolled)
+                        .build());
+                skillRecAdded++;
+            }
+        }
+        if (skillRecAdded == 0) {
+            Course skillGapCourse = findSkillGapCourse(allPublished, primaryRecommendedLevel, assignedLevel, weakestSkill, addedCourseIds);
+            if (skillGapCourse != null) {
+                addedCourseIds.add(skillGapCourse.getId());
+                boolean enrolled = userId != null
+                        && registrationRepository.existsEligibleByUserIdAndCourseId(userId, skillGapCourse.getId());
+                recommendations.add(RecommendedCourseItem.builder()
+                        .course(skillGapCourse)
+                        .matchPercentage(88)
+                        .matchReason("Tập trung bồi dưỡng chuyên sâu kỹ năng " + weakestSkill + " để không bị điểm liệt và cân bằng năng lực.")
+                        .tag("Khắc phục điểm yếu")
+                        .isEnrolled(enrolled)
+                        .build());
+            }
+        }
+
+        // Tier 3: Progression (từ cơ bản tới nâng cao) hoặc Luyện đề thực chiến
+        if (percentage >= 80) {
+            String nextLvl = switch (targetLevel) {
+                case "N5" -> "N4";
+                case "N4" -> "N3";
+                case "N3" -> "N2";
+                case "N2" -> "N1";
+                default -> null;
+            };
+            if (nextLvl != null) {
+                Course nextStepCourse = findBestCourseForLevel(allPublished, nextLvl, addedCourseIds);
+                if (nextStepCourse != null) {
+                    addedCourseIds.add(nextStepCourse.getId());
+                    boolean enrolled = userId != null
+                            && registrationRepository.existsEligibleByUserIdAndCourseId(userId, nextStepCourse.getId());
+                    recommendations.add(RecommendedCourseItem.builder()
+                            .course(nextStepCourse)
+                            .matchPercentage(87)
+                            .matchReason("Bạn đạt kết quả xuất sắc (" + percentage + "%). Sau khi hoàn thành " + targetLevel + ", đây là bước nâng cao tiếp theo lên " + nextLvl + ".")
+                            .tag("Lộ trình nâng cao")
+                            .isEnrolled(enrolled)
+                            .build());
+                }
+            }
+        }
+
         Course practiceCourse = findPracticeCourse(allPublished, primaryRecommendedLevel, targetLevel, addedCourseIds);
         if (practiceCourse != null) {
             addedCourseIds.add(practiceCourse.getId());
-            boolean enrolled = userId != null && registrationRepository.existsByUserIdAndCourseId(userId, practiceCourse.getId());
+            boolean enrolled = userId != null
+                    && registrationRepository.existsEligibleByUserIdAndCourseId(userId, practiceCourse.getId());
             recommendations.add(RecommendedCourseItem.builder()
                     .course(practiceCourse)
                     .matchPercentage(85)
@@ -231,7 +306,8 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
                 if (!addedCourseIds.contains(c.getId())) {
                     if (targetLevel.equalsIgnoreCase(c.getLevel()) || assignedLevel.equalsIgnoreCase(c.getLevel())) {
                         addedCourseIds.add(c.getId());
-                        boolean enrolled = userId != null && registrationRepository.existsByUserIdAndCourseId(userId, c.getId());
+                        boolean enrolled = userId != null
+                                && registrationRepository.existsEligibleByUserIdAndCourseId(userId, c.getId());
                         recommendations.add(RecommendedCourseItem.builder()
                                 .course(c)
                                 .matchPercentage(80)
@@ -273,6 +349,9 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
                 .filter(c -> level.equalsIgnoreCase(c.getLevel()))
                 .filter(c -> excludeIds == null || !excludeIds.contains(c.getId()))
                 .sorted((a, b) -> {
+                    boolean aComp = buildSearchableText(a).contains("toàn diện");
+                    boolean bComp = buildSearchableText(b).contains("toàn diện");
+                    if (aComp != bComp) return aComp ? -1 : 1;
                     boolean aFeatured = Boolean.TRUE.equals(a.getFeatured());
                     boolean bFeatured = Boolean.TRUE.equals(b.getFeatured());
                     if (aFeatured != bFeatured) return aFeatured ? -1 : 1;
@@ -285,22 +364,24 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
     private Course findSkillGapCourse(List<Course> courses, String primaryLevel, String fallbackLevel, String weakestSkill, List<Long> excludeIds) {
         if (courses == null || weakestSkill == null) return null;
         String wLower = weakestSkill.toLowerCase();
-        String keyword = "";
-        if (wLower.contains("từ vựng") || wLower.contains("vocab") || wLower.contains("kanji") || wLower.contains("chữ hán") || wLower.contains("hán tự")) {
-            keyword = "từ vựng";
+        List<String> keywords = new ArrayList<>();
+        if (wLower.contains("kanji") || wLower.contains("hán tự") || wLower.contains("chữ hán")) {
+            keywords.add("hán tự");
+            keywords.add("kanji");
+        } else if (wLower.contains("từ vựng") || wLower.contains("vocab")) {
+            keywords.add("từ vựng");
         } else if (wLower.contains("ngữ pháp") || wLower.contains("grammar")) {
-            keyword = "ngữ pháp";
+            keywords.add("ngữ pháp");
         } else if (wLower.contains("đọc") || wLower.contains("reading")) {
-            keyword = "đọc hiểu";
+            keywords.add("đọc");
         } else if (wLower.contains("nghe") || wLower.contains("listening")) {
-            keyword = "nghe hiểu";
+            keywords.add("nghe");
         }
 
-        final String finalKeyword = keyword;
         Course matched = courses.stream()
                 .filter(c -> primaryLevel.equalsIgnoreCase(c.getLevel()))
                 .filter(c -> excludeIds == null || !excludeIds.contains(c.getId()))
-                .filter(c -> matchesKeyword(c, finalKeyword))
+                .filter(c -> keywords.stream().anyMatch(kw -> matchesKeyword(c, kw)))
                 .findFirst()
                 .orElse(null);
 
@@ -308,7 +389,7 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
             matched = courses.stream()
                     .filter(c -> fallbackLevel.equalsIgnoreCase(c.getLevel()))
                     .filter(c -> excludeIds == null || !excludeIds.contains(c.getId()))
-                    .filter(c -> matchesKeyword(c, finalKeyword))
+                    .filter(c -> keywords.stream().anyMatch(kw -> matchesKeyword(c, kw)))
                     .findFirst()
                     .orElse(null);
         }
@@ -328,12 +409,17 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
 
     private boolean matchesKeyword(Course c, String keyword) {
         if (keyword == null || keyword.isBlank()) return false;
-        String text = (c.getTitle() + " " + (c.getShortDescription() != null ? c.getShortDescription() : "") + " " + (c.getCoveredSkills() != null ? c.getCoveredSkills() : "")).toLowerCase();
-        return text.contains(keyword);
+        return buildSearchableText(c).contains(keyword);
     }
 
     private boolean matchesPracticeKeyword(Course c) {
-        String text = (c.getTitle() + " " + (c.getShortDescription() != null ? c.getShortDescription() : "") + " " + (c.getCoveredSkills() != null ? c.getCoveredSkills() : "")).toLowerCase();
+        String text = buildSearchableText(c);
         return text.contains("đề") || text.contains("luyện") || text.contains("thực chiến") || text.contains("format");
+    }
+
+    private String buildSearchableText(Course c) {
+        return (c.getTitle() + " "
+                + (c.getShortDescription() != null ? c.getShortDescription() : "") + " "
+                + (c.getCoveredSkills() != null ? c.getCoveredSkills() : "")).toLowerCase();
     }
 }

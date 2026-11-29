@@ -31,6 +31,13 @@ public interface ExamService {
     ExamTakeResponse getPlacementExamForTaking(String assignedLevel);
 
     /**
+     * Lấy bản đồ thông tin bài thi đánh giá đầu vào theo từng cấp độ JLPT (N5..N1) từ database.
+     */
+    default Map<String, ExamCardDto> getPlacementExamsByLevel() {
+        return java.util.Collections.emptyMap();
+    }
+
+    /**
      * Lấy danh sách các bài kiểm tra cột mốc (Milestone Exam) theo khóa học nếu có.
      */
     List<ExamCardDto> getMilestoneExams(Long courseId);
@@ -69,5 +76,15 @@ public interface ExamService {
      * Lấy chi tiết một lần thi trong lịch sử với kiểm tra quyền sở hữu (IDOR protection).
      */
     ExamResultResponse getHistoricalResult(Long resultId, Long userId);
+
+    /**
+     * Kiểm tra điều kiện tiên quyết để mở khóa bài thi (bài thi giữa kì, cuối kì yêu cầu hoàn thành các bài học trước đó).
+     */
+    com.jeps.modules.exam.dto.ExamPrerequisiteResult checkExamPrerequisites(Long examId, Long userId);
+
+    /**
+     * Lấy danh sách các bài thi của khóa học theo loại (MIDTERM, FINAL, MILESTONE) có cache in-memory.
+     */
+    List<com.jeps.modules.exam.entity.Exam> getCourseExamsByType(Long courseId, String examType);
 }
 

@@ -1,5 +1,8 @@
 package com.jeps.modules.exam.repository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import com.jeps.modules.exam.entity.Exam;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -11,17 +14,26 @@ import java.util.List;
 @Repository
 public interface ExamRepository extends JpaRepository<Exam, Long> {
 
-    List<Exam> findByExamTypeIgnoreCase(String examType);
+  List<Exam> findByExamTypeIgnoreCase(String examType);
 
-    List<Exam> findByExamTypeIgnoreCaseAndStatusIgnoreCase(String examType, String status);
+  List<Exam> findByExamTypeIgnoreCaseAndStatusIgnoreCase(String examType, String status);
 
-    List<Exam> findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase(String examType, String jlptLevel);
+  List<Exam> findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase(String examType, String jlptLevel);
 
-    List<Exam> findByExamTypeIgnoreCaseAndJlptLevelIgnoreCaseAndStatusIgnoreCase(String examType, String jlptLevel, String status);
+  List<Exam> findByExamTypeIgnoreCaseAndJlptLevelIgnoreCaseAndStatusIgnoreCase(String examType, String jlptLevel,
+      String status);
 
-    List<Exam> findByCourseId(Long courseId);
+  List<Exam> findByCourseId(Long courseId);
 
-    List<Exam> findByCourseIdAndExamTypeIgnoreCase(Long courseId, String examType);
+  List<Exam> findByCourseIdAndExamTypeIgnoreCase(Long courseId, String examType);
+
+    @Query("""
+            SELECT e FROM Exam e
+            WHERE (:courseId IS NOT NULL AND e.courseId = :courseId)
+               OR UPPER(e.examType) = 'MILESTONE'
+            ORDER BY e.examId ASC
+            """)
+    List<Exam> findMilestoneAndCourseExams(@Param("courseId") Long courseId);
 
     @Query("""
             select e from Exam e
@@ -31,10 +43,14 @@ public interface ExamRepository extends JpaRepository<Exam, Long> {
               and (:status = '' or upper(e.status) = upper(:status))
             order by e.examId desc
             """)
-    List<Exam> searchForManager(@Param("search") String search,
+    Page<Exam> searchForManager(@Param("search") String search,
                                 @Param("examType") String examType,
                                 @Param("jlptLevel") String jlptLevel,
-                                @Param("status") String status);
+                                @Param("status") String status,
+                                Pageable pageable);
+
+    @Query("select upper(e.examType), count(e) from Exam e group by upper(e.examType)")
+    List<Object[]> countPerType();
 
     long countByExamTypeIgnoreCase(String examType);
 }

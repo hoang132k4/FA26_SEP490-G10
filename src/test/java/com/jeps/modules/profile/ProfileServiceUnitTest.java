@@ -178,6 +178,25 @@ class ProfileServiceUnitTest {
     }
 
     @Test
+    @DisplayName("Abnormal: Cập nhật số điện thoại trùng với người dùng khác ném ra IllegalArgumentException (Screen 6)")
+    void updateProfile_duplicatePhone_throwsException() {
+        User user = createSampleUser();
+        when(userRepository.findByEmailIgnoreCase("learner@jeps.edu.vn")).thenReturn(Optional.of(user));
+        when(userRepository.existsByPhone("0999888777")).thenReturn(true);
+
+        EditProfileRequest req = EditProfileRequest.builder()
+                .fullName("Nguyen Van A")
+                .email("learner@jeps.edu.vn")
+                .phone("0999888777")
+                .build();
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> profileService.updateProfile("learner@jeps.edu.vn", req, null));
+        assertEquals("Số điện thoại này đã được sử dụng bởi một tài khoản khác.", ex.getMessage());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("Normal: Cập nhật thông tin với đầy đủ trường hợp lệ (Screen 6)")
     void updateProfile_validFields_success() {
         User user = createSampleUser();
@@ -368,6 +387,56 @@ class ProfileServiceUnitTest {
         assertTrue(ex.getMessage().contains("đã hết hạn"));
         assertEquals("learner@jeps.edu.vn", user.getEmail());
         assertNull(user.getPendingEmail());
+    }
+
+    @Test
+    @DisplayName("Abnormal: updateProfile với email đang chờ xác nhận của tài khoản khác ném ra IllegalArgumentException")
+    void updateProfile_duplicatePendingEmailOfOtherUser_throwsException() {
+        User user = createSampleUser();
+        when(userRepository.findByEmailIgnoreCase("learner@jeps.edu.vn")).thenReturn(Optional.of(user));
+        when(userRepository.existsByEmailIgnoreCase("claimed@jeps.edu.vn")).thenReturn(false);
+        when(userRepository.existsByPendingEmailIgnoreCaseAndIdNot("claimed@jeps.edu.vn", 10L)).thenReturn(true);
+
+        EditProfileRequest req = EditProfileRequest.builder()
+                .fullName("Nguyen Van A")
+                .email("claimed@jeps.edu.vn")
+                .build();
+
+        assertThrows(IllegalArgumentException.class, () -> profileService.updateProfile("learner@jeps.edu.vn", req, null));
+        verify(userRepository, never()).save(any());
+        verify(emailService, never()).sendEmailChangeVerificationEmail(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Normal: cancelPendingEmailChange xóa pendingEmail và token xác nhận")
+    void cancelPendingEmailChange_clearsPendingFields() {
+        User user = createSampleUser();
+        user.setPendingEmail("pending@jeps.edu.vn");
+        user.setEmailVerificationTokenHash("hash");
+        user.setEmailVerificationTokenExpiry(LocalDateTime.now().plusMinutes(10));
+        when(userRepository.findByEmailIgnoreCase("learner@jeps.edu.vn")).thenReturn(Optional.of(user));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProfileResponse res = profileService.cancelPendingEmailChange("learner@jeps.edu.vn");
+
+        assertNull(res.getPendingEmail());
+        assertNull(user.getPendingEmail());
+        assertNull(user.getEmailVerificationTokenHash());
+        assertNull(user.getEmailVerificationTokenExpiry());
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    @DisplayName("Boundary: getProfile ẩn pendingEmail nếu token xác nhận đã hết hạn")
+    void getProfile_expiredPendingEmail_returnsNullPendingEmail() {
+        User user = createSampleUser();
+        user.setPendingEmail("expired@jeps.edu.vn");
+        user.setEmailVerificationTokenExpiry(LocalDateTime.now().minusMinutes(1));
+        when(userRepository.findByEmailIgnoreCase("learner@jeps.edu.vn")).thenReturn(Optional.of(user));
+
+        ProfileResponse res = profileService.getProfile("learner@jeps.edu.vn");
+
+        assertNull(res.getPendingEmail());
     }
 
     @Test

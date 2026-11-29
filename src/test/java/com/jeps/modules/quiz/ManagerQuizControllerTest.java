@@ -1,6 +1,5 @@
 package com.jeps.modules.quiz;
 
-import com.jeps.modules.question.dto.QuestionImportException;
 import com.jeps.modules.quiz.dto.ExerciseQuestionRow;
 import com.jeps.modules.quiz.dto.LessonOption;
 import com.jeps.modules.quiz.dto.ManagerQuizForm;
@@ -14,7 +13,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import com.jeps.common.util.UserMessages;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -25,10 +23,11 @@ import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -44,11 +43,36 @@ class ManagerQuizControllerTest {
 
     private static final QuizOption QUIZ = new QuizOption(1L, 100L, "Bài 1", "Quiz Test", 5, 60, "DRAFT", 3);
 
+    // ── BULK STATUS ──
+
+    @Test
+    void bulkStatus_success_redirectsWithCount() throws Exception {
+        when(managerQuizService.bulkUpdateStatus(List.of(1L, 2L), "PUBLISHED")).thenReturn(2);
+
+        mockMvc.perform(post("/manager/quizzes/bulk-status").with(csrf())
+                        .param("ids", "1", "2").param("status", "PUBLISHED"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/manager/quizzes"))
+                .andExpect(flash().attribute("quizSuccess", "Đã cập nhật trạng thái 2 quiz sang PUBLISHED."));
+    }
+
+    @Test
+    void bulkStatus_rejected_redirectsWithError() throws Exception {
+        when(managerQuizService.bulkUpdateStatus(List.of(1L), "PUBLISHED"))
+                .thenThrow(new IllegalArgumentException("Quiz #1 chưa có câu hỏi. Không thể chuyển sang PUBLISHED."));
+
+        mockMvc.perform(post("/manager/quizzes/bulk-status").with(csrf())
+                        .param("ids", "1").param("status", "PUBLISHED"))
+                .andExpect(redirectedUrl("/manager/quizzes"))
+                .andExpect(flash().attribute("quizError", "Quiz #1 chưa có câu hỏi. Không thể chuyển sang PUBLISHED."))
+                .andExpect(flash().attributeCount(1));
+    }
+
     // ── LIST ──
 
     @Test
     void list_returnsViewWithModelAttributes() throws Exception {
-        when(managerQuizService.search(anyString(), anyString(), anyString(), anyString())).thenReturn(List.of(QUIZ));
+        when(managerQuizService.search(anyString(), anyString(), anyString(), anyString(), anyInt())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(QUIZ)));
         when(managerQuizService.levelSections()).thenReturn(Map.of("N4", List.of("Chương 1")));
         when(managerQuizService.lessonGroups()).thenReturn(Map.of("Nhóm A", List.of(new LessonOption(1L, "Bài 1", "Nhóm A"))));
         when(managerQuizService.statuses()).thenReturn(List.of("DRAFT", "PUBLISHED", "ARCHIVED"));
@@ -57,12 +81,14 @@ class ManagerQuizControllerTest {
         mockMvc.perform(get("/manager/quizzes"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/manager/quiz/list"))
-                .andExpect(model().attributeExists("quizzes", "levelSections", "lessonGroups", "statuses", "quizCount"));
+                .andExpect(model().attributeExists("quizzes", "levelSections", "statuses", "quizCount"))
+                .andExpect(model().attributeDoesNotExist("lessonGroups"));
+        verify(managerQuizService, never()).lessonGroups();
     }
 
     @Test
     void list_passesFilterParamsToService() throws Exception {
-        when(managerQuizService.search("abc", "N3", "Chương 1", "DRAFT")).thenReturn(Collections.emptyList());
+        when(managerQuizService.search(eq("abc"), eq("N3"), eq("Chương 1"), eq("DRAFT"), anyInt())).thenReturn(new org.springframework.data.domain.PageImpl<>(Collections.emptyList()));
         when(managerQuizService.levelSections()).thenReturn(Collections.emptyMap());
         when(managerQuizService.lessonGroups()).thenReturn(Collections.emptyMap());
         when(managerQuizService.statuses()).thenReturn(Collections.emptyList());
@@ -325,57 +351,6 @@ class ManagerQuizControllerTest {
                 .when(managerQuizService).removeQuestionFromQuiz(1L, 10L);
 
         mockMvc.perform(post("/manager/quizzes/1/questions/10/remove").with(csrf()))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/manager/quizzes/1/questions"))
-                .andExpect(flash().attributeExists("quizError"));
-    }
-
-    // ── IMPORT TEMPLATE ──
-
-    @Test
-    void importTemplate_returnsExcelFile() throws Exception {
-        when(managerQuizService.importTemplate()).thenReturn(new byte[]{1, 2, 3});
-
-        mockMvc.perform(get("/manager/quizzes/import/template"))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Content-Disposition", "attachment; filename=\"mau-import-quiz.xlsx\""));
-    }
-
-    // ── IMPORT QUESTIONS ──
-
-    @Test
-    void importQuestions_success_redirects() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("file", "q.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", new byte[]{1, 2, 3});
-        when(managerQuizService.importQuestions(eq(1L), any())).thenReturn(5);
-
-        mockMvc.perform(multipart("/manager/quizzes/1/import").file(file).with(csrf()))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/manager/quizzes/1/questions"))
-                .andExpect(flash().attributeExists("quizSuccess"));
-    }
-
-    @Test
-    void importQuestions_importException_showsErrors() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("file", "q.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", new byte[]{1, 2, 3});
-        when(managerQuizService.importQuestions(eq(1L), any()))
-                .thenThrow(new QuestionImportException(List.of("Dòng 2: thiếu content")));
-
-        mockMvc.perform(multipart("/manager/quizzes/1/import").file(file).with(csrf()))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/manager/quizzes/1/questions"))
-                .andExpect(flash().attributeExists("quizError", "importErrors"));
-    }
-
-    @Test
-    void importQuestions_illegalArg_showsError() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("file", "q.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", new byte[]{1, 2, 3});
-        when(managerQuizService.importQuestions(eq(1L), any()))
-                .thenThrow(new IllegalArgumentException("Quiz không tồn tại."));
-
-        mockMvc.perform(multipart("/manager/quizzes/1/import").file(file).with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/manager/quizzes/1/questions"))
                 .andExpect(flash().attributeExists("quizError"));

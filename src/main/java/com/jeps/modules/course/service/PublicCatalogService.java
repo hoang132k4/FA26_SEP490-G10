@@ -3,10 +3,11 @@ package com.jeps.modules.course.service;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.exam.entity.Exam;
+import com.jeps.modules.exam.reader.LearnerQuestionReader;
 import com.jeps.modules.exam.repository.ExamRepository;
-import com.jeps.modules.lesson.dto.LessonPreview;
-import com.jeps.modules.lesson.repository.LessonRepository;
-import org.springframework.beans.factory.annotation.Qualifier;
+import com.jeps.modules.exam.service.JlptExamStructure;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -18,16 +19,23 @@ public class PublicCatalogService {
 
     private final CourseRepository courseRepository;
     private final ExamRepository examRepository;
-    private final LessonRepository lessonRepository;
+    private final LearnerQuestionReader questionReader;
 
     public PublicCatalogService(CourseRepository courseRepository,
-                                ExamRepository examRepository,
-                                @Qualifier("publicLessonRepository") LessonRepository lessonRepository) {
-        this.courseRepository = courseRepository;
-        this.examRepository = examRepository;
-        this.lessonRepository = lessonRepository;
+                                ExamRepository examRepository) {
+        this(courseRepository, examRepository, null);
     }
 
+    @Autowired
+    public PublicCatalogService(CourseRepository courseRepository,
+                                ExamRepository examRepository,
+                                LearnerQuestionReader questionReader) {
+        this.courseRepository = courseRepository;
+        this.examRepository = examRepository;
+        this.questionReader = questionReader;
+    }
+
+    @Cacheable(value = "courses", key = "(#level ?: '') + '_' + (#keyword ?: '')")
     public List<Course> findCourses(String level, String keyword) {
         String normalizedLevel = normalize(level);
         String normalizedKeyword = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
@@ -43,27 +51,15 @@ public class PublicCatalogService {
                 .toList();
     }
 
+    @Cacheable(value = "courses", key = "'featured'")
     public List<Course> getFeaturedCourses() {
-        return courseRepository.findAll().stream()
+        return courseRepository.findByFeaturedTrueOrderByCourseIdAsc().stream()
                 .filter(this::isPublic)
-                .filter(c -> Boolean.TRUE.equals(c.getFeatured()))
-                .sorted((a, b) -> Long.compare(a.getId(), b.getId()))
                 .limit(6)
                 .toList();
     }
 
-    public List<Course> getLatestCourses(int limit) {
-        List<Long> featuredIds = getFeaturedCourses().stream()
-                .map(Course::getId)
-                .toList();
-        return courseRepository.findAll().stream()
-                .filter(this::isPublic)
-                .filter(c -> !featuredIds.contains(c.getId()))
-                .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
-                .limit(limit)
-                .toList();
-    }
-
+    @Cacheable(value = "courseDetails", key = "#id")
     public Optional<Course> findCourse(Long id) {
         return courseRepository.findById(id).filter(this::isPublic);
     }
@@ -76,17 +72,69 @@ public class PublicCatalogService {
         return "PUBLISHED".equals(s) || "ACTIVE".equals(s) || "PUBLIC".equals(s);
     }
 
-    public List<LessonPreview> findLessonPreviews(Long courseId) {
-        return lessonRepository.findPreviewsByCourseId(courseId);
-    }
-
+    @Cacheable(value = "exams", key = "'jlpt_mock_all'")
     public List<Exam> getJlptMockExams() {
-        return examRepository.findByExamTypeIgnoreCase("JLPT_MOCK");
+        return examRepository.findByExamTypeIgnoreCase("JLPT_MOCK").stream()
+                .filter(this::isExamPublic)
+                .map(this::enrichExamMetadata)
+                .toList();
     }
 
+    public List<Exam> getJlptMockExams(String level) {
+        String normalizedLevel = normalize(level);
+        if (normalizedLevel.isEmpty() || "ALL".equals(normalizedLevel)) {
+            return getJlptMockExams();
+        }
+        return getJlptMockExams().stream()
+                .filter(exam -> normalizedLevel.equals(normalize(exam.getJlptLevel())))
+                .toList();
+    }
+
+    @Cacheable(value = "exams", key = "'jlpt_mock_' + #id")
     public Optional<Exam> findJlptMockExam(Long id) {
         return examRepository.findById(id)
-                .filter(exam -> "JLPT_MOCK".equalsIgnoreCase(exam.getExamType()));
+                .filter(exam -> "JLPT_MOCK".equalsIgnoreCase(exam.getExamType()))
+                .filter(this::isExamPublic)
+                .map(this::enrichExamMetadata);
+    }
+
+    private Exam enrichExamMetadata(Exam exam) {
+        if (exam == null) {
+            return null;
+        }
+        int actualCount = exam.getTotalQuestions() != null ? exam.getTotalQuestions() : 0;
+        if (questionReader != null && exam.getExamId() != null) {
+            long linkedCount = questionReader.countQuestionsByExamId(exam.getExamId());
+            if (linkedCount > 0 || actualCount == 0) {
+                actualCount = (int) linkedCount;
+            }
+        }
+        int standardPassingScore = JlptExamStructure.of(exam.getJlptLevel()).passingScore();
+        Exam enriched = new Exam(
+                exam.getExamId(),
+                exam.getExamTitle(),
+                exam.getExamType(),
+                exam.getJlptLevel(),
+                exam.getDurationMinutes(),
+                actualCount,
+                standardPassingScore,
+                exam.getStatus(),
+                exam.getDescription(),
+                exam.getCourseId()
+        );
+        enriched.setTotalPoints(JlptExamStructure.TOTAL_SCORE);
+        enriched.setLanguageQuestions(exam.getLanguageQuestions());
+        enriched.setReadingQuestions(exam.getReadingQuestions());
+        enriched.setListeningQuestions(exam.getListeningQuestions());
+        return enriched;
+    }
+
+    private boolean isExamPublic(Exam exam) {
+        if (exam == null || exam.getStatus() == null) {
+            return false;
+        }
+        String s = exam.getStatus().trim().toUpperCase(Locale.ROOT);
+        return "PUBLISHED".equals(s) || "ACTIVE".equals(s);
     }
 
     private boolean contains(String value, String keyword) {

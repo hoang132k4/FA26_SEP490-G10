@@ -4,7 +4,7 @@ import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.repository.QuestionRepository;
 import com.jeps.modules.quiz.dto.ExerciseQuestionRow;
 import com.jeps.modules.quiz.dto.LessonOption;
-import com.jeps.support.QuestionExcel;
+import com.jeps.modules.quiz.service.ManagerQuizService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,11 +30,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -54,6 +52,7 @@ class ManagerQuizIntegrationTest {
 
     private static final String MARK = "IT-QUIZ ";
     private static final long LESSON_ID = 900_001L;
+    private static final long SEED_COURSE_ID = 900_100L;
 
     @Autowired private MockMvc mockMvc;
     @Autowired private QuestionRepository questionRepository;
@@ -61,8 +60,10 @@ class ManagerQuizIntegrationTest {
 
     @BeforeEach
     void seedLesson() {
-        jdbc.update("INSERT INTO lessons (lesson_id, title, section_name, order_index) VALUES (?, ?, ?, 1)",
-                LESSON_ID, MARK + "Bài 1", MARK + "Chương 1");
+        // Every lesson belongs to a course (lessons.course_id is NOT NULL).
+        saveCourse(SEED_COURSE_ID, "Khoá mẫu", "N5");
+        jdbc.update("INSERT INTO lessons (lesson_id, course_id, title, section_name, order_index) VALUES (?, ?, ?, ?, 1)",
+                LESSON_ID, SEED_COURSE_ID, MARK + "Bài 1", MARK + "Chương 1");
     }
 
     @Test
@@ -78,10 +79,29 @@ class ManagerQuizIntegrationTest {
         mockMvc.perform(get("/manager/quizzes").param("section", MARK + "Chương 1"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/manager/quiz/list"))
-                .andExpect(model().attribute("quizzes", hasSize(1)));
+                .andExpect(model().attribute("quizzes", org.hamcrest.Matchers.hasProperty("content", hasSize(1))));
         mockMvc.perform(get("/manager/quizzes").param("level", "N1").param("section", MARK + "Chương 1"))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("quizzes", hasSize(0)));
+                .andExpect(model().attribute("quizzes", org.hamcrest.Matchers.hasProperty("content", hasSize(0))));
+    }
+
+    @Test
+    void listIsPaginatedAndKeepsFiltersInPageLinks() throws Exception {
+        // exercises.lesson_id is unique, so each quiz gets its own lesson.
+        for (int n = 1; n <= ManagerQuizService.PAGE_SIZE + 1; n++) {
+            long lessonId = 910_000L + n;
+            saveLesson(lessonId, SEED_COURSE_ID, MARK + "Chương trang");
+            jdbc.update("INSERT INTO exercises (lesson_id, exercise_title, total_questions, passing_score, status) VALUES (?, ?, 0, 60, 'DRAFT')",
+                    lessonId, MARK + "Quiz trang " + n);
+        }
+
+        mockMvc.perform(get("/manager/quizzes").param("search", MARK + "Quiz trang"))
+                .andExpect(model().attribute("quizzes", org.hamcrest.Matchers.hasProperty("content",
+                        hasSize(ManagerQuizService.PAGE_SIZE))))
+                .andExpect(model().attribute("pageUrl", containsString("search=")))
+                .andExpect(content().string(containsString("page=1")));
+        mockMvc.perform(get("/manager/quizzes").param("search", MARK + "Quiz trang").param("page", "1"))
+                .andExpect(model().attribute("quizzes", org.hamcrest.Matchers.hasProperty("content", hasSize(1))));
     }
 
     @Test
@@ -105,14 +125,13 @@ class ManagerQuizIntegrationTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void lessonPickerAndSectionFilterHandleMissingSectionCourseAndLevel() throws Exception {
+    void lessonPickerAndSectionFilterHandleMissingSectionAndLevel() throws Exception {
         saveCourse(900_101L, "Khoá N5", "N5");
         saveCourse(900_102L, "Khoá chưa gán cấp", "");
         saveLesson(900_011L, 900_101L, "Chương A");
         saveLesson(900_012L, 900_101L, null);
         saveLesson(900_013L, 900_101L, "   ");
         saveLesson(900_014L, 900_102L, null);
-        saveLesson(900_015L, null, null);
 
         var levelSections = (Map<String, List<String>>) mockMvc.perform(get("/manager/quizzes"))
                 .andReturn().getModelAndView().getModel().get("levelSections");
@@ -124,7 +143,6 @@ class ManagerQuizIntegrationTest {
         assertEquals(List.of(900_011L), lessonIds(lessonGroups, "N5 · Chương A"));
         assertEquals(List.of(900_012L, 900_013L), lessonIds(lessonGroups, "N5 · " + MARK + "Khoá N5"));
         assertEquals(List.of(900_014L), lessonIds(lessonGroups, MARK + "Khoá chưa gán cấp"));
-        assertTrue(lessonIds(lessonGroups, "Khác").contains(900_015L));
     }
 
     @Test
@@ -399,40 +417,6 @@ class ManagerQuizIntegrationTest {
         assertEquals(0, totalQuestionsOf(quizId));
     }
 
-    @Test
-    void importTemplateIsDownloadedAsExcelFile() throws Exception {
-        mockMvc.perform(get("/manager/quizzes/import/template"))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Content-Disposition", containsString(".xlsx")));
-    }
-
-    @Test
-    void importCreatesActiveQuestionsAndLinksOnlyChoiceQuestions() throws Exception {
-        long quizId = saveQuiz("Quiz import", "DRAFT", 5);
-        var file = QuestionExcel.xlsx(
-                List.of("group", "question_type", "content", "jlpt_level", "skill_type", "option_a", "option_b", "answer", "status"),
-                List.of(
-                        List.of("", "MULTI_CHOICE", MARK + "Câu import", "N5", "VOCABULARY", "A", "B", "A", "DRAFT"),
-                        List.of("1", "PASSAGE", MARK + "Đoạn import", "N5", "READING", "", "", "", ""),
-                        List.of("1", "MULTI_CHOICE", MARK + "Câu con import", "N5", "READING", "A", "B", "B", "")));
-
-        mockMvc.perform(multipart("/manager/quizzes/{id}/import", quizId).file(file).with(csrf()))
-                .andExpect(flash().attribute("quizSuccess", "Đã import và gắn 1 câu hỏi vào quiz."));
-
-        assertEquals(1L, linkCount(quizId));
-        assertEquals(3L, jdbc.queryForObject(
-                "SELECT COUNT(*) FROM questions WHERE content LIKE ? AND status = 'ACTIVE'", Long.class, MARK + "%"));
-    }
-
-    @Test
-    void importEmptyFileShowsError() throws Exception {
-        long quizId = saveQuiz("Quiz file rỗng", "DRAFT", 5);
-        var empty = new org.springframework.mock.web.MockMultipartFile("file", "questions.xlsx", null, new byte[0]);
-
-        mockMvc.perform(multipart("/manager/quizzes/{id}/import", quizId).file(empty).with(csrf()))
-                .andExpect(flash().attribute("importErrors", List.of("Vui lòng chọn file Excel (.xlsx).")));
-    }
-
     // ── Auto generate ──
 
     @Test
@@ -487,6 +471,31 @@ class ManagerQuizIntegrationTest {
 
         mockMvc.perform(generate(quizId, "N5").param("counts[VOCABULARY]", "0"))
                 .andExpect(flash().attribute("quizError", "Hãy nhập số câu cho ít nhất một kỹ năng."));
+    }
+
+    @Test
+    void bulkStatusPublishesQuizzesThatAreReady() throws Exception {
+        long quizId = saveQuiz("Quiz publish hàng loạt", "DRAFT", 0);
+        mockMvc.perform(addQuestions(quizId, saveQuestion("ACTIVE")));
+
+        mockMvc.perform(post("/manager/quizzes/bulk-status").with(csrf())
+                        .param("ids", String.valueOf(quizId)).param("status", "PUBLISHED"))
+                .andExpect(redirectedUrl("/manager/quizzes"))
+                .andExpect(flash().attribute("quizSuccess", "Đã cập nhật trạng thái 1 quiz sang PUBLISHED."));
+
+        assertEquals("PUBLISHED", statusOf(quizId));
+    }
+
+    @Test
+    void bulkStatusRejectsPublishingQuizWithoutQuestions() throws Exception {
+        long empty = saveQuiz("Quiz rỗng hàng loạt", "DRAFT", 0);
+
+        mockMvc.perform(post("/manager/quizzes/bulk-status").with(csrf())
+                        .param("ids", String.valueOf(empty)).param("status", "PUBLISHED"))
+                .andExpect(redirectedUrl("/manager/quizzes"))
+                .andExpect(flash().attribute("quizError", "Quiz #" + empty + " chưa có câu hỏi. Không thể chuyển sang PUBLISHED."));
+
+        assertEquals("DRAFT", statusOf(empty));
     }
 
     // ── helpers ──

@@ -1,5 +1,9 @@
 server:
   port: 8081
+  compression:
+    enabled: true
+    mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json
+    min-response-size: 1024
 
 spring:
   main:
@@ -12,9 +16,17 @@ spring:
       max-file-size: 50MB
       max-request-size: 60MB
 
-  # Thymeleaf configuration
+  # Static Web Resource Caching
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          max-age: 86400
+          must-revalidate: true
+
+  # Thymeleaf configuration (Cached in-memory for 10-30ms performance)
   thymeleaf:
-    cache: false
+    cache: true
     prefix: classpath:/templates/
     suffix: .html
     mode: HTML
@@ -33,24 +45,27 @@ spring:
 
   # Supabase PostgreSQL Database configuration
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require&prepareThreshold=0}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require&prepareThreshold=0&tcpKeepAlive=true}
     username: ${SPRING_DATASOURCE_USERNAME:postgres.eztcijnvnmcievogjufk}
     password: ${SPRING_DATASOURCE_PASSWORD:Cme85Dpt1b2HwrBQ}
     driver-class-name: org.postgresql.Driver
     hikari:
-      maximum-pool-size: 10
-      minimum-idle: 2
-      idle-timeout: 30000
-      connection-timeout: 30000
+      maximum-pool-size: 20
+      minimum-idle: 5
+      idle-timeout: 60000
+      connection-timeout: 10000
+      max-lifetime: 1800000
+      keepalive-time: 30000
 
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
+    open-in-view: true
     properties:
       hibernate:
-        format_sql: true
+        format_sql: false
         jdbc:
           lob:
             non_contextual_creation: true
@@ -60,7 +75,7 @@ spring:
     host: ${SPRING_MAIL_HOST:smtp.gmail.com}
     port: ${SPRING_MAIL_PORT:587}
     username: ${SPRING_MAIL_USERNAME:phanmanh14122000@gmail.com}
-    password: ${SPRING_MAIL_PASSWORD:}
+    password: ${SPRING_MAIL_PASSWORD:yvzhbqyfzaubwjzd}
     properties:
       mail:
         debug: true
@@ -95,8 +110,10 @@ app:
 # Logging
 logging:
   level:
-    com.jeps: DEBUG
-    org.springframework.web: INFO
+    root: INFO
+    com.jeps: INFO
+    org.springframework.web: WARN
+    org.hibernate: WARN
 
 ---
 spring:
@@ -113,4 +130,23 @@ spring:
     hibernate:
       ddl-auto: none
     show-sql: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+    import: "optional:file:./.env.local[.properties]"
+  jpa:
+    hibernate:
+      ddl-auto: none
+
+server:
+  port: ${LOCAL_SERVER_PORT:8081}
+
+app:
+  base-url: ${LOCAL_APP_BASE_URL:http://localhost:8081}
+
+BANK_ACCOUNT_NUMBER: ${LOCAL_BANK_ACCOUNT_NUMBER:0979431974}
+SEPAY_WEBHOOK_SECRET: ${LOCAL_SEPAY_WEBHOOK_SECRET:1234567890Hhh}
 

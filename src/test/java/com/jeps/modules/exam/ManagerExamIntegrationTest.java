@@ -1,5 +1,6 @@
 package com.jeps.modules.exam;
 
+import com.jeps.modules.exam.service.ManagerExamService;
 import com.jeps.modules.exam.entity.Exam;
 import com.jeps.modules.exam.repository.ExamRepository;
 import com.jeps.modules.question.entity.Question;
@@ -80,9 +81,24 @@ class ManagerExamIntegrationTest {
         mockMvc.perform(get("/manager/exams").param("search", MARK + "Đề thi thử").param("jlptLevel", "N5"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/manager/exam/list"))
-                .andExpect(model().attribute("exams", hasSize(1)))
-                .andExpect(model().attribute("exams", org.hamcrest.Matchers.contains(
-                        org.hamcrest.Matchers.hasProperty("examId", org.hamcrest.Matchers.is(mock.getExamId())))));
+                .andExpect(model().attribute("exams", org.hamcrest.Matchers.hasProperty("content", org.hamcrest.Matchers.contains(
+                        org.hamcrest.Matchers.hasProperty("examId", org.hamcrest.Matchers.is(mock.getExamId()))))))
+                .andExpect(model().attribute("placementCount", org.hamcrest.Matchers.greaterThanOrEqualTo(1L)));
+    }
+
+    @Test
+    void listIsPaginatedAndKeepsFiltersInPageLinks() throws Exception {
+        for (int n = 1; n <= ManagerExamService.PAGE_SIZE + 1; n++) {
+            saveExam("Đề phân trang " + n, "JLPT_MOCK", "N5", "DRAFT", 10, 5, 5);
+        }
+
+        mockMvc.perform(get("/manager/exams").param("search", MARK + "Đề phân trang"))
+                .andExpect(model().attribute("exams", org.hamcrest.Matchers.hasProperty("content",
+                        hasSize(ManagerExamService.PAGE_SIZE))))
+                .andExpect(model().attribute("pageUrl", containsString("search=")))
+                .andExpect(content().string(containsString("page=1")));
+        mockMvc.perform(get("/manager/exams").param("search", MARK + "Đề phân trang").param("page", "1"))
+                .andExpect(model().attribute("exams", org.hamcrest.Matchers.hasProperty("content", hasSize(1))));
     }
 
     // ── Create / update ──
@@ -211,6 +227,70 @@ class ManagerExamIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("sectionProgress", hasSize(3)))
                 .andExpect(content().string(containsString("Đọc hiểu: 1/1")));
+    }
+
+    // ── Bulk status ──
+
+    @Test
+    void bulkStatusPublishesExamsWhoseSectionsAreFilled() throws Exception {
+        Exam first = saveExam("Đề hàng loạt 1", "JLPT_MOCK", "N5", "DRAFT", 1, 0, 0);
+        Exam second = saveExam("Đề hàng loạt 2", "JLPT_MOCK", "N5", "DRAFT", 0, 1, 0);
+        mockMvc.perform(addQuestions(first, saveQuestion("ACTIVE", "VOCABULARY")));
+        mockMvc.perform(addQuestions(second, saveQuestion("ACTIVE", "READING")));
+
+        mockMvc.perform(post("/manager/exams/bulk-status").with(csrf())
+                        .param("ids", first.getExamId().toString(), second.getExamId().toString())
+                        .param("status", "PUBLISHED"))
+                .andExpect(redirectedUrl("/manager/exams"))
+                .andExpect(flash().attribute("examSuccess", "Đã cập nhật trạng thái 2 đề thi sang PUBLISHED."));
+
+        assertEquals("PUBLISHED", statusOf(first));
+        assertEquals("PUBLISHED", statusOf(second));
+    }
+
+    @Test
+    void bulkStatusKeepsExamWithIncompleteSectionsInDraft() throws Exception {
+        Exam exam = saveExam("Đề hàng loạt thiếu câu", "JLPT_MOCK", "N5", "DRAFT", 2, 0, 0);
+        mockMvc.perform(addQuestions(exam, saveQuestion("ACTIVE", "VOCABULARY")));
+
+        mockMvc.perform(post("/manager/exams/bulk-status").with(csrf())
+                        .param("ids", exam.getExamId().toString())
+                        .param("status", "PUBLISHED"))
+                .andExpect(redirectedUrl("/manager/exams"))
+                .andExpect(flash().attribute("examError", "Đề thi #" + exam.getExamId()
+                        + ": số câu chưa khớp cấu trúc. Không thể chuyển sang PUBLISHED."));
+
+        assertEquals("DRAFT", statusOf(exam));
+    }
+
+    @Test
+    void bulkStatusRejectsPublishingExamWithArchivedQuestion() throws Exception {
+        Exam exam = saveExam("Đề hàng loạt có câu lưu trữ", "JLPT_MOCK", "N5", "DRAFT", 1, 0, 0);
+        Question question = saveQuestion("ACTIVE");
+        mockMvc.perform(addQuestions(exam, question));
+        jdbc.update("UPDATE questions SET status = 'ARCHIVED' WHERE id = ?", question.getId());
+
+        mockMvc.perform(post("/manager/exams/bulk-status").with(csrf())
+                        .param("ids", exam.getExamId().toString())
+                        .param("status", "ACTIVE"))
+                .andExpect(redirectedUrl("/manager/exams"))
+                .andExpect(flash().attribute("examError", "Đề thi #" + exam.getExamId()
+                        + " còn câu hỏi không ACTIVE. Không thể chuyển sang ACTIVE."));
+
+        assertEquals("DRAFT", statusOf(exam));
+    }
+
+    @Test
+    void bulkStatusArchivesPublishedExamWithoutStructureCheck() throws Exception {
+        Exam exam = saveExam("Đề hàng loạt lưu trữ", "JLPT_MOCK", "N5", "PUBLISHED", 5, 0, 0);
+
+        mockMvc.perform(post("/manager/exams/bulk-status").with(csrf())
+                        .param("ids", exam.getExamId().toString())
+                        .param("status", "ARCHIVED"))
+                .andExpect(redirectedUrl("/manager/exams"))
+                .andExpect(flash().attribute("examSuccess", "Đã cập nhật trạng thái 1 đề thi sang ARCHIVED."));
+
+        assertEquals("ARCHIVED", statusOf(exam));
     }
 
     // ── Exam questions ──
@@ -637,7 +717,7 @@ class ManagerExamIntegrationTest {
     }
 
     @Test
-    void savingPublishedCourseExamKeepsItsTimingScaleAndQuestionCount() throws Exception {
+    void savingPublishedCourseExamKeepsScaleAndQuestionCountButUsesConfiguredDuration() throws Exception {
         Exam course = examRepository.save(new Exam(null, MARK + "Giữa kỳ khoá học", "MIDTERM", "N5", 35, 2, 50, "DRAFT", null));
         course.setTotalPoints(100);
         examRepository.save(course);
@@ -663,9 +743,9 @@ class ManagerExamIntegrationTest {
         entityManager.flush();
         Map<String, Object> row = jdbc.queryForMap(
                 "SELECT duration_minutes, passing_score, total_points, total_questions FROM exams WHERE exam_id = ?", course.getExamId());
-        assertEquals(35, ((Number) row.get("DURATION_MINUTES")).intValue());
+        assertEquals(90, ((Number) row.get("DURATION_MINUTES")).intValue());
         assertEquals(50, ((Number) row.get("PASSING_SCORE")).intValue());
-        assertEquals(100, ((Number) row.get("TOTAL_POINTS")).intValue());
+        assertEquals(180, ((Number) row.get("TOTAL_POINTS")).intValue());
         assertEquals(2, ((Number) row.get("TOTAL_QUESTIONS")).intValue());
     }
 
