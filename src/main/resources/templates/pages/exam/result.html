@@ -443,8 +443,8 @@
                     <div class="question-content fs-6 fw-medium mb-3 text-dark" style="line-height: 1.7;" th:utext="${q.content}"></div>
 
                     <!-- Optional Audio player if listening -->
-                    <div th:if="${q.audioUrl != null}" class="mb-3 p-2 bg-light rounded-3 border" style="max-width: 480px;">
-                        <audio controls class="w-100" style="height: 36px;">
+                    <div th:if="${q.audioUrl != null and !#strings.isEmpty(q.audioUrl)}" class="mb-3 p-2 bg-light rounded-3 border" style="max-width: 480px;">
+                        <audio controls preload="metadata" class="w-100" style="height: 36px;">
                             <source th:src="${q.audioUrl}">
                         </audio>
                     </div>
