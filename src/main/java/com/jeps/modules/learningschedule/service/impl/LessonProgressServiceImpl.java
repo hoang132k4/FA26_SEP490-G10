@@ -1,6 +1,6 @@
-package com.jeps.modules.learningpath.service.impl;
+package com.jeps.modules.learningschedule.service.impl;
 
-import com.jeps.modules.learningpath.dto.LearningPathDtos.*;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.*;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -10,10 +10,10 @@ import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
-import com.jeps.modules.learningpath.entity.LearningPath;
-import com.jeps.modules.learningpath.repository.LearningPathRepository;
-import com.jeps.modules.learningpath.service.LearnerVisibleLessons;
-import com.jeps.modules.learningpath.service.LessonProgressService;
+import com.jeps.modules.learningschedule.entity.LearningSchedule;
+import com.jeps.modules.learningschedule.repository.LearningScheduleRepository;
+import com.jeps.modules.learningschedule.service.LearnerVisibleLessons;
+import com.jeps.modules.learningschedule.service.LessonProgressService;
 import com.jeps.modules.course.service.CourseRegistrationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,7 +34,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class LessonProgressServiceImpl implements LessonProgressService {
 
-    private final LearningPathRepository learningPathRepository;
+    private final LearningScheduleRepository learningScheduleRepository;
     private final CourseRegistrationRepository courseRegistrationRepository;
     private final LessonRepository lessonRepository;
     private final CourseRegistrationService courseRegistrationService;
@@ -43,28 +43,30 @@ public class LessonProgressServiceImpl implements LessonProgressService {
     @Autowired(required = false)
     private CourseRepository courseRepository;
 
+    /**
+     * Lấy tiến độ từng bài học của học viên trong khóa học, kèm số bài suy ra từ dữ liệu cũ (progress_percent).
+     */
     @Override
     @Transactional(readOnly = true)
-    public LearningPathProgressDto getLessonProgress(Long userId, Long courseId) {
+    public LearningScheduleProgressDto getLessonProgress(Long userId, Long courseId) {
         if (userId == null || courseId == null) {
-            return new LearningPathProgressDto();
+            return new LearningScheduleProgressDto();
         }
         if (!courseRegistrationService.isUserEnrolled(userId, courseId)) {
-            return new LearningPathProgressDto();
+            return new LearningScheduleProgressDto();
         }
 
-        Optional<LearningPath> lpOpt = learningPathRepository
+        Optional<LearningSchedule> lpOpt = learningScheduleRepository
                 .findFirstByUserIdAndCourseIdOrderByScheduledDateDescIdDesc(userId, courseId)
-                .or(() -> learningPathRepository.findFirstByUserIdOrderByScheduledDateDescIdDesc(userId));
+                .or(() -> learningScheduleRepository.findFirstByUserIdOrderByScheduledDateDescIdDesc(userId));
 
-        LearningPathProgressDto dto = new LearningPathProgressDto();
+        LearningScheduleProgressDto dto = new LearningScheduleProgressDto();
         if (lpOpt.isPresent() && courseId.equals(lpOpt.get().getCourseId())) {
             String json = lpOpt.get().getLessonProgress();
             log.info("getLessonProgress raw json from lpId={}: {}", lpOpt.get().getId(), json);
             dto = parseProgressDto(json);
         }
 
-        // Populate legacy inferred count snapshot if not yet set and registration exists
         Optional<CourseRegistration> regOpt = courseRegistrationRepository.findByUserIdAndCourseId(userId, courseId);
         if (regOpt.isPresent()) {
             int currentPercent = regOpt.get().getProgressPercent() != null ? regOpt.get().getProgressPercent() : 0;
@@ -74,6 +76,12 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         return dto;
     }
 
+    /**
+     * Đánh dấu hoàn thành một bài học: kiểm tra đăng ký và quyền sở hữu bài học, tự tạo lịch trình học nếu chưa có,
+     * ghi tiến độ vào JSON lesson_progress rồi tính lại progress_percent của đăng ký khóa học.
+     *
+     * @return true nếu ghi nhận thành công, false nếu dữ liệu không hợp lệ hoặc học viên không có quyền
+     */
     @Override
     @Transactional
     public boolean markLessonCompleted(Long userId, Long courseId, Long lessonId) {
@@ -82,7 +90,7 @@ public class LessonProgressServiceImpl implements LessonProgressService {
             return false;
         }
 
-        // 1. Enrollment validation with Pessimistic Row Lock on CourseRegistration
+        // Khóa dòng đăng ký khóa học để tránh cập nhật tiến độ đồng thời
         Optional<CourseRegistration> regOpt = courseRegistrationRepository.findForUpdateByUserIdAndCourseId(userId, courseId)
                 .or(() -> courseRegistrationRepository.findByUserIdAndCourseId(userId, courseId));
         CourseRegistration reg;
@@ -103,24 +111,23 @@ public class LessonProgressServiceImpl implements LessonProgressService {
             return false;
         }
 
-        // 2. Course-to-Lesson ownership validation
         Lesson lesson = lessonRepository.findById(lessonId).orElse(null);
         if (lesson == null || lesson.getCourse() == null || !lesson.getCourse().getId().equals(courseId)) {
             log.warn("Course-to-lesson validation failed: lessonId={} does not belong to courseId={}", lessonId, courseId);
             return false;
         }
 
-        // 3. Pessimistic Row Lock on LearningPath
-        List<LearningPath> lps = learningPathRepository.findForUpdateByUserIdAndCourseId(userId, courseId);
-        LearningPath lp = lps.isEmpty() ? null : lps.get(0);
+        // Khóa dòng lịch trình học; nếu không có thì lấy bản mới nhất của khóa học làm dự phòng
+        List<LearningSchedule> lps = learningScheduleRepository.findForUpdateByUserIdAndCourseId(userId, courseId);
+        LearningSchedule lp = lps.isEmpty() ? null : lps.get(0);
         if (lp == null) {
-            Optional<LearningPath> fallbackLp = learningPathRepository
+            Optional<LearningSchedule> fallbackLp = learningScheduleRepository
                     .findFirstByUserIdAndCourseIdOrderByScheduledDateDescIdDesc(userId, courseId)
-                    .or(() -> learningPathRepository.findFirstByUserIdOrderByScheduledDateDescIdDesc(userId));
+                    .or(() -> learningScheduleRepository.findFirstByUserIdOrderByScheduledDateDescIdDesc(userId));
             lp = fallbackLp.filter(p -> courseId.equals(p.getCourseId())).orElse(null);
         }
 
-        // Auto-provision initial LearningPath if none exists, while holding the CourseRegistration lock
+        // Chưa có lịch trình học thì tự tạo mới trong lúc vẫn giữ khóa đăng ký
         if (lp == null) {
             Course enrolledCourse = (reg.getCourse() != null) ? reg.getCourse() :
                     (courseRepository != null ? courseRepository.findById(courseId).orElse(null) : null);
@@ -129,31 +136,28 @@ public class LessonProgressServiceImpl implements LessonProgressService {
                     ? reg.getRegisteredAt().toLocalDate()
                     : LocalDate.now();
 
-            lp = LearningPath.builder()
+            lp = LearningSchedule.builder()
                     .userId(userId)
                     .courseId(courseId)
-                    .dailyHoursSetup(BigDecimal.valueOf(1.5))
+                    .dailyHoursSetup(BigDecimal.ZERO) // Chưa thiết lập: học viên tự chọn ở màn hình thiết lập lịch trình
                     .targetLevel(targetLevel)
                     .currentLevel("UNKNOWN")
                     .pathStatus("ACTIVE")
                     .scheduledDate(startDate)
                     .build();
-            lp = learningPathRepository.saveAndFlush(lp);
-            log.info("Auto-provisioned initial LearningPath id={} in markLessonCompleted for userId={}, courseId={}",
+            lp = learningScheduleRepository.saveAndFlush(lp);
+            log.info("Auto-provisioned initial LearningSchedule id={} in markLessonCompleted for userId={}, courseId={}",
                     lp.getId(), userId, courseId);
         }
 
-        // 4. Parse fresh progress JSON while holding the pessimistic locks
-        LearningPathProgressDto progressDto = parseProgressDto(lp != null ? lp.getLessonProgress() : null);
+        LearningScheduleProgressDto progressDto = parseProgressDto(lp != null ? lp.getLessonProgress() : null);
 
-        // 5. Freeze legacy progress count if not yet frozen
         List<Lesson> courseLessons = LearnerVisibleLessons.filter(lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId));
         int totalLessons = courseLessons.size();
 
         int currentPercent = reg.getProgressPercent() != null ? reg.getProgressPercent() : 0;
         applyLegacyInferredCount(progressDto, currentPercent, totalLessons);
 
-        // 6. Record verified completion
         String lessonKey = String.valueOf(lessonId);
         LessonProgressItemDto item = progressDto.getLessons().get(lessonKey);
         String nowIso = Instant.now().toString();
@@ -166,7 +170,6 @@ public class LessonProgressServiceImpl implements LessonProgressService {
                     .build();
             progressDto.getLessons().put(lessonKey, item);
         } else {
-            // Already existed - preserve original completedAt if present
             if (!"COMPLETED".equalsIgnoreCase(item.getStatus())) {
                 item.setStatus("COMPLETED");
                 if (item.getCompletedAt() == null) {
@@ -175,19 +178,18 @@ public class LessonProgressServiceImpl implements LessonProgressService {
             }
         }
 
-        // 7. Save back to learning_paths
         if (lp != null) {
             try {
                 String serialized = objectMapper.writeValueAsString(progressDto);
                 lp.setLessonProgress(serialized);
-                learningPathRepository.saveAndFlush(lp);
+                learningScheduleRepository.saveAndFlush(lp);
                 log.info("Saved lesson_progress JSON for lpId={}, completedLessonId={}", lp.getId(), lessonId);
             } catch (JsonProcessingException e) {
-                log.error("Failed to serialize LearningPathProgressDto: {}", e.getMessage());
+                log.error("Failed to serialize LearningScheduleProgressDto: {}", e.getMessage());
             }
         }
 
-        // 8. Authoritative calculation of CourseRegistration progress_percent (union of verified + frozen legacy)
+        // Tiến độ = hợp của bài đã xác nhận hoàn thành và bài suy ra từ dữ liệu cũ; không bao giờ giảm
         if (totalLessons > 0) {
             int legacyCount = progressDto.getLegacyInferredCount() != null ? progressDto.getLegacyInferredCount() : 0;
             Set<Long> legacyInferredLessonIds = new HashSet<>();
@@ -215,6 +217,9 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         return true;
     }
 
+    /**
+     * Lấy tập ID bài học đã hoàn thành dựa trên danh sách bài học truyền vào (chỉ đọc tiến độ một lần, tránh N+1 query).
+     */
     @Override
     @Transactional(readOnly = true)
     public Set<Long> getCompletedLessonIds(Long userId, Long courseId, List<Lesson> courseLessons, int progressPercent) {
@@ -226,17 +231,16 @@ public class LessonProgressServiceImpl implements LessonProgressService {
             return completedIds;
         }
 
-        LearningPathProgressDto progressDto = getLessonProgress(userId, courseId);
+        LearningScheduleProgressDto progressDto = getLessonProgress(userId, courseId);
         int totalLessons = courseLessons.size();
 
-        // 1. Direct verified completions from JSONB
         for (Lesson l : courseLessons) {
             if (l != null && l.getId() != null && progressDto.isLessonCompleted(l.getId())) {
                 completedIds.add(l.getId());
             }
         }
 
-        // 2. Legacy inferred completions
+        // Dữ liệu cũ chưa có JSON: suy ra số bài đã học từ progress_percent
         int legacyCount = progressDto.getLegacyInferredCount() != null
                 ? progressDto.getLegacyInferredCount()
                 : (progressDto.getLessons().isEmpty() && progressPercent > 0 && totalLessons > 0
@@ -256,6 +260,9 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         return completedIds;
     }
 
+    /**
+     * Kiểm tra một bài học đã hoàn thành chưa, có hỗ trợ dữ liệu cũ chỉ lưu progress_percent.
+     */
     @Override
     public boolean isLessonCompleted(
             Long userId, Long courseId, Long lessonId,
@@ -265,22 +272,20 @@ public class LessonProgressServiceImpl implements LessonProgressService {
                 || !courseRegistrationService.isUserEnrolled(userId, courseId)) {
             return false;
         }
-        LearningPathProgressDto progressDto = getLessonProgress(userId, courseId);
+        LearningScheduleProgressDto progressDto = getLessonProgress(userId, courseId);
         if (progressDto.isLessonCompleted(lessonId)) {
             return true;
         }
 
-        // Legacy compatibility fallback:
         int legacyCount = resolveLegacyCompletedCount(progressDto, registrationProgressPercent, totalCourseLessons);
 
         if (legacyCount > 0) {
-            // Check 1-based sequential position if valid (1 <= lessonOrderIndex <= totalCourseLessons)
             if (lessonOrderIndex >= 1 && lessonOrderIndex <= totalCourseLessons) {
                 if (lessonOrderIndex <= legacyCount) {
                     return true;
                 }
             } else if (courseId != null && lessonId != null) {
-                // Support 0-based or non-contiguous order_index by checking the lesson's rank in sorted course lessons
+                // order_index bắt đầu từ 0 hoặc không liên tục: xét theo thứ hạng của bài trong danh sách đã sắp xếp
                 List<Lesson> sorted = LearnerVisibleLessons.filter(lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId));
                 for (int i = 0; i < Math.min(legacyCount, sorted.size()); i++) {
                     if (sorted.get(i).getId().equals(lessonId)) {
@@ -293,6 +298,9 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         return false;
     }
 
+    /**
+     * Lấy tập ID bài học đã hoàn thành của học viên trong khóa học (tự tải danh sách bài học hiển thị).
+     */
     @Override
     @Transactional(readOnly = true)
     public Set<Long> getCompletedLessonIds(Long userId, Long courseId) {
@@ -308,8 +316,7 @@ public class LessonProgressServiceImpl implements LessonProgressService {
             return completedIds;
         }
 
-        // Fetch progress once outside the loop instead of N times (prevents massive N+1 queries to database)
-        LearningPathProgressDto progressDto = getLessonProgress(userId, courseId);
+        LearningScheduleProgressDto progressDto = getLessonProgress(userId, courseId);
         Optional<CourseRegistration> regOpt = courseRegistrationRepository.findByUserIdAndCourseId(userId, courseId);
         int progressPercent = regOpt.map(r -> r.getProgressPercent() != null ? r.getProgressPercent() : 0).orElse(0);
 
@@ -326,12 +333,18 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         return completedIds;
     }
 
+    /**
+     * Chỉ đăng ký ở trạng thái ACTIVE hoặc COMPLETED mới được ghi nhận tiến độ học.
+     */
     private boolean isAccessEligible(String status) {
         return CourseRegistration.STATUS_ACTIVE.equalsIgnoreCase(status)
                 || CourseRegistration.STATUS_COMPLETED.equalsIgnoreCase(status);
     }
 
-    private void applyLegacyInferredCount(LearningPathProgressDto dto, int progressPercent, int totalLessons) {
+    /**
+     * Chốt số bài hoàn thành suy ra từ progress_percent cũ để không bị mất khi chuyển sang lưu theo từng bài.
+     */
+    private void applyLegacyInferredCount(LearningScheduleProgressDto dto, int progressPercent, int totalLessons) {
         int inferredFromPercent = (totalLessons > 0 && progressPercent > 0)
                 ? (int) Math.round((progressPercent / 100.0) * totalLessons)
                 : 0;
@@ -342,7 +355,10 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         }
     }
 
-    private int resolveLegacyCompletedCount(LearningPathProgressDto dto, int progressPercent, int totalLessons) {
+    /**
+     * Trả về số bài hoàn thành theo dữ liệu cũ (ưu tiên giá trị đã chốt, nếu chưa có thì suy ra từ progress_percent).
+     */
+    private int resolveLegacyCompletedCount(LearningScheduleProgressDto dto, int progressPercent, int totalLessons) {
         Integer inferred = dto.getLegacyInferredCount();
         if (inferred != null && inferred > 0) {
             return inferred;
@@ -353,7 +369,10 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         return inferred != null ? inferred : 0;
     }
 
-    private LearningPathProgressDto parseProgressDto(String json) {
+    /**
+     * Đọc JSON lesson_progress thành DTO; hỗ trợ JSON bị bọc chuỗi nhiều lần và định dạng mảng cũ.
+     */
+    private LearningScheduleProgressDto parseProgressDto(String json) {
         if (json != null && !json.isBlank()) {
             try {
                 com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(json);
@@ -361,9 +380,9 @@ public class LessonProgressServiceImpl implements LessonProgressService {
                     node = objectMapper.readTree(node.asText());
                 }
                 if (node != null && node.isObject()) {
-                    return objectMapper.treeToValue(node, LearningPathProgressDto.class);
+                    return objectMapper.treeToValue(node, LearningScheduleProgressDto.class);
                 } else if (node != null && node.isArray()) {
-                    LearningPathProgressDto dto = new LearningPathProgressDto();
+                    LearningScheduleProgressDto dto = new LearningScheduleProgressDto();
                     for (com.fasterxml.jackson.databind.JsonNode item : node) {
                         if (item.has("lessonId")) {
                             long lId = item.get("lessonId").asLong();
@@ -380,9 +399,12 @@ public class LessonProgressServiceImpl implements LessonProgressService {
                 log.warn("Failed to parse lesson_progress JSON: {}", e.getMessage());
             }
         }
-        return new LearningPathProgressDto();
+        return new LearningScheduleProgressDto();
     }
 
+    /**
+     * Xác định cấp độ JLPT của khóa học từ trường level, nếu trống thì tìm N1–N5 trong tiêu đề.
+     */
     private String resolveLevelFromCourse(Course c) {
         if (c == null) {
             return "Chưa xác định";
@@ -402,4 +424,3 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         return "Chưa xác định";
     }
 }
-

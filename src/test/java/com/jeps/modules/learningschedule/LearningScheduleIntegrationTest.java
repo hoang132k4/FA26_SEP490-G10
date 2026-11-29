@@ -1,13 +1,13 @@
-package com.jeps.modules.learningpath;
+package com.jeps.modules.learningschedule;
 
-import com.jeps.modules.learningpath.dto.LearningPathDtos.LearningPathResponse;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.LearningPathTimelineItemDto;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.RecalibratePreviewResponse;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.RecalibrateRequest;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.SkillMetricDto;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.SkillProficiency;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.SkillProfileDto;
-import com.jeps.modules.learningpath.service.SkillAnalysisService;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.LearningScheduleResponse;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.LearningScheduleTimelineItemDto;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.RecalibratePreviewResponse;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.RecalibrateRequest;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.SkillMetricDto;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.SkillProficiency;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.SkillProfileDto;
+import com.jeps.modules.learningschedule.service.SkillAnalysisService;
 import com.jeps.support.LocalPostgresIntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,14 +44,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 /**
- * Report 5.2 – sheet Learning Path_LongBM (ITC_LP_01 → ITC_LP_18).
+ * Report 5.2 – sheet Learning Schedule_LongBM (ITC_LP_01 → ITC_LP_18).
  *
  * <p>Chạy toàn bộ luồng Controller → Service → PostgreSQL jeps_test với tài khoản seed learner01@test.local.
  * Chỉ {@link SkillAnalysisService} (phân tích kết quả bài thi) được giả lập để dựng hồ sơ kỹ năng cho ITC_LP_05;
  * ở các TC khác nó trả về null (chưa có hồ sơ kỹ năng). Ngày được tính tương đối theo ngày chạy test.</p>
  */
 @WithMockUser(username = "learner01@test.local", roles = "LEARNER")
-class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
+class LearningScheduleIntegrationTest extends LocalPostgresIntegrationTest {
 
     private static final String ALL_DAYS = "MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY,SATURDAY,SUNDAY";
     private static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -115,7 +115,7 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
                 """, user, course, progress);
     }
 
-    /** Lộ trình học: dailyHours giờ/ngày, các ngày học studyDays, bắt đầu từ hôm nay. */
+    /** Lịch trình học: dailyHours giờ/ngày, các ngày học studyDays, bắt đầu từ hôm nay. */
     private long createPath(long course, String dailyHours, String studyDays) {
         return jdbc.queryForObject("""
                 INSERT INTO learning_paths (user_id, course_id, daily_hours_setup, target_level, current_level, path_status,
@@ -130,19 +130,19 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
         return jdbc.queryForMap("SELECT * FROM learning_paths WHERE learning_path_id = ?", pathId);
     }
 
-    private LearningPathResponse viewPath(long course) throws Exception {
-        MvcResult result = mockMvc.perform(get("/learning-path").param("courseId", String.valueOf(course)))
+    private LearningScheduleResponse viewPath(long course) throws Exception {
+        MvcResult result = mockMvc.perform(get("/learning-schedule").param("courseId", String.valueOf(course)))
                 .andExpect(status().isOk())
-                .andExpect(view().name("pages/learning-path/view"))
+                .andExpect(view().name("pages/learning-schedule/view"))
                 .andReturn();
-        return (LearningPathResponse) result.getModelAndView().getModel().get("path");
+        return (LearningScheduleResponse) result.getModelAndView().getModel().get("path");
     }
 
-    private static List<LocalDate> plannedDates(LearningPathResponse path) {
-        return path.getItems().stream().map(LearningPathTimelineItemDto::getPlannedDate).toList();
+    private static List<LocalDate> plannedDates(LearningScheduleResponse path) {
+        return path.getItems().stream().map(LearningScheduleTimelineItemDto::getPlannedDate).toList();
     }
 
-    private static LocalDate lastPlannedDate(LearningPathResponse path) {
+    private static LocalDate lastPlannedDate(LearningScheduleResponse path) {
         return path.getItems().get(path.getItems().size() - 1).getPlannedDate();
     }
 
@@ -154,14 +154,14 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
         return request;
     }
 
-    // ------------------------------------------------------------------ Personalized Learning Path
+    // ------------------------------------------------------------------ Personalized Learning Schedule
 
     @Test
     @DisplayName("ITC_LP_01: xem lộ trình cá nhân hóa (tên khóa học, timeline theo tuần/ngày, % tiến độ, chuỗi ngày học, thẻ bài hôm nay)")
-    void viewLearningPath() throws Exception {
+    void viewLearningSchedule() throws Exception {
         createPath(courseId, "1.0", ALL_DAYS);
 
-        LearningPathResponse path = viewPath(courseId);
+        LearningScheduleResponse path = viewPath(courseId);
 
         assertThat(path.isHasPath()).isTrue();
         assertThat(path.getCourseTitle()).isEqualTo("IT LP Course");
@@ -180,11 +180,11 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
         List<Long> secondLessons = addLessons(secondCourse, 3, "GRAMMAR");
         enroll(learnerId, secondCourse, 0);
 
-        LearningPathResponse path = viewPath(secondCourse);
+        LearningScheduleResponse path = viewPath(secondCourse);
 
         assertThat(path.getCourseId()).isEqualTo(secondCourse);
         assertThat(path.getCourseTitle()).isEqualTo("IT LP Second Course");
-        assertThat(path.getItems()).extracting(LearningPathTimelineItemDto::getId).containsExactlyElementsOf(secondLessons);
+        assertThat(path.getItems()).extracting(LearningScheduleTimelineItemDto::getId).containsExactlyElementsOf(secondLessons);
         assertThat(path.getEnrolledCourses()).extracting(c -> c.getCourseId()).contains(courseId, secondCourse);
         assertThat(path.getEnrolledCourses()).filteredOn(c -> c.isSelected()).extracting(c -> c.getCourseId()).containsExactly(secondCourse);
     }
@@ -198,7 +198,7 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
         jdbc.update("DELETE FROM learning_paths WHERE user_id = ?", learner2);
         jdbc.update("DELETE FROM course_registrations WHERE user_id = ?", learner2);
 
-        mockMvc.perform(get("/learning-path"))
+        mockMvc.perform(get("/learning-schedule"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("hasPath", false))
                 .andExpect(model().attribute("emptyMessage", startsWith("Bạn chưa đăng ký khóa học nào")))
@@ -212,13 +212,13 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
     void guardUnenrolledCourse() throws Exception {
         long foreign = jdbc.queryForObject("SELECT COALESCE(MAX(course_id), 0) + 1000 FROM courses", Long.class);
 
-        MvcResult result = mockMvc.perform(get("/learning-path").param("courseId", String.valueOf(foreign)))
+        MvcResult result = mockMvc.perform(get("/learning-schedule").param("courseId", String.valueOf(foreign)))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("hasPath", false))
                 .andExpect(model().attribute("emptyMessage", startsWith("Bạn chưa đăng ký khóa học này hoặc khóa học chưa")))
                 .andReturn();
 
-        LearningPathResponse path = (LearningPathResponse) result.getModelAndView().getModel().get("path");
+        LearningScheduleResponse path = (LearningScheduleResponse) result.getModelAndView().getModel().get("path");
         assertThat(path.getItems()).isEmpty();
         assertThat(path.getEnrolledCourses()).extracting(c -> c.getCourseId()).containsExactly(courseId);
     }
@@ -237,10 +237,10 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
         when(skillAnalysisService.analyzeAndRecalibrateSkills(anyLong(), anyLong(), any(), any()))
                 .thenReturn(SkillProfileDto.builder().userId(learnerId).assessmentTaken(true).skills(skills).build());
 
-        LearningPathResponse path = viewPath(skillCourse);
+        LearningScheduleResponse path = viewPath(skillCourse);
 
-        LearningPathTimelineItemDto kanjiItem = path.getItems().stream().filter(i -> i.getId().equals(kanji)).findFirst().orElseThrow();
-        LearningPathTimelineItemDto grammarItem = path.getItems().stream().filter(i -> i.getId().equals(grammar)).findFirst().orElseThrow();
+        LearningScheduleTimelineItemDto kanjiItem = path.getItems().stream().filter(i -> i.getId().equals(kanji)).findFirst().orElseThrow();
+        LearningScheduleTimelineItemDto grammarItem = path.getItems().stream().filter(i -> i.getId().equals(grammar)).findFirst().orElseThrow();
         assertThat(kanjiItem.getRecommendedDurationMinutes()).isEqualTo(90);
         assertThat(kanjiItem.getFocusBadgeText()).isEqualTo("Trọng tâm cần củng cố [x1.5]");
         assertThat(grammarItem.getRecommendedDurationMinutes()).isEqualTo(45);
@@ -254,7 +254,7 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
         jdbc.update("UPDATE learning_paths SET baseline_start_date = ?, baseline_end_date = ?, baseline_daily_hours = 1.0 "
                 + "WHERE learning_path_id = ?", today, today.plusDays(1), pathId);
 
-        LearningPathResponse path = viewPath(courseId);
+        LearningScheduleResponse path = viewPath(courseId);
 
         assertThat(path.getBaselineStartDate()).isEqualTo(today);
         assertThat(path.getBaselineEndDate()).isEqualTo(today.plusDays(1));
@@ -274,7 +274,7 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
         mockMvc.perform(post("/learning/lessons/" + first + "/complete").with(csrf()))
                 .andExpect(redirectedUrl("/learning/lessons/" + second));
 
-        LearningPathResponse path = viewPath(courseId);
+        LearningScheduleResponse path = viewPath(courseId);
         assertThat(path.getItems().get(0).getStatus()).isEqualTo("COMPLETED");
         assertThat(path.getItems().get(1).getStatus()).isEqualTo("IN_PROGRESS");
         assertThat(path.getCompletedLessons()).isEqualTo(1);
@@ -292,9 +292,9 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
     void recalibrateScreenPrefilled() throws Exception {
         createPath(courseId, "1.0", ALL_DAYS);
 
-        MvcResult result = mockMvc.perform(get("/learning-path/recalibrate").param("courseId", String.valueOf(courseId)))
+        MvcResult result = mockMvc.perform(get("/learning-schedule/recalibrate").param("courseId", String.valueOf(courseId)))
                 .andExpect(status().isOk())
-                .andExpect(view().name("pages/learning-path/recalibrate"))
+                .andExpect(view().name("pages/learning-schedule/recalibrate"))
                 .andExpect(model().attribute("currentStep", 1))
                 .andReturn();
 
@@ -313,7 +313,7 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
         viewPath(courseId); // khởi tạo baseline trước, để bước mô phỏng không còn gì cần ghi
         Map<String, Object> before = pathRow(pathId);
 
-        MvcResult result = mockMvc.perform(recalibrate("/learning-path/recalibrate", "14", today, ALL_DAYS.split(",")))
+        MvcResult result = mockMvc.perform(recalibrate("/learning-schedule/recalibrate", "14", today, ALL_DAYS.split(",")))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("simulationSuccess", true))
                 .andExpect(model().attribute("currentStep", 2))
@@ -330,15 +330,15 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
     void applySchedule() throws Exception {
         long pathId = createPath(courseId, "1.0", ALL_DAYS);
 
-        mockMvc.perform(recalibrate("/learning-path/recalibrate/apply", "14", today, ALL_DAYS.split(",")))
-                .andExpect(redirectedUrl("/learning-path?courseId=" + courseId))
+        mockMvc.perform(recalibrate("/learning-schedule/recalibrate/apply", "14", today, ALL_DAYS.split(",")))
+                .andExpect(redirectedUrl("/learning-schedule?courseId=" + courseId))
                 .andExpect(flash().attribute("successMessage",
                         "Lịch học mới đã được áp dụng thành công! Lộ trình đã được cập nhật với thời lượng 14 giờ/tuần."));
 
         Map<String, Object> row = pathRow(pathId);
         assertThat((BigDecimal) row.get("daily_hours_setup")).isEqualByComparingTo("2.00");
         assertThat(row.get("study_days")).isEqualTo(ALL_DAYS);
-        LearningPathResponse path = viewPath(courseId);
+        LearningScheduleResponse path = viewPath(courseId);
         assertThat(path.getWeeklyHours()).isEqualTo(14);
         assertThat(plannedDates(path)).containsExactly(today, today, today.plusDays(1), today.plusDays(1), today.plusDays(2));
     }
@@ -350,8 +350,8 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
         long pathId = createPath(courseId, "1.0", ALL_DAYS);
         jdbc.update("UPDATE course_registrations SET progress_percent = 100 WHERE user_id = ? AND course_id = ?", learnerId, courseId);
 
-        mockMvc.perform(recalibrate("/learning-path/recalibrate/apply", "14", today, ALL_DAYS.split(",")))
-                .andExpect(redirectedUrl("/learning-path?courseId=" + courseId))
+        mockMvc.perform(recalibrate("/learning-schedule/recalibrate/apply", "14", today, ALL_DAYS.split(",")))
+                .andExpect(redirectedUrl("/learning-schedule?courseId=" + courseId))
                 .andExpect(flash().attribute("errorMessage",
                         "Bạn đã hoàn thành tất cả các bài học trong khóa học này! Không thể lưu thay đổi lịch học."));
 
@@ -366,7 +366,7 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
     void pastStartDateCorrected() throws Exception {
         createPath(courseId, "1.0", ALL_DAYS);
 
-        MvcResult result = mockMvc.perform(recalibrate("/learning-path/recalibrate", "14", today.minusDays(1), ALL_DAYS.split(",")))
+        MvcResult result = mockMvc.perform(recalibrate("/learning-schedule/recalibrate", "14", today.minusDays(1), ALL_DAYS.split(",")))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("errorMessage",
                         "Ngày bắt đầu học dự kiến không được trước ngày hôm nay (" + today.format(DMY) + ")."))
@@ -386,14 +386,14 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
         LocalDate end = today.plusDays(7);
         LocalDate lastBefore = lastPlannedDate(viewPath(courseId));
 
-        mockMvc.perform(post("/learning-path/leave").with(csrf()).param("courseId", String.valueOf(courseId))
+        mockMvc.perform(post("/learning-schedule/leave").with(csrf()).param("courseId", String.valueOf(courseId))
                         .param("startDate", start.toString()).param("endDate", end.toString()).param("reason", "Bận công tác"))
-                .andExpect(redirectedUrl("/learning-path?courseId=" + courseId))
+                .andExpect(redirectedUrl("/learning-schedule?courseId=" + courseId))
                 .andExpect(flash().attribute("successMessage", startsWith(
                         "Đã ghi nhận báo nghỉ từ " + start.format(DMY) + " đến " + end.format(DMY) + ".")));
 
         assertThat(String.valueOf(pathRow(pathId).get("leave_records"))).contains("Bận công tác", start.toString(), end.toString());
-        LearningPathResponse path = viewPath(courseId);
+        LearningScheduleResponse path = viewPath(courseId);
         assertThat(plannedDates(path)).noneMatch(d -> !d.isBefore(start) && !d.isAfter(end));
         assertThat(lastPlannedDate(path)).isEqualTo(lastBefore.plusDays(5));
     }
@@ -404,9 +404,9 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
     void rejectInvalidLeave() throws Exception {
         long pathId = createPath(courseId, "1.0", ALL_DAYS);
 
-        mockMvc.perform(post("/learning-path/leave").with(csrf()).param("courseId", String.valueOf(courseId))
+        mockMvc.perform(post("/learning-schedule/leave").with(csrf()).param("courseId", String.valueOf(courseId))
                         .param("startDate", today.plusDays(13).toString()).param("endDate", today.plusDays(8).toString()))
-                .andExpect(redirectedUrl("/learning-path?courseId=" + courseId))
+                .andExpect(redirectedUrl("/learning-schedule?courseId=" + courseId))
                 .andExpect(flash().attribute("errorMessage",
                         "Không thể ghi nhận báo nghỉ: Ngày bắt đầu nghỉ không được sau ngày kết thúc nghỉ."));
 
@@ -422,14 +422,14 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
                         + "\",\"reason\":\"Ốm\"}]", pathId);
         LocalDate lastWithLeave = lastPlannedDate(viewPath(courseId));
 
-        mockMvc.perform(post("/learning-path/leave/cancel").with(csrf())
+        mockMvc.perform(post("/learning-schedule/leave/cancel").with(csrf())
                         .param("courseId", String.valueOf(courseId)).param("leaveId", "leave-uuid-001"))
-                .andExpect(redirectedUrl("/learning-path?courseId=" + courseId))
+                .andExpect(redirectedUrl("/learning-schedule?courseId=" + courseId))
                 .andExpect(flash().attribute("successMessage",
                         "Đã hủy đợt báo nghỉ. Lịch học của bạn đã được cập nhật lại bình thường!"));
 
         assertThat(String.valueOf(pathRow(pathId).get("leave_records"))).doesNotContain("leave-uuid-001");
-        LearningPathResponse path = viewPath(courseId);
+        LearningScheduleResponse path = viewPath(courseId);
         assertThat(lastPlannedDate(path)).isEqualTo(lastWithLeave.minusDays(2));
     }
 
@@ -442,9 +442,9 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
                 today.minusDays(14), today, pathId);
         LocalDate before = lastPlannedDate(viewPath(courseId));
 
-        mockMvc.perform(post("/learning-path/catch-up").with(csrf()).param("courseId", String.valueOf(courseId))
+        mockMvc.perform(post("/learning-schedule/catch-up").with(csrf()).param("courseId", String.valueOf(courseId))
                         .param("enable", "true").param("extraMinutes", "30").param("includeWeekends", "true"))
-                .andExpect(redirectedUrl("/learning-path?courseId=" + courseId))
+                .andExpect(redirectedUrl("/learning-schedule?courseId=" + courseId))
                 .andExpect(flash().attribute("successMessage",
                         "Đã kích hoạt Chế độ Bù bài với +30 phút/ngày! Lộ trình đã được tối ưu để bắt kịp kế hoạch."));
 
@@ -464,13 +464,13 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
                 + "catch_up_include_weekends = true WHERE learning_path_id = ?", pathId);
         LocalDate withCatchUp = lastPlannedDate(viewPath(courseId));
 
-        mockMvc.perform(post("/learning-path/catch-up").with(csrf()).param("courseId", String.valueOf(courseId))
+        mockMvc.perform(post("/learning-schedule/catch-up").with(csrf()).param("courseId", String.valueOf(courseId))
                         .param("enable", "false"))
-                .andExpect(redirectedUrl("/learning-path?courseId=" + courseId))
+                .andExpect(redirectedUrl("/learning-schedule?courseId=" + courseId))
                 .andExpect(flash().attribute("successMessage", "Đã tắt Chế độ Bù bài. Lộ trình trở về thời lượng học chuẩn."));
 
         assertThat(pathRow(pathId).get("catch_up_mode")).isEqualTo(false);
-        LearningPathResponse path = viewPath(courseId);
+        LearningScheduleResponse path = viewPath(courseId);
         assertThat(lastPlannedDate(path)).isAfter(withCatchUp);
         assertThat(plannedDates(path)).noneMatch(d -> d.getDayOfWeek() == DayOfWeek.SATURDAY || d.getDayOfWeek() == DayOfWeek.SUNDAY);
     }
@@ -481,10 +481,10 @@ class LearningPathIntegrationTest extends LocalPostgresIntegrationTest {
         addLessons(courseId, 5, "VOCABULARY");
         createPath(courseId, "1.0", ALL_DAYS);
 
-        mockMvc.perform(recalibrate("/learning-path/recalibrate/apply", "3", today, "MONDAY", "WEDNESDAY", "FRIDAY"))
-                .andExpect(redirectedUrl("/learning-path?courseId=" + courseId));
+        mockMvc.perform(recalibrate("/learning-schedule/recalibrate/apply", "3", today, "MONDAY", "WEDNESDAY", "FRIDAY"))
+                .andExpect(redirectedUrl("/learning-schedule?courseId=" + courseId));
 
-        LearningPathResponse path = viewPath(courseId);
+        LearningScheduleResponse path = viewPath(courseId);
         assertThat(path.getItems()).hasSize(10);
         assertThat(plannedDates(path)).allMatch(d -> Set.of(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)
                 .contains(d.getDayOfWeek()));

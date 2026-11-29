@@ -11,6 +11,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * Lưu ảnh đại diện của khóa học vào thư mục upload.
+ */
 @Service
 public class CourseImageStorageService {
 
@@ -21,14 +24,23 @@ public class CourseImageStorageService {
 
     private final Path uploadDirectory;
 
+    /**
+     * Khởi tạo thư mục lưu ảnh: {upload-dir}/courses.
+     */
     public CourseImageStorageService(@Value("${app.upload-dir:uploads}") String uploadDirectory) {
         this.uploadDirectory = Path.of(uploadDirectory).toAbsolutePath().normalize().resolve("courses").normalize();
     }
 
+    /**
+     * Kiểm tra có file được tải lên không.
+     */
     public boolean hasFile(MultipartFile file) {
         return file != null && !file.isEmpty();
     }
 
+    /**
+     * Kiểm tra rồi lưu ảnh với tên ngẫu nhiên, trả về đường dẫn /uploads/courses/...; không có file thì trả về null.
+     */
     public String store(MultipartFile file) throws IOException {
         if (!hasFile(file)) return null;
         validate(file);
@@ -44,6 +56,9 @@ public class CourseImageStorageService {
         return "/uploads/courses/" + filename;
     }
 
+    /**
+     * Kiểm tra ảnh: tối đa 5 MB, chỉ nhận PNG/JPG và nội dung file phải khớp chữ ký định dạng.
+     */
     public void validate(MultipartFile file) throws IOException {
         if (!hasFile(file)) return;
         if (file.getSize() > MAX_IMAGE_SIZE) {

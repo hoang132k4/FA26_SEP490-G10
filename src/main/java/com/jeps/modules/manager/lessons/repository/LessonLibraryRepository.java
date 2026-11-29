@@ -10,18 +10,24 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Content libraries the add/edit popup can pull from: grammar patterns, vocabulary and kanji.
- * Every library lives in its own table so a skill can expose exactly the fields it needs.
+ * Các thư viện nội dung mà popup thêm/sửa bài học lấy dữ liệu: mẫu ngữ pháp, từ vựng và Kanji.
+ * Mỗi thư viện nằm ở bảng riêng để từng kỹ năng chỉ dùng đúng các trường nó cần.
  */
 @Repository
 public class LessonLibraryRepository {
 
     private final JdbcTemplate jdbcTemplate;
 
+    /**
+     * Khởi tạo repository với JdbcTemplate.
+     */
     public LessonLibraryRepository(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    /**
+     * Tìm mẫu ngữ pháp theo cấp độ JLPT và từ khóa (mẫu câu, nghĩa, cấu trúc, ghi chú, nghĩa tiếng Anh).
+     */
     public List<LibraryItem> findGrammarPoints(String level, String query) {
         StringBuilder sql = new StringBuilder(
                 "SELECT grammar_id, pattern, meaning, formation, usage_note, notes_vi, example_jp, example_vi, jlpt_level "
@@ -58,6 +64,9 @@ public class LessonLibraryRepository {
         }, arguments.toArray());
     }
 
+    /**
+     * Tìm từ vựng theo cấp độ JLPT và từ khóa (từ, cách đọc, nghĩa, nghĩa tiếng Anh).
+     */
     public List<LibraryItem> findVocabularyEntries(String level, String query) {
         StringBuilder sql = new StringBuilder(
                 "SELECT entry_id, word, reading, part_of_speech, meaning, example_sentence, example_vi, jlpt_level "
@@ -94,6 +103,9 @@ public class LessonLibraryRepository {
         }, arguments.toArray());
     }
 
+    /**
+     * Chuẩn hóa từ loại về nhãn ngắn: (N), (V), (Adj), (Adv), (Pron), (Conj), (Exp).
+     */
     public static String formatPartOfSpeech(String rawPos) {
         if (rawPos == null || rawPos.isBlank()) return "(N)";
         String lower = rawPos.toLowerCase().trim();
@@ -108,6 +120,9 @@ public class LessonLibraryRepository {
         return "(" + rawPos.toUpperCase() + ")";
     }
 
+    /**
+     * Tìm Kanji theo cấp độ JLPT và từ khóa, sắp theo độ phổ biến rồi số nét.
+     */
     public List<LibraryItem> findKanjiEntries(String level, String query) {
         StringBuilder sql = new StringBuilder(
                 "SELECT entry_id, character, on_reading, kun_reading, meaning, stroke_count, jlpt_level, "
@@ -161,24 +176,36 @@ public class LessonLibraryRepository {
         }, arguments.toArray());
     }
 
+    /**
+     * Lấy một mẫu ngữ pháp theo ID.
+     */
     public Optional<Map<String, Object>> findGrammarPoint(long grammarId) {
         return jdbcTemplate.queryForList("SELECT * FROM grammar_points WHERE grammar_id = ?", grammarId)
                 .stream()
                 .findFirst();
     }
 
+    /**
+     * Lấy một từ vựng theo ID.
+     */
     public Optional<Map<String, Object>> findVocabularyEntry(long entryId) {
         return jdbcTemplate.queryForList("SELECT * FROM vocabulary_entries WHERE entry_id = ?", entryId)
                 .stream()
                 .findFirst();
     }
 
+    /**
+     * Lấy một Kanji theo ID.
+     */
     public Optional<Map<String, Object>> findKanjiEntry(long entryId) {
         return jdbcTemplate.queryForList("SELECT * FROM kanji_entries WHERE entry_id = ?", entryId)
                 .stream()
                 .findFirst();
     }
 
+    /**
+     * Thêm mẫu ngữ pháp mới vào thư viện và trả về ID vừa tạo.
+     */
     public long insertGrammarPoint(String pattern, String meaning, String usageNote,
                                    String formation, String exampleJp, String exampleVi, String level) {
         Long id = jdbcTemplate.queryForObject(
@@ -188,11 +215,17 @@ public class LessonLibraryRepository {
         return id == null ? 0L : id;
     }
 
+    /**
+     * Thêm mẫu ngữ pháp mới khi không có cấu trúc (formation).
+     */
     public long insertGrammarPoint(String pattern, String meaning, String usageNote,
                                    String exampleJp, String exampleVi, String level) {
         return insertGrammarPoint(pattern, meaning, usageNote, null, exampleJp, exampleVi, level);
     }
 
+    /**
+     * Thêm từ vựng mới vào thư viện và trả về ID vừa tạo.
+     */
     public long insertVocabularyEntry(String word, String reading, String partOfSpeech, String meaning,
                                       String exampleSentence, String exampleVi, String level) {
         Long id = jdbcTemplate.queryForObject(
@@ -202,11 +235,17 @@ public class LessonLibraryRepository {
         return id == null ? 0L : id;
     }
 
+    /**
+     * Thêm từ vựng mới khi không có từ loại và câu ví dụ tiếng Việt.
+     */
     public long insertVocabularyEntry(String word, String reading, String meaning,
                                       String exampleSentence, String level) {
         return insertVocabularyEntry(word, reading, null, meaning, exampleSentence, null, level);
     }
 
+    /**
+     * Thêm Kanji mới vào thư viện và trả về ID vừa tạo.
+     */
     public long insertKanjiEntry(String character, String onReading, String kunReading,
                                  String meaning, Integer strokeCount, String radical, String level) {
         Long id = jdbcTemplate.queryForObject(
@@ -216,11 +255,17 @@ public class LessonLibraryRepository {
         return id == null ? 0L : id;
     }
 
+    /**
+     * Thêm Kanji mới khi không có bộ thủ.
+     */
     public long insertKanjiEntry(String character, String onReading, String kunReading,
                                  String meaning, Integer strokeCount, String level) {
         return insertKanjiEntry(character, onReading, kunReading, meaning, strokeCount, null, level);
     }
 
+    /**
+     * Lấy nghĩa của một từ vựng theo đúng mặt chữ; không có hoặc lỗi thì trả về chuỗi rỗng.
+     */
     public String findVocabularyMeaningByWord(String word) {
         if (word == null || word.isBlank()) return "";
         try {
@@ -233,6 +278,9 @@ public class LessonLibraryRepository {
         }
     }
 
+    /**
+     * Lấy cách đọc và nghĩa của một từ vựng theo đúng mặt chữ; không có hoặc lỗi thì trả về map rỗng.
+     */
     public Map<String, String> findVocabularyInfo(String word) {
         if (word == null || word.isBlank()) return Map.of();
         try {
@@ -250,6 +298,9 @@ public class LessonLibraryRepository {
         }
     }
 
+    /**
+     * Tìm Kanji theo ký tự.
+     */
     public Optional<Map<String, Object>> findKanjiByCharacter(String character) {
         if (character == null || character.isBlank()) return Optional.empty();
         try {
@@ -261,6 +312,9 @@ public class LessonLibraryRepository {
         }
     }
 
+    /**
+     * Lấy âm Hán Việt của một Kanji; không có hoặc lỗi thì trả về chuỗi rỗng.
+     */
     public String findHanvietByCharacter(String character) {
         if (character == null || character.isBlank()) return "";
         try {
@@ -273,6 +327,9 @@ public class LessonLibraryRepository {
         }
     }
 
+    /**
+     * Tìm mẫu ngữ pháp trùng hoặc chứa chuỗi mẫu câu truyền vào.
+     */
     public Optional<Map<String, Object>> findGrammarByPattern(String pattern) {
         if (pattern == null || pattern.isBlank()) return Optional.empty();
         try {
@@ -285,6 +342,9 @@ public class LessonLibraryRepository {
         }
     }
 
+    /**
+     * Tìm từ vựng theo đúng mặt chữ.
+     */
     public Optional<Map<String, Object>> findVocabularyByWord(String word) {
         if (word == null || word.isBlank()) return Optional.empty();
         try {
@@ -296,6 +356,9 @@ public class LessonLibraryRepository {
         }
     }
 
+    /**
+     * Thêm điều kiện lọc theo cấp độ JLPT và từ khóa vào câu SQL, trả về danh sách tham số tương ứng.
+     */
     private List<Object> buildFilters(StringBuilder sql, String level, String query,
                                       String primaryColumn, String meaningColumn) {
         List<Object> arguments = new ArrayList<>();
@@ -313,6 +376,9 @@ public class LessonLibraryRepository {
         return arguments;
     }
 
+    /**
+     * Nối âm On và âm Kun bằng dấu "·".
+     */
     private String joinReadings(String onReading, String kunReading) {
         List<String> parts = new ArrayList<>(2);
         if (onReading != null && !onReading.isBlank()) {

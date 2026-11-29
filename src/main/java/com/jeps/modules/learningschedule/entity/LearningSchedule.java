@@ -1,4 +1,4 @@
-package com.jeps.modules.learningpath.entity;
+package com.jeps.modules.learningschedule.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
@@ -16,7 +16,7 @@ import java.time.LocalDate;
 @Builder
 @Entity
 @Table(name = "learning_paths")
-public class LearningPath {
+public class LearningSchedule {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -1,6 +1,6 @@
 <div th:replace="~{layouts/learner-layout :: html(
     pageTitle='Điều chỉnh lịch học cá nhân - JEPS',
-    activeMenu='learning-path',
+    activeMenu='learning-schedule',
     content=~{::#mainContent}
 )}">
     <div id="mainContent">
@@ -11,8 +11,8 @@
             <nav aria-label="breadcrumb" class="mb-2">
                 <ol class="breadcrumb mb-0 small">
                     <li class="breadcrumb-item">
-                        <a th:href="@{/learning-path(courseId=${path.courseId})}" class="text-decoration-none fw-semibold" style="color: #64748B;">
-                            <i class="bi bi-house-door me-1"></i> Lộ trình học tập
+                        <a th:href="@{/learning-schedule(courseId=${path.courseId})}" class="text-decoration-none fw-semibold" style="color: #64748B;">
+                            <i class="bi bi-house-door me-1"></i> Lịch trình học tập
                         </a>
                     </li>
                     <li class="breadcrumb-item active fw-medium text-muted" aria-current="page">Thiết lập lịch học cá nhân</li>
@@ -90,7 +90,7 @@
                     </div>
                 </div>
 
-                <!-- Khóa học gắn liền với lộ trình học tập hiện tại (Hiển thị cố định, không dùng dropdown chọn) -->
+                <!-- Khóa học gắn liền với lịch trình học tập hiện tại (Hiển thị cố định, không dùng dropdown chọn) -->
                 <div class="d-flex flex-wrap align-items-center gap-3 mt-3 pt-2">
                     <div class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 border bg-white shadow-sm fw-semibold"
                          style="border-color: #CBD5E1 !important; font-size: 14px;">
@@ -161,11 +161,11 @@
             <p class="text-secondary mx-auto mb-4" style="max-width: 620px; line-height: 1.6;">
                 Chúc mừng bạn đã hoàn thành xuất sắc tất cả <strong class="text-dark"><span th:text="${path.totalLessons != null ? path.totalLessons : 0}">32</span> bài học</strong> của khóa học 
                 <strong class="text-dark" th:text="${path.courseTitle}">Khóa học JLPT</strong>! 
-                Lộ trình học tập của bạn đã hoàn tất trọn vẹn mục tiêu. Do toàn bộ bài học đều đã học xong, hệ thống không áp dụng việc phân bổ hoặc điều chỉnh lịch học nữa.
+                Lịch trình học tập của bạn đã hoàn tất trọn vẹn mục tiêu. Do toàn bộ bài học đều đã học xong, hệ thống không áp dụng việc phân bổ hoặc điều chỉnh lịch học nữa.
             </p>
             <div class="d-flex justify-content-center gap-3 flex-wrap">
-                <a th:href="@{/learning-path(courseId=${path.courseId})}" class="btn btn-primary px-4 py-2 rounded-3 shadow-sm fw-semibold">
-                    <i class="bi bi-arrow-left me-1"></i> Về trang lộ trình học tập
+                <a th:href="@{/learning-schedule(courseId=${path.courseId})}" class="btn btn-primary px-4 py-2 rounded-3 shadow-sm fw-semibold">
+                    <i class="bi bi-arrow-left me-1"></i> Về trang lịch trình học tập
                 </a>
                 <a th:href="@{/exams/placement}" class="btn btn-warning px-4 py-2 rounded-3 shadow-sm fw-semibold text-dark">
                     <i class="bi bi-award-fill me-1"></i> Làm bài thi thử JLPT
@@ -183,10 +183,10 @@
             </div>
             <h4 class="fw-bold mb-2" style="color: #0F172A">Chưa đủ dữ liệu để điều chỉnh lịch học</h4>
             <p class="text-secondary mx-auto mb-4" style="max-width: 580px; line-height: 1.6;">
-                Hệ thống không tìm thấy lộ trình học tập đang hoạt động của bạn. Chức năng điều chỉnh lịch học chỉ khả dụng khi bạn đã tham gia một khóa học.
+                Hệ thống không tìm thấy lịch trình học tập đang hoạt động của bạn. Chức năng điều chỉnh lịch học chỉ khả dụng khi bạn đã tham gia một khóa học.
             </p>
             <div class="d-flex justify-content-center gap-3">
-                <a th:href="@{/learning-path}" class="btn btn-primary px-4 py-2 rounded-3 shadow-sm">
+                <a th:href="@{/learning-schedule}" class="btn btn-primary px-4 py-2 rounded-3 shadow-sm">
                     <i class="bi bi-journal-text me-1"></i> Kiểm tra lộ trình
                 </a>
             </div>
@@ -213,15 +213,22 @@
                         <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-secondary">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="text-secondary small fw-bold text-uppercase"><i class="bi bi-pin-angle-fill me-1"></i> Kế hoạch ban đầu</span>
-                                <span class="badge bg-secondary-subtle text-secondary px-2 py-1 rounded-pill small">Cố định</span>
+                                <span class="badge bg-secondary-subtle text-secondary px-2 py-1 rounded-pill small"
+                                      th:text="${path.scheduleConfigured} ? 'Cố định' : 'Chưa có'">Cố định</span>
                             </div>
-                            <div class="fs-5 fw-bold text-dark mb-1" th:text="${preview != null and preview.baselineEndDateFormatted != null ? preview.baselineEndDateFormatted : (path.baselineEndDateFormatted != null ? path.baselineEndDateFormatted : (path.projectedEndDateFormatted != null ? path.projectedEndDateFormatted : '--'))}">03/12/2026</div>
-                            <div class="small text-muted mb-1">
-                                <i class="bi bi-calendar3 me-1"></i> Bắt đầu: <span class="fw-semibold text-dark" th:text="${path.baselineStartDateFormatted != null ? path.baselineStartDateFormatted : (path.startDateFormatted != null ? path.startDateFormatted : '--')}">18/11/2026</span>
-                            </div>
-                            <div class="small text-secondary fst-italic">
-                                <i class="bi bi-lock-fill me-1 text-muted"></i> Mốc mục tiêu lúc mới đăng ký, không bị ghi đè.
-                            </div>
+                            <th:block th:if="${path.scheduleConfigured}">
+                                <div class="fs-5 fw-bold text-dark mb-1" th:text="${preview != null and preview.baselineEndDateFormatted != null ? preview.baselineEndDateFormatted : (path.baselineEndDateFormatted != null ? path.baselineEndDateFormatted : (path.projectedEndDateFormatted != null ? path.projectedEndDateFormatted : '--'))}">03/12/2026</div>
+                                <div class="small text-muted mb-1">
+                                    <i class="bi bi-calendar3 me-1"></i> Bắt đầu: <span class="fw-semibold text-dark" th:text="${path.baselineStartDateFormatted != null ? path.baselineStartDateFormatted : (path.startDateFormatted != null ? path.startDateFormatted : '--')}">18/11/2026</span>
+                                </div>
+                                <div class="small text-secondary fst-italic">
+                                    <i class="bi bi-lock-fill me-1 text-muted"></i> Chốt từ lần đầu bạn áp dụng lịch cá nhân, không bị ghi đè.
+                                </div>
+                            </th:block>
+                            <th:block th:unless="${path.scheduleConfigured}">
+                                <div class="fs-6 fw-semibold text-secondary mb-1">Chưa thiết lập</div>
+                                <div class="small text-muted">Lịch bạn áp dụng lần đầu sẽ được chốt làm Kế hoạch ban đầu.</div>
+                            </th:block>
                         </div>
                     </div>
 
@@ -230,15 +237,22 @@
                         <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-info">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="text-info-emphasis small fw-bold text-uppercase"><i class="bi bi-clock-history me-1"></i> Kế hoạch hiện tại</span>
-                                <span class="badge bg-info-subtle text-info px-2 py-1 rounded-pill small">Đang áp dụng</span>
+                                <span class="badge bg-info-subtle text-info px-2 py-1 rounded-pill small"
+                                      th:text="${path.scheduleConfigured} ? 'Đang áp dụng' : 'Chưa có'">Đang áp dụng</span>
                             </div>
-                            <div class="fs-5 fw-bold text-dark mb-1" th:text="${preview != null and preview.originalCompletionDate != null ? preview.originalCompletionDate : path.projectedEndDateFormatted}">08/01/2027</div>
-                            <div class="small text-muted mb-1">
-                                <i class="bi bi-clock me-1"></i> Thời lượng: <span class="fw-semibold text-dark" th:text="${preview != null and preview.originalWeeklyHours != null ? preview.originalWeeklyHours : path.weeklyHours} + ' giờ/tuần'">3 giờ/tuần</span>
-                            </div>
-                            <div class="small text-secondary">
-                                <i class="bi bi-arrow-repeat me-1 text-info"></i> Lịch học bạn đang theo trước khi điều chỉnh.
-                            </div>
+                            <th:block th:if="${path.scheduleConfigured}">
+                                <div class="fs-5 fw-bold text-dark mb-1" th:text="${preview != null and preview.originalCompletionDate != null ? preview.originalCompletionDate : path.projectedEndDateFormatted}">08/01/2027</div>
+                                <div class="small text-muted mb-1">
+                                    <i class="bi bi-clock me-1"></i> Thời lượng: <span class="fw-semibold text-dark" th:text="${preview != null and preview.originalWeeklyHours != null ? preview.originalWeeklyHours : path.weeklyHours} + ' giờ/tuần'">3 giờ/tuần</span>
+                                </div>
+                                <div class="small text-secondary">
+                                    <i class="bi bi-arrow-repeat me-1 text-info"></i> Lịch học bạn đang theo trước khi điều chỉnh.
+                                </div>
+                            </th:block>
+                            <th:block th:unless="${path.scheduleConfigured}">
+                                <div class="fs-6 fw-semibold text-secondary mb-1">Chưa thiết lập</div>
+                                <div class="small text-muted">Khóa học này chưa có lịch học. Hãy chọn thông số ở bên dưới.</div>
+                            </th:block>
                         </div>
                     </div>
 
@@ -277,7 +291,7 @@
                         <h5 class="fw-bold mb-0 text-dark">Thiết lập thông số học tập mới</h5>
                     </div>
 
-                <form th:action="@{/learning-path/recalibrate}" method="post" id="recalibrateForm">
+                <form th:action="@{/learning-schedule/recalibrate}" method="post" id="recalibrateForm">
                     <input type="hidden" name="courseId" th:value="${path.courseId}">
 
                     <!-- 1. Phương thức lập lịch -->
@@ -330,7 +344,8 @@
                                     <input type="number" step="0.5" min="0.5" max="12.0" id="dailyHours" name="dailyHours"
                                            class="form-control border-0 text-center fw-bold text-dark p-0 mx-1"
                                            style="width: 55px; font-size: 16px; box-shadow: none;"
-                                           th:value="${preview != null and preview.dailyHours != null ? preview.dailyHours : (request != null and request.dailyHours != null ? request.dailyHours : (path.dailyHours != null ? path.dailyHours : 1.0))}"
+                                           th:value="${preview != null and preview.dailyHours != null ? preview.dailyHours : (request != null and request.dailyHours != null ? request.dailyHours : (path.scheduleConfigured and path.dailyHours != null ? path.dailyHours : ''))}"
+                                           placeholder="--"
                                            onchange="recalculateWeeklyHours(); updatePlanSummary();" oninput="recalculateWeeklyHours(); updatePlanSummary();" required>
                                     <button type="button" class="btn btn-sm btn-light border-0 rounded-2 fw-bold px-3 py-1.5 text-secondary"
                                             onclick="adjustDailyHours(0.5)" style="background-color: #F8FAFC; font-size: 16px;">
@@ -477,7 +492,7 @@
                                     <div>
                                         <div class="small text-secondary" style="font-size: 12px;">Bắt đầu</div>
                                         <strong class="text-dark fs-6" id="summaryStartDate"
-                                                th:text="${preview != null and preview.startDateFormatted != null ? preview.startDateFormatted : path.startDateFormatted}">19/11/2026</strong>
+                                                th:text="${preview != null and preview.startDateFormatted != null ? preview.startDateFormatted : (path.startDateFormatted != null ? path.startDateFormatted : '--')}">19/11/2026</strong>
                                     </div>
                                 </div>
                             </div>
@@ -493,7 +508,7 @@
                                     <div>
                                         <div class="small text-secondary" style="font-size: 12px;">Thời lượng mới</div>
                                         <strong class="text-dark fs-6" id="summaryWeeklyHours"
-                                                th:text="${preview != null ? preview.newWeeklyHours + ' giờ/tuần' : path.weeklyHours + ' giờ/tuần'}">6 giờ/tuần</strong>
+                                                th:text="${preview != null ? preview.newWeeklyHours + ' giờ/tuần' : (path.weeklyHours != null ? path.weeklyHours + ' giờ/tuần' : '--')}">6 giờ/tuần</strong>
                                     </div>
                                 </div>
                             </div>
@@ -525,14 +540,21 @@
                                     <div>
                                         <div class="small text-secondary" style="font-size: 12px;">Dự kiến hoàn thành</div>
                                         <strong class="text-danger fs-5 fw-bold" id="summaryEndDate"
-                                                th:text="${preview != null and preview.newCompletionDate != null ? preview.newCompletionDate : path.projectedEndDateFormatted}">22/12/2026</strong>
+                                                th:text="${preview != null and preview.newCompletionDate != null ? preview.newCompletionDate : (path.projectedEndDateFormatted != null ? path.projectedEndDateFormatted : '--')}">22/12/2026</strong>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
                         <!-- Thẻ đối chiếu so sánh rõ ràng -->
-                        <div class="p-3 rounded-3 border bg-white" style="border-color: #E2E8F0 !important;">
+                        <!-- Thiết lập lần đầu: chưa có kế hoạch nào để đối chiếu -->
+                        <div th:unless="${path.scheduleConfigured}" class="p-3 rounded-3 border bg-white small text-secondary"
+                             style="border-color: #E2E8F0 !important; line-height: 1.5;">
+                            <i class="bi bi-lightbulb-fill text-warning me-1"></i>
+                            Đây là lần đầu bạn thiết lập lịch trình cho khóa học này. Sau khi áp dụng, lịch bạn chọn sẽ được chốt làm
+                            <strong>Kế hoạch ban đầu</strong> để đối chiếu tiến độ về sau.
+                        </div>
+                        <div th:if="${path.scheduleConfigured}" class="p-3 rounded-3 border bg-white" style="border-color: #E2E8F0 !important;">
                             <div class="fw-bold small text-dark mb-2 d-flex align-items-center gap-2">
                                 <i class="bi bi-arrow-left-right text-primary"></i>
                                 <span>Đối chiếu kết quả đề xuất với các mốc kế hoạch:</span>
@@ -554,14 +576,14 @@
                                         <div>
                                             <div class="small fw-bold text-warning-emphasis" id="badgeVsBaseline"
                                                  th:text="${preview != null and preview.daysDiffFromBaselineText != null ? preview.daysDiffFromBaselineText : '--'}">Kéo dài thêm 19 ngày</div>
-                                            <div class="text-secondary" style="font-size: 11.5px;">so với Kế hoạch ban đầu lúc mới bắt đầu khóa học</div>
+                                            <div class="text-secondary" style="font-size: 11.5px;">so với Kế hoạch ban đầu bạn đã chốt</div>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                             <div class="small text-secondary mt-2 pt-1 border-top" style="font-size: 11.5px; line-height: 1.5;">
                                 <i class="bi bi-lightbulb-fill text-warning me-1"></i>
-                                <strong>Giải thích:</strong> Kế hoạch ban đầu là mốc cố định ngày đầu tiên đăng ký dùng để đối chiếu. Tăng thời lượng học giúp bạn <strong>về đích sớm hơn nhiều so với lịch hiện tại</strong>!
+                                <strong>Giải thích:</strong> Kế hoạch ban đầu là mốc cố định được chốt từ lần đầu bạn áp dụng lịch cá nhân, dùng để đối chiếu. Tăng thời lượng học giúp bạn <strong>về đích sớm hơn so với lịch hiện tại</strong>!
                             </div>
                         </div>
                     </div>
@@ -577,7 +599,7 @@
 
                     <!-- Action Buttons: Quay lại & Tiếp tục xem Lịch học đề xuất chi tiết -->
                     <div class="d-flex justify-content-between align-items-center gap-3 pt-2">
-                        <a th:href="@{/learning-path(courseId=${path.courseId})}"
+                        <a th:href="@{/learning-schedule(courseId=${path.courseId})}"
                            class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold d-flex align-items-center gap-2">
                             <i class="bi bi-arrow-left"></i>
                             <span>Quay lại</span>
@@ -601,37 +623,6 @@
                 <!-- BƯỚC 2: LỊCH HỌC ĐỀ XUẤT CHI TIẾT                            -->
                 <!-- ============================================================ -->
                 <div id="stepSection2" class="step-section" style="display: none;">
-
-                <!-- Thanh tóm tắt nhanh kế hoạch đề xuất mới ở đầu Bước 2 -->
-                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4 border-start border-4 border-primary">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                        <div class="d-flex align-items-center gap-3">
-                            <div class="rounded-3 d-flex align-items-center justify-content-center text-white fw-bold shadow-sm"
-                                 style="width: 44px; height: 44px; background: linear-gradient(135deg, #2563EB, #1D4ED8);">
-                                <i class="bi bi-calendar-check fs-4"></i>
-                            </div>
-                            <div>
-                                <div class="d-flex align-items-center gap-2 mb-1">
-                                    <h6 class="fw-bold mb-0 text-dark" style="font-size: 16px;">Thời khóa biểu đề xuất theo nhịp độ mới</h6>
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5 rounded-pill small">Mô phỏng</span>
-                                </div>
-                                <div class="small text-secondary">
-                                    Dự kiến hoàn thành: <strong class="text-primary fw-bold" th:text="${preview.newCompletionDate}">22/12/2026</strong>
-                                    &bull; Nhịp độ: <span class="fw-semibold text-dark" th:text="${preview.dailyHours != null ? preview.dailyHours + 'h/buổi' : preview.newWeeklyHours + 'h/tuần'}">1.0h/buổi</span>
-                                    &bull; <span th:text="${preview.studyDaysText}">Thứ 2, 3, 4, 5, 6, 7</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 rounded-pill small"
-                                  th:if="${preview.daysDifferenceText != null}" th:text="${preview.daysDifferenceText}">Hoàn thành sớm hơn 17 ngày</span>
-                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1.5 rounded-3 text-wrap text-start small"
-                                  style="max-width: 320px; line-height: 1.3;"
-                                  th:if="${preview.daysDiffFromBaselineText != null}" th:text="${preview.daysDiffFromBaselineText}">Kéo dài thêm so với ban đầu</span>
-                        </div>
-                    </div>
-                </div>
 
                 <!-- Pace Analysis Alert -->
                 <div class="alert alert-info border-0 shadow-sm rounded-4 p-3 mb-4 d-flex align-items-start gap-3">
@@ -658,7 +649,7 @@
                             <div class="small text-secondary mt-1 ms-4 ps-2">Hiển thị lịch học cho các bài học chưa hoàn thành được phân bổ từ ngày bắt đầu mới. Các bài đã học trước đó được ẩn đi để bạn dễ tập trung vào lộ trình sắp tới.</div>
                         </div>
 
-                        <!-- Bộ điều khiển: Chọn tuần, Mở/Thu gọn, Chuyển Thẻ/Bảng -->
+                        <!-- Bộ điều khiển: Chọn tuần, Mở/Thu gọn -->
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <!-- Chọn tuần nhanh -->
                             <div class="d-inline-block" style="min-width: 170px;">
@@ -678,19 +669,6 @@
                                 id="btnToggleAllPreviewWeeks" onclick="toggleAllPreviewWeeksAccordion()">
                                 <i class="bi bi-arrows-expand me-1"></i> <span id="toggleAllPreviewWeeksText">Mở tất cả</span>
                             </button>
-
-                            <!-- Chuyển đổi chế độ xem: Thẻ / Bảng -->
-                            <div class="btn-group btn-group-sm p-1 rounded-pill bg-light border" role="group">
-                                <button type="button" class="btn btn-sm rounded-pill fw-semibold preview-view-switch-btn active"
-                                    id="btnPreviewViewRoadmap" onclick="switchPreviewTimelineView('ROADMAP')">
-                                    <i class="bi bi-diagram-3-fill me-1"></i> Thẻ đề xuất
-                                </button>
-                                <button type="button"
-                                    class="btn btn-sm rounded-pill fw-semibold preview-view-switch-btn text-secondary"
-                                    id="btnPreviewViewTable" onclick="switchPreviewTimelineView('TABLE')">
-                                    <i class="bi bi-table me-1"></i> Bảng chi tiết
-                                </button>
-                            </div>
 
                             <span class="badge bg-light text-secondary border px-3 py-2 rounded-pill small fw-semibold"
                                 th:text="'Dự kiến: ' + ${preview.weeksNeeded} + ' tuần (' + ${preview.rescheduledItems.size()} + ' bài cần học)'">
@@ -853,74 +831,8 @@
                                                  class="preview-day-collapse-content border-top"
                                                  th:styleappend="${(week.weekNumber == 1 or week.isCurrentWeek) and day.dayIndex == 1 ? 'display: block;' : 'display: none;'}">
 
-                                                <!-- CHẾ ĐỘ 1: THẺ BÀI HỌC CỦA NGÀY -->
-                                                <div class="preview-day-roadmap-view p-3">
-                                                    <div class="row g-2">
-                                                        <div th:each="item : ${day.items}" class="col-12">
-                                                            <div class="card border rounded-3 p-3 shadow-none bg-white"
-                                                                 th:classappend="${item.status == 'IN_PROGRESS' ? 'border-primary border-2 shadow-sm' : (item.contentType == 'EXAM' or item.contentType == 'MILESTONE' ? 'border-warning-subtle' : 'border-light-subtle')}">
-                                                                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-                                                                    <!-- Thông tin bài học -->
-                                                                    <div class="flex-grow-1">
-                                                                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                                                            <span class="badge bg-light text-secondary border rounded-pill small"
-                                                                                  th:text="${item.sectionName}">Chương 1</span>
-                                                                            <span class="badge bg-light text-dark border rounded-pill">
-                                                                                <i class="bi bi-clock me-1 text-primary"></i>
-                                                                                <span th:text="${item.durationFormatted}">30 phút</span>
-                                                                            </span>
-                                                                            <span th:if="${item.recommendedDurationMinutes != item.durationMinutes}"
-                                                                                  class="badge rounded-pill small"
-                                                                                  th:classappend="${item.recommendedDurationMinutes > item.durationMinutes} ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle'"
-                                                                                  th:text="'Gợi ý: ' + ${item.recommendedDurationFormatted}">
-                                                                                Gợi ý: 45p
-                                                                            </span>
-                                                                            <span class="badge rounded-pill border"
-                                                                                  style="font-size: 11px; background-color: #F8FAFC; color: #475569;"
-                                                                                  th:text="${item.skillDisplayName}">Kỹ năng</span>
-                                                                            <span th:if="${item.skillProficiency != null and item.skillProficiency.name() == 'WEAK'}"
-                                                                                  class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill small">
-                                                                                Trọng tâm [x1.5]
-                                                                            </span>
-                                                                            <span th:if="${item.skillProficiency != null and item.skillProficiency.name() == 'STRONG'}"
-                                                                                  class="badge bg-success-subtle text-success border border-success-subtle rounded-pill small">
-                                                                                Nền tảng vững [x0.75]
-                                                                            </span>
-                                                                            <span th:if="${item.contentType == 'EXAM' or item.contentType == 'MILESTONE'}"
-                                                                                  class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill small">
-                                                                                <i class="bi bi-award-fill me-1"></i> Cột mốc đánh giá
-                                                                            </span>
-                                                                        </div>
-
-                                                                        <div class="d-flex align-items-baseline gap-2">
-                                                                            <span class="badge bg-light text-secondary border rounded-pill px-2 py-0 small fw-bold" th:text="'#' + ${item.orderIndex}">#1</span>
-                                                                            <h6 class="fw-bold text-dark mb-1" th:text="${item.title}">Bài 1: Giới thiệu ngữ pháp</h6>
-                                                                        </div>
-
-                                                                        <div th:if="${item.recommendationReason != null}" class="text-secondary small mt-1">
-                                                                            <i class="bi bi-lightbulb text-warning me-1"></i>
-                                                                            <span th:text="${item.recommendationReason}"></span>
-                                                                        </div>
-
-                                                                        <div th:if="${item.hasReviewResources}" class="small text-primary mt-1 fw-medium">
-                                                                            <i class="bi bi-collection me-1"></i> Tài nguyên bổ trợ: <span th:text="${item.reviewResourcesSummary}"></span>
-                                                                        </div>
-                                                                    </div>
-
-                                                                    <!-- Trạng thái -->
-                                                                    <div class="text-md-end d-flex align-items-center gap-2">
-                                                                        <span class="badge px-3 py-1 rounded-pill fw-semibold"
-                                                                              th:classappend="${item.status == 'COMPLETED'} ? 'bg-success-subtle text-success border border-success-subtle' : (${item.status == 'IN_PROGRESS'} ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-secondary border')"
-                                                                              th:text="${item.statusDisplay}">Chưa học</span>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- CHẾ ĐỘ 2: BẢNG BÀI HỌC CỦA NGÀY -->
-                                                <div class="preview-day-table-view p-0" style="display: none;">
+                                                <!-- BẢNG BÀI HỌC CỦA NGÀY -->
+                                                <div class="preview-day-table-view p-0">
                                                     <div class="table-responsive">
                                                         <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
                                                             <thead style="background-color: #F1F5F9; color: #1E293B; font-weight: 700; border-bottom: 1px solid #E2E8F0;">
@@ -1020,7 +932,7 @@
                             <tbody>
                                 <tr>
                                     <td class="ps-3 fw-semibold text-dark"><i class="bi bi-clock me-1.5 text-primary"></i> Số giờ học mỗi ngày</td>
-                                    <td class="text-secondary" th:text="${path.dailyHoursFormatted != null ? path.dailyHoursFormatted : (path.dailyHours != null ? path.dailyHours + ' giờ/ngày' : '--')}">1.00 giờ/ngày</td>
+                                    <td class="text-secondary" th:text="${!path.scheduleConfigured ? 'Chưa thiết lập' : (path.dailyHours != null ? path.dailyHoursFormatted : '--')}">1.00 giờ/ngày</td>
                                     <td class="fw-bold text-primary">
                                         <span th:text="${preview.dailyHours != null ? preview.dailyHours + ' giờ/ngày' : (preview.newWeeklyHours != null ? preview.newWeeklyHours + ' giờ/tuần' : '--')}">1.50 giờ/ngày</span>
                                         <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill ms-1" style="font-size: 11px;">Mới</span>
@@ -1028,17 +940,17 @@
                                 </tr>
                                 <tr>
                                     <td class="ps-3 fw-semibold text-dark"><i class="bi bi-calendar3 me-1.5 text-primary"></i> Các ngày học trong tuần</td>
-                                    <td class="text-secondary" th:text="${path.studyDaysText != null ? path.studyDaysText : 'Thứ 2, 3, 4, 5, 6'}">Thứ 2, 3, 4, 5, 6</td>
+                                    <td class="text-secondary" th:text="${!path.scheduleConfigured ? 'Chưa thiết lập' : (path.studyDaysText != null ? path.studyDaysText : '--')}">Thứ 2, 3, 4, 5, 6</td>
                                     <td class="fw-bold text-dark" th:text="${preview.studyDaysText}">Thứ 2, 4, 6</td>
                                 </tr>
                                 <tr>
                                     <td class="ps-3 fw-semibold text-dark"><i class="bi bi-calendar-event me-1.5 text-primary"></i> Ngày bắt đầu học</td>
-                                    <td class="text-secondary" th:text="${path.startDateFormatted}">18/11/2026</td>
+                                    <td class="text-secondary" th:text="${!path.scheduleConfigured ? 'Chưa thiết lập' : path.startDateFormatted}">18/11/2026</td>
                                     <td class="fw-bold text-dark" th:text="${preview.startDateFormatted != null ? preview.startDateFormatted : preview.startDate}">19/11/2026</td>
                                 </tr>
                                 <tr>
                                     <td class="ps-3 fw-semibold text-dark"><i class="bi bi-flag-fill me-1.5 text-success"></i> Dự kiến hoàn thành</td>
-                                    <td class="text-secondary" th:text="${path.projectedEndDateFormatted}">06/01/2027</td>
+                                    <td class="text-secondary" th:text="${!path.scheduleConfigured ? 'Chưa thiết lập' : path.projectedEndDateFormatted}">06/01/2027</td>
                                     <td class="fw-bold text-success">
                                         <span th:text="${preview.newCompletionDate}">30/12/2026</span>
                                         <span th:if="${preview.daysDifferenceText != null}" class="badge bg-success-subtle text-success border border-success-subtle rounded-pill ms-1" style="font-size: 11px;" th:text="${preview.daysDifferenceText}">Sớm hơn</span>
@@ -1046,7 +958,7 @@
                                 </tr>
                                 <tr>
                                     <td class="ps-3 fw-semibold text-dark"><i class="bi bi-award me-1.5 text-warning"></i> Kỳ thi JLPT mục tiêu</td>
-                                    <td class="text-secondary" th:text="${path.targetExamDateFormatted != null ? path.targetExamDateFormatted : 'Chưa chọn'}">Chưa chọn</td>
+                                    <td class="text-secondary" th:text="${!path.scheduleConfigured ? 'Chưa thiết lập' : (path.targetExamDateFormatted != null ? path.targetExamDateFormatted : 'Chưa chọn')}">Chưa chọn</td>
                                     <td class="fw-bold text-dark">
                                         <span th:text="${preview.targetExamDateFormatted != null ? preview.targetExamDateFormatted : 'Chưa chọn'}">06/12/2026</span>
                                         <span th:if="${preview.targetExamDate != null}" class="badge rounded-pill ms-1" th:classappend="${preview.examReadinessBadgeClass}" th:text="${preview.examReadinessStatus == 'ON_TRACK' ? 'Kịp kỳ thi' : 'Cần tăng tốc'}">Kịp kỳ thi</span>
@@ -1072,7 +984,7 @@
                             <span>Quay lại: Bước 2 (Lịch học đề xuất chi tiết)</span>
                         </button>
 
-                        <form th:action="@{/learning-path/recalibrate/apply}" method="post" class="d-inline">
+                        <form th:action="@{/learning-schedule/recalibrate/apply}" method="post" class="d-inline">
                             <input type="hidden" name="courseId" th:value="${preview.courseId != null ? preview.courseId : path.courseId}">
                             <input type="hidden" name="weeklyHours" th:value="${preview.newWeeklyHours}">
                             <input type="hidden" name="dailyHours" th:value="${preview.dailyHours}">
@@ -1153,6 +1065,9 @@ var initialStudyDays = /*[[${preview != null ? preview.studyDays : (request != n
 var initialMode = /*[[${request != null and request.scheduleMode != null ? request.scheduleMode : (path != null and path.scheduleMode != null ? path.scheduleMode : 'CUSTOM')}]]*/ 'CUSTOM';
 var currentWizardStep = /*[[${currentStep != null ? currentStep : 1}]]*/ 1;
 var hasValidPreview = /*[[${preview != null}]]*/ false;
+// Thiết lập lần đầu: không tự chọn sẵn ngày học hay số giờ học mặc định
+var isFirstSetup = /*[[${path != null and !path.scheduleConfigured}]]*/ false;
+var pendingLessonMinutes = /*[[${path != null ? path.pendingLessonMinutes : null}]]*/ [];
 
 var baselineEndDateStr = /*[[${preview != null and preview.baselineEndDateFormatted != null ? preview.baselineEndDateFormatted : (path != null and path.baselineEndDateFormatted != null ? path.baselineEndDateFormatted : null)}]]*/ null;
 var currentEndDateStr = /*[[${preview != null and preview.originalCompletionDate != null ? preview.originalCompletionDate : (path != null and path.projectedEndDateFormatted != null ? path.projectedEndDateFormatted : null)}]]*/ null;
@@ -1172,10 +1087,13 @@ if (rawLessons && Array.isArray(rawLessons)) {
         }
     }
 }
+// Chưa có lịch nên chưa có danh sách bài đã xếp ngày: dùng thời lượng gợi ý của các bài chưa học
+if (remainingLessonMinutes.length === 0 && pendingLessonMinutes && Array.isArray(pendingLessonMinutes)) {
+    remainingLessonMinutes = pendingLessonMinutes.slice();
+}
 
 var allPreviewWeeksExpanded = false;
 var previewWeekDaysExpandedState = {};
-var currentPreviewTimelineViewMode = 'ROADMAP';
 
 function goToStep(step) {
     if (step < 1 || step > 3) return;
@@ -1404,7 +1322,7 @@ function updateDayButtonVisual(day, isChecked) {
 }
 
 function initStudyDaysUI() {
-    var defaultDays = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'];
+    var defaultDays = isFirstSetup ? [] : ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'];
     if (initialStudyDays && Array.isArray(initialStudyDays) && initialStudyDays.length > 0) {
         defaultDays = initialStudyDays;
     }
@@ -1432,8 +1350,11 @@ function toggleDay(day) {
 function adjustDailyHours(delta) {
     var input = document.getElementById('dailyHours');
     if (!input) return;
-    var current = parseFloat(input.value) || 1.0;
-    var next = Math.max(0.5, Math.min(12.0, parseFloat((current + delta).toFixed(1))));
+    var current = parseFloat(input.value);
+    // Ô đang trống (thiết lập lần đầu): bắt đầu từ mức tối thiểu 0.5 giờ
+    var next = isNaN(current)
+        ? 0.5
+        : Math.max(0.5, Math.min(12.0, parseFloat((current + delta).toFixed(1))));
     input.value = next.toFixed(1);
     recalculateWeeklyHours();
     updatePlanSummary();
@@ -1444,11 +1365,28 @@ function updatePlanSummary() {
     var startDateInput = document.getElementById('startDate');
     var checkedDays = document.querySelectorAll('#hiddenDaysInputs input[type="checkbox"]:checked');
 
-    var daily = parseFloat(dailyHoursInput ? dailyHoursInput.value : 1.0) || 1.0;
-    var count = Math.max(1, checkedDays.length);
-    var weekly = Math.round(daily * count);
-
+    var daily = parseFloat(dailyHoursInput ? dailyHoursInput.value : '');
+    var startVal = startDateInput ? startDateInput.value : '';
     var weeklyEl = document.getElementById('summaryWeeklyHours');
+    var endElEmpty = document.getElementById('summaryEndDate');
+    var weeksElEmpty = document.getElementById('summaryTotalWeeks');
+
+    if (startVal) {
+        var sParts = startVal.split('-');
+        var startElEarly = document.getElementById('summaryStartDate');
+        if (startElEarly && sParts.length === 3) startElEarly.textContent = sParts[2] + '/' + sParts[1] + '/' + sParts[0];
+    }
+
+    // Chưa chọn đủ số giờ học và ngày học thì chưa ước tính, không tự dùng thông số mặc định
+    if (isNaN(daily) || daily <= 0 || checkedDays.length === 0) {
+        if (weeklyEl) weeklyEl.textContent = '--';
+        if (endElEmpty) endElEmpty.textContent = '--';
+        if (weeksElEmpty) weeksElEmpty.textContent = '--';
+        return;
+    }
+
+    var count = checkedDays.length;
+    var weekly = Math.round(daily * count);
     if (weeklyEl) weeklyEl.textContent = weekly + ' giờ/tuần';
 
     var selectedDayNumbers = [];
@@ -1457,9 +1395,7 @@ function updatePlanSummary() {
         var map = { 'MONDAY': 1, 'TUESDAY': 2, 'WEDNESDAY': 3, 'THURSDAY': 4, 'FRIDAY': 5, 'SATURDAY': 6, 'SUNDAY': 0 };
         if (map[dayName] !== undefined) selectedDayNumbers.push(map[dayName]);
     });
-    if (selectedDayNumbers.length === 0) selectedDayNumbers = [1, 2, 3, 4, 5];
 
-    var startVal = startDateInput ? startDateInput.value : '';
     if (startVal) {
         var parts = startVal.split('-');
         if (parts.length === 3) {
@@ -1570,9 +1506,12 @@ function recalculateWeeklyHours() {
     var weeklyHoursInput = document.getElementById('weeklyHours');
     var checkedDays = document.querySelectorAll('#hiddenDaysInputs input[type="checkbox"]:checked');
 
-    var daily = parseFloat(dailyHoursInput ? dailyHoursInput.value : 1.0) || 1.0;
-    var count = Math.max(1, checkedDays.length);
-    var weekly = Math.round(daily * count);
+    var daily = parseFloat(dailyHoursInput ? dailyHoursInput.value : '');
+    if (isNaN(daily) || daily <= 0 || checkedDays.length === 0) {
+        if (weeklyHoursInput) weeklyHoursInput.value = '';
+        return;
+    }
+    var weekly = Math.round(daily * checkedDays.length);
 
     if (weeklyHoursInput) weeklyHoursInput.value = weekly;
 }
@@ -1720,40 +1659,6 @@ function onPreviewWeekDropdownChange(weekVal) {
                 c.style.display = "none";
             }
         });
-    }
-}
-
-function switchPreviewTimelineView(mode) {
-    currentPreviewTimelineViewMode = mode;
-    var roadmapViews = document.querySelectorAll(".preview-day-roadmap-view");
-    var tableViews = document.querySelectorAll(".preview-day-table-view");
-    var btnRoadmap = document.getElementById("btnPreviewViewRoadmap");
-    var btnTable = document.getElementById("btnPreviewViewTable");
-
-    if (mode === 'TABLE') {
-        roadmapViews.forEach(function (v) { v.style.display = 'none'; });
-        tableViews.forEach(function (v) { v.style.display = 'block'; });
-
-        if (btnTable) {
-            btnTable.classList.add('active', 'btn-primary', 'text-white');
-            btnTable.classList.remove('text-secondary');
-        }
-        if (btnRoadmap) {
-            btnRoadmap.classList.remove('active', 'btn-primary', 'text-white');
-            btnRoadmap.classList.add('text-secondary');
-        }
-    } else {
-        roadmapViews.forEach(function (v) { v.style.display = 'block'; });
-        tableViews.forEach(function (v) { v.style.display = 'none'; });
-
-        if (btnRoadmap) {
-            btnRoadmap.classList.add('active', 'btn-primary', 'text-white');
-            btnRoadmap.classList.remove('text-secondary');
-        }
-        if (btnTable) {
-            btnTable.classList.remove('active', 'btn-primary', 'text-white');
-            btnTable.classList.add('text-secondary');
-        }
     }
 }
 

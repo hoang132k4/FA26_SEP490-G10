@@ -1,4 +1,4 @@
-package com.jeps.modules.learningpath.dto;
+package com.jeps.modules.learningschedule.dto;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -17,14 +17,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public final class LearningPathDtos {
+public final class LearningScheduleDtos {
 
-    private LearningPathDtos() {
-        // Khóa khởi tạo instance cho utility/container class
+    /**
+     * Lớp chỉ dùng để gom các DTO, không cho tạo instance.
+     */
+    private LearningScheduleDtos() {
     }
 
     // ========================================================================
-    // NHÓM 1: LỘ TRÌNH HỌC TẬP & DASHBOARD NGƯỜI HỌC (LEARNING PATH DASHBOARD)
+    // NHÓM 1: LỊCH TRÌNH HỌC TẬP & DASHBOARD NGƯỜI HỌC (LEARNING SCHEDULE DASHBOARD)
     // ========================================================================
 
     @Data
@@ -43,7 +45,7 @@ public final class LearningPathDtos {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class LearningPathTimelineItemDto {
+    public static class LearningScheduleTimelineItemDto {
         private Long id;
         private String title;
         private String sectionName;
@@ -62,6 +64,10 @@ public final class LearningPathDtos {
         private String actionText;
         private Integer orderIndex;
 
+        // --- Khóa bài kiểm tra cột mốc khi chưa hoàn thành các bài học trước đó ---
+        private boolean locked;
+        private String lockReason;
+
         // --- Mở rộng phân tích kỹ năng & đề xuất học tập ---
         private String skillType;
         private String skillDisplayName;
@@ -76,6 +82,9 @@ public final class LearningPathDtos {
         private boolean hasReviewResources;
         private boolean isOverflowDay;
 
+        /**
+         * Thời lượng bài học dạng chữ (ví dụ "1 giờ 30 phút"); ưu tiên giá trị đã định dạng sẵn.
+         */
         public String getDurationFormatted() {
             if (durationFormatted != null && !durationFormatted.isBlank()) {
                 return durationFormatted;
@@ -99,7 +108,7 @@ public final class LearningPathDtos {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class LearningPathDayDto {
+    public static class LearningScheduleDayDto {
         private int dayIndex;
         private LocalDate date;
         private String dateFormatted;
@@ -117,14 +126,14 @@ public final class LearningPathDtos {
         private boolean isCurrentDay;
 
         @Builder.Default
-        private List<LearningPathTimelineItemDto> items = new ArrayList<>();
+        private List<LearningScheduleTimelineItemDto> items = new ArrayList<>();
     }
 
     @Data
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class LearningPathWeekDto {
+    public static class LearningScheduleWeekDto {
         private Integer weekNumber;
         private String weekTitle;
         private LocalDate startDate;
@@ -145,10 +154,10 @@ public final class LearningPathDtos {
         private String totalDurationFormatted;
 
         @Builder.Default
-        private List<LearningPathTimelineItemDto> items = new ArrayList<>();
+        private List<LearningScheduleTimelineItemDto> items = new ArrayList<>();
 
         @Builder.Default
-        private List<LearningPathDayDto> days = new ArrayList<>();
+        private List<LearningScheduleDayDto> days = new ArrayList<>();
     }
 
     @Data
@@ -194,16 +203,16 @@ public final class LearningPathDtos {
         private int catchUpExtraMinutes;
 
         @Builder.Default
-        private List<LearningPathTimelineItemDto> todayLessons = new ArrayList<>();
+        private List<LearningScheduleTimelineItemDto> todayLessons = new ArrayList<>();
     }
 
     @Data
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class LearningPathResponse {
+    public static class LearningScheduleResponse {
         private boolean hasPath;
-        private Long learningPathId;
+        private Long learningScheduleId;
         private Long courseId;
         private String courseTitle;
         private String courseLevel;
@@ -230,6 +239,16 @@ public final class LearningPathDtos {
         private String baselineEndDateFormatted;
         private BigDecimal baselineDailyHours;
         private Integer baselineWeeklyHours;
+        /**
+         * false khi học viên chưa tự thiết lập lịch trình cho khóa học (và khóa học chưa học xong): hệ thống không
+         * tự xếp lịch mặc định, màn hình hiển thị thông báo yêu cầu thiết lập lịch trình thay cho lịch học.
+         */
+        @Builder.Default
+        private boolean scheduleConfigured = true;
+
+        /** Thời lượng gợi ý (phút) của các bài chưa học, dùng để ước tính tức thì ở màn hình thiết lập lần đầu. */
+        @Builder.Default
+        private List<Integer> pendingLessonMinutes = new ArrayList<>();
 
         // --- Độ lệch giữa Kế hoạch ban đầu & Kế hoạch hiện tại (Variance) ---
         private Long baselineDaysVariance;
@@ -247,10 +266,10 @@ public final class LearningPathDtos {
         private String statusBadgeClass;
 
         @Builder.Default
-        private List<LearningPathTimelineItemDto> items = new ArrayList<>();
+        private List<LearningScheduleTimelineItemDto> items = new ArrayList<>();
 
         @Builder.Default
-        private List<LearningPathWeekDto> weeks = new ArrayList<>();
+        private List<LearningScheduleWeekDto> weeks = new ArrayList<>();
 
         private SkillProfileDto skillProfile;
         private String emptyStateMessage;
@@ -269,10 +288,16 @@ public final class LearningPathDtos {
         private String currentLeaveEndDateFormatted;
         @Builder.Default
         private List<LeaveRecordDto> leaveRecords = new ArrayList<>();
+        /** Các ngày học từ hôm nay đến hết lịch trình, để học viên chọn ngày báo nghỉ. */
+        @Builder.Default
+        private List<LeaveDayOptionDto> upcomingStudyDays = new ArrayList<>();
 
         @Builder.Default
         private List<CourseOptionDto> enrolledCourses = new ArrayList<>();
 
+        /**
+         * Số giờ học mỗi ngày dạng chữ (ví dụ "1.50 giờ/ngày"); ưu tiên giá trị đã định dạng sẵn.
+         */
         public String getDailyHoursFormatted() {
             if (dailyHoursFormatted != null && !dailyHoursFormatted.isBlank()) {
                 return dailyHoursFormatted;
@@ -283,6 +308,9 @@ public final class LearningPathDtos {
             return String.format(java.util.Locale.US, "%.2f giờ/ngày", dailyHours);
         }
 
+        /**
+         * Học viên có đang chậm so với Kế hoạch ban đầu không (khóa học đã hoàn thành thì luôn là không).
+         */
         public boolean isBehindBaselinePlan() {
             if (progressPercent != null && progressPercent >= 100) {
                 return false;
@@ -295,6 +323,9 @@ public final class LearningPathDtos {
                     || Boolean.TRUE.equals(catchUpMode);
         }
 
+        /**
+         * Học viên đã hoàn thành toàn bộ bài học của khóa học chưa.
+         */
         public boolean isAllLessonsCompleted() {
             if (progressPercent != null && progressPercent >= 100) {
                 return true;
@@ -392,12 +423,32 @@ public final class LearningPathDtos {
         private String paceAnalysisText;
 
         @Builder.Default
-        private List<LearningPathTimelineItemDto> rescheduledItems = new ArrayList<>();
+        private List<LearningScheduleTimelineItemDto> rescheduledItems = new ArrayList<>();
 
         @Builder.Default
-        private List<LearningPathWeekDto> weeks = new ArrayList<>();
+        private List<LearningScheduleWeekDto> weeks = new ArrayList<>();
 
         private String message;
+    }
+
+    /**
+     * Một ngày học có thể chọn trong form báo nghỉ.
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class LeaveDayOptionDto {
+        private LocalDate date;
+        /** yyyy-MM-dd, dùng làm giá trị gửi lên server. */
+        private String isoDate;
+        private String dateFormatted;
+        private String dayOfWeekLabel;
+        private int lessonCount;
+        private int totalMinutes;
+        private boolean today;
+        /** Ngày đã nằm trong một đợt báo nghỉ: hiển thị nhưng không chọn được. */
+        private boolean onLeave;
     }
 
     @Data
@@ -415,10 +466,33 @@ public final class LearningPathDtos {
         private boolean activeNow;
         private boolean upcoming;
 
+        /**
+         * Tổng số ngày của đợt báo nghỉ.
+         */
         public int getDaysCount() {
             return totalDays;
         }
 
+        /**
+         * Các ngày nghỉ dạng dd/MM/yyyy, cách nhau bởi dấu phẩy (đợt nghỉ cũ lưu theo khoảng ngày thì liệt kê từng ngày).
+         */
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        public String getLeaveDatesText() {
+            if (startDate == null) {
+                return startDateFormatted != null ? startDateFormatted : "";
+            }
+            java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            LocalDate end = endDate != null && !endDate.isBefore(startDate) ? endDate : startDate;
+            List<String> days = new ArrayList<>();
+            for (LocalDate d = startDate; !d.isAfter(end); d = d.plusDays(1)) {
+                days.add(d.format(fmt));
+            }
+            return String.join(", ", days);
+        }
+
+        /**
+         * Đợt báo nghỉ có đang diễn ra hôm nay không.
+         */
         public boolean isActive() {
             return activeNow;
         }
@@ -431,11 +505,14 @@ public final class LearningPathDtos {
     public static class SubmitLeaveRequest {
         private Long courseId;
 
-        @NotNull(message = "Ngày bắt đầu nghỉ không được để trống")
+        /** Các ngày học được chọn để báo nghỉ (form báo nghỉ hiện tại gửi trường này). */
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+        private List<LocalDate> leaveDates;
+
+        /** Báo nghỉ theo khoảng ngày (cách cũ), chỉ dùng khi không gửi leaveDates. */
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
         private LocalDate startDate;
 
-        @NotNull(message = "Ngày kết thúc nghỉ không được để trống")
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
         private LocalDate endDate;
 
@@ -467,20 +544,32 @@ public final class LearningPathDtos {
         private final String cssClass;
         private final String badgeBootstrapClass;
 
+        /**
+         * Khởi tạo mức độ thành thạo cùng nhãn hiển thị và class CSS tương ứng.
+         */
         SkillProficiency(String label, String cssClass, String badgeBootstrapClass) {
             this.label = label;
             this.cssClass = cssClass;
             this.badgeBootstrapClass = badgeBootstrapClass;
         }
 
+        /**
+         * Nhãn tiếng Việt của mức độ thành thạo.
+         */
         public String getLabel() {
             return label;
         }
 
+        /**
+         * Class CSS riêng của huy hiệu mức độ.
+         */
         public String getCssClass() {
             return cssClass;
         }
 
+        /**
+         * Class Bootstrap của huy hiệu mức độ.
+         */
         public String getBadgeBootstrapClass() {
             return badgeBootstrapClass;
         }
@@ -530,6 +619,9 @@ public final class LearningPathDtos {
         private BigDecimal accuracyDelta;
         private boolean improved;
 
+        /**
+         * Ký tự biểu tượng của kỹ năng (あ, 文, 漢, 読, 聴); ưu tiên giá trị đã gán sẵn.
+         */
         public String getIconSymbol() {
             if (iconSymbol != null && !iconSymbol.isBlank()) return iconSymbol;
             if (skillKey == null) return "★";
@@ -543,6 +635,9 @@ public final class LearningPathDtos {
             };
         }
 
+        /**
+         * Tên ngắn của kỹ năng để hiển thị; ưu tiên giá trị đã gán sẵn.
+         */
         public String getShortSkillName() {
             if (shortSkillName != null && !shortSkillName.isBlank()) return shortSkillName;
             if (skillKey == null) return skillName != null ? skillName : "Kỹ năng";
@@ -557,6 +652,9 @@ public final class LearningPathDtos {
             };
         }
 
+        /**
+         * Mã màu thanh tiến độ theo độ chính xác: xanh từ 70%, vàng từ 50%, đỏ dưới 50%, xám khi chưa có dữ liệu.
+         */
         public String getProgressBarColorHex() {
             if (!evidenceAvailable || accuracyPercentage == null) {
                 return "#94A3B8";
@@ -571,6 +669,9 @@ public final class LearningPathDtos {
             }
         }
 
+        /**
+         * Class Bootstrap của thanh tiến độ theo cùng ngưỡng với màu.
+         */
         public String getProgressBarClass() {
             if (!evidenceAvailable || accuracyPercentage == null) {
                 return "bg-secondary";
@@ -585,6 +686,9 @@ public final class LearningPathDtos {
             }
         }
 
+        /**
+         * Độ chính xác dạng chữ (ví dụ "65.5%"), chưa có dữ liệu thì trả về "N/A".
+         */
         public String getDisplayPercentageText() {
             if (!evidenceAvailable || accuracyPercentage == null) {
                 return "N/A";
@@ -626,6 +730,9 @@ public final class LearningPathDtos {
         @Builder.Default
         private List<String> mediumSkills = new ArrayList<>();
 
+        /**
+         * Lấy chỉ số của một kỹ năng; Từ vựng, Ngữ pháp, Kanji dùng nhóm gộp VOCAB_GRAMMAR nếu không có dữ liệu riêng.
+         */
         public SkillMetricDto getSkill(String skillKey) {
             if (skillKey == null) return null;
             SkillMetricDto direct = skills.get(skillKey.toUpperCase());
@@ -636,6 +743,9 @@ public final class LearningPathDtos {
             return null;
         }
 
+        /**
+         * Lấy mức độ thành thạo của một kỹ năng, có dùng nhóm gộp cho Từ vựng, Ngữ pháp, Kanji.
+         */
         public SkillProficiency getProficiencyForSkill(String skillKey) {
             if (skillKey == null) return SkillProficiency.UNKNOWN;
             SkillMetricDto metric = skills.get(skillKey.toUpperCase());
@@ -656,10 +766,16 @@ public final class LearningPathDtos {
             return metric != null ? metric.getProficiency() : SkillProficiency.UNKNOWN;
         }
 
+        /**
+         * Danh sách kỹ năng hiển thị trên giao diện (5 kỹ năng chi tiết).
+         */
         public List<SkillMetricDto> getDisplaySkillGroups() {
             return getAllGranularSkills();
         }
 
+        /**
+         * Nhóm Kiến thức ngôn ngữ: Từ vựng, Ngữ pháp, Kanji.
+         */
         public List<SkillMetricDto> getLanguageKnowledgeSkills() {
             List<SkillMetricDto> list = new ArrayList<>();
             list.add(resolveSkillWithFallback("VOCABULARY", "Từ vựng", "あ"));
@@ -668,6 +784,9 @@ public final class LearningPathDtos {
             return list;
         }
 
+        /**
+         * Nhóm Kỹ năng vận dụng: Nghe hiểu, Đọc hiểu.
+         */
         public List<SkillMetricDto> getApplicationSkills() {
             List<SkillMetricDto> list = new ArrayList<>();
             list.add(getListeningSkill());
@@ -675,14 +794,23 @@ public final class LearningPathDtos {
             return list;
         }
 
+        /**
+         * Chỉ số kỹ năng Đọc hiểu.
+         */
         public SkillMetricDto getReadingSkill() {
             return resolveSkillWithFallback("READING", "Đọc hiểu", "📖");
         }
 
+        /**
+         * Chỉ số kỹ năng Nghe hiểu.
+         */
         public SkillMetricDto getListeningSkill() {
             return resolveSkillWithFallback("LISTENING", "Nghe hiểu", "🎧");
         }
 
+        /**
+         * Toàn bộ 5 kỹ năng chi tiết theo thứ tự hiển thị.
+         */
         public List<SkillMetricDto> getAllGranularSkills() {
             List<SkillMetricDto> list = new ArrayList<>();
             list.addAll(getLanguageKnowledgeSkills());
@@ -690,6 +818,9 @@ public final class LearningPathDtos {
             return list;
         }
 
+        /**
+         * Tạo bản sao chỉ số kỹ năng kèm tên và biểu tượng hiển thị; không có dữ liệu thì trả về chỉ số rỗng (UNKNOWN).
+         */
         private SkillMetricDto resolveSkillWithFallback(String key, String displayName, String icon) {
             SkillMetricDto m = (skills != null) ? skills.get(key) : null;
             if (m == null && skills != null && ("VOCABULARY".equals(key) || "GRAMMAR".equals(key) || "KANJI".equals(key))) {
@@ -743,7 +874,7 @@ public final class LearningPathDtos {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class LearningPathProgressDto {
+    public static class LearningScheduleProgressDto {
         @Builder.Default
         private int version = 1;
 
@@ -752,11 +883,17 @@ public final class LearningPathDtos {
         @Builder.Default
         private Map<String, LessonProgressItemDto> lessons = new LinkedHashMap<>();
 
+        /**
+         * Lấy tiến độ của một bài học theo lessonId.
+         */
         public LessonProgressItemDto getLessonProgress(Long lessonId) {
             if (lessonId == null || lessons == null) return null;
             return lessons.get(String.valueOf(lessonId));
         }
 
+        /**
+         * Kiểm tra bài học đã ở trạng thái COMPLETED chưa.
+         */
         public boolean isLessonCompleted(Long lessonId) {
             LessonProgressItemDto item = getLessonProgress(lessonId);
             return item != null && "COMPLETED".equalsIgnoreCase(item.getStatus());

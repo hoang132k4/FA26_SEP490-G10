@@ -1,6 +1,6 @@
-package com.jeps.modules.learningpath.service.impl;
+package com.jeps.modules.learningschedule.service.impl;
 
-import com.jeps.modules.learningpath.dto.LearningPathDtos.*;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.*;
 
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.Lesson;
@@ -12,7 +12,7 @@ import com.jeps.modules.exam.dto.QuestionDto;
 import com.jeps.modules.exam.entity.Exam;
 import com.jeps.modules.exam.repository.ExamRepository;
 import com.jeps.modules.exam.service.ExamService;
-import com.jeps.modules.learningpath.service.SkillAnalysisService;
+import com.jeps.modules.learningschedule.service.SkillAnalysisService;
 import com.jeps.modules.exam.service.AssessmentScoringService;
 import com.jeps.modules.exam.service.impl.AssessmentScoringServiceImpl;
 import lombok.RequiredArgsConstructor;
@@ -34,18 +34,30 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
     private final CourseRepository courseRepository;
     private final LessonRepository lessonRepository;
 
+    /**
+     * Constructor rút gọn cho unit test: dùng bộ chấm điểm mặc định, không truy vấn repository.
+     */
     public SkillAnalysisServiceImpl(ExamService examService) {
         this(examService, new AssessmentScoringServiceImpl(), null, null, null);
     }
 
+    /**
+     * Constructor rút gọn cho unit test: truyền bộ chấm điểm, không truy vấn repository.
+     */
     public SkillAnalysisServiceImpl(ExamService examService, AssessmentScoringService scoringService) {
         this(examService, scoringService, null, null, null);
     }
 
+    /**
+     * Constructor rút gọn cho unit test: có ExamRepository để đối chiếu cấp độ bài thi.
+     */
     public SkillAnalysisServiceImpl(ExamService examService, AssessmentScoringService scoringService, ExamRepository examRepository) {
         this(examService, scoringService, examRepository, null, null);
     }
 
+    /**
+     * Constructor chính do Spring inject đầy đủ các repository.
+     */
     @Autowired
     public SkillAnalysisServiceImpl(ExamService examService, AssessmentScoringService scoringService,
                                    ExamRepository examRepository, CourseRepository courseRepository,
@@ -57,20 +69,30 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
         this.lessonRepository = lessonRepository;
     }
 
-    // Configurable heuristic thresholds
+    // Ngưỡng độ chính xác (%) để xếp loại kỹ năng: dưới 50 là yếu, từ 70 trở lên là mạnh
     public static final double WEAK_THRESHOLD = 50.0;
     public static final double STRONG_THRESHOLD = 70.0;
 
+    /**
+     * Phân tích năng lực theo bài kiểm tra đầu vào, không giới hạn khóa học.
+     */
     @Override
     public SkillProfileDto analyzeLearnerSkills(Long userId, Long resultId) {
         return analyzeLearnerSkills(userId, resultId, null, null);
     }
 
+    /**
+     * Phân tích năng lực theo bài kiểm tra đầu vào phù hợp với khóa học.
+     */
     @Override
     public SkillProfileDto analyzeLearnerSkills(Long userId, Long resultId, Long courseId) {
         return analyzeLearnerSkills(userId, resultId, courseId, null);
     }
 
+    /**
+     * Phân tích năng lực 5 kỹ năng: dùng resultId nếu đúng cấp độ khóa học,
+     * nếu không thì lấy bài kiểm tra đầu vào mới nhất cùng cấp độ; không có dữ liệu thì trả về hồ sơ rỗng.
+     */
     @Override
     public SkillProfileDto analyzeLearnerSkills(Long userId, Long resultId, Long courseId, String courseLevel) {
         if (userId == null) {
@@ -80,7 +102,7 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
         String standardLevel = resolveCourseLevel(courseId, courseLevel);
 
         Long targetResultId = resultId;
-        // Nếu resultId được truyền vào, kiểm tra xem nó có đúng level của khóa học không (tránh lấy nhầm kết quả của level khác)
+        // resultId truyền vào phải đúng cấp độ khóa học, nếu không thì bỏ qua để tìm bài khác
         if (targetResultId != null && standardLevel != null) {
             try {
                 ExamResultResponse checkResult = examService.getHistoricalResult(targetResultId, userId);
@@ -96,7 +118,6 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
             }
         }
 
-        // 2. Nếu chưa có targetResultId hợp lệ, tìm bài thi Đánh giá đầu vào (Placement Test) mới nhất CÙNG CẤP ĐỘ với khóa học
         if (targetResultId == null) {
             targetResultId = findLatestPlacementResultId(userId, courseId, standardLevel);
         }
@@ -120,11 +141,18 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
         }
     }
 
+    /**
+     * Tái hiệu chỉnh năng lực theo bài thi cột mốc, không truyền cấp độ khóa học.
+     */
     @Override
     public SkillProfileDto analyzeAndRecalibrateSkills(Long userId, Long courseId, Long fallbackResultId) {
         return analyzeAndRecalibrateSkills(userId, courseId, null, fallbackResultId);
     }
 
+    /**
+     * Tái hiệu chỉnh năng lực theo bài thi cột mốc mới nhất của khóa học và so sánh với bài kiểm tra đầu vào
+     * để tính mức tiến bộ; chưa thi cột mốc thì dùng lại kết quả bài kiểm tra đầu vào.
+     */
     @Override
     public SkillProfileDto analyzeAndRecalibrateSkills(Long userId, Long courseId, String courseLevel, Long fallbackResultId) {
         if (userId == null) {
@@ -133,7 +161,6 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
 
         String standardLevel = resolveCourseLevel(courseId, courseLevel);
 
-        // 1. Tìm kết quả bài thi Cột mốc (Milestone Exam) gần nhất của học viên thuộc đúng khóa học / cấp độ
         Long latestMilestoneResultId = findLatestMilestoneResultId(userId, courseId, standardLevel);
 
         if (latestMilestoneResultId != null) {
@@ -149,7 +176,7 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                             String.format("Đã tái hiệu chỉnh theo Bài thi Cột mốc: %s",
                                     recalibratedProfile.getMilestoneExamTitle()));
 
-                    // So sánh với điểm bài test đầu vào ban đầu (cùng cấp độ) để tính độ chênh lệch tiến bộ (accuracyDelta)
+                    // So với bài kiểm tra đầu vào cùng cấp độ để tính mức tiến bộ (accuracyDelta)
                     SkillProfileDto baselineProfile = analyzeLearnerSkills(userId, fallbackResultId, courseId, standardLevel);
                     if (baselineProfile != null && baselineProfile.isAssessmentTaken()) {
                         for (Map.Entry<String, SkillMetricDto> entry : recalibratedProfile.getSkills().entrySet()) {
@@ -174,10 +201,13 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
             }
         }
 
-        // 2. Nếu chưa có bài thi cột mốc nào cho khóa học này, fallback về phân tích bài test đầu vào (Placement Test) của ĐÚNG cấp độ
+        // Chưa có bài thi cột mốc: dùng kết quả bài kiểm tra đầu vào đúng cấp độ
         return analyzeLearnerSkills(userId, fallbackResultId, courseId, standardLevel);
     }
 
+    /**
+     * Tìm resultId của bài thi cột mốc mới nhất thuộc khóa học (theo bài học cột mốc, courseId hoặc cấp độ JLPT).
+     */
     private Long findLatestMilestoneResultId(Long userId, Long courseId, String targetCourseLevel) {
         try {
             List<ExamHistoryDto> history = examService.getLearnerExamHistory(userId);
@@ -187,10 +217,9 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
 
             String standardLevel = resolveCourseLevel(courseId, targetCourseLevel);
 
-            // Thu thập danh sách examId của các bài thi Cột mốc thuộc khóa học này
+            // Gom examId của các bài thi cột mốc thuộc khóa học từ bài học, courseId và cấp độ JLPT
             Set<Long> courseMilestoneExamIds = new HashSet<>();
 
-            // 2a. Lấy từ các bài học cột mốc (milestone lessons) trong khóa học
             if (courseId != null && lessonRepository != null) {
                 try {
                     List<Lesson> lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
@@ -206,7 +235,6 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                 }
             }
 
-            // 2b. Lấy từ ExamRepository theo courseId
             if (courseId != null && examRepository != null) {
                 try {
                     List<Exam> byCourse = examRepository.findByCourseIdAndExamTypeIgnoreCase(courseId, "MILESTONE");
@@ -220,7 +248,6 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                 }
             }
 
-            // 2c. Lấy từ ExamRepository theo JLPT level của khóa học (ví dụ: "N3")
             if (standardLevel != null && !standardLevel.isBlank() && examRepository != null) {
                 try {
                     List<Exam> byLevel = examRepository.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase("MILESTONE", standardLevel);
@@ -238,7 +265,6 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
 
             return history.stream()
                     .filter(h -> {
-                        // Bắt buộc phải là bài thi Cột mốc
                         boolean isMilestone = "MILESTONE".equalsIgnoreCase(h.getExamType())
                                 || (h.getExamTitle() != null && (
                                         h.getExamTitle().toLowerCase().contains("cột mốc") ||
@@ -247,17 +273,15 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                             return false;
                         }
 
-                        // Nếu bài thi nằm trong danh sách ExamId được xác định của khóa học này -> Chấp nhận
                         if (!courseMilestoneExamIds.isEmpty() && h.getExamId() != null && courseMilestoneExamIds.contains(h.getExamId())) {
                             return true;
                         }
 
-                        // Nếu khóa học có cấp độ xác định (ví dụ N2, N3...)
                         if (targetLevel != null && !targetLevel.isBlank()) {
                             return isExamMatchingLevel(h.getExamId(), h.getExamTitle(), h.getJlptLevel(), courseId, targetLevel);
                         }
 
-                        // Nếu không có courseId và không có targetLevel (chế độ không có ngữ cảnh khóa học)
+                        // Không có ngữ cảnh khóa học thì nhận mọi bài thi cột mốc
                         return courseMilestoneExamIds.isEmpty();
                     })
                     .max(Comparator.comparing(ExamHistoryDto::getResultId))
@@ -269,6 +293,9 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
         }
     }
 
+    /**
+     * Tìm resultId của bài kiểm tra đầu vào (Placement Test) mới nhất; nếu khóa học có cấp độ thì bài thi phải cùng cấp độ.
+     */
     private Long findLatestPlacementResultId(Long userId, Long courseId, String targetCourseLevel) {
         try {
             List<ExamHistoryDto> history = examService.getLearnerExamHistory(userId);
@@ -288,7 +315,6 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                             return false;
                         }
 
-                        // Nếu khóa học có cấp độ xác định (ví dụ N2): BẮT BUỘC bài thi phải thuộc cấp độ N2
                         if (standardLevel != null) {
                             return isExamMatchingLevel(h.getExamId(), h.getExamTitle(), h.getJlptLevel(), courseId, standardLevel);
                         }
@@ -304,6 +330,9 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
         }
     }
 
+    /**
+     * Tách cấp độ JLPT (N1–N5) từ một chuỗi bất kỳ, không tìm thấy thì trả về null.
+     */
     private String extractStandardLevel(String text) {
         if (text == null || text.isBlank()) {
             return null;
@@ -318,6 +347,9 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
         return null;
     }
 
+    /**
+     * Xác định cấp độ JLPT: ưu tiên giá trị truyền vào, sau đó lấy theo level, tiêu đề hoặc mã của khóa học.
+     */
     private String resolveCourseLevel(Long courseId, String explicitLevel) {
         String lvl = extractStandardLevel(explicitLevel);
         if (lvl != null) {
@@ -341,25 +373,25 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
         return null;
     }
 
+    /**
+     * Kiểm tra bài thi có đúng cấp độ khóa học không, lần lượt xét jlptLevel, tiêu đề và dữ liệu Exam trong DB.
+     */
     private boolean isExamMatchingLevel(Long examId, String examTitle, String jlptLevel, Long courseId, String targetCourseLevel) {
         String standardTarget = extractStandardLevel(targetCourseLevel);
         if (standardTarget == null) {
             return true;
         }
 
-        // 1. Kiểm tra qua jlptLevel nếu có trong kết quả / DTO
         String examLvl = extractStandardLevel(jlptLevel);
         if (examLvl != null) {
             return standardTarget.equalsIgnoreCase(examLvl);
         }
 
-        // 2. Kiểm tra qua tiêu đề bài thi (Exam Title)
         String titleLvl = extractStandardLevel(examTitle);
         if (titleLvl != null) {
             return standardTarget.equalsIgnoreCase(titleLvl);
         }
 
-        // 3. Kiểm tra qua Exam entity trong database (nếu có examRepository)
         if (examId != null && examRepository != null) {
             try {
                 Exam exam = examRepository.findById(examId).orElse(null);
@@ -384,10 +416,14 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
         return false;
     }
 
+    /**
+     * Tạo hồ sơ năng lực từ kết quả bài thi: tính số câu đúng/tổng theo từng kỹ năng rồi xếp loại WEAK, MEDIUM, STRONG.
+     * Nếu không có chi tiết từng câu hỏi thì dùng bảng điểm theo nhóm kỹ năng của bài thi.
+     */
     private SkillProfileDto buildProfileFromResult(Long userId, Long resultId, ExamResultResponse result) {
         Map<String, int[]> accumulators = new LinkedHashMap<>();
-        // Keys: KANJI, VOCABULARY, GRAMMAR, READING, LISTENING
-        accumulators.put("KANJI", new int[]{0, 0});       // [0]: correct, [1]: total
+        // Mỗi kỹ năng lưu [số câu đúng, tổng số câu]
+        accumulators.put("KANJI", new int[]{0, 0});
         accumulators.put("VOCABULARY", new int[]{0, 0});
         accumulators.put("GRAMMAR", new int[]{0, 0});
         accumulators.put("READING", new int[]{0, 0});
@@ -409,7 +445,7 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
             }
         }
 
-        // If granular questions did not map to anything, fallback to skillBreakdown in ExamResultResponse
+        // Câu hỏi không gán được kỹ năng thì dùng bảng điểm theo nhóm kỹ năng
         boolean anyGranularMeasured = accumulators.values().stream().anyMatch(a -> a[1] > 0);
         if (!anyGranularMeasured) {
             List<ExamResultResponse.SkillScoreDto> sourceBreakdown = (result.getCanonicalSkills() != null && !result.getCanonicalSkills().isEmpty())
@@ -418,8 +454,9 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
 
             if (sourceBreakdown != null) {
                 for (ExamResultResponse.SkillScoreDto score : sourceBreakdown) {
+                    // Kỹ năng không được kiểm tra thì bỏ qua để giữ trạng thái UNKNOWN
                     if ("NOT_ASSESSED".equalsIgnoreCase(score.getStatus()) || score.getTotalQuestions() == 0) {
-                        continue; // Do NOT populate accumulator for untested skills: keeps total = 0 -> UNKNOWN
+                        continue;
                     }
                     String group = score.getSkillGroup();
                     int total = score.getTotalQuestions();
@@ -435,7 +472,7 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                     } else if ("GRAMMAR".equalsIgnoreCase(group)) {
                         accumulators.put("GRAMMAR", new int[]{correct, total});
                     } else if ("VOCAB_GRAMMAR".equalsIgnoreCase(group)) {
-                        // Compound group: distribute evenly or preserve as compound
+                        // Nhóm gộp Từ vựng - Ngữ pháp: dùng chung điểm cho cả hai kỹ năng
                         accumulators.put("VOCABULARY", new int[]{correct, total});
                         accumulators.put("GRAMMAR", new int[]{correct, total});
                     }
@@ -520,14 +557,23 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                 .build();
     }
 
+    /**
+     * Xác định kỹ năng chuẩn của một câu hỏi.
+     */
     private String mapQuestionToSkill(QuestionDto q) {
         return scoringService.resolveCanonicalSkill(q);
     }
 
+    /**
+     * Lấy tên hiển thị tiếng Việt của kỹ năng.
+     */
     private String getDisplayName(String skillKey) {
         return scoringService.getSkillDisplayName(skillKey);
     }
 
+    /**
+     * Tạo hồ sơ năng lực rỗng (5 kỹ năng UNKNOWN) khi học viên chưa làm bài đánh giá.
+     */
     private SkillProfileDto buildEmptyProfile(Long userId, Long resultId) {
         Map<String, SkillMetricDto> map = new LinkedHashMap<>();
         for (String key : List.of("KANJI", "VOCABULARY", "GRAMMAR", "READING", "LISTENING")) {
@@ -555,4 +601,3 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                 .build();
     }
 }
-

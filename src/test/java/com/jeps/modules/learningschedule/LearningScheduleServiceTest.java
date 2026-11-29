@@ -1,4 +1,4 @@
-package com.jeps.modules.learningpath;
+package com.jeps.modules.learningschedule;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,19 +11,19 @@ import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.course.service.CourseRegistrationService;
 import com.jeps.modules.exam.service.ExamService;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.LearningPathResponse;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.LearningPathTimelineItemDto;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.LeaveRecordDto;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.RecalibratePreviewResponse;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.RecalibrateRequest;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.SubmitLeaveRequest;
-import com.jeps.modules.learningpath.dto.LearningPathDtos.ToggleCatchUpRequest;
-import com.jeps.modules.learningpath.entity.LearningPath;
-import com.jeps.modules.learningpath.repository.LearningPathRepository;
-import com.jeps.modules.learningpath.service.LessonProgressService;
-import com.jeps.modules.learningpath.service.SkillAnalysisService;
-import com.jeps.modules.learningpath.service.SkillFocusRecommendationService;
-import com.jeps.modules.learningpath.service.impl.LearningPathServiceImpl;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.LearningScheduleResponse;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.LearningScheduleTimelineItemDto;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.LeaveRecordDto;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.RecalibratePreviewResponse;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.RecalibrateRequest;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.SubmitLeaveRequest;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.ToggleCatchUpRequest;
+import com.jeps.modules.learningschedule.entity.LearningSchedule;
+import com.jeps.modules.learningschedule.repository.LearningScheduleRepository;
+import com.jeps.modules.learningschedule.service.LessonProgressService;
+import com.jeps.modules.learningschedule.service.SkillAnalysisService;
+import com.jeps.modules.learningschedule.service.SkillFocusRecommendationService;
+import com.jeps.modules.learningschedule.service.impl.LearningScheduleServiceImpl;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -62,19 +62,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Report 5.1 – sheet LearningPathService (UTC_LPS_01 → UTC_LPS_36).
+ * Report 5.1 – sheet LearningScheduleService (UTC_LPS_01 → UTC_LPS_36).
  * Service layer: repository / collaborator là mock; ngày hiện tại được cố định bằng
  * Mockito.mockStatic(LocalDate.class, CALLS_REAL_METHODS) như mô tả trong môi trường test của report.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
-class LearningPathServiceTest {
+class LearningScheduleServiceTest {
 
     private static final LocalDate MONDAY_23 = LocalDate.of(2026, 11, 23);
     private static final long USER_ID = 7L;
     private static final long COURSE_ID = 1L;
 
-    @Mock private LearningPathRepository learningPathRepository;
+    @Mock private LearningScheduleRepository learningScheduleRepository;
     @Mock private UserRepository userRepository;
     @Mock private CourseRepository courseRepository;
     @Mock private LessonRepository lessonRepository;
@@ -91,15 +91,15 @@ class LearningPathServiceTest {
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
             .disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
-    private LearningPathServiceImpl service;
+    private LearningScheduleServiceImpl service;
     private MockedStatic<LocalDate> clock;
     private Course course;
-    private LearningPath lp;
+    private LearningSchedule lp;
     private List<Lesson> lessons;
 
     @BeforeEach
     void setUp() {
-        service = new LearningPathServiceImpl(learningPathRepository, userRepository, courseRepository, lessonRepository,
+        service = new LearningScheduleServiceImpl(learningScheduleRepository, userRepository, courseRepository, lessonRepository,
                 courseRegistrationRepository, courseRegistrationService, skillAnalysisService,
                 skillFocusRecommendationService, lessonProgressService, examService, objectMapper);
         today(MONDAY_23);
@@ -110,7 +110,7 @@ class LearningPathServiceTest {
         when(userRepository.findByUsername("learner01")).thenReturn(Optional.of(user));
 
         course = Course.builder().id(COURSE_ID).title("N5 Course").level("N5").status("PUBLISHED").build();
-        lp = LearningPath.builder().id(5L).userId(USER_ID).courseId(COURSE_ID)
+        lp = LearningSchedule.builder().id(5L).userId(USER_ID).courseId(COURSE_ID)
                 .dailyHoursSetup(BigDecimal.ONE).scheduledDate(MONDAY_23).pathStatus("ACTIVE").build();
         lessons = lessons(3);
     }
@@ -145,7 +145,7 @@ class LearningPathServiceTest {
         CourseRegistration registration = CourseRegistration.builder().course(course).progressPercent(0).build();
         when(courseRegistrationService.getUserRegistrations(USER_ID)).thenReturn(List.of(registration));
         when(courseRegistrationRepository.findByUserIdAndCourseId(USER_ID, COURSE_ID)).thenReturn(Optional.of(registration));
-        when(learningPathRepository.findFirstByUserIdAndCourseIdOrderByScheduledDateDescIdDesc(USER_ID, COURSE_ID))
+        when(learningScheduleRepository.findFirstByUserIdAndCourseIdOrderByScheduledDateDescIdDesc(USER_ID, COURSE_ID))
                 .thenReturn(Optional.of(lp));
         when(courseRepository.findById(COURSE_ID)).thenReturn(Optional.of(course));
         when(lessonRepository.findByCourseIdOrderByOrderIndexAsc(COURSE_ID)).thenAnswer(inv -> lessons);
@@ -188,8 +188,8 @@ class LearningPathServiceTest {
         return LocalDate.of(2026, 11, day);
     }
 
-    private static List<LocalDate> plannedDates(LearningPathResponse response) {
-        return response.getItems().stream().map(LearningPathTimelineItemDto::getPlannedDate).toList();
+    private static List<LocalDate> plannedDates(LearningScheduleResponse response) {
+        return response.getItems().stream().map(LearningScheduleTimelineItemDto::getPlannedDate).toList();
     }
 
     // ------------------------------------------------------------------ submitLeaveOfAbsence
@@ -205,7 +205,7 @@ class LearningPathServiceTest {
 
             service.submitLeaveOfAbsence("learner01", leaveRequest(nov(25), nov(27)));
 
-            verify(learningPathRepository, times(1)).save(lp);
+            verify(learningScheduleRepository, times(1)).save(lp);
             List<LeaveRecordDto> records = savedLeaves();
             assertThat(records).hasSize(1);
             assertThat(UUID.fromString(records.get(0).getId())).isNotNull();
@@ -220,7 +220,7 @@ class LearningPathServiceTest {
 
             service.submitLeaveOfAbsence("learner01", leaveRequest(MONDAY_23, MONDAY_23));
 
-            verify(learningPathRepository, times(1)).save(lp);
+            verify(learningScheduleRepository, times(1)).save(lp);
             LeaveRecordDto record = savedLeaves().get(0);
             assertThat(record.getTotalDays()).isEqualTo(1);
             assertThat(record.isActiveNow()).isTrue();
@@ -234,7 +234,7 @@ class LearningPathServiceTest {
             assertThatThrownBy(() -> service.submitLeaveOfAbsence("learner01", leaveRequest(nov(20), nov(22))))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("Ngày kết thúc nghỉ không được ở trong quá khứ.");
-            verify(learningPathRepository, never()).save(any());
+            verify(learningScheduleRepository, never()).save(any());
         }
 
         @Test
@@ -244,7 +244,7 @@ class LearningPathServiceTest {
 
             service.submitLeaveOfAbsence("learner01", leaveRequest(nov(22), MONDAY_23));
 
-            verify(learningPathRepository, times(1)).save(lp);
+            verify(learningScheduleRepository, times(1)).save(lp);
             assertThat(savedLeaves()).hasSize(1);
         }
 
@@ -265,13 +265,13 @@ class LearningPathServiceTest {
         }
 
         @Test
-        @DisplayName("UTC_LPS_07: chưa có lộ trình học tập thì không thể báo nghỉ")
-        void noLearningPath() {
+        @DisplayName("UTC_LPS_07: chưa có lịch trình học tập thì không thể báo nghỉ")
+        void noLearningSchedule() {
             hasNoPublishedPath();
 
             assertThatThrownBy(() -> service.submitLeaveOfAbsence("learner01", leaveRequest(nov(25), nov(27))))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("Không tìm thấy lộ trình học tập để ghi nhận báo nghỉ.");
+                    .hasMessage("Không tìm thấy lịch trình học tập để ghi nhận báo nghỉ.");
         }
     }
 
@@ -289,7 +289,7 @@ class LearningPathServiceTest {
 
             service.cancelLeaveOfAbsence("learner01", COURSE_ID, "leave-uuid-001");
 
-            verify(learningPathRepository, times(1)).save(lp);
+            verify(learningScheduleRepository, times(1)).save(lp);
             assertThat(savedLeaves()).extracting(LeaveRecordDto::getId).containsExactly("leave-uuid-002");
         }
 
@@ -311,18 +311,18 @@ class LearningPathServiceTest {
             assertThatThrownBy(() -> service.cancelLeaveOfAbsence("learner01", COURSE_ID, "leave-uuid-999"))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("Không tìm thấy đợt báo nghỉ cần hủy.");
-            verify(learningPathRepository, never()).save(any());
+            verify(learningScheduleRepository, never()).save(any());
             assertThat(savedLeaves()).extracting(LeaveRecordDto::getId).containsExactly("leave-uuid-001");
         }
 
         @Test
-        @DisplayName("UTC_LPS_11: chưa có lộ trình học tập thì không thể hủy đợt nghỉ")
-        void noLearningPath() {
+        @DisplayName("UTC_LPS_11: chưa có lịch trình học tập thì không thể hủy đợt nghỉ")
+        void noLearningSchedule() {
             hasNoPublishedPath();
 
             assertThatThrownBy(() -> service.cancelLeaveOfAbsence("learner01", COURSE_ID, "leave-uuid-001"))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("Không tìm thấy lộ trình học tập.");
+                    .hasMessage("Không tìm thấy lịch trình học tập.");
         }
     }
 
@@ -339,7 +339,7 @@ class LearningPathServiceTest {
 
             service.toggleCatchUpMode("learner01", catchUp(true, 30, false));
 
-            verify(learningPathRepository, times(1)).save(lp);
+            verify(learningScheduleRepository, times(1)).save(lp);
             assertThat(lp.getCatchUpMode()).isTrue();
             assertThat(lp.getCatchUpExtraMinutes()).isEqualTo(30);
             assertThat(lp.getCatchUpIncludeWeekends()).isFalse();
@@ -408,13 +408,13 @@ class LearningPathServiceTest {
         }
 
         @Test
-        @DisplayName("UTC_LPS_19: chưa có lộ trình học tập thì không thể bật bù bài")
-        void noLearningPath() {
+        @DisplayName("UTC_LPS_19: chưa có lịch trình học tập thì không thể bật bù bài")
+        void noLearningSchedule() {
             hasNoPublishedPath();
 
             assertThatThrownBy(() -> service.toggleCatchUpMode("learner01", catchUp(true, 30, null)))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("Không tìm thấy lộ trình học tập.");
+                    .hasMessage("Không tìm thấy lịch trình học tập.");
         }
     }
 
@@ -433,7 +433,7 @@ class LearningPathServiceTest {
 
             service.applyRecalibratedSchedule("learner01", request);
 
-            verify(learningPathRepository, times(1)).save(lp);
+            verify(learningScheduleRepository, times(1)).save(lp);
             assertThat(lp.getDailyHoursSetup()).isEqualByComparingTo("2.0");
             assertThat(lp.getStudyDays()).isEqualTo("MON,WED,FRI");
             assertThat(lp.getScheduledDate()).isEqualTo(MONDAY_23);
@@ -460,7 +460,7 @@ class LearningPathServiceTest {
             service.applyRecalibratedSchedule("learner01",
                     RecalibrateRequest.builder().courseId(COURSE_ID).weeklyHours(7).startDate(MONDAY_23).build());
 
-            verify(learningPathRepository, times(1)).save(lp);
+            verify(learningScheduleRepository, times(1)).save(lp);
             assertThat(lp.getScheduledDate()).isEqualTo(MONDAY_23);
         }
 
@@ -473,7 +473,7 @@ class LearningPathServiceTest {
                     RecalibrateRequest.builder().courseId(COURSE_ID).weeklyHours(7).startDate(nov(22)).build()))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("Ngày bắt đầu học dự kiến không được trước ngày hôm nay (23/11/2026).");
-            verify(learningPathRepository, never()).save(any());
+            verify(learningScheduleRepository, never()).save(any());
         }
 
         @Test
@@ -488,18 +488,79 @@ class LearningPathServiceTest {
                     RecalibrateRequest.builder().courseId(COURSE_ID).weeklyHours(7).build()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Bạn đã hoàn thành tất cả các bài học trong khóa học này. Không thể thiết lập lại lịch học cho lộ trình đã hoàn tất.");
-            verify(learningPathRepository, never()).save(any());
+            verify(learningScheduleRepository, never()).save(any());
         }
 
         @Test
-        @DisplayName("UTC_LPS_25: chưa có lộ trình học tập thì không thể cập nhật")
-        void noLearningPath() {
+        @DisplayName("UTC_LPS_25: chưa có lịch trình học tập thì không thể cập nhật")
+        void noLearningSchedule() {
             hasNoPublishedPath();
 
             assertThatThrownBy(() -> service.applyRecalibratedSchedule("learner01",
                     RecalibrateRequest.builder().courseId(COURSE_ID).weeklyHours(7).build()))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("Không tìm thấy lộ trình học tập với khóa học đã đăng ký và xuất bản để cập nhật.");
+                    .hasMessage("Không tìm thấy lịch trình học tập với khóa học đã đăng ký và xuất bản để cập nhật.");
+        }
+
+        @Test
+        @DisplayName("UTC_LPS_37: lần đầu áp dụng lịch cá nhân (1 giờ/ngày, Thứ 2-4-6) chốt lại Kế hoạch ban đầu → 23/11 – 27/11")
+        void firstApplyLocksBaseline() {
+            hasPublishedPath();
+            // Kế hoạch mặc định hệ thống tạm tính trước đó (học cả tuần, xong 25/11)
+            lp.setBaselineStartDate(MONDAY_23);
+            lp.setBaselineEndDate(nov(25));
+            lp.setBaselineDailyHours(new BigDecimal("1.5"));
+
+            service.applyRecalibratedSchedule("learner01", RecalibrateRequest.builder().courseId(COURSE_ID)
+                    .dailyHours(BigDecimal.ONE).studyDays(List.of("MONDAY", "WEDNESDAY", "FRIDAY"))
+                    .startDate(MONDAY_23).scheduleMode("CUSTOM").build());
+
+            verify(learningScheduleRepository, times(1)).save(lp);
+            assertThat(lp.getScheduleMode()).isEqualTo("CUSTOM");
+            assertThat(lp.getBaselineStartDate()).isEqualTo(MONDAY_23);
+            assertThat(lp.getBaselineEndDate()).isEqualTo(nov(27));
+            assertThat(lp.getBaselineDailyHours()).isEqualByComparingTo("1");
+        }
+
+        @Test
+        @DisplayName("UTC_LPS_38: đã từng áp dụng lịch cá nhân thì lần điều chỉnh sau giữ nguyên Kế hoạch ban đầu")
+        void laterApplyKeepsBaseline() {
+            hasPublishedPath();
+            lp.setScheduleMode("CUSTOM");
+            lp.setBaselineStartDate(MONDAY_23);
+            lp.setBaselineEndDate(nov(25));
+            lp.setBaselineDailyHours(new BigDecimal("1.5"));
+
+            service.applyRecalibratedSchedule("learner01", RecalibrateRequest.builder().courseId(COURSE_ID)
+                    .dailyHours(BigDecimal.ONE).studyDays(List.of("MONDAY", "WEDNESDAY", "FRIDAY"))
+                    .startDate(MONDAY_23).scheduleMode("CUSTOM").build());
+
+            assertThat(lp.getBaselineStartDate()).isEqualTo(MONDAY_23);
+            assertThat(lp.getBaselineEndDate()).isEqualTo(nov(25));
+            assertThat(lp.getBaselineDailyHours()).isEqualByComparingTo("1.5");
+        }
+
+        @Test
+        @DisplayName("UTC_LPS_39: lần đầu áp dụng nhưng request không gửi scheduleMode → vẫn đánh dấu CUSTOM để chỉ chốt một lần")
+        void firstApplyWithoutModeMarksCustom() {
+            hasPublishedPath();
+
+            service.applyRecalibratedSchedule("learner01", RecalibrateRequest.builder().courseId(COURSE_ID)
+                    .weeklyHours(7).startDate(MONDAY_23).build());
+
+            assertThat(lp.getScheduleMode()).isEqualTo("CUSTOM");
+            assertThat(lp.getBaselineEndDate()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("UTC_LPS_40: chưa từng áp dụng lịch cá nhân thì Kế hoạch ban đầu hiển thị là tạm tính")
+        void provisionalBaselineFlag() {
+            hasPublishedPath();
+
+            assertThat(service.getLearningSchedule("learner01", COURSE_ID).isBaselineProvisional()).isTrue();
+
+            lp.setScheduleMode("CUSTOM");
+            assertThat(service.getLearningSchedule("learner01", COURSE_ID).isBaselineProvisional()).isFalse();
         }
     }
 
@@ -520,7 +581,7 @@ class LearningPathServiceTest {
             assertThat(preview.isHasPath()).isTrue();
             assertThat(preview.getCourseId()).isEqualTo(COURSE_ID);
             assertThat(preview.getNewWeeklyHours()).isEqualTo(14);
-            verify(learningPathRepository, never()).save(any());
+            verify(learningScheduleRepository, never()).save(any());
         }
 
         @Test
@@ -536,7 +597,7 @@ class LearningPathServiceTest {
 
         @Test
         @DisplayName("UTC_LPS_28: chưa có lộ trình thì trả về trạng thái rỗng")
-        void noLearningPath() {
+        void noLearningSchedule() {
             hasNoPublishedPath();
 
             RecalibratePreviewResponse preview = service.getRecalibratePreview("learner01",
@@ -561,10 +622,10 @@ class LearningPathServiceTest {
         }
     }
 
-    // ------------------------------------------------------------------ getLearningPath (timeline)
+    // ------------------------------------------------------------------ getLearningSchedule (timeline)
 
     @Nested
-    @DisplayName("getLearningPath – tính timeline và trạng thái rỗng")
+    @DisplayName("getLearningSchedule – tính timeline và trạng thái rỗng")
     class Timeline {
 
         @Test
@@ -572,7 +633,7 @@ class LearningPathServiceTest {
         void notEnrolledCourse() {
             hasPublishedPath();
 
-            LearningPathResponse response = service.getLearningPath("learner01", 999999L);
+            LearningScheduleResponse response = service.getLearningSchedule("learner01", 999999L);
 
             assertThat(response.isHasPath()).isFalse();
             assertThat(response.getItems()).isEmpty();
@@ -584,7 +645,7 @@ class LearningPathServiceTest {
             hasPublishedPath();
             withLeaves(leave("leave-1", nov(24), nov(24)));
 
-            LearningPathResponse response = service.getLearningPath("learner01", COURSE_ID);
+            LearningScheduleResponse response = service.getLearningSchedule("learner01", COURSE_ID);
 
             assertThat(response.isHasPath()).isTrue();
             assertThat(plannedDates(response)).containsExactly(nov(23), nov(25), nov(26));
@@ -596,7 +657,7 @@ class LearningPathServiceTest {
             hasPublishedPath();
             withLeaves(leave("leave-1", nov(24), nov(25)), leave("leave-2", nov(25), nov(26)));
 
-            LearningPathResponse response = service.getLearningPath("learner01", COURSE_ID);
+            LearningScheduleResponse response = service.getLearningSchedule("learner01", COURSE_ID);
 
             assertThat(response.isHasPath()).isTrue();
             assertThat(plannedDates(response)).containsExactly(nov(23), nov(27), nov(28));
@@ -608,7 +669,7 @@ class LearningPathServiceTest {
             hasPublishedPath();
             withLeaves();
 
-            LearningPathResponse response = service.getLearningPath("learner01", COURSE_ID);
+            LearningScheduleResponse response = service.getLearningSchedule("learner01", COURSE_ID);
 
             assertThat(response.isHasPath()).isTrue();
             assertThat(plannedDates(response)).containsExactly(nov(23), nov(24), nov(25));
@@ -623,7 +684,7 @@ class LearningPathServiceTest {
             lp.setCatchUpMode(true);
             lp.setCatchUpExtraMinutes(30);
 
-            LearningPathResponse response = service.getLearningPath("learner01", COURSE_ID);
+            LearningScheduleResponse response = service.getLearningSchedule("learner01", COURSE_ID);
 
             assertThat(response.isHasPath()).isTrue();
             assertThat(plannedDates(response)).containsExactly(nov(23), nov(23), nov(24), nov(24));
@@ -642,7 +703,7 @@ class LearningPathServiceTest {
             lp.setCatchUpExtraMinutes(30);
             lp.setCatchUpIncludeWeekends(true);
 
-            LearningPathResponse response = service.getLearningPath("learner01", COURSE_ID);
+            LearningScheduleResponse response = service.getLearningSchedule("learner01", COURSE_ID);
 
             assertThat(response.isHasPath()).isTrue();
             assertThat(plannedDates(response)).containsExactly(nov(27), nov(27), nov(28), nov(28));
@@ -654,7 +715,7 @@ class LearningPathServiceTest {
             hasPublishedPath();
             lp.setTargetExamDate(nov(24));
 
-            LearningPathResponse response = service.getLearningPath("learner01", COURSE_ID);
+            LearningScheduleResponse response = service.getLearningSchedule("learner01", COURSE_ID);
 
             assertThat(response.isHasPath()).isTrue();
             assertThat(plannedDates(response)).last().isEqualTo(nov(25));

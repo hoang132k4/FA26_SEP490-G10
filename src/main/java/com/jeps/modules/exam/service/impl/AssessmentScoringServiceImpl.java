@@ -318,12 +318,12 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
     public String getSkillDisplayName(String skillKey) {
         if (skillKey == null) return "Kiến thức tổng hợp";
         return switch (skillKey.toUpperCase()) {
-            case "KANJI" -> "Chữ Hán (Kanji)";
-            case "VOCABULARY" -> "Từ vựng (Vocabulary)";
-            case "GRAMMAR" -> "Ngữ pháp (Grammar)";
-            case "READING" -> "Đọc hiểu (Reading)";
-            case "LISTENING" -> "Nghe hiểu (Listening)";
-            case "VOCAB_GRAMMAR" -> "Kiến thức ngôn ngữ (Từ vựng • Ngữ pháp)";
+            case "KANJI" -> "Hán tự";
+            case "VOCABULARY" -> "Từ vựng";
+            case "GRAMMAR" -> "Ngữ pháp";
+            case "READING" -> "Đọc hiểu";
+            case "LISTENING" -> "Nghe hiểu";
+            case "VOCAB_GRAMMAR" -> "Từ vựng • Ngữ pháp";
             default -> skillKey;
         };
     }
@@ -483,7 +483,7 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
                     + "Điểm số thực tế này phản ánh năng lực hiện tại của bạn. "
                     + (strongestSkill != null ? "Thế mạnh của bạn: " + strongestSkill + ". " : "")
                     + (weakestSkill != null ? "Khu vực cần bổ trợ: " + weakestSkill + ". " : "")
-                    + "Kết quả này được dùng làm cơ sở thiết lập lộ trình học tập cá nhân hóa.";
+                    + "Kết quả này được dùng làm cơ sở thiết lập lịch trình học tập cá nhân hóa.";
         }
 
         if ("MILESTONE".equalsIgnoreCase(examType)) {
@@ -508,7 +508,7 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
                                           String weakestSkill,
                                           String level) {
         if ("PLACEMENT_TEST".equalsIgnoreCase(examType)) {
-            return "Dựa trên kết quả đánh giá, hệ thống đề xuất lộ trình học tập cá nhân hóa tập trung củng cố kỹ năng " + (weakestSkill != null ? weakestSkill.toLowerCase() : "căn bản") + ".";
+            return "Dựa trên kết quả đánh giá, hệ thống đề xuất lịch trình học tập cá nhân hóa tập trung củng cố kỹ năng " + (weakestSkill != null ? weakestSkill.toLowerCase() : "căn bản") + ".";
         }
 
         if ("MILESTONE".equalsIgnoreCase(examType)) {

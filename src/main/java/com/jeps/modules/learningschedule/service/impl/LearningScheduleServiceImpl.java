@@ -1,6 +1,6 @@
-package com.jeps.modules.learningpath.service.impl;
+package com.jeps.modules.learningschedule.service.impl;
 
-import com.jeps.modules.learningpath.dto.LearningPathDtos.*;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.*;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -10,15 +10,15 @@ import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
-import com.jeps.modules.exam.dto.ExamHistoryDto;
+import com.jeps.modules.exam.dto.ExamPrerequisiteResult;
 import com.jeps.modules.exam.service.ExamService;
-import com.jeps.modules.learningpath.entity.LearningPath;
-import com.jeps.modules.learningpath.repository.LearningPathRepository;
-import com.jeps.modules.learningpath.service.LearningPathService;
-import com.jeps.modules.learningpath.service.LearnerVisibleLessons;
-import com.jeps.modules.learningpath.service.LessonProgressService;
-import com.jeps.modules.learningpath.service.SkillAnalysisService;
-import com.jeps.modules.learningpath.service.SkillFocusRecommendationService;
+import com.jeps.modules.learningschedule.entity.LearningSchedule;
+import com.jeps.modules.learningschedule.repository.LearningScheduleRepository;
+import com.jeps.modules.learningschedule.service.LearningScheduleService;
+import com.jeps.modules.learningschedule.service.LearnerVisibleLessons;
+import com.jeps.modules.learningschedule.service.LessonProgressService;
+import com.jeps.modules.learningschedule.service.SkillAnalysisService;
+import com.jeps.modules.learningschedule.service.SkillFocusRecommendationService;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import com.jeps.modules.course.service.CourseRegistrationService;
@@ -43,9 +43,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class LearningPathServiceImpl implements LearningPathService {
+public class LearningScheduleServiceImpl implements LearningScheduleService {
 
-    private final LearningPathRepository learningPathRepository;
+    private final LearningScheduleRepository learningScheduleRepository;
     private final UserRepository userRepository;
     private final CourseRepository courseRepository;
     private final LessonRepository lessonRepository;
@@ -61,16 +61,24 @@ public class LearningPathServiceImpl implements LearningPathService {
     /** Lựa chọn lớn nhất trên giao diện chế độ bù bài là +60 phút/ngày. */
     private static final int MAX_CATCH_UP_EXTRA_MINUTES = 60;
 
+    /**
+     * Lấy lịch trình học của học viên khi không chỉ định khóa học (chọn lịch trình mới nhất thuộc khóa học đã đăng ký).
+     */
     @Override
     @Transactional
-    public LearningPathResponse getLearningPath(String username) {
-        return getLearningPath(username, null);
+    public LearningScheduleResponse getLearningSchedule(String username) {
+        return getLearningSchedule(username, null);
     }
 
+    /**
+     * Dựng toàn bộ dữ liệu trang lịch trình học của một khóa học: timeline bài học theo ngày/tuần, hồ sơ năng lực,
+     * so sánh với Kế hoạch ban đầu, ngày thi mục tiêu, báo nghỉ, chế độ bù bài và mục tiêu hôm nay.
+     * Lần đầu có ngày kết thúc dự kiến thì chốt làm Kế hoạch ban đầu.
+     */
     @Override
     @Transactional
-    public LearningPathResponse getLearningPath(String username, Long courseId) {
-        log.info("Fetching personalized skill-aware learning path for learner={}, courseId={}", username, courseId);
+    public LearningScheduleResponse getLearningSchedule(String username, Long courseId) {
+        log.info("Fetching personalized skill-aware learning schedule for learner={}, courseId={}", username, courseId);
         User user = findUserByUsername(username);
 
         List<CourseRegistration> allRegistrations = courseRegistrationService.getUserRegistrations(user.getId());
@@ -80,20 +88,20 @@ public class LearningPathServiceImpl implements LearningPathService {
 
         if (publishedRegistrations.isEmpty()) {
             log.info("No published course registrations found for userId={}", user.getId());
-            return LearningPathResponse.builder()
+            return LearningScheduleResponse.builder()
                     .hasPath(false)
                     .emptyStateMessage(
-                            "Bạn chưa đăng ký khóa học nào đã được công bố. Hãy đăng ký khóa học để hệ thống thiết lập lộ trình học tập!")
+                            "Bạn chưa đăng ký khóa học nào đã được công bố. Hãy đăng ký khóa học để hệ thống thiết lập lịch trình học tập!")
                     .items(Collections.emptyList())
                     .build();
         }
 
-        // Validate course enrollment if courseId is specified
+        // Chỉ cho xem khóa học mà học viên đã đăng ký và đã được công bố
         if (courseId != null) {
             boolean isRegistered = publishedRegistrations.stream()
                     .anyMatch(r -> r.getCourse().getId().equals(courseId));
             if (!isRegistered) {
-                log.warn("Learner {} attempted to access learning path for un-enrolled courseId={}", username,
+                log.warn("Learner {} attempted to access learning schedule for un-enrolled courseId={}", username,
                         courseId);
                 List<CourseOptionDto> courseOptions = publishedRegistrations.stream()
                         .map(r -> CourseOptionDto.builder()
@@ -105,7 +113,7 @@ public class LearningPathServiceImpl implements LearningPathService {
                                 .build())
                         .collect(Collectors.toList());
 
-                return LearningPathResponse.builder()
+                return LearningScheduleResponse.builder()
                         .hasPath(false)
                         .enrolledCourses(courseOptions)
                         .emptyStateMessage(
@@ -115,23 +123,23 @@ public class LearningPathServiceImpl implements LearningPathService {
             }
         }
 
-        Optional<LearningPath> lpOpt = findPublishedLearningPathForUser(user.getId(), courseId);
+        Optional<LearningSchedule> lpOpt = findPublishedLearningScheduleForUser(user.getId(), courseId);
 
         if (lpOpt.isEmpty()) {
-            log.info("No learning path found or auto-provisioned for userId={}, courseId={}", user.getId(), courseId);
-            return LearningPathResponse.builder()
+            log.info("No learning schedule found or auto-provisioned for userId={}, courseId={}", user.getId(), courseId);
+            return LearningScheduleResponse.builder()
                     .hasPath(false)
-                    .emptyStateMessage("Chưa đủ dữ liệu để xây dựng lộ trình học tập cho khóa học đã chọn.")
+                    .emptyStateMessage("Chưa đủ dữ liệu để xây dựng lịch trình học tập cho khóa học đã chọn.")
                     .items(Collections.emptyList())
                     .build();
         }
 
-        LearningPath lp = lpOpt.get();
+        LearningSchedule lp = lpOpt.get();
         Course course = courseRepository.findById(lp.getCourseId()).orElse(null);
         if (course == null || !"PUBLISHED".equalsIgnoreCase(course.getStatus())) {
-            log.info("Course id={} for learning path id={} is not published (status={})",
+            log.info("Course id={} for learning schedule id={} is not published (status={})",
                     lp.getCourseId(), lp.getId(), course != null ? course.getStatus() : "null");
-            return LearningPathResponse.builder()
+            return LearningScheduleResponse.builder()
                     .hasPath(false)
                     .emptyStateMessage("Khóa học chưa được công bố.")
                     .items(Collections.emptyList())
@@ -145,7 +153,6 @@ public class LearningPathServiceImpl implements LearningPathService {
         // Chỉ dùng cấp độ khóa học để hiển thị, không ghi đè vào DB mỗi lần mở trang (GET không được có tác dụng phụ).
         String effectiveTargetLevel = !"Chưa xác định".equalsIgnoreCase(courseLevel) ? courseLevel : lp.getTargetLevel();
 
-        // Build enrolled course options for Course Switcher
         List<CourseOptionDto> enrolledCourses = publishedRegistrations.stream()
                 .map(r -> CourseOptionDto.builder()
                         .courseId(r.getCourse().getId())
@@ -156,8 +163,6 @@ public class LearningPathServiceImpl implements LearningPathService {
                         .build())
                 .collect(Collectors.toList());
 
-        // 1. Retrieve Lessons - Canonical sequence strictly preserved by order_index
-        // ASC
         List<Lesson> lessons = LearnerVisibleLessons.filter(lessonRepository.findByCourseIdOrderByOrderIndexAsc(lp.getCourseId()));
         Optional<CourseRegistration> regOpt = courseRegistrationRepository
                 .findByUserIdAndCourseId(user.getId(), lp.getCourseId());
@@ -165,22 +170,44 @@ public class LearningPathServiceImpl implements LearningPathService {
         int progressPercent = regOpt.map(CourseRegistration::getProgressPercent).orElse(0);
         int totalLessons = lessons.size();
 
-        // 2. Skill Analysis & Dynamic Recalibration from latest Milestone Exam or
-        // Placement Exam
+        // Hồ sơ năng lực: ưu tiên bài thi cột mốc mới nhất, nếu chưa có thì dùng bài kiểm tra đầu vào
         SkillProfileDto skillProfile = skillAnalysisService.analyzeAndRecalibrateSkills(user.getId(), lp.getCourseId(),
                 courseLevel, lp.getResultId());
 
-        // 3. Personalized Skill Focus & Resource Recommendations per Lesson (Preserving
-        // order!)
         List<LessonSkillFocusDto> focusRecommendations = skillFocusRecommendationService.recommendFocusBatch(lessons,
                 skillProfile);
 
-        // 4. Progress Tracking (combines JSONB records with legacy fallback in 1 batch
-        // query)
         Set<Long> completedLessonIds = lessonProgressService.getCompletedLessonIds(user.getId(), lp.getCourseId(),
                 lessons, progressPercent);
         int completedLessons = completedLessonIds.size();
         int remainingLessons = Math.max(0, totalLessons - completedLessons);
+
+        // Học viên chưa tự thiết lập lịch trình (schedule_mode chưa được lưu): không tự xếp lịch theo thông số mặc định.
+        // Màn hình sẽ hiển thị thông báo yêu cầu thiết lập lịch trình. Khóa học đã học xong 100% thì không cần thiết lập nữa.
+        boolean scheduleConfigured = isScheduleConfigured(lp);
+        boolean courseFinished = (totalLessons > 0 && completedLessons >= totalLessons) || progressPercent >= 100;
+        if (!scheduleConfigured && !courseFinished) {
+            log.info("Learning schedule id={} (userId={}, courseId={}) has not been configured by the learner yet",
+                    lp.getId(), user.getId(), lp.getCourseId());
+            return LearningScheduleResponse.builder()
+                    .hasPath(true)
+                    .scheduleConfigured(false)
+                    .learningScheduleId(lp.getId())
+                    .courseId(lp.getCourseId())
+                    .courseTitle(courseTitle)
+                    .courseLevel(courseLevel)
+                    .targetLevel(effectiveTargetLevel)
+                    .currentLevel(lp.getCurrentLevel() != null ? lp.getCurrentLevel() : "Chưa xác định")
+                    .progressPercent(progressPercent)
+                    .totalLessons(totalLessons)
+                    .completedLessons(completedLessons)
+                    .remainingLessons(remainingLessons)
+                    .pathStatus(lp.getPathStatus())
+                    .skillProfile(skillProfile)
+                    .enrolledCourses(enrolledCourses)
+                    .pendingLessonMinutes(pendingLessonMinutes(lessons, focusRecommendations, completedLessonIds))
+                    .build();
+        }
 
         // Ngày bắt đầu hiệu lực chỉ được tính để hiển thị; chỉ lưu DB một lần khi lộ trình chưa có ngày bắt đầu.
         LocalDate pathScheduledDate = lp.getScheduledDate();
@@ -190,7 +217,7 @@ public class LearningPathServiceImpl implements LearningPathService {
                     : regOpt.map(CourseRegistration::getRegisteredAt).map(LocalDateTime::toLocalDate)
                             .orElse(LocalDate.now());
             lp.setScheduledDate(pathScheduledDate);
-            learningPathRepository.save(lp);
+            learningScheduleRepository.save(lp);
         } else if (completedLessons == 0 && pathScheduledDate.isBefore(LocalDate.now())) {
             pathScheduledDate = LocalDate.now();
         } else if (completedLessons > 0 && pathScheduledDate.isAfter(LocalDate.now())) {
@@ -204,10 +231,10 @@ public class LearningPathServiceImpl implements LearningPathService {
 
         Set<DayOfWeek> studyDays = parseStudyDays(lp.getStudyDays(), null);
 
-        // 4b. Parse Leave Records & Catch-up Mode
         List<LeaveRecordDto> leaveRecords = parseLeaveRecords(lp.getLeaveRecords());
         Set<LocalDate> leaveDates = extractLeaveDates(leaveRecords);
         LocalDate today = LocalDate.now();
+        sortLeaveRecordsNearestFirst(leaveRecords, today);
         LeaveRecordDto activeLeave = leaveRecords.stream()
                 .filter(r -> r.getStartDate() != null && r.getEndDate() != null &&
                         !today.isBefore(r.getStartDate()) && !today.isAfter(r.getEndDate()))
@@ -234,10 +261,8 @@ public class LearningPathServiceImpl implements LearningPathService {
                 : pathScheduledDate;
         int weeklyHours = Math.max(1, dailyHours.multiply(BigDecimal.valueOf(studyDays.size())).intValue());
 
-        // Extract actual completion dates of completed lessons from lesson_progress
-        // JSON
         Map<Long, LocalDate> lessonCompletionDates = new HashMap<>();
-        LearningPathProgressDto progressDto = lessonProgressService.getLessonProgress(user.getId(), lp.getCourseId());
+        LearningScheduleProgressDto progressDto = lessonProgressService.getLessonProgress(user.getId(), lp.getCourseId());
         if (progressDto != null && progressDto.getLessons() != null) {
             for (Map.Entry<String, LessonProgressItemDto> entry : progressDto.getLessons().entrySet()) {
                 if (entry.getValue() != null && "COMPLETED".equalsIgnoreCase(entry.getValue().getStatus())
@@ -254,14 +279,12 @@ public class LearningPathServiceImpl implements LearningPathService {
             }
         }
 
-        // 5. Build Timeline Items with personalized durations & skill focus badges &
-        // leave shifts
-        List<LearningPathTimelineItemDto> timelineItems = buildTimelineItems(
+        List<LearningScheduleTimelineItemDto> timelineItems = buildTimelineItems(
                 user.getId(), lp.getCourseId(), lessons, focusRecommendations,
                 pathScheduledDate, dailyHours, studyDays, completedLessonIds, leaveDates, extraDailyMinutes,
                 lessonCompletionDates);
 
-        List<LearningPathWeekDto> weeks = groupItemsByWeek(timelineItems);
+        List<LearningScheduleWeekDto> weeks = groupItemsByWeek(timelineItems);
 
         String projectedEndDate = timelineItems.isEmpty()
                 ? "Chưa xác định"
@@ -269,6 +292,10 @@ public class LearningPathServiceImpl implements LearningPathService {
 
         LocalDate finalPlannedDate = timelineItems.isEmpty() ? null
                 : timelineItems.get(timelineItems.size() - 1).getPlannedDate();
+        // Lịch bắt đầu trong tương lai thì chỉ liệt kê từ ngày bắt đầu học, không liệt kê những ngày trước đó.
+        LocalDate leaveListFrom = pathScheduledDate != null && pathScheduledDate.isAfter(today) ? pathScheduledDate : today;
+        List<LeaveDayOptionDto> upcomingStudyDays = buildUpcomingStudyDays(
+                leaveListFrom, today, finalPlannedDate, studyDays, leaveDates, timelineItems);
         LocalDate targetExamDate = lp.getTargetExamDate();
         Long daysUntilExam = null;
         String examBufferDaysText = null;
@@ -287,18 +314,21 @@ public class LearningPathServiceImpl implements LearningPathService {
             }
         }
 
-        // Initialize Baseline Plan if not yet established (permanent baseline anchor)
-        if (lp.getBaselineEndDate() == null && finalPlannedDate != null) {
+        // Bổ sung Kế hoạch ban đầu cho lịch đã thiết lập nhưng chưa có mốc (dữ liệu cũ, trước khi chốt mốc ở lần
+        // áp dụng đầu tiên). Lịch chưa thiết lập (chỉ còn trường hợp đã học xong 100%) thì không tạo mốc.
+        if (scheduleConfigured && lp.getBaselineEndDate() == null && finalPlannedDate != null) {
             lp.setBaselineStartDate(lp.getBaselineStartDate() != null ? lp.getBaselineStartDate() : pathScheduledDate);
             lp.setBaselineEndDate(finalPlannedDate);
             lp.setBaselineDailyHours(lp.getBaselineDailyHours() != null ? lp.getBaselineDailyHours() : dailyHours);
-            learningPathRepository.save(lp);
+            learningScheduleRepository.save(lp);
             log.info("Initialized permanent Baseline Plan for lpId={}: baselineStartDate={}, baselineEndDate={}",
                     lp.getId(), lp.getBaselineStartDate(), lp.getBaselineEndDate());
         }
 
-        LocalDate baselineStart = lp.getBaselineStartDate() != null ? lp.getBaselineStartDate() : pathScheduledDate;
-        LocalDate baselineEnd = lp.getBaselineEndDate() != null ? lp.getBaselineEndDate() : finalPlannedDate;
+        LocalDate baselineStart = lp.getBaselineStartDate() != null ? lp.getBaselineStartDate()
+                : (scheduleConfigured ? pathScheduledDate : null);
+        LocalDate baselineEnd = lp.getBaselineEndDate() != null ? lp.getBaselineEndDate()
+                : (scheduleConfigured ? finalPlannedDate : null);
         Long baselineDaysVariance = null;
         String baselineVarianceShortText = null;
         String baselineVarianceText = null;
@@ -308,7 +338,7 @@ public class LearningPathServiceImpl implements LearningPathService {
         boolean isAllCompleted = (totalLessons > 0 && completedLessons >= totalLessons) || progressPercent >= 100;
         if (isAllCompleted && !"COMPLETED".equalsIgnoreCase(lp.getPathStatus())) {
             lp.setPathStatus("COMPLETED");
-            learningPathRepository.save(lp);
+            learningScheduleRepository.save(lp);
         }
 
         if (isAllCompleted) {
@@ -405,9 +435,9 @@ public class LearningPathServiceImpl implements LearningPathService {
         TodayFocusDto todayFocus = buildTodayFocus(user, lp, studyDays, timelineItems, completedLessons, totalLessons,
                 activeLeave, catchUpMode, catchUpExtraMinutes);
 
-        return LearningPathResponse.builder()
+        return LearningScheduleResponse.builder()
                 .hasPath(true)
-                .learningPathId(lp.getId())
+                .learningScheduleId(lp.getId())
                 .courseId(lp.getCourseId())
                 .courseTitle(courseTitle)
                 .courseLevel(courseLevel)
@@ -425,6 +455,9 @@ public class LearningPathServiceImpl implements LearningPathService {
                 .daysUntilExam(daysUntilExam)
                 .examBufferDaysText(examBufferDaysText)
                 .scheduleMode(lp.getScheduleMode() != null ? lp.getScheduleMode() : "CUSTOM")
+                // Khóa học đã học xong 100% thì không cần thiết lập lịch nữa (màn hình thiết lập cũng bị khóa),
+                // nên không yêu cầu thiết lập dù học viên chưa từng thiết lập.
+                .scheduleConfigured(scheduleConfigured || isAllCompleted)
                 .startDateFormatted(displayStartDate != null ? displayStartDate.format(DATE_FORMATTER) : "--")
                 .projectedEndDateFormatted(projectedEndDate)
                 .baselineStartDate(baselineStart)
@@ -458,12 +491,18 @@ public class LearningPathServiceImpl implements LearningPathService {
                 .currentLeaveReason(activeLeave != null ? activeLeave.getReason() : null)
                 .currentLeaveEndDateFormatted(activeLeave != null ? activeLeave.getEndDateFormatted() : null)
                 .leaveRecords(leaveRecords)
+                .upcomingStudyDays(isAllCompleted ? new ArrayList<>() : upcomingStudyDays)
                 .enrolledCourses(enrolledCourses)
                 .items(timelineItems)
                 .weeks(weeks)
                 .build();
     }
 
+    /**
+     * Mô phỏng lịch học mới (bước 1 và 2 của màn hình điều chỉnh): xếp lại các bài chưa học theo số giờ, ngày học
+     * và ngày bắt đầu mới, rồi so sánh với Kế hoạch hiện tại, Kế hoạch ban đầu và ngày thi JLPT mục tiêu.
+     * Chỉ tính toán để xem trước, không lưu thay đổi lịch học.
+     */
     @Override
     @Transactional
     public RecalibratePreviewResponse getRecalibratePreview(String username, RecalibrateRequest request) {
@@ -481,7 +520,7 @@ public class LearningPathServiceImpl implements LearningPathService {
         }
 
         Long requestedCourseId = request != null ? request.getCourseId() : null;
-        Optional<LearningPath> lpOpt = findPublishedLearningPathForUser(user.getId(), requestedCourseId);
+        Optional<LearningSchedule> lpOpt = findPublishedLearningScheduleForUser(user.getId(), requestedCourseId);
 
         if (lpOpt.isEmpty()) {
             return RecalibratePreviewResponse.builder()
@@ -491,7 +530,7 @@ public class LearningPathServiceImpl implements LearningPathService {
                     .build();
         }
 
-        LearningPath lp = lpOpt.get();
+        LearningSchedule lp = lpOpt.get();
         Course course = courseRepository.findById(lp.getCourseId()).orElse(null);
         if (course == null || !"PUBLISHED".equalsIgnoreCase(course.getStatus())) {
             return RecalibratePreviewResponse.builder()
@@ -537,7 +576,7 @@ public class LearningPathServiceImpl implements LearningPathService {
             return RecalibratePreviewResponse.builder()
                     .hasPath(false)
                     .message(
-                            "Bạn đã hoàn thành 100% tất cả các bài học trong khóa học này. Lộ trình học tập đã hoàn tất xuất sắc!")
+                            "Bạn đã hoàn thành 100% tất cả các bài học trong khóa học này. Lịch trình học tập đã hoàn tất xuất sắc!")
                     .rescheduledItems(Collections.emptyList())
                     .build();
         }
@@ -547,15 +586,33 @@ public class LearningPathServiceImpl implements LearningPathService {
             pathScheduledDate = regOpt.map(CourseRegistration::getRegisteredAt).map(LocalDateTime::toLocalDate)
                     .orElse(LocalDate.now().minusDays(1));
             lp.setScheduledDate(pathScheduledDate);
-            learningPathRepository.save(lp);
+            learningScheduleRepository.save(lp);
         }
 
+        // Lần thiết lập đầu tiên: chưa có lịch hiện tại để dùng làm giá trị dự phòng, học viên phải tự chọn
+        // số giờ học và ngày học (hệ thống không tự điền thông số mặc định).
+        boolean scheduleConfigured = isScheduleConfigured(lp);
+        if (!scheduleConfigured) {
+            boolean hasHours = request != null
+                    && ((request.getDailyHours() != null && request.getDailyHours().compareTo(BigDecimal.ZERO) > 0)
+                            || (request.getWeeklyHours() != null && request.getWeeklyHours() > 0));
+            boolean hasDays = request != null && request.getStudyDays() != null && !request.getStudyDays().isEmpty();
+            if (!hasHours || !hasDays) {
+                throw new IllegalArgumentException(
+                        "Vui lòng chọn số giờ học mỗi ngày và ít nhất một ngày học trong tuần để thiết lập lịch trình.");
+            }
+        }
+
+        // Thông số lịch hiện tại. Với lần thiết lập đầu tiên, các giá trị này chỉ dùng nội bộ để lấy thời lượng
+        // từng bài (ngày của chúng được xếp lại hoàn toàn bên dưới) và không được hiển thị hay so sánh.
         Set<DayOfWeek> originalStudyDays = parseStudyDays(lp.getStudyDays(), null);
         BigDecimal originalDailyHours = lp.getDailyHoursSetup() != null
-                ? lp.getDailyHoursSetup()
-                : BigDecimal.valueOf(1.5);
-        int originalWeeklyHours = Math.max(1,
-                originalDailyHours.multiply(BigDecimal.valueOf(originalStudyDays.size())).intValue());
+                && lp.getDailyHoursSetup().compareTo(BigDecimal.ZERO) > 0
+                        ? lp.getDailyHoursSetup()
+                        : BigDecimal.ONE;
+        Integer originalWeeklyHours = scheduleConfigured
+                ? Math.max(1, originalDailyHours.multiply(BigDecimal.valueOf(originalStudyDays.size())).intValue())
+                : null;
 
         Set<DayOfWeek> newStudyDays = parseStudyDays(lp.getStudyDays(),
                 request != null ? request.getStudyDays() : null);
@@ -585,7 +642,7 @@ public class LearningPathServiceImpl implements LearningPathService {
                 request != null ? request.getTargetExamDate() : null,
                 lp.getTargetExamDate());
 
-        List<LearningPathTimelineItemDto> originalItems = buildTimelineItems(
+        List<LearningScheduleTimelineItemDto> originalItems = buildTimelineItems(
                 user.getId(), lp.getCourseId(), lessons, focusRecommendations,
                 pathScheduledDate, originalDailyHours, originalStudyDays, completedLessonIds);
 
@@ -593,23 +650,27 @@ public class LearningPathServiceImpl implements LearningPathService {
                 ? LocalDate.now().plusMonths(2)
                 : originalItems.get(originalItems.size() - 1).getPlannedDate();
 
-        LocalDate baselineEnd = lp.getBaselineEndDate() != null ? lp.getBaselineEndDate() : originalEndDate;
-        LocalDate baselineStart = lp.getBaselineStartDate() != null ? lp.getBaselineStartDate() : pathScheduledDate;
+        LocalDate baselineEnd = lp.getBaselineEndDate() != null ? lp.getBaselineEndDate()
+                : (scheduleConfigured ? originalEndDate : null);
+        LocalDate baselineStart = lp.getBaselineStartDate() != null ? lp.getBaselineStartDate()
+                : (scheduleConfigured ? pathScheduledDate : null);
 
         List<LeaveRecordDto> leaveRecords = parseLeaveRecords(lp.getLeaveRecords());
         Set<LocalDate> leaveDates = extractLeaveDates(leaveRecords);
 
-        List<LearningPathTimelineItemDto> rescheduledItems = rescheduleItems(
+        List<LearningScheduleTimelineItemDto> rescheduledItems = rescheduleItems(
                 originalItems, completedLessons, newDailyHours, newStudyDays, newStartDate, leaveDates);
 
         LocalDate newEndDate = rescheduledItems.isEmpty()
                 ? LocalDate.now()
                 : rescheduledItems.get(rescheduledItems.size() - 1).getPlannedDate();
 
-        // Comparison against Current Plan (Kế hoạch hiện tại)
+        // So với Kế hoạch hiện tại
         long daysDiff = ChronoUnit.DAYS.between(originalEndDate, newEndDate);
         String daysDiffText;
-        if (daysDiff < 0) {
+        if (!scheduleConfigured) {
+            daysDiffText = null;
+        } else if (daysDiff < 0) {
             daysDiffText = String.format("Hoàn thành sớm hơn %d ngày so với Kế hoạch hiện tại", Math.abs(daysDiff));
         } else if (daysDiff > 0) {
             daysDiffText = String.format("Kéo dài thêm %d ngày so với Kế hoạch hiện tại", daysDiff);
@@ -617,7 +678,7 @@ public class LearningPathServiceImpl implements LearningPathService {
             daysDiffText = "Tiến độ tương đương Kế hoạch hiện tại";
         }
 
-        // Comparison against Baseline Plan (Kế hoạch ban đầu cố định)
+        // So với Kế hoạch ban đầu (cố định)
         Long daysDiffFromBaseline = null;
         String daysDiffFromBaselineText = null;
         if (baselineEnd != null) {
@@ -645,11 +706,10 @@ public class LearningPathServiceImpl implements LearningPathService {
         }
         int remainingHours = Math.max(1, (int) Math.ceil(remainingMinutes / 60.0));
 
-        // Group rescheduled items into actual calendar weeks
-        List<LearningPathWeekDto> weeks = groupItemsByWeek(rescheduledItems);
+        List<LearningScheduleWeekDto> weeks = groupItemsByWeek(rescheduledItems);
         int weeksNeeded = Math.max(1, weeks.size());
 
-        // JLPT Target Date analysis
+        // Đánh giá mức độ sẵn sàng cho kỳ thi JLPT mục tiêu
         Long daysUntilExam = null;
         Long examBufferDays = null;
         String examBufferDaysText = null;
@@ -678,7 +738,7 @@ public class LearningPathServiceImpl implements LearningPathService {
                         + " ngày so với ngày thi! Cần tăng giờ học hoặc thêm ngày học.";
             }
 
-            // Estimate recommended hours for exam target
+            // Ước tính số giờ học mỗi ngày cần để học xong trước ngày thi 1 tuần
             LocalDate examBufferTarget = targetExamDate.minusWeeks(1);
             long daysToTarget = ChronoUnit.DAYS.between(newStartDate != null ? newStartDate : LocalDate.now(),
                     examBufferTarget);
@@ -723,7 +783,7 @@ public class LearningPathServiceImpl implements LearningPathService {
                 .baselineEndDateFormatted(baselineEnd != null ? baselineEnd.format(DATE_FORMATTER) : null)
                 .daysDiffFromBaseline(daysDiffFromBaseline)
                 .daysDiffFromBaselineText(daysDiffFromBaselineText)
-                .originalCompletionDate(originalEndDate.format(DATE_FORMATTER))
+                .originalCompletionDate(scheduleConfigured ? originalEndDate.format(DATE_FORMATTER) : null)
                 .newCompletionDate(newEndDate.format(DATE_FORMATTER))
                 .daysDifferenceText(daysDiffText)
                 .remainingHours(remainingHours)
@@ -734,7 +794,10 @@ public class LearningPathServiceImpl implements LearningPathService {
                 .build();
     }
 
-    private List<LearningPathTimelineItemDto> buildTimelineItems(
+    /**
+     * Xếp lịch bài học khi không có ngày báo nghỉ và không bù bài.
+     */
+    private List<LearningScheduleTimelineItemDto> buildTimelineItems(
             Long userId, Long courseId,
             List<Lesson> lessons, List<LessonSkillFocusDto> focusRecommendations,
             LocalDate startDate, BigDecimal dailyHours, Set<DayOfWeek> studyDays, Set<Long> completedLessonIds) {
@@ -742,7 +805,10 @@ public class LearningPathServiceImpl implements LearningPathService {
                 startDate, dailyHours, studyDays, completedLessonIds, Collections.emptySet(), 0);
     }
 
-    private List<LearningPathTimelineItemDto> buildTimelineItems(
+    /**
+     * Xếp lịch bài học có tính ngày báo nghỉ và thời lượng bù bài, không dùng ngày hoàn thành thực tế.
+     */
+    private List<LearningScheduleTimelineItemDto> buildTimelineItems(
             Long userId, Long courseId,
             List<Lesson> lessons, List<LessonSkillFocusDto> focusRecommendations,
             LocalDate startDate, BigDecimal dailyHours, Set<DayOfWeek> studyDays,
@@ -752,7 +818,11 @@ public class LearningPathServiceImpl implements LearningPathService {
                 Collections.emptyMap());
     }
 
-    private List<LearningPathTimelineItemDto> buildTimelineItems(
+    /**
+     * Xếp từng bài học vào ngày học theo giới hạn phút mỗi ngày (cộng thêm phút bù bài nếu có), bỏ qua ngày báo nghỉ.
+     * Bài đã hoàn thành giữ ngày hoàn thành thực tế; gán trạng thái, nút hành động và khóa bài kiểm tra cột mốc khi chưa đủ điều kiện.
+     */
+    private List<LearningScheduleTimelineItemDto> buildTimelineItems(
             Long userId, Long courseId,
             List<Lesson> lessons, List<LessonSkillFocusDto> focusRecommendations,
             LocalDate startDate, BigDecimal dailyHours, Set<DayOfWeek> studyDays,
@@ -772,7 +842,7 @@ public class LearningPathServiceImpl implements LearningPathService {
         courseStart = findNextOrSameStudyDate(courseStart, effectiveStudyDays, leaveDates);
         LocalDate currentDate = courseStart;
 
-        List<LearningPathTimelineItemDto> items = new ArrayList<>(lessons.size());
+        List<LearningScheduleTimelineItemDto> items = new ArrayList<>(lessons.size());
         int dailyMinutesLimit = dailyHours != null ? dailyHours.multiply(BigDecimal.valueOf(60)).intValue() : 90;
         if (dailyMinutesLimit <= 0)
             dailyMinutesLimit = 90;
@@ -806,7 +876,7 @@ public class LearningPathServiceImpl implements LearningPathService {
             if (isCompleted && lessonCompletionDates != null && lessonCompletionDates.containsKey(lesson.getId())) {
                 itemDate = lessonCompletionDates.get(lesson.getId());
             } else {
-                // Snap incomplete items to effective start date (new start date or today)
+                // Bài chưa học đầu tiên được xếp từ ngày bắt đầu mới, hoặc từ hôm nay nếu ngày bắt đầu đã qua
                 if (!isCompleted && !hasSnappedToEffectiveStart) {
                     hasSnappedToEffectiveStart = true;
                     LocalDate effectiveStart = (startDate != null && !startDate.isBefore(referenceDate))
@@ -846,6 +916,12 @@ public class LearningPathServiceImpl implements LearningPathService {
                     : "/learning/lessons/" + lesson.getId();
             String actionText;
 
+            // Khóa bài kiểm tra cột mốc nếu chưa đủ điều kiện (cùng quy tắc với trang danh sách bài học)
+            ExamPrerequisiteResult milestonePrereq = (isMilestone && !isCompleted)
+                    ? resolveMilestonePrerequisite(userId, lesson, lessons, completedLessonIds)
+                    : null;
+            boolean isLocked = milestonePrereq != null && !milestonePrereq.isUnlocked();
+
             if (isCompleted) {
                 status = "COMPLETED";
                 statusDisplay = "Đã hoàn thành";
@@ -868,7 +944,7 @@ public class LearningPathServiceImpl implements LearningPathService {
                     ? lesson.getSectionName()
                     : "Chương " + ((i / 5) + 1);
 
-            items.add(LearningPathTimelineItemDto.builder()
+            items.add(LearningScheduleTimelineItemDto.builder()
                     .id(lesson.getId())
                     .title(lesson.getTitle())
                     .sectionName(sectionName)
@@ -887,7 +963,8 @@ public class LearningPathServiceImpl implements LearningPathService {
                     .actionUrl(actionUrl)
                     .actionText(actionText)
                     .orderIndex(i + 1)
-                    // Skill-Aware Personalization Fields
+                    .locked(isLocked)
+                    .lockReason(isLocked ? milestonePrereq.getMessage() : null)
                     .skillType(focus != null ? focus.getRawSkillType() : lesson.getSkillType())
                     .skillDisplayName(focus != null ? focus.getSkillDisplayName() : "Kiến thức chung")
                     .skillProficiency(focus != null ? focus.getProficiency() : SkillProficiency.UNKNOWN)
@@ -903,15 +980,14 @@ public class LearningPathServiceImpl implements LearningPathService {
                     .build());
         }
 
-        // Post-processing: Normalize targetWeek across all items so week numbers are
-        // strictly monotonic and consistent with dates
+        // Đánh số lại tuần theo ngày sớm nhất để số tuần tăng dần và khớp với ngày
         LocalDate earliestDate = items.stream()
-                .map(LearningPathTimelineItemDto::getPlannedDate)
+                .map(LearningScheduleTimelineItemDto::getPlannedDate)
                 .filter(Objects::nonNull)
                 .min(LocalDate::compareTo)
                 .orElse(courseStart);
 
-        for (LearningPathTimelineItemDto it : items) {
+        for (LearningScheduleTimelineItemDto it : items) {
             if (it.getPlannedDate() != null) {
                 long days = ChronoUnit.DAYS.between(earliestDate, it.getPlannedDate());
                 it.setTargetWeek(Math.max(1, (int) (days / 7) + 1));
@@ -921,32 +997,36 @@ public class LearningPathServiceImpl implements LearningPathService {
         return items;
     }
 
-    private List<LearningPathWeekDto> groupItemsByWeek(List<LearningPathTimelineItemDto> items) {
+    /**
+     * Gom các bài học theo tuần và theo ngày, tính tiến độ, trạng thái và tổng thời lượng của từng tuần, từng ngày.
+     * Tuần/ngày đầu tiên còn bài chưa học được đánh dấu là tuần/ngày hiện tại.
+     */
+    private List<LearningScheduleWeekDto> groupItemsByWeek(List<LearningScheduleTimelineItemDto> items) {
         if (items == null || items.isEmpty()) {
             return Collections.emptyList();
         }
 
-        Map<Integer, List<LearningPathTimelineItemDto>> byWeek = items.stream()
+        Map<Integer, List<LearningScheduleTimelineItemDto>> byWeek = items.stream()
                 .collect(Collectors.groupingBy(
                         item -> item.getTargetWeek() != null ? item.getTargetWeek() : 1,
                         LinkedHashMap::new,
                         Collectors.toList()));
 
-        List<LearningPathWeekDto> weeks = new ArrayList<>();
+        List<LearningScheduleWeekDto> weeks = new ArrayList<>();
         boolean currentWeekSet = false;
 
-        for (Map.Entry<Integer, List<LearningPathTimelineItemDto>> entry : byWeek.entrySet()) {
+        for (Map.Entry<Integer, List<LearningScheduleTimelineItemDto>> entry : byWeek.entrySet()) {
             int weekNum = entry.getKey();
-            List<LearningPathTimelineItemDto> weekItems = entry.getValue();
+            List<LearningScheduleTimelineItemDto> weekItems = entry.getValue();
 
             LocalDate minDate = weekItems.stream()
-                    .map(LearningPathTimelineItemDto::getPlannedDate)
+                    .map(LearningScheduleTimelineItemDto::getPlannedDate)
                     .filter(Objects::nonNull)
                     .min(LocalDate::compareTo)
                     .orElse(null);
 
             LocalDate maxDate = weekItems.stream()
-                    .map(LearningPathTimelineItemDto::getPlannedDate)
+                    .map(LearningScheduleTimelineItemDto::getPlannedDate)
                     .filter(Objects::nonNull)
                     .max(LocalDate::compareTo)
                     .orElse(null);
@@ -995,21 +1075,21 @@ public class LearningPathServiceImpl implements LearningPathService {
                             : (it.getDurationMinutes() != null ? it.getDurationMinutes() : 60))
                     .sum();
 
-            // Group lessons in this week by plannedDate to build day dropdowns
-            Map<LocalDate, List<LearningPathTimelineItemDto>> byDate = weekItems.stream()
+            // Gom bài học trong tuần theo ngày để hiển thị từng ngày học
+            Map<LocalDate, List<LearningScheduleTimelineItemDto>> byDate = weekItems.stream()
                     .filter(it -> it.getPlannedDate() != null)
                     .collect(Collectors.groupingBy(
-                            LearningPathTimelineItemDto::getPlannedDate,
+                            LearningScheduleTimelineItemDto::getPlannedDate,
                             LinkedHashMap::new,
                             Collectors.toList()));
 
-            List<LearningPathDayDto> days = new ArrayList<>();
+            List<LearningScheduleDayDto> days = new ArrayList<>();
             int dayIdx = 1;
             boolean currentDaySetInWeek = false;
 
-            for (Map.Entry<LocalDate, List<LearningPathTimelineItemDto>> dateEntry : byDate.entrySet()) {
+            for (Map.Entry<LocalDate, List<LearningScheduleTimelineItemDto>> dateEntry : byDate.entrySet()) {
                 LocalDate date = dateEntry.getKey();
-                List<LearningPathTimelineItemDto> dayLessons = dateEntry.getValue();
+                List<LearningScheduleTimelineItemDto> dayLessons = dateEntry.getValue();
 
                 int dayTotalLessons = dayLessons.size();
                 int dayCompleted = (int) dayLessons.stream().filter(it -> "COMPLETED".equalsIgnoreCase(it.getStatus()))
@@ -1043,7 +1123,7 @@ public class LearningPathServiceImpl implements LearningPathService {
                                 : (it.getDurationMinutes() != null ? it.getDurationMinutes() : 60))
                         .sum();
 
-                days.add(LearningPathDayDto.builder()
+                days.add(LearningScheduleDayDto.builder()
                         .dayIndex(dayIdx++)
                         .date(date)
                         .dateFormatted(date.format(DATE_FORMATTER))
@@ -1069,7 +1149,7 @@ public class LearningPathServiceImpl implements LearningPathService {
 
             int weekProgressPercent = (total > 0) ? (int) Math.round((completed * 100.0) / total) : 0;
 
-            weeks.add(LearningPathWeekDto.builder()
+            weeks.add(LearningScheduleWeekDto.builder()
                     .weekNumber(weekNum)
                     .weekTitle("Tuần " + weekNum)
                     .startDate(minDate)
@@ -1100,8 +1180,52 @@ public class LearningPathServiceImpl implements LearningPathService {
         return weeks;
     }
 
-    private List<LearningPathTimelineItemDto> rescheduleItems(
-            List<LearningPathTimelineItemDto> originalItems, int completedCount,
+    /**
+     * Xác định bài kiểm tra cột mốc đã được mở khóa hay chưa.
+     * - Có examId: dùng {@link ExamService#checkExamPrerequisites}, giống trang danh sách bài học
+     *   và cũng là điều kiện mà server kiểm tra khi vào phòng thi.
+     * - Không có examId: yêu cầu hoàn thành mọi bài học đứng trước cột mốc trong khóa học.
+     */
+    private ExamPrerequisiteResult resolveMilestonePrerequisite(
+            Long userId, Lesson milestone, List<Lesson> courseLessons, Set<Long> completedLessonIds) {
+        if (milestone.getExamId() != null && examService != null) {
+            return examService.checkExamPrerequisites(milestone.getExamId(), userId);
+        }
+
+        int targetOrder = milestone.getOrderIndex() != null ? milestone.getOrderIndex() : Integer.MAX_VALUE;
+        int totalRequired = 0;
+        int completed = 0;
+        for (Lesson l : courseLessons) {
+            if (l.getId().equals(milestone.getId())) {
+                continue;
+            }
+            int ord = l.getOrderIndex() != null ? l.getOrderIndex() : 0;
+            if (ord < targetOrder) {
+                totalRequired++;
+                if (completedLessonIds != null && completedLessonIds.contains(l.getId())) {
+                    completed++;
+                }
+            }
+        }
+
+        boolean unlocked = completed >= totalRequired;
+        return ExamPrerequisiteResult.builder()
+                .unlocked(unlocked)
+                .totalRequiredLessons(totalRequired)
+                .completedRequiredLessons(completed)
+                .message(unlocked
+                        ? "Đã hoàn thành đủ " + totalRequired + " bài học điều kiện."
+                        : "Cần hoàn thành " + (totalRequired - completed)
+                                + " bài học trước đó để mở khóa bài kiểm tra này ("
+                                + completed + "/" + totalRequired + " bài).")
+                .build();
+    }
+
+    /**
+     * Xếp lại các bài chưa hoàn thành theo lịch học mới (giờ học mỗi ngày, ngày học, ngày bắt đầu), bỏ qua ngày báo nghỉ.
+     */
+    private List<LearningScheduleTimelineItemDto> rescheduleItems(
+            List<LearningScheduleTimelineItemDto> originalItems, int completedCount,
             BigDecimal dailyHours, Set<DayOfWeek> studyDays, LocalDate newStartDate, Set<LocalDate> leaveDates) {
 
         // Sao chép để không sửa Set của người gọi (Set này còn được dùng để hiển thị ngày học trong preview).
@@ -1109,7 +1233,7 @@ public class LearningPathServiceImpl implements LearningPathService {
                 ? EnumSet.allOf(DayOfWeek.class)
                 : EnumSet.copyOf(studyDays);
 
-        List<LearningPathTimelineItemDto> result = new ArrayList<>();
+        List<LearningScheduleTimelineItemDto> result = new ArrayList<>();
         LocalDate referenceDate = LocalDate.now();
         LocalDate requestedStart = (newStartDate != null && !newStartDate.isBefore(referenceDate))
                 ? newStartDate
@@ -1125,9 +1249,9 @@ public class LearningPathServiceImpl implements LearningPathService {
         int accumulatedMinutesToday = 0;
 
         for (int i = 0; i < originalItems.size(); i++) {
-            LearningPathTimelineItemDto item = originalItems.get(i);
+            LearningScheduleTimelineItemDto item = originalItems.get(i);
 
-            // Hide already completed lessons in Step 2: only reschedule and display uncompleted lessons
+            // Bước 2 chỉ xếp lại và hiển thị các bài chưa hoàn thành
             if ("COMPLETED".equalsIgnoreCase(item.getStatus())) {
                 continue;
             }
@@ -1145,11 +1269,10 @@ public class LearningPathServiceImpl implements LearningPathService {
                 accumulatedMinutesToday = duration;
             }
 
-            // Target week is calculated relative to baseStartDate (Week 1, Week 2, ...) of the new schedule
             long daysFromStart = ChronoUnit.DAYS.between(baseStartDate, runningDate);
             int targetWeek = Math.max(1, (int) (daysFromStart / 7) + 1);
 
-                result.add(LearningPathTimelineItemDto.builder()
+                result.add(LearningScheduleTimelineItemDto.builder()
                         .id(item.getId())
                         .title(item.getTitle())
                         .sectionName(item.getSectionName())
@@ -1168,7 +1291,8 @@ public class LearningPathServiceImpl implements LearningPathService {
                         .actionUrl(item.getActionUrl())
                         .actionText(item.getActionText())
                         .orderIndex(item.getOrderIndex())
-                        // Preserve personalization metadata
+                        .locked(item.isLocked())
+                        .lockReason(item.getLockReason())
                         .skillType(item.getSkillType())
                         .skillDisplayName(item.getSkillDisplayName())
                         .skillProficiency(item.getSkillProficiency())
@@ -1184,15 +1308,14 @@ public class LearningPathServiceImpl implements LearningPathService {
                         .build());
         }
 
-        // Post-processing: Normalize targetWeek across all rescheduled items so week
-        // numbers are strictly monotonic and consistent with dates
+        // Đánh số lại tuần theo ngày sớm nhất để số tuần tăng dần và khớp với ngày
         LocalDate earliestRescheduledDate = result.stream()
-                .map(LearningPathTimelineItemDto::getPlannedDate)
+                .map(LearningScheduleTimelineItemDto::getPlannedDate)
                 .filter(Objects::nonNull)
                 .min(LocalDate::compareTo)
                 .orElse(baseStartDate);
 
-        for (LearningPathTimelineItemDto it : result) {
+        for (LearningScheduleTimelineItemDto it : result) {
             if (it.getPlannedDate() != null) {
                 long days = ChronoUnit.DAYS.between(earliestRescheduledDate, it.getPlannedDate());
                 it.setTargetWeek(Math.max(1, (int) (days / 7) + 1));
@@ -1202,6 +1325,9 @@ public class LearningPathServiceImpl implements LearningPathService {
         return result;
     }
 
+    /**
+     * Đổi số phút sang dạng chữ (ví dụ "1 giờ 30 phút").
+     */
     private String formatDuration(int minutes) {
         if (minutes <= 0)
             return "1 giờ";
@@ -1214,11 +1340,17 @@ public class LearningPathServiceImpl implements LearningPathService {
         return hours + " giờ " + remaining + " phút";
     }
 
+    /**
+     * Tạo nhận xét nhịp độ học khi chỉ biết số giờ mỗi tuần (giả định học 7 ngày/tuần).
+     */
     private String buildPaceAnalysis(int weeklyHours, int weeksNeeded, int remainingHours) {
         return buildPaceAnalysis(weeklyHours, weeksNeeded, remainingHours, 7, BigDecimal.valueOf(weeklyHours / 7.0),
                 null, null);
     }
 
+    /**
+     * Tạo nhận xét nhịp độ học (Tăng tốc, Tiêu chuẩn, Nhẹ nhàng) kèm số buổi mỗi tuần và tình trạng so với ngày thi.
+     */
     private String buildPaceAnalysis(int weeklyHours, int weeksNeeded, int remainingHours,
             int daysPerWeek, BigDecimal dailyHours, LocalDate targetExamDate, String examBufferDaysText) {
         StringBuilder sb = new StringBuilder();
@@ -1250,6 +1382,10 @@ public class LearningPathServiceImpl implements LearningPathService {
         return sb.toString();
     }
 
+    /**
+     * Lưu lịch học mới đã xác nhận: số giờ mỗi ngày, ngày học, ngày bắt đầu, ngày thi mục tiêu và chế độ lịch.
+     * Không cho lưu khi học viên đã hoàn thành toàn bộ bài học hoặc ngày bắt đầu ở quá khứ.
+     */
     @Override
     @Transactional
     public void applyRecalibratedSchedule(String username, RecalibrateRequest request) {
@@ -1265,17 +1401,16 @@ public class LearningPathServiceImpl implements LearningPathService {
         }
 
         Long requestedCourseId = request != null ? request.getCourseId() : null;
-        Optional<LearningPath> lpOpt = findPublishedLearningPathForUser(user.getId(), requestedCourseId);
+        Optional<LearningSchedule> lpOpt = findPublishedLearningScheduleForUser(user.getId(), requestedCourseId);
 
         if (lpOpt.isEmpty()) {
             throw new IllegalStateException(
-                    "Không tìm thấy lộ trình học tập với khóa học đã đăng ký và xuất bản để cập nhật.");
+                    "Không tìm thấy lịch trình học tập với khóa học đã đăng ký và xuất bản để cập nhật.");
         }
 
-        LearningPath lp = lpOpt.get();
+        LearningSchedule lp = lpOpt.get();
 
-        // Validate: Không cho phép thiết lập lại lịch học khi người dùng đã học xong
-        // tất cả các bài học
+        // Không cho thiết lập lại lịch khi đã học xong toàn bộ bài học
         List<Lesson> lessons = LearnerVisibleLessons.filter(lessonRepository.findByCourseIdOrderByOrderIndexAsc(lp.getCourseId()));
         Optional<CourseRegistration> regOpt = courseRegistrationRepository
                 .findByUserIdAndCourseId(user.getId(), lp.getCourseId());
@@ -1287,6 +1422,13 @@ public class LearningPathServiceImpl implements LearningPathService {
             throw new IllegalStateException(
                     "Bạn đã hoàn thành tất cả các bài học trong khóa học này. Không thể thiết lập lại lịch học cho lộ trình đã hoàn tất.");
         }
+
+        // Học viên chưa từng tự áp dụng lịch (schedule_mode chưa được lưu) thì Kế hoạch ban đầu hiện có chỉ là
+        // kế hoạch mặc định hệ thống tạm tính (1.5 giờ/ngày, học cả tuần). Lần áp dụng đầu tiên sẽ chốt lại
+        // Kế hoạch ban đầu theo đúng lịch đề xuất học viên vừa xem ở bước 2 và 3. Tính trước khi sửa lp
+        // để bản mô phỏng dùng cùng dữ liệu với màn hình xem trước.
+        boolean firstPersonalSetup = request != null && !isScheduleConfigured(lp);
+        RecalibratePreviewResponse firstPlan = firstPersonalSetup ? getRecalibratePreview(username, request) : null;
 
         if (request != null) {
             int daysCount = Math.max(1, (request.getStudyDays() != null && !request.getStudyDays().isEmpty())
@@ -1329,13 +1471,36 @@ public class LearningPathServiceImpl implements LearningPathService {
             }
         }
 
-        learningPathRepository.save(lp);
+        if (firstPersonalSetup) {
+            // Đánh dấu đã có lịch cá nhân để Kế hoạch ban đầu chỉ được chốt lại đúng một lần.
+            if (lp.getScheduleMode() == null) {
+                lp.setScheduleMode("CUSTOM");
+            }
+            LocalDate firstPlanEndDate = (firstPlan != null && firstPlan.isHasPath()
+                    && firstPlan.getRescheduledItems() != null && !firstPlan.getRescheduledItems().isEmpty())
+                            ? firstPlan.getRescheduledItems().get(firstPlan.getRescheduledItems().size() - 1)
+                                    .getPlannedDate()
+                            : null;
+            if (firstPlanEndDate != null) {
+                lp.setBaselineStartDate(firstPlan.getStartDate() != null ? firstPlan.getStartDate() : lp.getScheduledDate());
+                lp.setBaselineEndDate(firstPlanEndDate);
+                lp.setBaselineDailyHours(lp.getDailyHoursSetup());
+                log.info("Locked Baseline Plan on first personal setup for lpId={}: baselineStartDate={}, baselineEndDate={}",
+                        lp.getId(), lp.getBaselineStartDate(), lp.getBaselineEndDate());
+            }
+        }
+
+        learningScheduleRepository.save(lp);
         log.info(
-                "Successfully updated learning path id={} for userId={}: dailyHours={}, studyDays={}, targetExamDate={}",
+                "Successfully updated learning schedule id={} for userId={}: dailyHours={}, studyDays={}, targetExamDate={}",
                 lp.getId(), user.getId(), lp.getDailyHoursSetup(), lp.getStudyDays(), lp.getTargetExamDate());
     }
 
-    private Optional<LearningPath> findPublishedLearningPathForUser(Long userId, Long preferredCourseId) {
+    /**
+     * Tìm lịch trình học của học viên trong khóa học đã đăng ký và đã công bố; chưa có thì tự tạo mới.
+     * Không chỉ định khóa học thì lấy lịch trình mới nhất thuộc khóa học đã đăng ký.
+     */
+    private Optional<LearningSchedule> findPublishedLearningScheduleForUser(Long userId, Long preferredCourseId) {
         if (userId == null) {
             return Optional.empty();
         }
@@ -1350,25 +1515,22 @@ public class LearningPathServiceImpl implements LearningPathService {
         }
 
         if (preferredCourseId != null) {
-            // Must be one of the user's published registrations!
             Optional<CourseRegistration> matchReg = publishedRegs.stream()
                     .filter(r -> r.getCourse().getId().equals(preferredCourseId))
                     .findFirst();
 
             if (matchReg.isEmpty()) {
-                // User is NOT registered for this course
                 log.warn("User {} is not registered for courseId={}", userId, preferredCourseId);
                 return Optional.empty();
             }
 
-            // Check if existing LearningPath exists for this course
-            Optional<LearningPath> existing = learningPathRepository
+            Optional<LearningSchedule> existing = learningScheduleRepository
                     .findFirstByUserIdAndCourseIdOrderByScheduledDateDescIdDesc(userId, preferredCourseId);
             if (existing.isPresent()) {
                 return existing;
             }
 
-            // Auto-provision LearningPath for this registered course
+            // Chưa có lịch trình học cho khóa này thì tự tạo mới
             Course c = matchReg.get().getCourse();
             String targetLevel = resolveLevelFromCourse(c);
             LocalDate startDate = matchReg.get().getRegisteredAt() != null
@@ -1378,22 +1540,22 @@ public class LearningPathServiceImpl implements LearningPathService {
                 startDate = LocalDate.now();
             }
 
-            LearningPath newLp = LearningPath.builder()
+            LearningSchedule newLp = LearningSchedule.builder()
                     .userId(userId)
                     .courseId(c.getId())
-                    .dailyHoursSetup(BigDecimal.valueOf(1.5))
+                    .dailyHoursSetup(BigDecimal.ZERO) // Chưa thiết lập: học viên tự chọn ở màn hình thiết lập lịch trình
                     .targetLevel(targetLevel)
                     .currentLevel("UNKNOWN")
                     .pathStatus("ACTIVE")
                     .scheduledDate(startDate)
                     .build();
 
-            return Optional.of(learningPathRepository.save(newLp));
+            return Optional.of(learningScheduleRepository.save(newLp));
         }
 
-        // When preferredCourseId is null: Find the best matching registered course
-        List<LearningPath> existingPaths = learningPathRepository.findByUserIdOrderByScheduledDateDescIdDesc(userId);
-        for (LearningPath path : existingPaths) {
+        // Không chỉ định khóa học: ưu tiên lịch trình mới nhất thuộc khóa học đã đăng ký
+        List<LearningSchedule> existingPaths = learningScheduleRepository.findByUserIdOrderByScheduledDateDescIdDesc(userId);
+        for (LearningSchedule path : existingPaths) {
             if (path.getCourseId() != null) {
                 boolean isEnrolledPublished = publishedRegs.stream()
                         .anyMatch(r -> r.getCourse().getId().equals(path.getCourseId()));
@@ -1403,8 +1565,7 @@ public class LearningPathServiceImpl implements LearningPathService {
             }
         }
 
-        // If no existing path matches registered courses, auto-provision for the first
-        // registered course
+        // Không có lịch trình nào phù hợp thì tự tạo cho khóa học đăng ký đầu tiên
         Course firstCourse = publishedRegs.get(0).getCourse();
         String targetLevel = resolveLevelFromCourse(firstCourse);
         LocalDate startDate = publishedRegs.get(0).getRegisteredAt() != null
@@ -1414,23 +1575,26 @@ public class LearningPathServiceImpl implements LearningPathService {
             startDate = LocalDate.now();
         }
 
-        LearningPath newLp = LearningPath.builder()
+        LearningSchedule newLp = LearningSchedule.builder()
                 .userId(userId)
                 .courseId(firstCourse.getId())
-                .dailyHoursSetup(BigDecimal.valueOf(1.5))
+                .dailyHoursSetup(BigDecimal.ZERO) // Chưa thiết lập: học viên tự chọn ở màn hình thiết lập lịch trình
                 .targetLevel(targetLevel)
                 .currentLevel("UNKNOWN")
                 .pathStatus("ACTIVE")
                 .scheduledDate(startDate)
                 .build();
 
-        return Optional.of(learningPathRepository.save(newLp));
+        return Optional.of(learningScheduleRepository.save(newLp));
     }
 
     // =========================================================================
-    // HELPER METHODS FOR FLEXIBLE STUDY DAYS & JLPT TARGET DATE
+    // HÀM TIỆN ÍCH: NGÀY HỌC LINH HOẠT & NGÀY THI JLPT MỤC TIÊU
     // =========================================================================
 
+    /**
+     * Xác định tập ngày học: ưu tiên danh sách gửi lên, sau đó là chuỗi đã lưu; không có thì học cả 7 ngày.
+     */
     private Set<DayOfWeek> parseStudyDays(String studyDaysStr, List<String> requestedList) {
         if (requestedList != null && !requestedList.isEmpty()) {
             Set<DayOfWeek> result = EnumSet.noneOf(DayOfWeek.class);
@@ -1457,6 +1621,9 @@ public class LearningPathServiceImpl implements LearningPathService {
         return EnumSet.allOf(DayOfWeek.class);
     }
 
+    /**
+     * Đổi một chuỗi (MONDAY, MON, T2, 2, CN...) sang DayOfWeek, không hợp lệ thì trả về null.
+     */
     private DayOfWeek parseSingleDayOfWeek(String str) {
         if (str == null || str.isBlank())
             return null;
@@ -1477,6 +1644,9 @@ public class LearningPathServiceImpl implements LearningPathService {
         };
     }
 
+    /**
+     * Mô tả lịch học dạng chữ, ví dụ "Thứ 2, Thứ 4 (2 buổi/tuần)".
+     */
     private String formatStudyDaysText(Set<DayOfWeek> studyDays) {
         if (studyDays == null || studyDays.size() == 7) {
             return "Tất cả các ngày (7 buổi/tuần)";
@@ -1490,6 +1660,9 @@ public class LearningPathServiceImpl implements LearningPathService {
         return String.join(", ", names) + " (" + studyDays.size() + " buổi/tuần)";
     }
 
+    /**
+     * Tên thứ trong tuần dạng tiếng Việt (Thứ 2 ... Chủ nhật).
+     */
     private String formatDayOfWeekShort(DayOfWeek dow) {
         if (dow == null)
             return "";
@@ -1504,16 +1677,85 @@ public class LearningPathServiceImpl implements LearningPathService {
         };
     }
 
+    /**
+     * Định dạng ngày kèm thứ, ví dụ "Thứ 2, 01/12/2026".
+     */
     private String formatDateWithDayOfWeek(LocalDate date) {
         if (date == null)
             return "Chưa xác định";
         return formatDayOfWeekShort(date.getDayOfWeek()) + ", " + date.format(DATE_FORMATTER);
     }
 
+    /**
+     * Sắp xếp các ngày báo nghỉ theo thời gian gần nhất đến xa nhất: ngày nghỉ hôm nay và sắp tới trước
+     * (ngày sớm nhất lên đầu), sau đó đến ngày nghỉ đã qua (ngày vừa qua lên đầu).
+     */
+    private void sortLeaveRecordsNearestFirst(List<LeaveRecordDto> records, LocalDate today) {
+        records.removeIf(r -> r == null || r.getStartDate() == null);
+        records.sort((a, b) -> {
+            LocalDate aEnd = a.getEndDate() != null ? a.getEndDate() : a.getStartDate();
+            LocalDate bEnd = b.getEndDate() != null ? b.getEndDate() : b.getStartDate();
+            boolean aPast = aEnd.isBefore(today);
+            boolean bPast = bEnd.isBefore(today);
+            if (aPast != bPast) {
+                return aPast ? 1 : -1;
+            }
+            return aPast ? bEnd.compareTo(aEnd) : a.getStartDate().compareTo(b.getStartDate());
+        });
+    }
+
+    /**
+     * Liệt kê các ngày học từ {@code fromDate} (hôm nay, hoặc ngày bắt đầu học nếu lịch chưa bắt đầu) đến ngày
+     * dự kiến học xong để học viên chọn ngày báo nghỉ. Ngày đã báo nghỉ vẫn được liệt kê nhưng đánh dấu để không
+     * chọn lại.
+     */
+    private List<LeaveDayOptionDto> buildUpcomingStudyDays(LocalDate fromDate, LocalDate today, LocalDate lastPlannedDate,
+            Set<DayOfWeek> studyDays, Set<LocalDate> leaveDates, List<LearningScheduleTimelineItemDto> timelineItems) {
+        List<LeaveDayOptionDto> options = new ArrayList<>();
+        if (lastPlannedDate == null || lastPlannedDate.isBefore(fromDate) || studyDays == null || studyDays.isEmpty()) {
+            return options;
+        }
+
+        Map<LocalDate, int[]> plannedLoad = new HashMap<>();
+        for (LearningScheduleTimelineItemDto item : timelineItems) {
+            if (item.getPlannedDate() == null || item.getPlannedDate().isBefore(fromDate)
+                    || "COMPLETED".equalsIgnoreCase(item.getStatus())) {
+                continue;
+            }
+            int[] load = plannedLoad.computeIfAbsent(item.getPlannedDate(), d -> new int[2]);
+            load[0]++;
+            load[1] += item.getDurationMinutes() != null ? item.getDurationMinutes() : 0;
+        }
+
+        for (LocalDate date = fromDate; !date.isAfter(lastPlannedDate); date = date.plusDays(1)) {
+            if (!studyDays.contains(date.getDayOfWeek())) {
+                continue;
+            }
+            int[] load = plannedLoad.getOrDefault(date, new int[2]);
+            options.add(LeaveDayOptionDto.builder()
+                    .date(date)
+                    .isoDate(date.toString())
+                    .dateFormatted(date.format(DATE_FORMATTER))
+                    .dayOfWeekLabel(formatDayOfWeekShort(date.getDayOfWeek()))
+                    .lessonCount(load[0])
+                    .totalMinutes(load[1])
+                    .today(date.equals(today))
+                    .onLeave(leaveDates != null && leaveDates.contains(date))
+                    .build());
+        }
+        return options;
+    }
+
+    /**
+     * Tìm ngày học gần nhất tính từ ngày truyền vào (tính cả ngày đó), không xét ngày báo nghỉ.
+     */
     private LocalDate findNextOrSameStudyDate(LocalDate date, Set<DayOfWeek> studyDays) {
         return findNextOrSameStudyDate(date, studyDays, Collections.emptySet());
     }
 
+    /**
+     * Tìm ngày học gần nhất tính từ ngày truyền vào (tính cả ngày đó), bỏ qua ngày báo nghỉ; tìm tối đa 365 ngày.
+     */
     private LocalDate findNextOrSameStudyDate(LocalDate date, Set<DayOfWeek> studyDays, Set<LocalDate> leaveDates) {
         if (date == null)
             return LocalDate.now();
@@ -1530,12 +1772,58 @@ public class LearningPathServiceImpl implements LearningPathService {
         return date;
     }
 
+    /**
+     * Tìm ngày học kế tiếp sau ngày truyền vào, không xét ngày báo nghỉ.
+     */
     private LocalDate findNextStudyDate(LocalDate date, Set<DayOfWeek> studyDays) {
         return findNextStudyDate(date, studyDays, Collections.emptySet());
     }
 
+    /**
+     * Tìm ngày học kế tiếp sau ngày truyền vào, bỏ qua ngày báo nghỉ.
+     */
     private LocalDate findNextStudyDate(LocalDate date, Set<DayOfWeek> studyDays, Set<LocalDate> leaveDates) {
         return findNextOrSameStudyDate(date.plusDays(1), studyDays, leaveDates);
+    }
+
+    /**
+     * Xác định ngày thi mục tiêu: theo kỳ thi JLPT đã chọn, sau đó là ngày tự nhập, cuối cùng là ngày đã lưu.
+     */
+    /**
+     * Học viên đã tự thiết lập lịch trình cho khóa học hay chưa. schedule_mode chỉ được ghi khi học viên áp dụng
+     * lịch ở màn hình thiết lập (lịch tạo tự động lúc đăng ký để trống cột này).
+     */
+    private boolean isScheduleConfigured(LearningSchedule lp) {
+        return lp != null && lp.getScheduleMode() != null && !lp.getScheduleMode().isBlank();
+    }
+
+    private void requireConfiguredSchedule(LearningSchedule lp, String action) {
+        if (!isScheduleConfigured(lp)) {
+            throw new IllegalStateException("Bạn cần thiết lập lịch trình học cho khóa học này trước khi " + action + ".");
+        }
+    }
+
+    /** Thời lượng gợi ý (phút) của các bài chưa học, theo đúng thứ tự bài học. */
+    private List<Integer> pendingLessonMinutes(List<Lesson> lessons, List<LessonSkillFocusDto> focusRecommendations,
+            Set<Long> completedLessonIds) {
+        List<Integer> minutes = new ArrayList<>();
+        if (lessons == null) {
+            return minutes;
+        }
+        for (int i = 0; i < lessons.size(); i++) {
+            Lesson lesson = lessons.get(i);
+            if (completedLessonIds != null && completedLessonIds.contains(lesson.getId())) {
+                continue;
+            }
+            LessonSkillFocusDto focus = (focusRecommendations != null && i < focusRecommendations.size())
+                    ? focusRecommendations.get(i)
+                    : null;
+            int duration = (focus != null && focus.getRecommendedDurationMinutes() > 0)
+                    ? focus.getRecommendedDurationMinutes()
+                    : (lesson.getDurationMinutes() != null && lesson.getDurationMinutes() > 0 ? lesson.getDurationMinutes() : 60);
+            minutes.add(duration);
+        }
+        return minutes;
     }
 
     private LocalDate resolveTargetExamDate(String jlptPeriod, LocalDate customExamDate, LocalDate fallbackDate) {
@@ -1552,14 +1840,21 @@ public class LearningPathServiceImpl implements LearningPathService {
         return fallbackDate;
     }
 
+    /**
+     * Tìm người dùng theo email hoặc username, không thấy thì báo lỗi.
+     */
     private User findUserByUsername(String username) {
         return userRepository.findByEmailIgnoreCase(username)
                 .or(() -> userRepository.findByUsername(username))
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy thông tin người dùng: " + username));
     }
 
-    private TodayFocusDto buildTodayFocus(User user, LearningPath lp, Set<DayOfWeek> studyDays,
-            List<LearningPathTimelineItemDto> timelineItems,
+    /**
+     * Dựng khối "Mục tiêu hôm nay": bài học trong ngày, bài tiếp theo, thông báo trạng thái
+     * (hoàn thành khóa học, đang báo nghỉ, có/không có bài) và chuỗi ngày học liên tục.
+     */
+    private TodayFocusDto buildTodayFocus(User user, LearningSchedule lp, Set<DayOfWeek> studyDays,
+            List<LearningScheduleTimelineItemDto> timelineItems,
             int completedCount, int totalCount,
             LeaveRecordDto activeLeave,
             boolean catchUpMode, int catchUpExtraMinutes) {
@@ -1568,7 +1863,6 @@ public class LearningPathServiceImpl implements LearningPathService {
         boolean isStudyDay = studyDays != null && studyDays.contains(today.getDayOfWeek());
         boolean isCourseCompleted = totalCount > 0 && completedCount >= totalCount;
 
-        // Calculate Study Streak (Chuỗi ngày học liên tục)
         Set<LocalDate> activeDates = extractActiveStudyDates(user.getId(), lp != null ? lp.getCourseId() : null);
         Set<LocalDate> allLeaveDates = extractLeaveDates(parseLeaveRecords(lp != null ? lp.getLeaveRecords() : null));
 
@@ -1582,7 +1876,7 @@ public class LearningPathServiceImpl implements LearningPathService {
             lastCompletionDate = lp.getBaselineEndDate();
         }
 
-        List<LearningPathTimelineItemDto> todayItems;
+        List<LearningScheduleTimelineItemDto> todayItems;
         if (isCourseCompleted && lastCompletionDate != null && lastCompletionDate.isBefore(today)) {
             // Khóa học đã hoàn thành vào ngày trước hôm nay -> hôm nay không có bài học nào
             todayItems = Collections.emptyList();
@@ -1627,18 +1921,18 @@ public class LearningPathServiceImpl implements LearningPathService {
             nextLessonTitle = (timelineItems != null && !timelineItems.isEmpty()) ? timelineItems.get(0).getTitle()
                     : null;
             nextLessonUrl = (timelineItems != null && !timelineItems.isEmpty()) ? timelineItems.get(0).getActionUrl()
-                    : "/learning-path";
+                    : "/learning-schedule";
             nextLessonBadge = "Hoàn thành 100%";
             nextLessonBadgeClass = "bg-success text-white";
 
             if (lastCompletionDate != null && lastCompletionDate.isBefore(today)) {
                 statusMessage = String.format(
-                        "Bạn đã hoàn thành 100%% lộ trình học tập của khóa học (vào ngày %s). Hiện tại không có bài học mới cần làm. Bạn có thể tự do ôn lại bài học hoặc làm bài thi thử JLPT!",
+                        "Bạn đã hoàn thành 100%% lịch trình học tập của khóa học (vào ngày %s). Hiện tại không có bài học mới cần làm. Bạn có thể tự do ôn lại bài học hoặc làm bài thi thử JLPT!",
                         lastCompletionDate.format(DATE_FORMATTER));
             } else if (lastCompletionDate != null && lastCompletionDate.equals(today)) {
                 statusMessage = "Chúc mừng! Bạn đã hoàn thành xuất sắc toàn bộ khóa học trong ngày hôm nay!";
             } else {
-                statusMessage = "Chúc mừng bạn đã hoàn thành 100% lộ trình học tập của khóa học! Bạn có thể tự do ôn lại bài học bất cứ lúc nào.";
+                statusMessage = "Chúc mừng bạn đã hoàn thành 100% lịch trình học tập của khóa học! Bạn có thể tự do ôn lại bài học bất cứ lúc nào.";
             }
         } else if (onLeaveToday) {
             hasLessonsToday = false;
@@ -1647,7 +1941,7 @@ public class LearningPathServiceImpl implements LearningPathService {
                     + ", đến " + activeLeave.getEndDateFormatted()
                     + "). Các bài học đã tự động dời sang các buổi tiếp theo. Hãy an tâm nghỉ ngơi!";
             actionButtonText = "Học bài tiếp theo";
-            LearningPathTimelineItemDto nextUpcoming = timelineItems != null
+            LearningScheduleTimelineItemDto nextUpcoming = timelineItems != null
                     ? timelineItems.stream()
                             .filter(it -> !"COMPLETED".equalsIgnoreCase(it.getStatus()))
                             .findFirst()
@@ -1660,7 +1954,7 @@ public class LearningPathServiceImpl implements LearningPathService {
                 nextLessonBadgeClass = nextUpcoming.getFocusBadgeClass();
             }
         } else if (hasLessonsToday) {
-            LearningPathTimelineItemDto pendingToday = todayItems.stream()
+            LearningScheduleTimelineItemDto pendingToday = todayItems.stream()
                     .filter(it -> !"COMPLETED".equalsIgnoreCase(it.getStatus()))
                     .findFirst()
                     .orElse(null);
@@ -1688,7 +1982,7 @@ public class LearningPathServiceImpl implements LearningPathService {
                 statusMessage = "Xuất sắc! Bạn đã hoàn thành toàn bộ mục tiêu học tập của ngày hôm nay!";
             }
         } else {
-            LearningPathTimelineItemDto nextUpcoming = timelineItems != null
+            LearningScheduleTimelineItemDto nextUpcoming = timelineItems != null
                     ? timelineItems.stream()
                             .filter(it -> !"COMPLETED".equalsIgnoreCase(it.getStatus()))
                             .findFirst()
@@ -1710,8 +2004,8 @@ public class LearningPathServiceImpl implements LearningPathService {
                 }
             } else {
                 actionButtonText = "Xem lại lộ trình";
-                nextLessonUrl = "/learning-path";
-                statusMessage = "Chúc mừng bạn đã hoàn thành tất cả các bài học trong lộ trình học tập!";
+                nextLessonUrl = "/learning-schedule";
+                statusMessage = "Chúc mừng bạn đã hoàn thành tất cả các bài học trong lịch trình học tập!";
             }
         }
 
@@ -1734,13 +2028,10 @@ public class LearningPathServiceImpl implements LearningPathService {
                 streakDays++;
                 checkDate = checkDate.minusDays(1);
             } else if (allLeaveDates.contains(checkDate)) {
-                // Ngày nghỉ phép được phê duyệt -> bắc cầu bảo lưu chuỗi, không ngắt
                 checkDate = checkDate.minusDays(1);
             } else if (studyDays != null && !studyDays.isEmpty() && !studyDays.contains(checkDate.getDayOfWeek())) {
-                // Ngày nghỉ theo lịch học cá nhân -> bắc cầu ngày nghỉ theo kế hoạch
                 checkDate = checkDate.minusDays(1);
             } else {
-                // Rơi vào ngày học theo lịch mà không học và không có đơn báo nghỉ -> đứt chuỗi
                 break;
             }
         }
@@ -1805,83 +2096,47 @@ public class LearningPathServiceImpl implements LearningPathService {
                 .build();
     }
 
+    /**
+     * Lấy tập ngày học viên thực sự có học khóa học này: chỉ những ngày học viên hoàn thành ít nhất một bài học
+     * của khóa (tức ngày làm thay đổi thanh Tiến độ lộ trình của khóa đó). Bài thi, hoạt động ở khóa học khác hay
+     * ngày cập nhật đăng ký không được tính, nên ngày học theo lịch mà không học bài nào sẽ làm đứt chuỗi.
+     */
     private Set<LocalDate> extractActiveStudyDates(Long userId, Long courseId) {
         Set<LocalDate> dates = new HashSet<>();
-        if (userId == null) {
+        if (userId == null || courseId == null) {
             return dates;
         }
 
-        ZoneId vnZone = ZoneId.systemDefault();
-
-        // 1. Gather lesson completion dates of THIS course only: the streak is judged against this
-        //    course's study days and leave records, so lessons of other courses must not be mixed in.
         try {
-            List<LearningPath> userPaths = learningPathRepository.findByUserIdOrderByScheduledDateDescIdDesc(userId);
-            for (LearningPath p : userPaths) {
-                if (p.getCourseId() != null && (courseId == null || courseId.equals(p.getCourseId()))) {
-                    LearningPathProgressDto progressDto = lessonProgressService.getLessonProgress(userId,
-                            p.getCourseId());
-                    if (progressDto != null && progressDto.getLessons() != null) {
-                        for (LessonProgressItemDto item : progressDto.getLessons().values()) {
-                            if ("COMPLETED".equalsIgnoreCase(item.getStatus()) && item.getCompletedAt() != null) {
-                                try {
-                                    LocalDate d = Instant.parse(item.getCompletedAt())
-                                            .atZone(vnZone)
-                                            .toLocalDate();
-                                    dates.add(d);
-                                } catch (Exception ignored) {
-                                }
-                            }
-                        }
+            LearningScheduleProgressDto progressDto = lessonProgressService.getLessonProgress(userId, courseId);
+            if (progressDto != null && progressDto.getLessons() != null) {
+                ZoneId zone = ZoneId.systemDefault();
+                for (LessonProgressItemDto item : progressDto.getLessons().values()) {
+                    if (item == null || !"COMPLETED".equalsIgnoreCase(item.getStatus())
+                            || item.getCompletedAt() == null) {
+                        continue;
+                    }
+                    try {
+                        dates.add(Instant.parse(item.getCompletedAt()).atZone(zone).toLocalDate());
+                    } catch (Exception ignored) {
                     }
                 }
             }
         } catch (Exception ignored) {
         }
-
-        // 2. Gather active exam / test completion dates (support both dd/MM/yyyy and dd/MM/yyyy HH:mm)
-        if (examService != null) {
-            try {
-                List<ExamHistoryDto> history = examService.getLearnerExamHistory(userId);
-                if (history != null) {
-                    for (ExamHistoryDto h : history) {
-                        if (h.getFormattedDate() != null && !h.getFormattedDate().isBlank() && !"N/A".equalsIgnoreCase(h.getFormattedDate())) {
-                            try {
-                                String raw = h.getFormattedDate().trim();
-                                if (raw.length() >= 10) {
-                                    LocalDate d = LocalDate.parse(raw.substring(0, 10), DATE_FORMATTER);
-                                    dates.add(d);
-                                }
-                            } catch (Exception ignored) {
-                            }
-                        }
-                    }
-                }
-            } catch (Exception ignored) {
-            }
-        }
-
-        // 3. Fallback for legacy completed lessons without JSON timestamp
-        if (dates.isEmpty() && courseId != null) {
-            try {
-                Optional<CourseRegistration> regOpt = courseRegistrationRepository.findByUserIdAndCourseId(userId, courseId);
-                if (regOpt.isPresent() && regOpt.get().getProgressPercent() != null && regOpt.get().getProgressPercent() > 0) {
-                    LocalDate baseDate = regOpt.get().getUpdatedAt() != null ? regOpt.get().getUpdatedAt().toLocalDate()
-                            : (regOpt.get().getRegisteredAt() != null ? regOpt.get().getRegisteredAt().toLocalDate() : null);
-                    if (baseDate != null) {
-                        dates.add(baseDate);
-                    }
-                }
-            } catch (Exception ignored) {
-            }
-        }
-
         return dates;
     }
 
+    /**
+     * Ghi nhận một đợt báo nghỉ: kiểm tra ngày hợp lệ, ngày bắt đầu/kết thúc phải là ngày học và không trùng đợt nghỉ đã có.
+     */
     @Override
     @Transactional
     public void submitLeaveOfAbsence(String username, SubmitLeaveRequest request) {
+        if (request != null && request.getLeaveDates() != null && !request.getLeaveDates().isEmpty()) {
+            submitLeaveDays(username, request);
+            return;
+        }
         if (request == null || request.getStartDate() == null || request.getEndDate() == null) {
             throw new IllegalArgumentException("Ngày bắt đầu và ngày kết thúc nghỉ không được để trống.");
         }
@@ -1893,12 +2148,13 @@ public class LearningPathServiceImpl implements LearningPathService {
         }
 
         User user = findUserByUsername(username);
-        Optional<LearningPath> lpOpt = findPublishedLearningPathForUser(user.getId(), request.getCourseId());
+        Optional<LearningSchedule> lpOpt = findPublishedLearningScheduleForUser(user.getId(), request.getCourseId());
         if (lpOpt.isEmpty()) {
-            throw new IllegalStateException("Không tìm thấy lộ trình học tập để ghi nhận báo nghỉ.");
+            throw new IllegalStateException("Không tìm thấy lịch trình học tập để ghi nhận báo nghỉ.");
         }
 
-        LearningPath lp = lpOpt.get();
+        LearningSchedule lp = lpOpt.get();
+        requireConfiguredSchedule(lp, "báo nghỉ");
         List<LeaveRecordDto> records = parseLeaveRecords(lp.getLeaveRecords());
 
         // Chỉ báo nghỉ cho ngày học: ngày bắt đầu và ngày kết thúc đợt nghỉ phải là ngày học theo lịch
@@ -1956,11 +2212,84 @@ public class LearningPathServiceImpl implements LearningPathService {
         records.sort((a, b) -> b.getStartDate().compareTo(a.getStartDate()));
 
         lp.setLeaveRecords(serializeLeaveRecords(records));
-        learningPathRepository.save(lp);
+        learningScheduleRepository.save(lp);
         log.info("Learner '{}' registered leave of absence from {} to {} for courseId={}",
                 username, request.getStartDate(), request.getEndDate(), lp.getCourseId());
     }
 
+    /**
+     * Báo nghỉ theo các ngày học học viên tick chọn. Mỗi ngày được lưu thành một bản ghi riêng để học viên
+     * xem và hủy từng ngày một.
+     */
+    private void submitLeaveDays(String username, SubmitLeaveRequest request) {
+        List<LocalDate> selected = request.getLeaveDates().stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .collect(Collectors.toList());
+        if (selected.isEmpty()) {
+            throw new IllegalArgumentException("Vui lòng chọn ít nhất một ngày học để báo nghỉ.");
+        }
+        LocalDate today = LocalDate.now();
+        if (selected.get(0).isBefore(today)) {
+            throw new IllegalArgumentException("Không thể báo nghỉ cho ngày đã qua ("
+                    + formatDateWithDayOfWeek(selected.get(0)) + ").");
+        }
+
+        User user = findUserByUsername(username);
+        LearningSchedule lp = findPublishedLearningScheduleForUser(user.getId(), request.getCourseId())
+                .orElseThrow(() -> new IllegalStateException("Không tìm thấy lịch trình học tập để ghi nhận báo nghỉ."));
+        requireConfiguredSchedule(lp, "báo nghỉ");
+        List<LeaveRecordDto> records = parseLeaveRecords(lp.getLeaveRecords());
+
+        Set<DayOfWeek> studyDays = parseStudyDays(lp.getStudyDays(), null);
+        if (Boolean.TRUE.equals(lp.getCatchUpMode()) && Boolean.TRUE.equals(lp.getCatchUpIncludeWeekends())) {
+            studyDays.add(DayOfWeek.SATURDAY);
+            studyDays.add(DayOfWeek.SUNDAY);
+        }
+        List<String> notStudyDays = selected.stream()
+                .filter(d -> !studyDays.contains(d.getDayOfWeek()))
+                .map(this::formatDateWithDayOfWeek)
+                .collect(Collectors.toList());
+        if (!notStudyDays.isEmpty()) {
+            throw new IllegalArgumentException("Chỉ có thể báo nghỉ vào ngày học. "
+                    + String.join(", ", notStudyDays) + " không phải ngày học của bạn (lịch học: "
+                    + formatStudyDaysText(studyDays) + ").");
+        }
+
+        Set<LocalDate> existingLeaveDates = extractLeaveDates(records);
+        List<String> alreadyOnLeave = selected.stream()
+                .filter(existingLeaveDates::contains)
+                .map(this::formatDateWithDayOfWeek)
+                .collect(Collectors.toList());
+        if (!alreadyOnLeave.isEmpty()) {
+            throw new IllegalArgumentException("Bạn đã báo nghỉ ngày " + String.join(", ", alreadyOnLeave) + " rồi.");
+        }
+
+        String reason = request.getReason() != null && !request.getReason().isBlank() ? request.getReason().trim() : null;
+        for (LocalDate day : selected) {
+            records.add(LeaveRecordDto.builder()
+                    .id(UUID.randomUUID().toString())
+                    .startDate(day)
+                    .endDate(day)
+                    .startDateFormatted(day.format(DATE_FORMATTER))
+                    .endDateFormatted(day.format(DATE_FORMATTER))
+                    .reason(reason)
+                    .totalDays(1)
+                    .activeNow(day.equals(today))
+                    .upcoming(day.isAfter(today))
+                    .build());
+        }
+        records.sort((a, b) -> b.getStartDate().compareTo(a.getStartDate()));
+
+        lp.setLeaveRecords(serializeLeaveRecords(records));
+        learningScheduleRepository.save(lp);
+        log.info("Learner '{}' registered leave of absence on {} for courseId={}", username, selected, lp.getCourseId());
+    }
+
+    /**
+     * Hủy một đợt báo nghỉ chưa kết thúc.
+     */
     @Override
     @Transactional
     public void cancelLeaveOfAbsence(String username, Long courseId, String leaveId) {
@@ -1969,12 +2298,12 @@ public class LearningPathServiceImpl implements LearningPathService {
         }
 
         User user = findUserByUsername(username);
-        Optional<LearningPath> lpOpt = findPublishedLearningPathForUser(user.getId(), courseId);
+        Optional<LearningSchedule> lpOpt = findPublishedLearningScheduleForUser(user.getId(), courseId);
         if (lpOpt.isEmpty()) {
-            throw new IllegalStateException("Không tìm thấy lộ trình học tập.");
+            throw new IllegalStateException("Không tìm thấy lịch trình học tập.");
         }
 
-        LearningPath lp = lpOpt.get();
+        LearningSchedule lp = lpOpt.get();
         List<LeaveRecordDto> records = parseLeaveRecords(lp.getLeaveRecords());
         LeaveRecordDto target = records.stream()
                 .filter(r -> leaveId.equals(r.getId()))
@@ -1987,10 +2316,13 @@ public class LearningPathServiceImpl implements LearningPathService {
         records.remove(target);
 
         lp.setLeaveRecords(serializeLeaveRecords(records));
-        learningPathRepository.save(lp);
+        learningScheduleRepository.save(lp);
         log.info("Learner '{}' cancelled leave of absence id={} for courseId={}", username, leaveId, lp.getCourseId());
     }
 
+    /**
+     * Bật/tắt chế độ bù bài; khi bật thì lưu số phút học thêm (tối đa 60 phút/ngày) và lựa chọn học thêm cuối tuần.
+     */
     @Override
     @Transactional
     public void toggleCatchUpMode(String username, ToggleCatchUpRequest request) {
@@ -1999,12 +2331,13 @@ public class LearningPathServiceImpl implements LearningPathService {
         }
 
         User user = findUserByUsername(username);
-        Optional<LearningPath> lpOpt = findPublishedLearningPathForUser(user.getId(), request.getCourseId());
+        Optional<LearningSchedule> lpOpt = findPublishedLearningScheduleForUser(user.getId(), request.getCourseId());
         if (lpOpt.isEmpty()) {
-            throw new IllegalStateException("Không tìm thấy lộ trình học tập.");
+            throw new IllegalStateException("Không tìm thấy lịch trình học tập.");
         }
 
-        LearningPath lp = lpOpt.get();
+        LearningSchedule lp = lpOpt.get();
+        requireConfiguredSchedule(lp, "bật hoặc tắt chế độ bù bài");
         boolean enable = Boolean.TRUE.equals(request.getEnable());
         lp.setCatchUpMode(enable);
         if (enable) {
@@ -2018,11 +2351,14 @@ public class LearningPathServiceImpl implements LearningPathService {
             lp.setCatchUpIncludeWeekends(Boolean.TRUE.equals(request.getIncludeWeekends()));
         }
 
-        learningPathRepository.save(lp);
+        learningScheduleRepository.save(lp);
         log.info("Learner '{}' set catch-up mode to {} (extraMinutes={}, weekends={}) for courseId={}",
                 username, enable, lp.getCatchUpExtraMinutes(), lp.getCatchUpIncludeWeekends(), lp.getCourseId());
     }
 
+    /**
+     * Đọc JSON leave_records thành danh sách đợt nghỉ và tính lại các trường hiển thị (ngày định dạng, số ngày, trạng thái).
+     */
     private List<LeaveRecordDto> parseLeaveRecords(String json) {
         if (json == null || json.isBlank()) {
             return new ArrayList<>();
@@ -2051,6 +2387,9 @@ public class LearningPathServiceImpl implements LearningPathService {
         }
     }
 
+    /**
+     * Chuyển danh sách đợt nghỉ sang JSON để lưu vào leave_records.
+     */
     private String serializeLeaveRecords(List<LeaveRecordDto> records) {
         if (records == null || records.isEmpty()) {
             return "[]";
@@ -2064,6 +2403,9 @@ public class LearningPathServiceImpl implements LearningPathService {
         }
     }
 
+    /**
+     * Trải các đợt nghỉ thành tập từng ngày nghỉ.
+     */
     private Set<LocalDate> extractLeaveDates(List<LeaveRecordDto> records) {
         Set<LocalDate> dates = new HashSet<>();
         if (records == null)
@@ -2079,6 +2421,10 @@ public class LearningPathServiceImpl implements LearningPathService {
         }
         return dates;
     }
+
+    /**
+     * Xác định cấp độ JLPT của khóa học từ trường level, nếu trống thì tìm N1–N5 trong tiêu đề.
+     */
     private String resolveLevelFromCourse(Course c) {
         if (c == null) {
             return "Chưa xác định";

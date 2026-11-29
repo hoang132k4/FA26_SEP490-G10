@@ -32,7 +32,7 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
     private final CoursePriceCalculator priceCalculator;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.jeps.modules.learningpath.repository.LearningPathRepository learningPathRepository;
+    private com.jeps.modules.learningschedule.repository.LearningScheduleRepository learningScheduleRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.jeps.modules.order.repository.OrderRepository orderRepository;
@@ -228,31 +228,30 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
 
     private void onRegistrationActivated(User user, Course course) {
         try {
-            if (learningPathRepository != null) {
-                var existingLp = learningPathRepository
+            if (learningScheduleRepository != null) {
+                var existingLp = learningScheduleRepository
                         .findFirstByUserIdAndCourseIdOrderByScheduledDateDescIdDesc(user.getId(), course.getId());
                 if (existingLp.isEmpty()) {
-                    String courseLevel = course.getLevel() != null && !course.getLevel().isBlank()
-                            ? course.getLevel() : "N4";
+                    String courseLevel = resolveLevelFromCourse(course);
                     String currentLevel = user.getCurrentJlptLevel() != null && !user.getCurrentJlptLevel().isBlank()
-                            ? user.getCurrentJlptLevel() : "N5";
-                    com.jeps.modules.learningpath.entity.LearningPath newLearningPath =
-                            com.jeps.modules.learningpath.entity.LearningPath.builder()
+                            ? user.getCurrentJlptLevel() : "UNKNOWN";
+                    com.jeps.modules.learningschedule.entity.LearningSchedule newLearningSchedule =
+                            com.jeps.modules.learningschedule.entity.LearningSchedule.builder()
                                     .userId(user.getId())
                                     .courseId(course.getId())
-                                    .dailyHoursSetup(BigDecimal.valueOf(1.5))
+                                    .dailyHoursSetup(BigDecimal.ZERO) // Chưa thiết lập: học viên tự chọn ở màn hình thiết lập lịch trình
                                     .targetLevel(courseLevel)
                                     .currentLevel(currentLevel)
                                     .pathStatus("ACTIVE")
                                     .scheduledDate(java.time.LocalDate.now())
                                     .build();
-                    learningPathRepository.save(newLearningPath);
-                    log.info("Auto-generated LearningPath for user ID: {} upon registering course ID: {}",
+                    learningScheduleRepository.save(newLearningSchedule);
+                    log.info("Auto-generated LearningSchedule for user ID: {} upon registering course ID: {}",
                             user.getId(), course.getId());
                 }
             }
         } catch (Exception ex) {
-            log.warn("Could not auto-generate LearningPath on course registration: {}", ex.getMessage());
+            log.warn("Could not auto-generate LearningSchedule on course registration: {}", ex.getMessage());
         }
         if (course.getLevel() != null && !course.getLevel().isBlank()) {
             user.setTargetJlptLevel(course.getLevel());
@@ -301,5 +300,23 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
     private boolean isPublicCourse(Course course) {
         String status = course.getStatus() != null ? course.getStatus().trim().toUpperCase(Locale.ROOT) : "";
         return "PUBLISHED".equals(status) || "ACTIVE".equals(status) || "PUBLIC".equals(status);
+    }
+
+
+    private String resolveLevelFromCourse(Course c) {
+        if (c == null) return "Chưa xác định";
+        if (c.getLevel() != null && !c.getLevel().isBlank()) {
+            return c.getLevel().trim().toUpperCase();
+        }
+        if (c.getTitle() != null) {
+            String titleUpper = c.getTitle().toUpperCase();
+            for (String lvl : java.util.List.of("N1", "N2", "N3", "N4", "N5")) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?<![A-Z0-9])" + lvl + "(?![A-Z0-9])").matcher(titleUpper);
+                if (m.find()) {
+                    return lvl;
+                }
+            }
+        }
+        return "Chưa xác định";
     }
 }

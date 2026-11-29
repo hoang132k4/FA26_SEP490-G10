@@ -1,7 +1,7 @@
-package com.jeps.modules.learningpath;
+package com.jeps.modules.learningschedule;
 
 import com.jeps.modules.course.entity.Lesson;
-import com.jeps.modules.learningpath.service.LearnerVisibleLessons;
+import com.jeps.modules.learningschedule.service.LearnerVisibleLessons;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

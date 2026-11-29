@@ -1,27 +1,27 @@
-package com.jeps.modules.learningpath.service;
+package com.jeps.modules.learningschedule.service;
 
-import com.jeps.modules.learningpath.dto.LearningPathDtos.*;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.*;
 
 
-public interface LearningPathService {
+public interface LearningScheduleService {
 
     /**
-     * Lấy thông tin lộ trình học tập thực tế của học viên đang đăng nhập (UC-27).
+     * Lấy thông tin lịch trình học tập thực tế của học viên đang đăng nhập (UC-27).
      * Tuyệt đối không sinh dữ liệu giả lập. Nếu chưa có, trả về hasPath = false.
      *
      * @param username Email hoặc username của học viên đã xác thực
-     * @return DTO lộ trình học tập thực tế
+     * @return DTO lịch trình học tập thực tế
      */
-    LearningPathResponse getLearningPath(String username);
+    LearningScheduleResponse getLearningSchedule(String username);
 
     /**
-     * Lấy thông tin lộ trình học tập thực tế của học viên cho một khóa học cụ thể mà học viên đã đăng ký.
+     * Lấy thông tin lịch trình học tập thực tế của học viên cho một khóa học cụ thể mà học viên đã đăng ký.
      *
      * @param username Email hoặc username của học viên đã xác thực
      * @param courseId ID khóa học cần xem lộ trình (phải là khóa học người dùng đã đăng ký)
-     * @return DTO lộ trình học tập thực tế
+     * @return DTO lịch trình học tập thực tế
      */
-    LearningPathResponse getLearningPath(String username, Long courseId);
+    LearningScheduleResponse getLearningSchedule(String username, Long courseId);
 
     /**
      * Tính toán mô phỏng điều chỉnh lịch học (UC-28) ở chế độ PREVIEW / SIMULATION.
@@ -34,7 +34,7 @@ public interface LearningPathService {
     RecalibratePreviewResponse getRecalibratePreview(String username, RecalibrateRequest request);
 
     /**
-     * Xác nhận áp dụng và lưu lịch trình lộ trình học tập mới vào cơ sở dữ liệu.
+     * Xác nhận áp dụng và lưu lịch trình học tập mới vào cơ sở dữ liệu.
      * Cập nhật số giờ học mỗi ngày (daily_hours_setup) và ngày bắt đầu (scheduled_date).
      *
      * @param username Email hoặc username của học viên đã xác thực

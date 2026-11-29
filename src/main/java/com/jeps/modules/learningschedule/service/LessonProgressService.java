@@ -1,6 +1,6 @@
-package com.jeps.modules.learningpath.service;
+package com.jeps.modules.learningschedule.service;
 
-import com.jeps.modules.learningpath.dto.LearningPathDtos.*;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.*;
 
 import com.jeps.modules.course.entity.Lesson;
 
@@ -12,7 +12,7 @@ public interface LessonProgressService {
     /**
      * Lấy dữ liệu tiến độ chi tiết từng bài học của học viên trong một khóa học.
      */
-    LearningPathProgressDto getLessonProgress(Long userId, Long courseId);
+    LearningScheduleProgressDto getLessonProgress(Long userId, Long courseId);
 
     /**
      * Đánh dấu hoàn thành một bài học cụ thể theo lessonId.

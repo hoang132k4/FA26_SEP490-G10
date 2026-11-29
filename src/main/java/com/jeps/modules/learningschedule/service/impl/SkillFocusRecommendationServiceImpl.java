@@ -1,13 +1,13 @@
-package com.jeps.modules.learningpath.service.impl;
+package com.jeps.modules.learningschedule.service.impl;
 
-import com.jeps.modules.learningpath.dto.LearningPathDtos.*;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.*;
 
 import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.entity.StudyMaterial;
 import com.jeps.modules.course.repository.StudyMaterialRepository;
 import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
-import com.jeps.modules.learningpath.service.SkillFocusRecommendationService;
+import com.jeps.modules.learningschedule.service.SkillFocusRecommendationService;
 import com.jeps.modules.quiz.entity.Exercise;
 import com.jeps.modules.quiz.repository.ExerciseRepository;
 import jakarta.persistence.EntityManager;
@@ -30,12 +30,18 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
     private final StudyMaterialRepository studyMaterialRepository;
     private final EntityManager entityManager;
 
+    /**
+     * Constructor dùng khi không có EntityManager (ví dụ unit test): đếm tài liệu bổ trợ theo từng bài học.
+     */
     public SkillFocusRecommendationServiceImpl(ExerciseRepository exerciseRepository,
                                                 FlashcardRepository flashcardRepository,
                                                 StudyMaterialRepository studyMaterialRepository) {
         this(exerciseRepository, flashcardRepository, studyMaterialRepository, null);
     }
 
+    /**
+     * Constructor chính do Spring inject; EntityManager dùng để đếm tài liệu bổ trợ hàng loạt bằng một câu truy vấn.
+     */
     @Autowired
     public SkillFocusRecommendationServiceImpl(ExerciseRepository exerciseRepository,
                                                 FlashcardRepository flashcardRepository,
@@ -47,12 +53,15 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
         this.entityManager = entityManager;
     }
 
-    // Configurable heuristic multipliers
+    // Hệ số nhân thời lượng học theo mức độ thành thạo kỹ năng
     public static final double MULTIPLIER_WEAK = 1.5;
     public static final double MULTIPLIER_MEDIUM = 1.0;
     public static final double MULTIPLIER_STRONG = 0.75;
     public static final double MULTIPLIER_UNKNOWN = 1.0;
 
+    /**
+     * Gợi ý trọng tâm và thời lượng học cho một bài học dựa trên hồ sơ năng lực của học viên.
+     */
     @Override
     public LessonSkillFocusDto recommendFocus(Lesson lesson, SkillProfileDto profile) {
         if (lesson == null) {
@@ -79,6 +88,9 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
         return buildFocusDto(lesson, profile, exCount, fcCount, smCount);
     }
 
+    /**
+     * Gợi ý trọng tâm cho nhiều bài học cùng lúc; số tài liệu bổ trợ được đếm theo lô để tránh N+1 query.
+     */
     @Override
     public List<LessonSkillFocusDto> recommendFocusBatch(List<Lesson> lessons, SkillProfileDto profile) {
         if (lessons == null || lessons.isEmpty()) {
@@ -104,6 +116,10 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
         return result;
     }
 
+    /**
+     * Đếm số bản ghi (Exercise, Flashcard, StudyMaterial) theo từng lessonId.
+     * Không có EntityManager thì đếm lần lượt từng bài qua repository.
+     */
     private Map<Long, Integer> queryCountsByLessonIds(String entityName, List<Long> lessonIds) {
         Map<Long, Integer> counts = new HashMap<>();
         if (lessonIds == null || lessonIds.isEmpty()) {
@@ -144,6 +160,10 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
         return counts;
     }
 
+    /**
+     * Tạo DTO gợi ý: chọn hệ số thời lượng, nhãn và lý do theo mức độ thành thạo kỹ năng của bài học.
+     * Bài kiểm tra cột mốc luôn giữ nguyên thời lượng chuẩn.
+     */
     private LessonSkillFocusDto buildFocusDto(Lesson lesson, SkillProfileDto profile, int exCount, int fcCount, int smCount) {
         if (lesson == null) return null;
 
@@ -257,6 +277,10 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
                 .build();
     }
 
+    /**
+     * Chuẩn hóa loại kỹ năng về KANJI, VOCABULARY, GRAMMAR, READING, LISTENING.
+     * Nếu bài học chưa có skillType thì suy ra từ tiêu đề, mặc định là VOCABULARY.
+     */
     private String normalizeSkillKey(String rawSkillType, String lessonTitle) {
         if (rawSkillType != null && !rawSkillType.isBlank()) {
             String upper = rawSkillType.trim().toUpperCase();
@@ -268,7 +292,6 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
             return upper;
         }
 
-        // Infer from title if skillType is null
         if (lessonTitle != null) {
             String titleLower = lessonTitle.toLowerCase();
             if (titleLower.contains("hán tự") || titleLower.contains("kanji") || titleLower.contains("chữ hán")) {
@@ -291,6 +314,9 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
         return "VOCABULARY";
     }
 
+    /**
+     * Đổi mã kỹ năng sang tên hiển thị tiếng Việt.
+     */
     private String resolveSkillDisplayName(String skillKey) {
         if (skillKey == null) return "Kiến thức chung";
         return switch (skillKey.toUpperCase()) {
@@ -303,6 +329,9 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
         };
     }
 
+    /**
+     * Tạo chuỗi tóm tắt tài liệu bổ trợ của bài học (bài tập, flashcard, tài liệu đính kèm).
+     */
     private String formatReviewResources(int exCount, int fcCount, int smCount) {
         List<String> parts = new ArrayList<>();
         if (exCount > 0) parts.add(exCount + " bài tập củng cố");
@@ -315,4 +344,3 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
         return String.join(", ", parts);
     }
 }
-

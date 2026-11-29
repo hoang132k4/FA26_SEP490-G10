@@ -212,7 +212,7 @@
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-3 border-bottom">
                 <div>
                     <span class="badge px-3 py-1.5 rounded-pill fw-bold text-white mb-2" style="background: linear-gradient(135deg, #173B57 0%, #315C78 100%); font-size: 0.85rem;">
-                        <i class="bi bi-stars me-1 text-warning"></i> ĐỀ XUẤT KHÓA HỌC &amp; LỘ TRÌNH HỌC TẬP THÔNG MINH
+                        <i class="bi bi-stars me-1 text-warning"></i> ĐỀ XUẤT KHÓA HỌC &amp; LỊCH TRÌNH HỌC TẬP THÔNG MINH
                     </span>
                     <h4 class="fw-bold text-dark mb-1">Khóa học được hệ thống JEPS đề xuất riêng cho bạn</h4>
                     <p class="text-muted small mb-0">Căn cứ vào kết quả bài thi, phân tích kỹ năng và mục tiêu JLPT bạn đã chọn.</p>
@@ -518,9 +518,9 @@
                         <i class="bi bi-cart-check-fill me-1"></i> Chuyển qua khóa học đề xuất để mua
                     </a>
                     <a th:if="${isRecommendedCourseEnrolled}" 
-                       th:href="@{/learning-path}"
+                       th:href="@{/learning-schedule}"
                        class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold text-white">
-                        <i class="bi bi-diagram-3-fill me-1"></i> Xem Lộ trình học tập
+                        <i class="bi bi-diagram-3-fill me-1"></i> Xem Lịch trình học tập
                     </a>
                     <a th:if="${result.examType == 'PLACEMENT_TEST'}" th:href="@{/exams/placement}"
                        class="btn rounded-pill px-4 shadow-sm fw-bold text-white" style="background-color: #173B57;">

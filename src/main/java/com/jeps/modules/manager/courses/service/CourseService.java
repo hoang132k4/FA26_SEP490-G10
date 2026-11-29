@@ -16,6 +16,9 @@ import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 
+/**
+ * Nghiệp vụ quản lý khóa học: tạo, sửa, kiểm tra trùng và chuyển trạng thái khóa học.
+ */
 @Service
 public class CourseService {
 
@@ -24,40 +27,64 @@ public class CourseService {
     private final CourseRepository courseRepository;
     private LessonRepository lessonRepository;
 
+    /**
+     * Khởi tạo service với repository khóa học.
+     */
     public CourseService(CourseRepository courseRepository) {
         this.courseRepository = courseRepository;
     }
 
+    /**
+     * Gắn repository bài học (nếu có) để tạo bài cột mốc mặc định và kiểm tra bài học khi xuất bản.
+     */
     @Autowired(required = false)
     public void setLessonRepository(LessonRepository lessonRepository) {
         this.lessonRepository = lessonRepository;
     }
 
+    /**
+     * Lấy danh sách tất cả khóa học.
+     */
     @Transactional(readOnly = true)
     public List<CourseOption> findCourses() {
         return courseRepository.findAll();
     }
 
+    /**
+     * Lấy một khóa học theo ID.
+     */
     @Transactional(readOnly = true)
     public Optional<CourseOption> findCourse(long courseId) {
         return courseRepository.findById(courseId);
     }
 
+    /**
+     * Lấy toàn bộ thông tin khóa học cho trang chi tiết.
+     */
     @Transactional(readOnly = true)
     public Optional<Map<String, Object>> findCourseDetails(long courseId) {
         return courseRepository.findDetailsById(courseId);
     }
 
+    /**
+     * Kiểm tra mã khóa học đã được dùng chưa (có thể loại trừ khóa học đang sửa).
+     */
     @Transactional(readOnly = true)
     public boolean isCodeInUse(String code, Long excludedCourseId) {
         return courseRepository.existsByCode(code, excludedCourseId);
     }
 
+    /**
+     * Kiểm tra tên khóa học đã được dùng chưa (có thể loại trừ khóa học đang sửa).
+     */
     @Transactional(readOnly = true)
     public boolean isTitleInUse(String title, Long excludedCourseId) {
         return courseRepository.existsByTitle(title, excludedCourseId);
     }
 
+    /**
+     * Tạo khóa học mới ở trạng thái DRAFT kèm một bài kiểm tra cột mốc mặc định; trả về ID khóa học.
+     */
     @Transactional
     @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
     public long createCourse(String title, String code, String level, Double price, Double discountPrice,
@@ -84,6 +111,9 @@ public class CourseService {
         return courseId;
     }
 
+    /**
+     * Cập nhật thông tin khóa học, không tìm thấy thì báo lỗi.
+     */
     @Transactional
     @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
     public void updateCourse(long courseId, String title, String code, String level, Double price, Double discountPrice,
@@ -95,6 +125,9 @@ public class CourseService {
         }
     }
 
+    /**
+     * Chuyển trạng thái khóa học (DRAFT, PUBLISHED, ARCHIVED); chỉ cho xuất bản khi có ít nhất một bài học đang hoạt động.
+     */
     @Transactional
     @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
     public void transitionCourseStatus(long courseId, String requestedStatus) {
@@ -122,6 +155,9 @@ public class CourseService {
         }
     }
 
+    /**
+     * Chuẩn hóa trạng thái: ACTIVE thành PUBLISHED, INACTIVE/UNPUBLISHED thành DRAFT.
+     */
     private String normalizeStatus(String status) {
         String value = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
         return switch (value) {

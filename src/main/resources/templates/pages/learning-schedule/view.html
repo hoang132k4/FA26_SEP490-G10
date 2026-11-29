@@ -1,6 +1,6 @@
 <div th:replace="~{layouts/learner-layout :: html(
-    pageTitle='Lộ trình học tập cá nhân hóa - JEPS',
-    activeMenu='learning-path',
+    pageTitle='Lịch trình học tập cá nhân hóa - JEPS',
+    activeMenu='learning-schedule',
     content=~{::#mainContent}
 )}">
     <div id="mainContent">
@@ -11,8 +11,8 @@
             <nav aria-label="breadcrumb" class="mb-2">
                 <ol class="breadcrumb mb-0 small">
                     <li class="breadcrumb-item">
-                        <a th:href="@{/learning-path(courseId=${path.courseId})}" class="text-decoration-none fw-semibold" style="color: #64748B;">
-                            <i class="bi bi-house-door me-1"></i> Lộ trình học tập
+                        <a th:href="@{/learning-schedule(courseId=${path.courseId})}" class="text-decoration-none fw-semibold" style="color: #64748B;">
+                            <i class="bi bi-house-door me-1"></i> Lịch trình học tập
                         </a>
                     </li>
                     <li class="breadcrumb-item active fw-medium text-muted" aria-current="page"></li>
@@ -63,7 +63,8 @@
                 </svg>
             </div>
 
-            <div class="position-relative" style="z-index: 2;">
+            <!-- z-index cao hơn các banner bên dưới (z-index: 2) để dropdown chọn khóa học không bị đè -->
+            <div class="position-relative" style="z-index: 20;">
                 <!-- Title & Icon -->
                 <div class="d-flex align-items-center gap-3 mb-2">
                     <div class="rounded-3 d-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
@@ -72,7 +73,7 @@
                     </div>
                     <div>
                         <h2 class="fw-bold mb-0 text-dark" style="letter-spacing: -0.5px; font-size: 26px;">
-                            Lộ trình học tập cá nhân
+                            Lịch trình học tập cá nhân
                         </h2>
                         <p class="small mb-0 text-secondary mt-1">
                             Lịch học được thiết kế linh hoạt theo mục tiêu JLPT và thời gian của bạn.
@@ -97,7 +98,7 @@
                         </button>
 
                         <a th:if="${hasPath and (path == null or !path.allLessonsCompleted)}"
-                           th:href="@{/learning-path/recalibrate(courseId=${path != null ? path.courseId : ''})}"
+                           th:href="@{/learning-schedule/recalibrate(courseId=${path != null ? path.courseId : ''})}"
                            class="btn btn-outline-primary px-3 py-2 rounded-3 shadow-sm fw-semibold d-flex align-items-center gap-2"
                            style="border-color: #3B82F6; color: #1D4ED8; background-color: #EFF6FF; font-size: 14px;">
                             <i class="bi bi-calendar-event"></i>
@@ -114,7 +115,7 @@
                         </a>
 
                         <!-- 3. Báo nghỉ -->
-                        <button th:if="${hasPath}" type="button" class="btn btn-outline-secondary px-3 py-2 rounded-3 shadow-sm fw-semibold d-flex align-items-center gap-2"
+                        <button th:if="${hasPath and path.scheduleConfigured}" type="button" class="btn btn-outline-secondary px-3 py-2 rounded-3 shadow-sm fw-semibold d-flex align-items-center gap-2"
                                 data-bs-toggle="modal" data-bs-target="#leaveModal"
                                 style="background-color: #FFFFFF; border-color: #64748B; color: #334155; font-size: 14px;">
                             <i class="bi bi-calendar-x"></i>
@@ -123,13 +124,13 @@
                     </div>
 
                     <!-- Right: Thanh Dropdown Khóa Học (Course Switcher) -->
-                    <div class="dropdown">
-                        <button class="btn btn-white border shadow-sm dropdown-toggle d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold"
+                    <div class="dropdown mw-100">
+                        <button class="btn btn-white border shadow-sm dropdown-toggle d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold mw-100"
                                 type="button" id="courseSwitcherDropdown" data-bs-toggle="dropdown" aria-expanded="false"
                                 style="background-color: #FFFFFF; border-color: #CBD5E1 !important; font-size: 14px;">
                             <i class="bi bi-journal-bookmark-fill" style="color: #173B57;"></i>
-                            <span class="text-secondary small">Khóa học:</span>
-                            <span class="fw-bold text-dark text-truncate" style="max-width: 240px;" th:text="${path.courseTitle}">Khóa học JLPT</span>
+                            <span class="text-secondary small text-nowrap">Khóa học:</span>
+                            <span class="fw-bold text-dark text-truncate" style="max-width: 240px; min-width: 0;" th:text="${path.courseTitle}">Khóa học JLPT</span>
                             <span class="badge rounded-pill ms-1" style="background-color: #EBF3F8; color: #173B57; border: 1px solid #CBDCE7;"
                                   th:text="${path.courseLevel != null ? path.courseLevel : '--'}">N3</span>
                         </button>
@@ -141,7 +142,7 @@
                                 <li th:each="c : ${path.enrolledCourses}">
                                     <a class="dropdown-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between mb-1"
                                        th:classappend="${c.selected} ? 'active fw-bold' : ''"
-                                       th:href="@{/learning-path(courseId=${c.courseId})}">
+                                       th:href="@{/learning-schedule(courseId=${c.courseId})}">
                                         <div class="d-flex align-items-center gap-2 text-truncate me-2">
                                             <i class="bi" th:classappend="${c.selected} ? 'bi-check-circle-fill text-white' : 'bi-journal-text text-secondary'"></i>
                                             <span class="text-truncate" th:text="${c.courseTitle}">Khóa học JLPT</span>
@@ -184,10 +185,10 @@
                     <i class="bi bi-compass fs-1"></i>
                 </div>
             </div>
-            <h4 class="fw-bold mb-2" style="color: #173B57">Bạn chưa có lộ trình học tập</h4>
+            <h4 class="fw-bold mb-2" style="color: #173B57">Bạn chưa có lịch trình học tập</h4>
             <p class="text-secondary mx-auto mb-4" style="max-width: 580px; line-height: 1.6;"
-               th:text="${emptyMessage != null ? emptyMessage : 'Hệ thống chưa tìm thấy dữ liệu lộ trình học tập được kích hoạt cho tài khoản của bạn. Để xây dựng lộ trình cá nhân hóa tối ưu nhất, bạn có thể thực hiện bài đánh giá năng lực hoặc tham gia một khóa học JLPT.'}">
-                Hệ thống chưa tìm thấy dữ liệu lộ trình học tập...
+               th:text="${emptyMessage != null ? emptyMessage : 'Hệ thống chưa tìm thấy dữ liệu lịch trình học tập được kích hoạt cho tài khoản của bạn. Để xây dựng lộ trình cá nhân hóa tối ưu nhất, bạn có thể thực hiện bài đánh giá năng lực hoặc tham gia một khóa học JLPT.'}">
+                Hệ thống chưa tìm thấy dữ liệu lịch trình học tập...
             </p>
 
             <!-- Suggest user's registered courses if available -->
@@ -195,7 +196,7 @@
                 <div class="small fw-semibold text-secondary mb-2">Các khóa học bạn đã đăng ký:</div>
                 <div class="d-flex flex-wrap justify-content-center gap-2">
                     <a th:each="c : ${path.enrolledCourses}"
-                       th:href="@{/learning-path(courseId=${c.courseId})}"
+                       th:href="@{/learning-schedule(courseId=${c.courseId})}"
                        class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1.5">
                         <i class="bi bi-journal-check me-1"></i> <span th:text="${c.courseTitle}">Khóa học</span> (<span th:text="${c.courseLevel}">N4</span>)
                     </a>
@@ -215,20 +216,76 @@
             </div>
         </div>
 
-        <!-- STATE 2: POPULATED STATE -->
-        <div th:if="${hasPath}">
+        <!-- STATE 3: KHÓA HỌC CHƯA THIẾT LẬP LỊCH TRÌNH -->
+        <!-- Không tự xếp lịch mặc định. Thông báo gắn cố định trên trang (không dùng pop-up) để học viên vẫn
+             đổi được khóa học bằng Course Switcher ở phía trên. -->
+        <div th:if="${hasPath and !path.scheduleConfigured}" class="card border-0 shadow-sm rounded-4 p-4 p-md-5 text-center bg-white my-4"
+             style="border: 1px solid #E2E8F0 !important;">
+            <div class="mb-3">
+                <div class="rounded-circle d-inline-flex align-items-center justify-content-center shadow-sm"
+                     style="width: 88px; height: 88px; background-color: #EBF3F8; color: #173B57;">
+                    <i class="bi bi-calendar-plus fs-1"></i>
+                </div>
+            </div>
+            <h4 class="fw-bold mb-2" style="color: #173B57">Bạn cần thiết lập lịch trình học</h4>
+            <p class="text-secondary mx-auto mb-2" style="max-width: 600px; line-height: 1.6;">
+                Khóa học <strong class="text-dark" th:text="${path.courseTitle}">Khóa học JLPT</strong> chưa có lịch trình học.
+                Hãy chọn số giờ học mỗi ngày, các ngày học trong tuần và ngày bắt đầu để hệ thống xếp bài học cho bạn.
+            </p>
+            <p class="text-secondary small mx-auto mb-4" style="max-width: 600px; line-height: 1.6;">
+                Bạn cần thiết lập lịch trình trước khi xem lịch học, báo nghỉ hoặc bật chế độ bù bài.
+                <th:block th:if="${path.enrolledCourses != null and path.enrolledCourses.size() > 1}">
+                    Bạn cũng có thể chọn khóa học khác ở mục <strong>Khóa học</strong> phía trên.
+                </th:block>
+            </p>
+            <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
+                <button type="button" id="scheduleSetupBackBtn"
+                        class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold d-flex align-items-center justify-content-center gap-2">
+                    <i class="bi bi-arrow-left"></i>
+                    <span>Quay lại</span>
+                </button>
+                <a th:href="@{/learning-schedule/recalibrate(courseId=${path.courseId})}"
+                   class="btn text-white rounded-pill px-4 py-2 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2"
+                   style="background-color: #173B57; border: none;">
+                    <i class="bi bi-calendar-plus"></i>
+                    <span>Thiết lập lịch trình ngay</span>
+                </a>
+            </div>
 
-            <!-- Flash Alert Messages -->
-            <div th:if="${successMessage}"
-                class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm mb-4" role="alert">
-                <i class="bi bi-check-circle-fill me-2"></i> <span th:text="${successMessage}"></span>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-            <div th:if="${errorMessage}"
-                class="alert alert-danger alert-dismissible fade show rounded-4 shadow-sm mb-4" role="alert">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i> <span th:text="${errorMessage}"></span>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
+            <script th:inline="javascript">
+                (function () {
+                    // Trang dự phòng khi không có trang trước để quay lại (mở trực tiếp bằng đường dẫn)
+                    var fallbackUrl = /*[[@{/learning/my-courses}]]*/ '/learning/my-courses';
+                    var scheduleBase = /*[[@{/learning-schedule}]]*/ '/learning-schedule';
+                    var backBtn = document.getElementById('scheduleSetupBackBtn');
+                    if (!backBtn) return;
+                    backBtn.addEventListener('click', function () {
+                        var cameFromThisSite = false;
+                        var cameFromSchedulePages = false;
+                        try {
+                            if (document.referrer) {
+                                var refUrl = new URL(document.referrer);
+                                cameFromThisSite = refUrl.origin === window.location.origin;
+                                cameFromSchedulePages = refUrl.pathname.indexOf(scheduleBase) === 0;
+                            }
+                        } catch (ignored) {
+                        }
+                        // Trang trước thuộc chính lịch trình học (vd. màn hình thiết lập) thì quay về sẽ lại gặp
+                        // thông báo này, nên chuyển sang trang dự phòng thay vì quay vòng.
+                        if (cameFromThisSite && !cameFromSchedulePages && window.history.length > 1) {
+                            window.history.back();
+                        } else {
+                            window.location.href = fallbackUrl;
+                        }
+                    });
+                })();
+            </script>
+        </div>
+
+        <!-- STATE 2: POPULATED STATE -->
+        <div th:if="${hasPath and path.scheduleConfigured}">
+
+            <!-- Thông báo thành công/lỗi đã được layout chung hiển thị ở đầu trang (fragments/components/alert.html) -->
 
             <!-- Banner: Đang trong kỳ báo nghỉ -->
             <div th:if="${path.currentlyOnLeave}"
@@ -275,7 +332,7 @@
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
-                    <form th:action="@{/learning-path/catch-up}" method="post" class="d-inline">
+                    <form th:action="@{/learning-schedule/catch-up}" method="post" class="d-inline">
                         <input type="hidden" name="courseId" th:value="${path.courseId}">
                         <input type="hidden" name="enable" value="false">
                         <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-bold shadow-sm">
@@ -422,7 +479,7 @@
                                                         !
                                                     </span>
                                                     <span class="plan-custom-tooltip shadow-sm">
-                                                        Mốc hoàn thành cố định tính từ ngày đầu bạn đăng ký lộ trình học tập, dùng làm mỏ neo chuẩn và không bị ghi đè khi đổi lịch hay nghỉ học.
+                                                        Mốc hoàn thành cố định được chốt khi bạn áp dụng lịch học cá nhân lần đầu, dùng làm mỏ neo chuẩn và không bị ghi đè khi đổi lịch hay nghỉ học.
                                                     </span>
                                                 </span>
                                             </div>
@@ -486,12 +543,13 @@
                                     <hr class="my-3" style="border-color: #E2E8F0; opacity: 0.85;">
 
                                     <!-- Phần 2: Các thông số lịch học (Bắt đầu | Giờ học | Ngày học) -->
-                                    <div class="row g-2 align-items-center small text-secondary">
+                                    <!-- Tự xuống dòng theo độ dài nội dung thay vì chia cột cố định (tránh cắt chữ "1.50 gi...") -->
+                                    <div class="d-flex flex-wrap align-items-center column-gap-4 row-gap-2 small text-secondary">
                                         <!-- Cột 1: Bắt đầu -->
-                                        <div class="col-md-4 col-sm-6">
+                                        <div>
                                             <div class="d-flex align-items-center gap-2">
                                                 <i class="bi bi-calendar-event fs-5" style="color: #2563EB;"></i>
-                                                <div class="text-truncate">
+                                                <div>
                                                     <span class="text-secondary">Bắt đầu:</span>
                                                     <strong class="text-dark fw-bold ms-1" th:text="${path.startDateFormatted != null ? path.startDateFormatted : '--'}">--</strong>
                                                 </div>
@@ -499,10 +557,10 @@
                                         </div>
 
                                         <!-- Cột 2: Giờ học -->
-                                        <div class="col-md-3 col-sm-6">
+                                        <div>
                                             <div class="d-flex align-items-center gap-2">
                                                 <i class="bi bi-clock fs-5" style="color: #F59E0B;"></i>
-                                                <div class="text-truncate">
+                                                <div>
                                                     <span class="text-secondary">Giờ học:</span>
                                                     <strong class="text-dark fw-bold ms-1" th:text="${path.dailyHoursFormatted != null ? path.dailyHoursFormatted : (path.dailyHours != null ? (path.dailyHours + ' giờ/ngày') : '--')}">--</strong>
                                                 </div>
@@ -510,10 +568,10 @@
                                         </div>
 
                                         <!-- Cột 3: Ngày học -->
-                                        <div class="col-md-5 col-sm-12">
+                                        <div>
                                             <div class="d-flex align-items-center gap-2">
                                                 <i class="bi bi-calendar-check fs-5" style="color: #10B981;"></i>
-                                                <div class="text-truncate">
+                                                <div>
                                                     <span class="text-secondary">Ngày học:</span>
                                                     <strong class="text-dark fw-bold ms-1" th:text="${path.studyDaysText != null and !path.studyDaysText.isEmpty() ? path.studyDaysText : '--'}">--</strong>
                                                 </div>
@@ -617,11 +675,17 @@
                                             <input type="checkbox" class="form-check-input mt-0 rounded-2 flex-shrink-0"
                                                    th:checked="${item.status == 'COMPLETED'}" disabled
                                                    style="width: 18px; height: 18px; border-color: #CBD5E1; cursor: default;">
-                                            <a th:href="${item.actionUrl}" class="fw-semibold text-dark text-decoration-none small text-truncate" th:text="${item.title}">
+                                            <a th:unless="${item.locked}" th:href="${item.actionUrl}" class="fw-semibold text-dark text-decoration-none small text-truncate" th:text="${item.title}">
                                                 Bài 5.2: Ngữ pháp & Mẫu câu
                                             </a>
+                                            <span th:if="${item.locked}" class="fw-semibold text-muted small text-truncate"
+                                                  th:title="${item.lockReason}" th:text="${item.title}">Bài kiểm tra cột mốc</span>
                                         </div>
                                         <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
+                                            <span th:if="${item.locked}" class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill small"
+                                                  th:title="${item.lockReason}">
+                                                <i class="bi bi-lock-fill me-1"></i>Chưa mở khóa
+                                            </span>
                                             <span class="badge rounded-pill px-2.5 py-1 small fw-medium"
                                                   th:style="${item.skillDisplayName == 'Ngữ pháp' ? 'background-color: #EFF6FF; color: #2563EB; border: 1px solid #BFDBFE;' : (item.skillDisplayName == 'Từ vựng' ? 'background-color: #F0FDF4; color: #16A34A; border: 1px solid #BBF7D0;' : (item.skillDisplayName == 'Nghe hiểu' ? 'background-color: #FAF5FF; color: #9333EA; border: 1px solid #E9D5FF;' : 'background-color: #FFF7ED; color: #EA580C; border: 1px solid #FED7AA;'))}"
                                                   th:text="${item.skillDisplayName != null ? item.skillDisplayName : 'Kỹ năng'}">
@@ -917,12 +981,12 @@
             <!-- TAB 2: TIẾN TRÌNH BÀI HỌC (TIẾN TRÌNH LỘ TRÌNH BÀI HỌC)         -->
             <!-- =============================================================== -->
             <div id="tabContentCurriculum" class="tab-pane-content" style="display: none;">
-                <!-- C. Learning Timeline Section (Dual View: Visual Roadmap & Detailed Table) -->
+                <!-- C. Learning Timeline Section (Bảng chi tiết theo tuần/ngày) -->
                 <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white mb-4"
                     style="border: 1px solid #E2E8F0 !important;">
 
                 <!-- Section Header with Dropdown & View Mode Switcher -->
-                <div class="card-header bg-white border-bottom py-3 px-3 px-md-4 d-flex flex-row justify-content-between align-items-center gap-2 gap-md-3 flex-nowrap"
+                <div class="card-header bg-white border-bottom py-3 px-3 px-md-4 d-flex flex-row justify-content-between align-items-center gap-2 gap-md-3 flex-wrap flex-lg-nowrap"
                     style="border-color: #E2E8F0 !important;">
                     <div class="me-2 me-md-3" style="min-width: 0; flex: 1 1 auto; overflow: hidden;">
                         <h5 class="fw-bold mb-1 text-truncate" style="color: #0F172A">
@@ -931,7 +995,7 @@
                         <div class="small text-secondary text-truncate">Lộ trình được chia theo từng tuần học với lịch trình và bài học cá nhân hóa.</div>
                     </div>
 
-                    <div class="d-flex align-items-center gap-2 flex-shrink-0 flex-nowrap ms-auto">
+                    <div class="d-flex align-items-center gap-2 flex-shrink-0 flex-wrap flex-md-nowrap ms-auto mw-100">
                         <!-- Thanh Dropdown chọn tuần (Week Selector Dropdown) -->
                         <div class="d-flex align-items-center gap-2 flex-shrink-0">
                             <label for="weekSelectDropdown" class="small fw-bold text-secondary text-nowrap d-none d-sm-inline">
@@ -1215,75 +1279,74 @@
                                              class="day-collapse-content border-top"
                                              th:styleappend="${day.isCurrentDay or (week.isCurrentWeek and day.dayIndex == 1) ? 'display: block;' : 'display: none;'}">
 
-                                            <!-- THẺ BÀI HỌC CỦA NGÀY (THẺ LỘ TRÌNH) -->
-                                            <div class="p-3">
-                                                <div class="row g-2">
-                                                    <div th:each="item : ${day.items}" class="col-12 lesson-item-wrapper"
-                                                         th:attr="data-status=${item.status},
-                                                                  data-content-type=${item.contentType},
-                                                                  data-is-milestone=${item.contentType == 'EXAM' or item.contentType == 'MILESTONE'},
-                                                                  data-skill=${item.skillDisplayName != null ? item.skillDisplayName : ''},
-                                                                  data-title=${item.title != null ? #strings.toLowerCase(item.title) : ''},
-                                                                  data-section=${item.sectionName != null ? #strings.toLowerCase(item.sectionName) : ''}">
-                                                        <div class="card border rounded-3 p-3 shadow-none bg-white"
-                                                             th:classappend="${item.status == 'IN_PROGRESS' ? 'border-primary border-2 shadow-sm' : (item.contentType == 'EXAM' or item.contentType == 'MILESTONE' ? 'border-warning-subtle' : 'border-light-subtle')}">
-                                                            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-                                                                <!-- Thông tin bài học -->
-                                                                <div class="flex-grow-1">
-                                                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                                                        <span class="badge bg-light text-secondary border rounded-pill small"
-                                                                              th:text="${item.sectionName}">Chương 1</span>
-                                                                        <span class="badge bg-light text-dark border rounded-pill">
-                                                                            <i class="bi bi-clock me-1 text-primary"></i>
-                                                                            <span th:text="${item.durationFormatted}">30 phút</span>
-                                                                        </span>
-                                                                        <span class="badge rounded-pill border"
-                                                                              style="font-size: 11px; background-color: #F8FAFC; color: #475569;"
-                                                                              th:text="${item.skillDisplayName}">Kỹ năng</span>
-                                                                        <span th:if="${item.skillProficiency != null and item.skillProficiency.name() == 'WEAK'}"
-                                                                              class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill small">
-                                                                            Trọng tâm [x1.5]
-                                                                        </span>
-                                                                        <span th:if="${item.skillProficiency != null and item.skillProficiency.name() == 'STRONG'}"
-                                                                              class="badge bg-success-subtle text-success border border-success-subtle rounded-pill small">
-                                                                            Nền tảng vững [x0.75]
-                                                                        </span>
-                                                                        <span th:if="${item.contentType == 'EXAM' or item.contentType == 'MILESTONE'}"
-                                                                              class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill small">
-                                                                            <i class="bi bi-award-fill me-1"></i> Cột mốc đánh giá
-                                                                        </span>
+                                            <!-- BẢNG BÀI HỌC CỦA NGÀY (giống Bảng chi tiết ở Bước 2 của Thiết lập lịch học, thêm cột Thao tác) -->
+                                            <div class="day-table-view p-0">
+                                                <div class="table-responsive">
+                                                    <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
+                                                        <thead style="background-color: #F1F5F9; color: #1E293B; font-weight: 700; border-bottom: 1px solid #E2E8F0;">
+                                                            <tr>
+                                                                <th class="text-center py-2 ps-3" style="width: 50px;">STT</th>
+                                                                <th class="py-2">Nội dung bài học</th>
+                                                                <th class="py-2" style="width: 140px;">Thời lượng</th>
+                                                                <th class="text-center py-2" style="width: 120px;">Trạng thái</th>
+                                                                <th class="text-end py-2 pe-3" style="width: 150px;">Thao tác</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            <tr th:each="item : ${day.items}" class="lesson-item-wrapper"
+                                                                th:classappend="${item.status == 'IN_PROGRESS' ? 'table-primary' : ''}"
+                                                                th:attr="data-status=${item.status},
+                                                                         data-content-type=${item.contentType},
+                                                                         data-is-milestone=${item.contentType == 'EXAM' or item.contentType == 'MILESTONE'},
+                                                                         data-skill=${item.skillDisplayName != null ? item.skillDisplayName : ''},
+                                                                         data-title=${item.title != null ? #strings.toLowerCase(item.title) : ''},
+                                                                         data-section=${item.sectionName != null ? #strings.toLowerCase(item.sectionName) : ''}">
+                                                                <td class="text-center fw-bold text-secondary ps-3" th:text="${item.orderIndex}">1</td>
+                                                                <td>
+                                                                    <div class="fw-bold text-dark mb-1" th:text="${item.title}">Bài 1: Giới thiệu</div>
+                                                                    <div class="d-flex flex-wrap align-items-center gap-1">
+                                                                        <span class="badge bg-light text-secondary border rounded-pill" style="font-size: 10px;" th:text="${item.sectionName}">Chương 1</span>
+                                                                        <span class="badge rounded-pill border" style="font-size: 10px; background-color: #F8FAFC; color: #475569;" th:text="${item.skillDisplayName}">Kỹ năng</span>
+                                                                        <span th:if="${item.skillProficiency != null and item.skillProficiency.name() == 'WEAK'}" class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill" style="font-size: 10px;">Trọng tâm [x1.5]</span>
+                                                                        <span th:if="${item.skillProficiency != null and item.skillProficiency.name() == 'STRONG'}" class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 10px;">Nền tảng [x0.75]</span>
+                                                                        <span th:if="${item.contentType == 'EXAM' or item.contentType == 'MILESTONE'}" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill" style="font-size: 10px;">Cột mốc đánh giá</span>
                                                                     </div>
-
-                                                                    <div class="d-flex align-items-baseline gap-2">
-                                                                        <span class="badge bg-light text-secondary border rounded-pill px-2 py-0 small fw-bold" th:text="'#' + ${item.orderIndex}">#1</span>
-                                                                        <h6 class="fw-bold text-dark mb-1" th:text="${item.title}">Bài 1: Giới thiệu ngữ pháp</h6>
+                                                                    <div th:if="${item.locked and item.lockReason != null}" class="text-muted mt-1" style="font-size: 11px;">
+                                                                        <i class="bi bi-info-circle me-1 text-warning"></i>
+                                                                        <span th:text="${item.lockReason}">Cần hoàn thành các bài học trước đó</span>
                                                                     </div>
-
-                                                                    <div th:if="${item.recommendationReason != null}" class="text-secondary small mt-1">
-                                                                        <i class="bi bi-lightbulb text-warning me-1"></i>
-                                                                        <span th:text="${item.recommendationReason}"></span>
+                                                                </td>
+                                                                <td>
+                                                                    <span class="text-dark fw-medium"><i class="bi bi-clock me-1 text-primary"></i><span th:text="${item.durationFormatted}">30 phút</span></span>
+                                                                    <div th:if="${item.recommendedDurationMinutes != null and item.recommendedDurationMinutes != item.durationMinutes}" class="mt-1" style="font-size: 11px;">
+                                                                        <span class="badge rounded-pill" th:classappend="${item.recommendedDurationMinutes > item.durationMinutes} ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle'" th:text="'Gợi ý: ' + ${item.recommendedDurationFormatted}">Gợi ý: 45p</span>
                                                                     </div>
-
-                                                                    <div th:if="${item.hasReviewResources}" class="small text-primary mt-1 fw-medium">
-                                                                        <i class="bi bi-collection me-1"></i> Tài nguyên bổ trợ: <span th:text="${item.reviewResourcesSummary}"></span>
-                                                                    </div>
-                                                                </div>
-
-                                                                <!-- Thao tác và trạng thái -->
-                                                                <div class="text-md-end d-flex flex-row flex-md-column align-items-center align-items-md-end justify-content-between gap-2">
-                                                                    <span class="badge px-3 py-1 rounded-pill fw-semibold"
-                                                                          th:classappend="${item.status == 'COMPLETED'} ? 'bg-success-subtle text-success border border-success-subtle' : (${item.status == 'IN_PROGRESS'} ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-secondary border')"
-                                                                          th:text="${item.statusDisplay}">Đang học</span>
-                                                                    <a th:href="@{${item.actionUrl}}"
+                                                                </td>
+                                                                <td class="text-center">
+                                                                    <span class="badge px-2 py-1 rounded-pill fw-bold" th:classappend="${item.status == 'COMPLETED'} ? 'bg-success-subtle text-success border border-success-subtle' : (${item.status == 'IN_PROGRESS'} ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-secondary border')" th:text="${item.statusDisplay}">Chưa học</span>
+                                                                </td>
+                                                                <td class="text-end pe-3">
+                                                                    <a th:unless="${item.locked}"
+                                                                       th:href="@{${item.actionUrl}}"
                                                                        class="btn btn-sm px-3 py-1 rounded-pill fw-semibold text-nowrap"
                                                                        th:classappend="${item.status == 'COMPLETED'} ? 'btn-outline-success' : (${item.status == 'IN_PROGRESS'} ? 'btn-primary shadow-sm' : 'btn-outline-primary')">
                                                                         <i th:class="${item.status == 'COMPLETED'} ? 'bi bi-arrow-repeat me-1' : (${item.status == 'IN_PROGRESS'} ? 'bi bi-play-fill me-1' : 'bi bi-pencil-square me-1')"></i>
                                                                         <span th:text="${item.actionText}">Học tiếp</span>
                                                                     </a>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
+                                                                    <!-- Cột mốc chưa đủ điều kiện: nút khóa, không bấm được -->
+                                                                    <span th:if="${item.locked}" class="d-inline-block" tabindex="0"
+                                                                          th:title="${item.lockReason != null ? item.lockReason : 'Cần hoàn thành các bài học trước đó'}">
+                                                                        <button type="button" disabled
+                                                                                class="btn btn-sm btn-secondary px-3 py-1 rounded-pill fw-semibold text-nowrap opacity-75"
+                                                                                style="pointer-events: none;">
+                                                                            <i class="bi bi-lock-fill me-1"></i>
+                                                                            <span>Chưa mở khóa</span>
+                                                                        </button>
+                                                                    </span>
+                                                                </td>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
                                                 </div>
                                             </div>
 
@@ -1391,7 +1454,7 @@
             <!-- ========================================== -->
             <!-- MODAL: BÁO NGHỈ HỌC (LEAVE OF ABSENCE)     -->
             <!-- ========================================== -->
-            <div class="modal fade" id="leaveModal" tabindex="-1" aria-labelledby="leaveModalLabel" aria-hidden="true">
+            <div th:if="${hasPath and path.scheduleConfigured}" class="modal fade" id="leaveModal" tabindex="-1" aria-labelledby="leaveModalLabel" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered modal-lg">
                     <div class="modal-content rounded-4 border-0 shadow">
                         <div class="modal-header border-bottom px-4 pt-4 pb-3">
@@ -1403,31 +1466,68 @@
                         </div>
                         <div class="modal-body px-4 py-4">
                             <!-- Form báo nghỉ mới -->
-                            <form th:action="@{/learning-path/leave}" method="post" id="leaveForm"
+                            <form th:action="@{/learning-schedule/leave}" method="post" id="leaveForm"
                                   th:attr="data-study-days=${path.studyDays != null ? #strings.listJoin(path.studyDays, ',') : ''}">
                                 <input type="hidden" name="courseId" th:value="${path.courseId}">
                                 <div class="alert alert-warning small py-2 d-none" id="leaveStudyDayError" role="alert"></div>
-                                <p class="small text-secondary mb-3" th:if="${path.studyDaysText != null}">
-                                    <i class="bi bi-info-circle me-1"></i> Chỉ báo nghỉ vào ngày học
-                                    (<span th:text="${path.studyDaysText}">Thứ 2, Thứ 4</span>). Ngày không học không cần báo nghỉ.
+                                <p class="small text-secondary mb-3">
+                                    <i class="bi bi-info-circle me-1"></i> Chọn những ngày học bạn muốn nghỉ, tính từ hôm nay (hoặc từ ngày bắt đầu học nếu lịch chưa bắt đầu) đến hết lịch trình
+                                    <th:block th:if="${path.studyDaysText != null}">(lịch học: <span th:text="${path.studyDaysText}">Thứ 2, Thứ 4</span>)</th:block>.
                                 </p>
 
-                                <div class="row g-3 mb-3">
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-dark">
-                                            <i class="bi bi-calendar-event me-1 text-primary"></i> Từ ngày:
-                                        </label>
-                                        <input type="date" name="startDate" class="form-control rounded-3"
-                                               th:value="${#temporals.format(#temporals.createNow(), 'yyyy-MM-dd')}" required>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-dark">
-                                            <i class="bi bi-calendar-check me-1 text-primary"></i> Đến hết ngày:
-                                        </label>
-                                        <input type="date" name="endDate" class="form-control rounded-3"
-                                               th:value="${#temporals.format(#temporals.createNow(), 'yyyy-MM-dd')}" required>
-                                    </div>
+                                <style>
+                                    .leave-day-label { border: 1px solid #E2E8F0; background-color: #FFFFFF; cursor: pointer; transition: all .15s; }
+                                    .leave-day-label:hover { border-color: #93C5FD; }
+                                    .leave-day-input:checked + .leave-day-label { border-color: #2563EB; background-color: #EFF6FF; box-shadow: 0 0 0 1px #2563EB; }
+                                    .leave-day-input:checked + .leave-day-label .leave-day-check { color: #2563EB !important; }
+                                    .leave-day-input:disabled + .leave-day-label { background-color: #F8FAFC; cursor: not-allowed; opacity: .75; }
+                                    .leave-day-input:focus-visible + .leave-day-label { outline: 2px solid #2563EB; outline-offset: 2px; }
+                                </style>
+
+                                <div th:if="${path.upcomingStudyDays == null or path.upcomingStudyDays.isEmpty()}"
+                                     class="p-3 rounded-3 border text-center text-secondary small mb-3" style="background-color: #F8FAFC;">
+                                    Không còn ngày học nào trong lịch trình để báo nghỉ.
                                 </div>
+
+                                <th:block th:unless="${path.upcomingStudyDays == null or path.upcomingStudyDays.isEmpty()}">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                        <span class="small fw-bold text-dark">
+                                            <i class="bi bi-calendar-check me-1 text-primary"></i>
+                                            Ngày học sắp tới (<span th:text="${path.upcomingStudyDays.size()}">12</span> ngày)
+                                        </span>
+                                        <div class="d-flex align-items-center gap-2 small">
+                                            <span class="text-secondary">Đã chọn: <strong class="text-primary" id="leaveSelectedCount">0</strong> ngày</span>
+                                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none d-none" id="leaveClearSelection">Bỏ chọn</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="border rounded-3 p-2 mb-3" style="max-height: 320px; overflow-y: auto; background-color: #F8FAFC;">
+                                        <div class="row g-2">
+                                            <div class="col-6 col-md-4" th:each="d : ${path.upcomingStudyDays}">
+                                                <input type="checkbox" name="leaveDates" class="visually-hidden leave-day-input"
+                                                       th:id="'leaveDay-' + ${d.isoDate}" th:value="${d.isoDate}" th:disabled="${d.onLeave}">
+                                                <label class="leave-day-label rounded-3 p-2 w-100 h-100 d-flex align-items-start gap-2"
+                                                       th:for="'leaveDay-' + ${d.isoDate}">
+                                                    <i class="bi mt-1 text-secondary leave-day-check"
+                                                       th:classappend="${d.onLeave ? 'bi-slash-circle' : 'bi-check-circle-fill'}"></i>
+                                                    <span class="d-block">
+                                                        <span class="d-flex flex-wrap align-items-center gap-1">
+                                                            <span class="fw-bold text-dark small" th:text="${d.dayOfWeekLabel}">Thứ 2</span>
+                                                            <span class="text-dark small" th:text="${d.dateFormatted}">30/11/2026</span>
+                                                            <span th:if="${d.today}" class="badge bg-danger rounded-pill" style="font-size: 10px;">Hôm nay</span>
+                                                        </span>
+                                                        <span class="d-block text-secondary" style="font-size: 12px;">
+                                                            <th:block th:if="${d.onLeave}">Đã báo nghỉ</th:block>
+                                                            <th:block th:if="${!d.onLeave and d.lessonCount > 0}"
+                                                                      th:text="${d.lessonCount} + ' bài • ' + ${d.totalMinutes} + ' phút'">2 bài • 45 phút</th:block>
+                                                            <th:block th:if="${!d.onLeave and d.lessonCount == 0}">Không có bài dự kiến</th:block>
+                                                        </span>
+                                                    </span>
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </th:block>
 
                                 <!-- Box giải thích cơ chế thông minh -->
                                 <div class="p-3 rounded-4 mb-4 border" style="background-color: #F8FAFC; border-color: #E2E8F0 !important;">
@@ -1443,7 +1543,8 @@
 
                                 <div class="d-flex justify-content-end gap-2">
                                     <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
-                                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm">
+                                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm"
+                                            id="leaveSubmitBtn" disabled>
                                         <i class="bi bi-check-circle-fill me-1"></i> Xác nhận báo nghỉ
                                     </button>
                                 </div>
@@ -1452,55 +1553,52 @@
                                 (function () {
                                     var form = document.getElementById('leaveForm');
                                     if (!form) return;
-                                    var studyDays = (form.getAttribute('data-study-days') || '').split(',').filter(Boolean);
-                                    if (studyDays.length === 0) return;
-                                    // JS getDay(): 0 = Chủ nhật ... 6 = Thứ 7
-                                    var dayNames = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-                                    var labels = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+                                    var inputs = form.querySelectorAll('input.leave-day-input');
+                                    var countEl = document.getElementById('leaveSelectedCount');
+                                    var clearBtn = document.getElementById('leaveClearSelection');
+                                    var submitBtn = document.getElementById('leaveSubmitBtn');
                                     var errorBox = document.getElementById('leaveStudyDayError');
 
-                                    function parseDate(value) {
-                                        if (!value) return null;
-                                        var parts = value.split('-');
-                                        return new Date(+parts[0], +parts[1] - 1, +parts[2]);
+                                    function selectedCount() {
+                                        return form.querySelectorAll('input.leave-day-input:checked').length;
                                     }
-                                    function describe(date) {
-                                        var dd = String(date.getDate()).padStart(2, '0');
-                                        var mm = String(date.getMonth() + 1).padStart(2, '0');
-                                        return labels[date.getDay()] + ', ' + dd + '/' + mm + '/' + date.getFullYear();
+                                    function refresh() {
+                                        var n = selectedCount();
+                                        if (countEl) countEl.textContent = n;
+                                        if (clearBtn) clearBtn.classList.toggle('d-none', n === 0);
+                                        if (submitBtn) submitBtn.disabled = n === 0;
+                                        if (n > 0 && errorBox) errorBox.classList.add('d-none');
                                     }
 
+                                    inputs.forEach(function (input) { input.addEventListener('change', refresh); });
+                                    if (clearBtn) {
+                                        clearBtn.addEventListener('click', function () {
+                                            inputs.forEach(function (input) { input.checked = false; });
+                                            refresh();
+                                        });
+                                    }
                                     form.addEventListener('submit', function (event) {
-                                        var start = parseDate(form.elements['startDate'].value);
-                                        var end = parseDate(form.elements['endDate'].value);
-                                        var invalid = [];
-                                        if (start && studyDays.indexOf(dayNames[start.getDay()]) < 0) invalid.push(describe(start));
-                                        if (end && (!start || end.getTime() !== start.getTime())
-                                                && studyDays.indexOf(dayNames[end.getDay()]) < 0) invalid.push(describe(end));
-                                        if (invalid.length > 0) {
+                                        if (selectedCount() === 0) {
                                             event.preventDefault();
-                                            errorBox.textContent = 'Chỉ có thể báo nghỉ vào ngày học. ' + invalid.join(' và ')
-                                                    + ' không phải ngày học của bạn, không cần báo nghỉ.';
+                                            errorBox.textContent = 'Vui lòng chọn ít nhất một ngày học để báo nghỉ.';
                                             errorBox.classList.remove('d-none');
-                                        } else {
-                                            errorBox.classList.add('d-none');
                                         }
                                     });
+                                    refresh();
                                 })();
                             </script>
 
-                            <!-- Danh sách các đợt đã báo nghỉ -->
+                            <!-- Danh sách các ngày đã báo nghỉ -->
                             <div th:if="${path.leaveRecords != null and !path.leaveRecords.isEmpty()}" class="mt-4 pt-4 border-top">
                                 <h6 class="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
                                     <i class="bi bi-clock-history text-secondary"></i>
-                                    <span>Danh sách các đợt đã báo nghỉ</span>
+                                    <span>Danh sách các ngày đã báo nghỉ</span>
                                 </h6>
                                 <div class="table-responsive">
                                     <table class="table table-sm align-middle small mb-0">
                                         <thead class="table-light">
                                             <tr>
-                                                <th>Thời gian nghỉ</th>
-                                                <th>Số ngày</th>
+                                                <th>Ngày nghỉ</th>
                                                 <th>Trạng thái</th>
                                                 <th class="text-end">Hành động</th>
                                             </tr>
@@ -1508,21 +1606,20 @@
                                         <tbody>
                                             <tr th:each="r : ${path.leaveRecords}">
                                                 <td class="fw-semibold text-dark">
-                                                    <span th:text="${r.startDateFormatted} + ' - ' + ${r.endDateFormatted}">18/11/2026 - 20/11/2026</span>
+                                                    <span th:text="${r.leaveDatesText}">18/11/2026</span>
                                                 </td>
-                                                <td th:text="${r.totalDays} + ' ngày'">3 ngày</td>
                                                 <td>
                                                     <span th:if="${r.activeNow}" class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill">Đang nghỉ</span>
                                                     <span th:if="${r.upcoming}" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill">Sắp tới</span>
                                                     <span th:if="${!r.activeNow and !r.upcoming}" class="badge bg-light text-secondary border rounded-pill">Đã qua</span>
                                                 </td>
                                                 <td class="text-end">
-                                                    <form th:action="@{/learning-path/leave/cancel}" method="post" class="d-inline"
+                                                    <form th:action="@{/learning-schedule/leave/cancel}" method="post" class="d-inline"
                                                           th:if="${r.activeNow or r.upcoming}">
                                                         <input type="hidden" name="courseId" th:value="${path.courseId}">
                                                         <input type="hidden" name="leaveId" th:value="${r.id}">
                                                         <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-2 py-0"
-                                                                onclick="return confirm('Bạn có chắc chắn muốn hủy đợt báo nghỉ này để đi học lại bình thường?');">
+                                                                onclick="return confirm('Bạn có chắc chắn muốn hủy báo nghỉ để đi học lại bình thường?');">
                                                             <i class="bi bi-trash me-1"></i> Hủy
                                                         </button>
                                                     </form>
@@ -1542,7 +1639,7 @@
             <!-- ========================================== -->
             <!-- TAB 3: LỊCH HỌC                            -->
             <!-- ========================================== -->
-            <div id="tabContentSchedule" class="tab-pane-content" style="display: none;">
+            <div id="tabContentSchedule" th:if="${hasPath and path.scheduleConfigured}" class="tab-pane-content" style="display: none;">
                 <div class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4" style="border: 1px solid #E2E8F0 !important;">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 pb-3 border-bottom">
                         <div>
@@ -1554,7 +1651,7 @@
                             </p>
                         </div>
                         <div class="d-flex align-items-center gap-2">
-                            <a th:href="@{/learning-path/recalibrate(courseId=${path.courseId})}"
+                            <a th:href="@{/learning-schedule/recalibrate(courseId=${path.courseId})}"
                                class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">
                                 <i class="bi bi-sliders me-1"></i> Điều chỉnh thời gian học
                             </a>
@@ -1660,7 +1757,7 @@
             <!-- ========================================== -->
             <!-- MODAL: CHẾ ĐỘ BÙ BÀI (CATCH-UP MODE)       -->
             <!-- ========================================== -->
-            <div class="modal fade" id="catchUpModal" tabindex="-1" aria-labelledby="catchUpModalLabel" aria-hidden="true">
+            <div th:if="${hasPath and path.scheduleConfigured}" class="modal fade" id="catchUpModal" tabindex="-1" aria-labelledby="catchUpModalLabel" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered">
                     <div class="modal-content rounded-4 border-0 shadow">
                         <div class="modal-header border-bottom px-4 pt-4 pb-3">
@@ -1671,7 +1768,7 @@
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
                         <div class="modal-body px-4 py-4">
-                            <form th:action="@{/learning-path/catch-up}" method="post">
+                            <form th:action="@{/learning-schedule/catch-up}" method="post">
                                 <input type="hidden" name="courseId" th:value="${path.courseId}">
                                 <input type="hidden" name="enable" value="true">
 
@@ -1755,7 +1852,7 @@
                             </form>
 
                             <!-- Hidden form for disabling catch up mode -->
-                            <form id="formDisableCatchUp" th:action="@{/learning-path/catch-up}" method="post" style="display: none;">
+                            <form id="formDisableCatchUp" th:action="@{/learning-schedule/catch-up}" method="post" style="display: none;">
                                 <input type="hidden" name="courseId" th:value="${path.courseId}">
                                 <input type="hidden" name="enable" value="false">
                             </form>
@@ -1768,7 +1865,7 @@
             <!-- ================================================================ -->
             <!-- MODAL: THÔNG BÁO KHÓA THIẾT LẬP LỊCH HỌC KHI ĐÃ HOÀN THÀNH 100% -->
             <!-- ================================================================ -->
-            <div class="modal fade" id="courseCompletedRecalibrateModal" tabindex="-1" aria-labelledby="completedRecalibrateLabel" aria-hidden="true">
+            <div th:if="${hasPath and path.scheduleConfigured}" class="modal fade" id="courseCompletedRecalibrateModal" tabindex="-1" aria-labelledby="completedRecalibrateLabel" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered">
                     <div class="modal-content rounded-4 border-0 shadow">
                         <div class="modal-header border-bottom px-4 pt-4 pb-3">
@@ -1982,7 +2079,7 @@
                     dayContainers.forEach(function (dayEl) {
                         var dayVisibleCount = 0;
 
-                        // Kiểm tra thẻ bài học (Chế độ Thẻ lộ trình duy nhất)
+                        // Kiểm tra từng dòng bài học trong bảng chi tiết của ngày
                         var cardItems = dayEl.querySelectorAll(".lesson-item-wrapper");
                         cardItems.forEach(function (card) {
                             totalLessons++;

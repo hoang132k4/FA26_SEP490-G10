@@ -1,6 +1,6 @@
-package com.jeps.modules.learningpath.service;
+package com.jeps.modules.learningschedule.service;
 
-import com.jeps.modules.learningpath.dto.LearningPathDtos.*;
+import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.*;
 
 import com.jeps.modules.course.entity.Lesson;
 
