@@ -192,8 +192,8 @@ public class OrderTest {
                 .andExpect(content().string(containsString("ORD-20261009-001")))
                 .andExpect(content().string(containsString("ORD-20260801-003")))
                 .andExpect(content().string(containsString("2,500,000 VND")))
-                .andExpect(content().string(containsString("Completed")))
-                .andExpect(content().string(containsString("Cancelled")))
+                .andExpect(content().string(containsString("Hoàn thành")))
+                .andExpect(content().string(containsString("Đã hủy")))
                 // Ensure Learner B's order is strictly hidden
                 .andExpect(content().string(not(containsString("ORD-20261015-099"))));
     }
@@ -259,10 +259,10 @@ public class OrderTest {
                 .andExpect(model().attributeExists("order"))
                 .andExpect(content().string(containsString("ORD-20261009-001")))
                 .andExpect(content().string(containsString("VNPay QR")))
-                .andExpect(content().string(containsString("Completed")))
+                .andExpect(content().string(containsString("Hoàn thành")))
                 .andExpect(content().string(containsString("JLPT N4 Full Course")))
                 .andExpect(content().string(containsString("Flashcard Kanji N4 Cấp tốc")))
-                .andExpect(content().string(containsString("Total: 2,500,000 VND")));
+                .andExpect(content().string(containsString("Tổng cộng: 2,500,000 VND")));
     }
 
     @Test

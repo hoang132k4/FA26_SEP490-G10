@@ -123,6 +123,7 @@ public class ExamController {
 
         ExamTakeResponse examData = examService.getPlacementExamForTaking();
         model.addAttribute("exam", examData);
+        model.addAttribute("placementExamsByLevel", examService.getPlacementExamsByLevel());
         model.addAttribute("activeMenu", "placement");
         model.addAttribute("pageTitle", "Đánh giá năng lực tiếng Nhật đầu vào (Placement Test) - JEPS");
         return "pages/exam/placement-intro";

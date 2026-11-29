@@ -269,6 +269,7 @@ public class ExamServiceImpl implements ExamService {
                 continue;
             }
             long count = questionReader.countQuestionsByExamId(exam.getExamId());
+            int jlptPassingScore = JlptExamStructure.of(exam.getJlptLevel()).passingScore();
             result.add(ExamCardDto.builder()
                     .examId(exam.getExamId())
                     .examTitle(exam.getExamTitle() != null ? exam.getExamTitle() : exam.getTitle())
@@ -276,7 +277,7 @@ public class ExamServiceImpl implements ExamService {
                     .jlptLevel(exam.getJlptLevel())
                     .durationMinutes(exam.getDurationMinutes())
                     .totalQuestions((int) count)
-                    .passingScore(exam.getPassingScore())
+                    .passingScore(jlptPassingScore)
                     .status(exam.getStatus())
                     .ready(count > 0)
                     .build());
@@ -297,12 +298,7 @@ public class ExamServiceImpl implements ExamService {
         List<QuestionDto> vocabGrammar = new ArrayList<>();
         List<QuestionDto> reading = new ArrayList<>();
         List<QuestionDto> listening = new ArrayList<>();
-        boolean isCourseMilestone = isMilestoneOrCourseExamType(exam.getExamType());
-        boolean isPlacement = "PLACEMENT_TEST".equalsIgnoreCase(exam.getExamType());
-        int totalPoints = (isCourseMilestone || isPlacement)
-                ? (exam.getTotalPoints() != null && exam.getTotalPoints() > 0 && exam.getTotalPoints() != JlptExamStructure.TOTAL_SCORE
-                        ? exam.getTotalPoints() : 100)
-                : 180; // thang 180 chỉ áp dụng cho JLPT_MOCK; thang 100 cho Placement, Milestone, Midterm, Final
+        int totalPoints = JlptExamStructure.TOTAL_SCORE;
 
         for (QuestionDto q : questions) {
             String skillGroup = q.getSkillGroup() != null ? q.getSkillGroup() : "VOCAB_GRAMMAR";
@@ -314,6 +310,7 @@ public class ExamServiceImpl implements ExamService {
             }
         }
 
+        int jlptPassingScore = JlptExamStructure.of(exam.getJlptLevel()).passingScore();
         return ExamTakeResponse.builder()
                 .examId(exam.getExamId())
                 .examTitle(exam.getExamTitle() != null ? exam.getExamTitle() : exam.getTitle())
@@ -322,7 +319,7 @@ public class ExamServiceImpl implements ExamService {
                 .jlptLevel(exam.getJlptLevel())
                 .durationMinutes(exam.getDurationMinutes())
                 .totalPoints(totalPoints)
-                .passingScore(exam.getPassingScore())
+                .passingScore(jlptPassingScore)
                 .totalQuestions(questions.size())
                 .submitUrl("/exams/" + exam.getExamId() + "/submit")
                 .questions(questions)
@@ -377,6 +374,40 @@ public class ExamServiceImpl implements ExamService {
 
     @Override
     @Transactional(readOnly = true)
+    public Map<String, ExamCardDto> getPlacementExamsByLevel() {
+        List<Exam> list = examRepository.findByExamTypeIgnoreCase("PLACEMENT_TEST");
+        Map<String, ExamCardDto> map = new LinkedHashMap<>();
+        if (list == null) {
+            return map;
+        }
+        for (Exam exam : list) {
+            if (!isPublishedExam(exam)) {
+                continue;
+            }
+            String lvl = exam.getJlptLevel() != null ? exam.getJlptLevel().trim().toUpperCase(Locale.ROOT) : "DEFAULT";
+            long count = questionReader.countQuestionsByExamId(exam.getExamId());
+            ExamCardDto dto = ExamCardDto.builder()
+                    .examId(exam.getExamId())
+                    .examTitle(exam.getExamTitle() != null ? exam.getExamTitle() : exam.getTitle())
+                    .description(exam.getDescription())
+                    .jlptLevel(lvl)
+                    .durationMinutes(exam.getDurationMinutes())
+                    .totalQuestions((int) count)
+                    .passingScore(JlptExamStructure.of(lvl).passingScore())
+                    .status(exam.getStatus())
+                    .ready(count > 0)
+                    .build();
+            // Ưu tiên đề có câu hỏi (> 0) cho cấp độ đó
+            ExamCardDto existing = map.get(lvl);
+            if (existing == null || (!existing.isReady() && dto.isReady())) {
+                map.put(lvl, dto);
+            }
+        }
+        return map;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<ExamCardDto> getMilestoneExams(Long courseId) {
         List<Exam> exams = examRepository.findMilestoneAndCourseExams(courseId);
         if (exams == null || exams.isEmpty()) {
@@ -397,6 +428,7 @@ public class ExamServiceImpl implements ExamService {
                 continue;
             }
             long count = questionReader.countQuestionsByExamId(exam.getExamId());
+            int jlptPassingScore = JlptExamStructure.of(exam.getJlptLevel()).passingScore();
             result.add(ExamCardDto.builder()
                     .examId(exam.getExamId())
                     .examTitle(exam.getExamTitle() != null ? exam.getExamTitle() : exam.getTitle())
@@ -404,7 +436,7 @@ public class ExamServiceImpl implements ExamService {
                     .jlptLevel(exam.getJlptLevel())
                     .durationMinutes(exam.getDurationMinutes())
                     .totalQuestions((int) count)
-                    .passingScore(exam.getPassingScore())
+                    .passingScore(jlptPassingScore)
                     .status(exam.getStatus())
                     .ready(count > 0)
                     .build());
@@ -544,7 +576,7 @@ public class ExamServiceImpl implements ExamService {
         boolean hasJlptLevel = exam.getJlptLevel() != null && !exam.getJlptLevel().trim().isEmpty();
 
         int score = 0;
-        int totalPossibleScore = 180;
+        int totalPossibleScore = JlptExamStructure.TOTAL_SCORE;
         BigDecimal percentage;
         boolean allAboveMin = true;
         List<ExamResultResponse.SkillScoreDto> breakdown = new ArrayList<>();
@@ -552,53 +584,29 @@ public class ExamServiceImpl implements ExamService {
         int failedMinEarned = 0;
         int failedMinRequired = 0;
 
-        if (isMilestone) {
-            // Đề Milestone / Midterm / Final của khóa học: chấm theo tỷ lệ % (thang 100), KHÔNG áp dụng thang 180 hay điểm liệt 19/60 của JLPT
-            totalPossibleScore = 100;
-            int totalQuestionsCount = questions.size();
-            percentage = totalQuestionsCount > 0
-                    ? BigDecimal.valueOf(correctCount * 100.0 / totalQuestionsCount).setScale(1, RoundingMode.HALF_UP)
-                    : BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP);
-            score = totalQuestionsCount > 0
-                    ? (int) Math.round(correctCount * 100.0 / totalQuestionsCount)
-                    : 0;
-
+        if (isPlacement && !hasJlptLevel && !questions.isEmpty()) {
+            // Đề diagnostic cũ không gắn cấp độ JLPT: giữ tương thích cộng điểm thô
             if (scoringService != null) {
                 breakdown = scoringService.calculateSkillBreakdown(questions, false);
             }
-        } else if (isPlacement) {
-            // Đề PLACEMENT_TEST: chấm theo thang 100 (%) khi có jlptLevel, hoặc giữ điểm thô nếu là đề diagnostic không có jlptLevel
-            if (scoringService != null) {
-                breakdown = scoringService.calculateSkillBreakdown(questions, false);
-            }
-            if (!hasJlptLevel) {
-                int rawScore = 0;
-                int rawTotal = 0;
-                for (QuestionDto q : questions) {
-                    int pts = q.getPoints() != null ? q.getPoints() : 2;
-                    rawTotal += pts;
-                    if (Boolean.TRUE.equals(q.getIsUserCorrect())) {
-                        rawScore += pts;
-                    }
+            int rawScore = 0;
+            int rawTotal = 0;
+            for (QuestionDto q : questions) {
+                int pts = q.getPoints() != null ? q.getPoints() : 2;
+                rawTotal += pts;
+                if (Boolean.TRUE.equals(q.getIsUserCorrect())) {
+                    rawScore += pts;
                 }
-                score = rawScore;
-                totalPossibleScore = rawTotal > 0 ? rawTotal : 100;
-                percentage = BigDecimal.valueOf(rawTotal > 0 ? rawScore * 100.0 / rawTotal : 0)
-                        .setScale(1, RoundingMode.HALF_UP);
-            } else {
-                totalPossibleScore = 100;
-                int totalQuestionsCount = questions.size();
-                percentage = totalQuestionsCount > 0
-                        ? BigDecimal.valueOf(correctCount * 100.0 / totalQuestionsCount).setScale(1, RoundingMode.HALF_UP)
-                        : BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP);
-                score = totalQuestionsCount > 0
-                        ? (int) Math.round(correctCount * 100.0 / totalQuestionsCount)
-                        : 0;
             }
+            score = rawScore;
+            totalPossibleScore = rawTotal > 0 ? rawTotal : JlptExamStructure.TOTAL_SCORE;
+            percentage = BigDecimal.valueOf(rawTotal > 0 ? rawScore * 100.0 / rawTotal : 0)
+                    .setScale(1, RoundingMode.HALF_UP);
         } else {
+            // Tất cả bài thi Đánh giá đầu vào (PLACEMENT_TEST), Giữa kỳ (MIDTERM/MILESTONE), Cuối kỳ (FINAL) và Thi thử JLPT (JLPT_MOCK)
+            // đều chấm thống nhất theo form chuẩn JLPT thang 180 điểm và điểm sàn từng phần (19/60 hoặc 38/120).
             JlptExamStructure jlpt = JlptExamStructure.of(exam.getJlptLevel());
 
-            // Xây nhóm chấm chuẩn JLPT 180 điểm
             record Group(String name, int max, String... skills) {
                 int correct(Map<String, Integer> correctMap) {
                     int sum = 0;
@@ -660,15 +668,16 @@ public class ExamServiceImpl implements ExamService {
                         .build());
             }
 
-            percentage = BigDecimal.valueOf(score * 100.0 / 180).setScale(1, RoundingMode.HALF_UP);
+            percentage = BigDecimal.valueOf(score * 100.0 / JlptExamStructure.TOTAL_SCORE).setScale(1, RoundingMode.HALF_UP);
         }
 
-        int passingScore = isMilestone
-                ? resolveMilestonePassingThresholdScore(exam, totalPossibleScore)
-                : (exam.getPassingScore() != null ? exam.getPassingScore() : defaultPassingScore(exam.getJlptLevel(), false));
-        boolean passed = isPlacement || (isMilestone
-                ? (questions.size() > 0 && score >= passingScore)
-                : (score >= passingScore && allAboveMin));
+        int standardPassingScore = JlptExamStructure.of(exam.getJlptLevel()).passingScore();
+        // Nếu DB đang lưu điểm chuẩn cũ (ví dụ 35 hoặc 50 từ thang điểm cũ < 80) trên các đề thi chuẩn 180 điểm,
+        // tự động đồng bộ về điểm chuẩn chính thức của cấp độ JLPT đó (N5: 80, N4: 90, N3: 95, N2: 90, N1: 100).
+        int passingScore = (exam.getPassingScore() != null && exam.getPassingScore() >= 80 && exam.getPassingScore() <= JlptExamStructure.TOTAL_SCORE)
+                ? exam.getPassingScore()
+                : standardPassingScore;
+        boolean passed = isPlacement || (!questions.isEmpty() && score >= passingScore && allAboveMin);
 
         // strongestSkill / weakestSkill: phân tích chính xác theo tỷ lệ % và các kỹ năng thực tế của bài thi
         SkillAnalysisResult skillAnalysis = analyzeSkills(breakdown, questions);
@@ -807,9 +816,7 @@ public class ExamServiceImpl implements ExamService {
                 List<QuestionDto> questions = questionReader.findQuestionsForEvaluation(res.getExamId());
                 Map<Long, String> selectedAnswers = resultReader.findSelectedOptionsByResultId(resultId);
 
-                boolean isMilestone = isMilestoneOrCourseExamType(res.getExamType());
-                boolean isPlacement = "PLACEMENT_TEST".equalsIgnoreCase(res.getExamType());
-                res.setTotalPossibleScore((isMilestone || isPlacement) ? 100 : 180);
+                res.setTotalPossibleScore(JlptExamStructure.TOTAL_SCORE);
                 int correctCount = 0;
                 int incorrectCount = 0;
                 int unansweredCount = 0;
@@ -880,36 +887,30 @@ public class ExamServiceImpl implements ExamService {
                 int failedMinEarned = 0;
                 int failedMinRequired = 0;
 
-                if (isMilestone || isPlacement) {
-                    if (scoringService != null) {
-                        breakdown = scoringService.calculateSkillBreakdown(questions, false);
+                for (Group g : present) {
+                    int max = g.max() * JlptExamStructure.TOTAL_SCORE / presentMax;
+                    int minScore = (int) Math.ceil(max * (double) JlptExamStructure.SECTION_MIN_SCORE / 60.0);
+                    int earned = g.total(totalMap) > 0 ? (int) Math.round(g.correct(correctMap) * (double) max / g.total(totalMap)) : 0;
+                    if (earned < minScore && failedMinSection == null) {
+                        failedMinSection = g.name();
+                        failedMinEarned = earned;
+                        failedMinRequired = minScore;
                     }
-                } else {
-                    for (Group g : present) {
-                        int max = g.max() * JlptExamStructure.TOTAL_SCORE / presentMax;
-                        int minScore = (int) Math.ceil(max * (double) JlptExamStructure.SECTION_MIN_SCORE / 60.0);
-                        int earned = g.total(totalMap) > 0 ? (int) Math.round(g.correct(correctMap) * (double) max / g.total(totalMap)) : 0;
-                        if (earned < minScore && failedMinSection == null) {
-                            failedMinSection = g.name();
-                            failedMinEarned = earned;
-                            failedMinRequired = minScore;
-                        }
-                        BigDecimal pct = BigDecimal.valueOf(max > 0 ? earned * 100.0 / max : 0).setScale(1, RoundingMode.HALF_UP);
-                        boolean belowMin = (earned < minScore);
-                        breakdown.add(ExamResultResponse.SkillScoreDto.builder()
-                                .skillGroup(String.join("+", g.skills()))
-                                .skillName(g.name())
-                                .earnedPoints(earned)
-                                .totalPoints(max)
-                                .scaledScore(earned)
-                                .scaledMaxScore(max)
-                                .minRequired(minScore)
-                                .belowMinimum(belowMin)
-                                .correctCount(g.correct(correctMap))
-                                .totalQuestions(g.total(totalMap))
-                                .percentage(pct)
-                                .build());
-                    }
+                    BigDecimal pct = BigDecimal.valueOf(max > 0 ? earned * 100.0 / max : 0).setScale(1, RoundingMode.HALF_UP);
+                    boolean belowMin = (earned < minScore);
+                    breakdown.add(ExamResultResponse.SkillScoreDto.builder()
+                            .skillGroup(String.join("+", g.skills()))
+                            .skillName(g.name())
+                            .earnedPoints(earned)
+                            .totalPoints(max)
+                            .scaledScore(earned)
+                            .scaledMaxScore(max)
+                            .minRequired(minScore)
+                            .belowMinimum(belowMin)
+                            .correctCount(g.correct(correctMap))
+                            .totalQuestions(g.total(totalMap))
+                            .percentage(pct)
+                            .build());
                 }
 
                 SkillAnalysisResult skillAnalysis = analyzeSkills(breakdown, questions);
@@ -919,9 +920,13 @@ public class ExamServiceImpl implements ExamService {
                 int histScore = res.getScore() != null ? res.getScore() : 0;
                 BigDecimal histPct = res.getPercentage() != null ? res.getPercentage() : BigDecimal.ZERO;
                 boolean histPassed = Boolean.TRUE.equals(res.getPassed());
-                int histPassingScore = res.getPassingScore() != null
+                int standardHistPassing = JlptExamStructure.of(res.getJlptLevel()).passingScore();
+                int histPassingScore = (res.getPassingScore() != null && res.getPassingScore() >= 80 && res.getPassingScore() <= JlptExamStructure.TOTAL_SCORE)
                         ? res.getPassingScore()
-                        : defaultPassingScore(res.getJlptLevel(), isMilestone);
+                        : standardHistPassing;
+                if (!"PLACEMENT_TEST".equalsIgnoreCase(res.getExamType())) {
+                    res.setPassingScore(histPassingScore);
+                }
 
                 res.setStrongestSkill(strongestSkill);
                 res.setWeakestSkill(weakestSkill);

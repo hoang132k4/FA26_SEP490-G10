@@ -20,10 +20,10 @@
                     </p>
                     <div class="d-flex flex-wrap gap-3">
                         <span class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 rounded-pill px-3 py-2">
-                            <i class="bi bi-clock-history me-1 text-info"></i> Thời lượng: <span th:text="${(exam != null and exam.durationMinutes != null ? exam.durationMinutes : 30) + ' phút'}"></span>
+                            <i class="bi bi-clock-history me-1 text-info"></i> Thời lượng: <span id="heroDurationText" th:text="${(exam != null and exam.durationMinutes != null ? exam.durationMinutes : 30) + ' phút'}"></span>
                         </span>
                         <span class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 rounded-pill px-3 py-2">
-                            <i class="bi bi-card-checklist me-1 text-warning"></i> <span th:text="${(exam != null and exam.totalQuestions != null ? exam.totalQuestions : 0) + ' câu hỏi chẩn đoán'}"></span>
+                            <i class="bi bi-card-checklist me-1 text-warning"></i> <span id="heroTotalQuestionsText" th:text="${(exam != null and exam.totalQuestions != null ? exam.totalQuestions : 0) + ' câu hỏi chẩn đoán'}"></span>
                         </span>
                         <span class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 rounded-pill px-3 py-2">
                             <i class="bi bi-shield-check me-1 text-success"></i> Không tính điểm rớt
@@ -94,7 +94,7 @@
                     <ul class="list-unstyled mb-0 d-flex flex-column gap-2 text-muted small">
                         <li class="d-flex align-items-start gap-2">
                             <i class="bi bi-check2-circle text-success fs-6 mt-1"></i>
-                            <span><strong>Thời gian làm bài:</strong> <span th:text="${(exam != null and exam.durationMinutes != null ? exam.durationMinutes : 30) + ' phút'}"></span>. Đồng hồ đếm ngược sẽ bắt đầu chạy ngay khi bạn vào phòng thi.</span>
+                            <span><strong>Thời gian làm bài:</strong> <span id="guidelineDurationText" th:text="${(exam != null and exam.durationMinutes != null ? exam.durationMinutes : 30) + ' phút'}"></span>. Đồng hồ đếm ngược sẽ bắt đầu chạy ngay khi bạn vào phòng thi.</span>
                         </li>
                         <li class="d-flex align-items-start gap-2">
                             <i class="bi bi-check2-circle text-success fs-6 mt-1"></i>
@@ -207,12 +207,13 @@
                             id="cardExamTitle"
                             th:text="${exam.examTitle}">Bài kiểm tra đánh giá năng lực tiếng Nhật đầu vào</h3>
                         <p class="text-muted small mb-3" style="max-width: 650px;"
+                           id="cardExamDesc"
                            th:text="${exam.description}">Đánh giá toàn diện kiến thức nhằm giúp AI xây dựng lộ trình học tập và đề xuất khóa học phù hợp nhất.</p>
 
                         <div class="d-flex flex-wrap gap-4 text-muted small">
-                            <div><i class="bi bi-clock me-1 text-primary"></i> Thời lượng: <strong class="text-dark" th:text="${exam.durationMinutes} + ' phút'"></strong></div>
-                            <div><i class="bi bi-question-circle me-1 text-primary"></i> Số câu hỏi: <strong class="text-dark" th:text="${exam.totalQuestions} + ' câu'"></strong></div>
-                            <div><i class="bi bi-award me-1 text-primary"></i> Tổng điểm: <strong class="text-dark" th:text="${exam.totalPoints} + ' điểm'"></strong></div>
+                            <div><i class="bi bi-clock me-1 text-primary"></i> Thời lượng: <strong class="text-dark" id="cardDurationText" th:text="${exam.durationMinutes} + ' phút'"></strong></div>
+                            <div><i class="bi bi-question-circle me-1 text-primary"></i> Số câu hỏi: <strong class="text-dark" id="cardTotalQuestionsText" th:text="${exam.totalQuestions} + ' câu'"></strong></div>
+                            <div><i class="bi bi-award me-1 text-primary"></i> Tổng điểm: <strong class="text-dark" id="cardTotalPointsText" th:text="${exam.totalPoints} + ' điểm'"></strong></div>
                         </div>
                     </div>
                     <div class="col-lg-4 text-center text-lg-end mt-4 mt-lg-0">
@@ -430,8 +431,9 @@
     }
 </style>
 
-<script>
+<script th:inline="javascript">
     document.addEventListener('DOMContentLoaded', function () {
+        const placementExamsByLevel = /*[[${placementExamsByLevel}]]*/ {};
         let selectedLevel = 'N5';
         let selectedLevelDesc = 'JLPT N5 (Sơ cấp 1 - Nhập môn)';
         let selectedHasStudied = null; // 'YES' hoặc 'NO'
@@ -460,6 +462,12 @@
 
         const cardAssignedLevelBadge = document.getElementById('cardAssignedLevelBadge');
         const cardExamTitle = document.getElementById('cardExamTitle');
+        const cardExamDesc = document.getElementById('cardExamDesc');
+        const cardDurationText = document.getElementById('cardDurationText');
+        const cardTotalQuestionsText = document.getElementById('cardTotalQuestionsText');
+        const heroDurationText = document.getElementById('heroDurationText');
+        const heroTotalQuestionsText = document.getElementById('heroTotalQuestionsText');
+        const guidelineDurationText = document.getElementById('guidelineDurationText');
         const btnStartExamNow = document.getElementById('btnStartExamNow');
         const btnStartExamText = document.getElementById('btnStartExamText');
 
@@ -631,9 +639,38 @@
                 }
             }
 
-            // Cập nhật thẻ đề thi
+            // Cập nhật thẻ đề thi theo đúng dữ liệu thật từ Database của cấp độ chỉ định
             if (cardAssignedLevelBadge) cardAssignedLevelBadge.textContent = calculatedAssignedLevel;
             if (btnStartExamText) btnStartExamText.textContent = `Bắt đầu làm bài kiểm tra ${calculatedAssignedLevel}`;
+
+            const dbExam = (placementExamsByLevel && placementExamsByLevel[calculatedAssignedLevel])
+                ? placementExamsByLevel[calculatedAssignedLevel]
+                : null;
+            if (dbExam) {
+                if (cardExamTitle && dbExam.examTitle) {
+                    cardExamTitle.textContent = dbExam.examTitle;
+                }
+                if (cardExamDesc) {
+                    cardExamDesc.textContent = dbExam.description || `Đánh giá toàn diện kiến thức tiếng Nhật theo chuẩn kỳ thi JLPT ${calculatedAssignedLevel}. Giúp chẩn đoán điểm mạnh, điểm yếu và gợi ý khóa học phù hợp nhất.`;
+                }
+                if (dbExam.durationMinutes != null) {
+                    const durStr = `${dbExam.durationMinutes} phút`;
+                    if (cardDurationText) cardDurationText.textContent = durStr;
+                    if (heroDurationText) heroDurationText.textContent = durStr;
+                    if (guidelineDurationText) guidelineDurationText.textContent = durStr;
+                }
+                if (dbExam.totalQuestions != null) {
+                    if (cardTotalQuestionsText) cardTotalQuestionsText.textContent = `${dbExam.totalQuestions} câu`;
+                    if (heroTotalQuestionsText) heroTotalQuestionsText.textContent = `${dbExam.totalQuestions} câu hỏi chẩn đoán`;
+                }
+            } else {
+                if (cardExamTitle) {
+                    cardExamTitle.textContent = `Bài kiểm tra Đánh giá Năng lực Đầu vào JLPT ${calculatedAssignedLevel}`;
+                }
+                if (cardExamDesc) {
+                    cardExamDesc.textContent = `Đánh giá toàn diện kiến thức tiếng Nhật theo chuẩn kỳ thi JLPT ${calculatedAssignedLevel}. Giúp chẩn đoán điểm mạnh, điểm yếu và gợi ý khóa học phù hợp nhất.`;
+                }
+            }
 
             if (btnStartExamNow) {
                 const baseUrl = btnStartExamNow.getAttribute('href').split('?')[0];

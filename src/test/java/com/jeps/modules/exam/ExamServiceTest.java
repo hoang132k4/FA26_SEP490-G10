@@ -778,9 +778,9 @@ public class ExamServiceTest {
     }
 
     @Test
-    @DisplayName("Test 4: Đề Milestone N3 chấm theo thang 100 (%) và đạt ngưỡng passingScore, tự động đánh dấu bài milestone hoàn thành")
+    @DisplayName("Test 4: Đề Milestone N3 chấm theo thang 180 JLPT, chuẩn hóa phần có mặt (Language 10/10 -> 90, Reading 5/10 -> 45) => 135/180 ĐỖ")
     void testJlpt180_Test4_N3_Milestone_MissingListening() {
-        Exam milestoneN3 = new Exam(504L, "Milestone N3 Course", "MILESTONE", "N3", 90, 20, 60, "ACTIVE", "Milestone N3", 2L);
+        Exam milestoneN3 = new Exam(504L, "Milestone N3 Course", "MILESTONE", "N3", 90, 20, 95, "ACTIVE", "Milestone N3", 2L);
         List<QuestionDto> questions = buildMockQuestions(10, 10, 5, 10, 0, 0);
         Map<String, String> answers = buildAllAnswers(questions);
 
@@ -789,18 +789,19 @@ public class ExamServiceTest {
 
         ExamResultResponse result = examService.evaluateSubmission(504L, answers, 2400);
 
-        // 15/20 câu đúng -> 75% (75/100 điểm) >= ngưỡng 60 -> ĐỖ (không tính theo thang 180 JLPT)
-        assertEquals(75, result.getScore());
-        assertEquals(100, result.getTotalPossibleScore());
+        // N3 có 2 phần hiện diện (Language max 60 -> 90, Reading max 60 -> 90):
+        // Language: 10/10 -> 90/90, Reading: 5/10 -> 45/90 => Tổng 135/180 (75.0%) >= 95 -> ĐỖ
+        assertEquals(135, result.getScore());
+        assertEquals(180, result.getTotalPossibleScore());
         assertEquals(new BigDecimal("75.0"), result.getPercentage());
-        assertEquals(60, result.getPassingScore());
+        assertEquals(95, result.getPassingScore());
         assertTrue(result.getPassed());
     }
 
     @Test
     @DisplayName("D2: Khi đạt bài Milestone (PASSED), evaluateAndSaveSubmission tự động gọi markLessonCompleted để mở khóa bài sau")
     void testMilestonePass_AutoMarksLessonCompleted() {
-        Exam milestoneExam = new Exam(508L, "Milestone N4", "MILESTONE", "N4", 60, 20, 60, "ACTIVE", "Milestone N4", 2L);
+        Exam milestoneExam = new Exam(508L, "Milestone N4", "MILESTONE", "N4", 60, 20, 90, "ACTIVE", "Milestone N4", 2L);
         List<QuestionDto> questions = buildMockQuestions(8, 10, 0, 0, 0, 0);
         Map<String, String> answers = buildAllAnswers(questions);
 
@@ -809,15 +810,15 @@ public class ExamServiceTest {
 
         when(examRepository.findById(508L)).thenReturn(Optional.of(milestoneExam));
         when(questionReader.findQuestionsForEvaluation(508L)).thenReturn(questions);
-        when(resultWriter.saveExamResultSummary(eq(1L), eq(508L), eq(80), any(), eq(true), eq("PASSED"), eq(600)))
+        when(resultWriter.saveExamResultSummary(eq(1L), eq(508L), eq(144), any(), eq(true), eq("PASSED"), eq(600)))
                 .thenReturn(888L);
         when(lessonRepository.findByCourseIdOrderByOrderIndexAsc(2L)).thenReturn(List.of(milestoneLesson));
 
         ExamResultResponse res = examService.evaluateAndSaveSubmission(508L, 1L, answers, 600);
 
         assertTrue(res.getPassed());
-        assertEquals(80, res.getScore());
-        assertEquals(100, res.getTotalPossibleScore());
+        assertEquals(144, res.getScore());
+        assertEquals(180, res.getTotalPossibleScore());
         verify(lessonProgressService, times(1)).markLessonCompleted(1L, 2L, 201L);
     }
 
@@ -907,7 +908,7 @@ public class ExamServiceTest {
 
         assertTrue(result.getPassed());
         assertEquals(180, result.getScore());
-        assertEquals(35, result.getPassingScore()); // configured passingScore in mockExamN4 is 35
+        assertEquals(90, result.getPassingScore()); // N4 standard passing score on 180 scale is 90
         assertEquals(3, result.getCorrectCount());
         assertEquals(0, result.getIncorrectCount());
     }

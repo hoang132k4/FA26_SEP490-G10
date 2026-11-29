@@ -6,7 +6,6 @@
         <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-light">
             <div class="d-flex align-items-center">
                 <span class="badge bg-light text-dark border px-3 py-1.5 rounded-pill fw-bold fs-7" th:text="'Câu ' + ${index}"></span>
-                <span th:if="${q.points != null}" class="text-muted ms-2 small fw-semibold" th:text="${q.points} + ' điểm'"></span>
             </div>
             <span class="badge rounded-pill px-3 py-1.5 fw-medium" style="background-color: #EBF4FA; color: #173B57;" th:text="${q.skillGroupLabel != null ? q.skillGroupLabel : (q.category != null ? q.category : 'Tổng hợp')}"></span>
         </div>

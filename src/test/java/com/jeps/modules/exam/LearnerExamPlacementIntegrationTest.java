@@ -58,6 +58,9 @@ class LearnerExamPlacementIntegrationTest {
     @MockBean
     private com.jeps.modules.course.service.CourseRecommendationService courseRecommendationService;
 
+    @MockBean
+    private com.jeps.modules.exam.repository.ExamRepository examRepository;
+
     private static final String TEST_EMAIL = "learner_exam@jeps.edu.vn";
 
     @BeforeEach

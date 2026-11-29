@@ -745,7 +745,7 @@ class ManagerExamIntegrationTest {
                 "SELECT duration_minutes, passing_score, total_points, total_questions FROM exams WHERE exam_id = ?", course.getExamId());
         assertEquals(90, ((Number) row.get("DURATION_MINUTES")).intValue());
         assertEquals(50, ((Number) row.get("PASSING_SCORE")).intValue());
-        assertEquals(100, ((Number) row.get("TOTAL_POINTS")).intValue());
+        assertEquals(180, ((Number) row.get("TOTAL_POINTS")).intValue());
         assertEquals(2, ((Number) row.get("TOTAL_QUESTIONS")).intValue());
     }
 
