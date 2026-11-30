@@ -158,8 +158,8 @@ class PlacementAssessmentUnitTest {
     }
 
     @Test
-    @DisplayName("Normal: Chấm điểm bài thi Placement test: Luôn tính trên thang 180 và đánh dấu PASSED (Screen 8 & 4)")
-    void submitPlacementExam_alwaysPassingWithBase180() {
+    @DisplayName("Placement test có JLPT level chấm trên thang 100 và đánh dấu PASSED")
+    void submitPlacementExam_withJlptLevel_usesBase100() {
         Exam exam = createPlacementExam(10L, "N3", "Bài đánh giá đầu vào N3");
         when(examRepository.findById(10L)).thenReturn(Optional.of(exam));
         when(questionReader.findQuestionsForEvaluation(10L)).thenReturn(List.of());
@@ -167,7 +167,7 @@ class PlacementAssessmentUnitTest {
         ExamResultResponse res = examService.evaluateSubmission(10L, Map.of(), 120);
 
         assertNotNull(res);
-        assertEquals(180, res.getTotalPossibleScore());
+        assertEquals(100, res.getTotalPossibleScore());
         assertEquals(Boolean.TRUE, res.getPassed()); // Placement test always passes for placement orientation
         assertNull(res.getPassingScore()); // Placement has no minimum passing threshold
     }

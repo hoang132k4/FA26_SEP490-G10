@@ -15,6 +15,7 @@ import com.jeps.modules.question.dto.QuestionImportException;
 import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.repository.QuestionRepository;
 import com.jeps.modules.question.service.QuestionImportService;
+import com.jeps.modules.question.service.QuestionAudioDatabaseService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.hibernate.Session;
@@ -64,6 +65,7 @@ class ManagerExamServiceTest {
     @Mock private QuestionRepository questionRepository;
     @Mock private EntityManager entityManager;
     @Mock private QuestionImportService questionImportService;
+    @Mock private QuestionAudioDatabaseService audioDatabaseService;
 
     @InjectMocks
     private ManagerExamService service;
@@ -555,18 +557,33 @@ class ManagerExamServiceTest {
     }
 
     @Test
-    void updateKeepsCourseExamScaleButUsesConfiguredDuration() {
-        Exam midterm = new Exam(EXAM_ID, "Giữa kỳ", "MIDTERM", "N5", 35, 5, 80, "DRAFT", null);
+    void updateKeepsStoredDurationWhenLevelIsUnchanged() {
+        Exam midterm = new Exam(EXAM_ID, "Giữa kỳ", "MIDTERM", "N5", 35, 5, 50, "DRAFT", null);
         midterm.setTotalPoints(180);
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(midterm));
         when(examRepository.save(midterm)).thenReturn(midterm);
 
         Exam saved = service.update(EXAM_ID, examForm("MIDTERM", "N5", "DRAFT", 5, 0, 0));
 
-        assertEquals(90, saved.getDurationMinutes());
-        assertEquals(80, saved.getPassingScore());
+        assertEquals(35, saved.getDurationMinutes());
+        assertEquals(50, saved.getPassingScore());
         assertEquals(180, saved.getTotalPoints());
         assertEquals(5, saved.getTotalQuestions());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PUBLISHED", "ACTIVE"})
+    void updateRejectsChangesToPublishedExam(String status) {
+        Exam published = exam(EXAM_ID, status);
+        when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(published));
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.update(EXAM_ID, examForm("JLPT_MOCK", "N5", "DRAFT")));
+
+        assertEquals("PUBLISHED".equals(status)
+                ? "Đề thi đã được công bố nên không thể lưu thay đổi."
+                : "Đề thi đang hoạt động nên không thể lưu thay đổi.", error.getMessage());
+        verify(examRepository, never()).save(any());
     }
 
     @Test
@@ -651,7 +668,7 @@ class ManagerExamServiceTest {
     // ── importQuestions ──
 
     @Test
-    void importLinksChoiceQuestionsAndSkipsPassagesAndChildren() {
+    void importLinksChoiceQuestionsIncludingChildrenButSkipsPassages() {
         stubExamExists();
         Question passage = question(1L, "ACTIVE");
         passage.setQuestionType("PASSAGE");
@@ -660,6 +677,7 @@ class ManagerExamServiceTest {
         Question reading = question(3L, "ACTIVE");
         reading.setSkillType("READING");
         Question explicit = question(4L, "ACTIVE");
+        stubQuestion(child);
         stubQuestion(reading);
         stubQuestion(explicit);
         when(questionImportService.importFile(any(), eq("ACTIVE"))).thenReturn(List.of(
@@ -670,12 +688,14 @@ class ManagerExamServiceTest {
 
         int linked = service.importQuestions(EXAM_ID, excelFile());
 
-        assertEquals(2, linked);
-        List<ExamQuestion> saved = captureSavedExamQuestions(2);
-        assertEquals(3L, saved.get(0).getId().getQuestionId());
-        assertEquals("READING", saved.get(0).getSection());
-        assertEquals(4L, saved.get(1).getId().getQuestionId());
-        assertEquals("LISTENING", saved.get(1).getSection());
+        assertEquals(3, linked);
+        List<ExamQuestion> saved = captureSavedExamQuestions(3);
+        assertEquals(2L, saved.get(0).getId().getQuestionId());
+        assertEquals("LANGUAGE", saved.get(0).getSection());
+        assertEquals(3L, saved.get(1).getId().getQuestionId());
+        assertEquals("READING", saved.get(1).getSection());
+        assertEquals(4L, saved.get(2).getId().getQuestionId());
+        assertEquals("LISTENING", saved.get(2).getSection());
     }
 
     @ParameterizedTest
@@ -1185,7 +1205,7 @@ class ManagerExamServiceTest {
 
         Exam saved = service.update(EXAM_ID, examForm("FINAL", "N5", "DRAFT", 5, 0, 0));
 
-        assertEquals(90, saved.getDurationMinutes());
+        assertEquals(40, saved.getDurationMinutes());
         assertEquals(180, saved.getTotalPoints());
         assertEquals(80, saved.getPassingScore());
     }

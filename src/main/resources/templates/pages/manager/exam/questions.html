@@ -104,16 +104,16 @@
         </form>
     </div>
 
-    <!-- Import câu hỏi từ Excel -->
+    <!-- Import câu hỏi và audio -->
     <div class="kotoba-card p-4 mb-4">
-        <h5 class="fw-bold mb-3" style="color:var(--navy-dark);">Import câu hỏi từ Excel</h5>
+        <h5 class="fw-bold mb-3" style="color:var(--navy-dark);">Import đề thi</h5>
         <form class="row g-2 align-items-center" method="post" enctype="multipart/form-data"
               th:action="@{/manager/exams/{id}/import(id=${exam.examId})}">
-            <div class="col-md-6"><input class="form-control" type="file" name="file" accept=".xlsx" required></div>
+            <div class="col-md-6"><label class="form-label" for="examImportFile">File Excel hoặc ZIP kèm audio</label><input class="form-control" id="examImportFile" type="file" name="file" accept=".xlsx,.zip" required></div>
             <div class="col-md-3"><button class="btn btn-success w-100" type="submit"><i class="bi bi-upload me-1"></i>Import vào đề</button></div>
             <div class="col-md-3"><a class="btn btn-outline-secondary w-100" th:href="@{/manager/exams/import/template}"><i class="bi bi-download me-1"></i>Tải file mẫu</a></div>
         </form>
-        <small class="text-muted d-block mt-2">File mẫu đề thi có thêm cột section (để trống thì tự xếp theo kỹ năng). Câu hỏi được lưu vào ngân hàng (ACTIVE) và gắn luôn vào đề theo đúng thứ tự trong file. Nếu số câu vượt số câu còn trống của một phần, cả file bị từ chối.</small>
+        <small class="text-muted d-block mt-2">Để import cả audio trong một lần, chọn file ZIP chứa questions.xlsx và thư mục audio/ có các file nghe. Cột audio_url của PASSAGE và câu hỏi con ghi đúng tên file nghe, ví dụ listening-01.mp3. Hệ thống lưu audio vào database. Nếu Excel đã có đường dẫn audio dùng được, bạn vẫn có thể import file .xlsx như trước.</small>
     </div>
 
     <!-- Thêm câu hỏi từ ngân hàng -->

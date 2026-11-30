@@ -20,6 +20,7 @@ public class QuestionDto {
     private String skillGroup;      // VOCAB_GRAMMAR, READING, LISTENING
     private String skillGroupLabel; // e.g. "Từ vựng • Ngữ pháp • Kanji", "Đọc hiểu", "Nghe hiểu"
     private String content;
+    private String passageContent;
     private String audioUrl;
     private String explanation;
     private Integer orderIndex;

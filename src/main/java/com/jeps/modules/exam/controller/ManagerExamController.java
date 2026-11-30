@@ -7,6 +7,7 @@ import com.jeps.modules.exam.dto.GeneratePreview;
 import com.jeps.modules.exam.dto.ManagerExamForm;
 import com.jeps.modules.exam.service.JlptExamStructure;
 import com.jeps.modules.exam.service.ManagerExamService;
+import com.jeps.modules.exam.service.ExamImportArchive;
 import com.jeps.modules.question.controller.ManagerQuestionController;
 import com.jeps.modules.question.dto.QuestionImportException;
 import jakarta.validation.Valid;
@@ -24,6 +25,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import jakarta.servlet.http.HttpSession;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 @Controller
 @RequestMapping("/manager/exams")
@@ -67,7 +69,9 @@ public class ManagerExamController {
     @GetMapping("/{examId}/edit")
     public String editPage(@PathVariable long examId, Model model, RedirectAttributes redirectAttributes) {
         try {
-            return formPage(managerExamService.toForm(managerExamService.findById(examId)), model, examId);
+            var exam = managerExamService.findById(examId);
+            model.addAttribute("storedDurationMinutes", exam.getDurationMinutes());
+            return formPage(managerExamService.toForm(exam), model, examId);
         } catch (IllegalArgumentException exception) {
             redirectAttributes.addFlashAttribute("examError", exception.getMessage());
             return "redirect:/manager/exams";
@@ -250,9 +254,19 @@ public class ManagerExamController {
 
     @PostMapping("/{examId}/import")
     public String importQuestions(@PathVariable long examId, @RequestParam("file") MultipartFile file,
+                                  @RequestParam(value = "audioFiles", required = false) List<MultipartFile> audioFiles,
                                   RedirectAttributes redirectAttributes) {
         try {
-            int count = managerExamService.importQuestions(examId, file);
+            String filename = file.getOriginalFilename();
+            int count;
+            if (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+                var archive = ExamImportArchive.read(file);
+                count = managerExamService.importQuestions(examId, archive.workbook(), archive.audioFiles());
+            } else if (audioFiles == null || audioFiles.stream().allMatch(audio -> audio == null || audio.isEmpty())) {
+                count = managerExamService.importQuestions(examId, file);
+            } else {
+                count = managerExamService.importQuestions(examId, file, audioFiles);
+            }
             redirectAttributes.addFlashAttribute("examSuccess", "Đã import và gắn " + count + " câu hỏi vào đề thi.");
         } catch (QuestionImportException exception) {
             redirectAttributes.addFlashAttribute("examError", "Import thất bại, chưa có dữ liệu nào được lưu. Sửa các lỗi sau rồi thử lại:");
@@ -271,6 +285,14 @@ public class ManagerExamController {
         model.addAttribute("jlptStructures", JlptExamStructure.all());
         model.addAttribute("isEdit", examId != null);
         if (examId != null) {
+            var exam = managerExamService.findById(examId);
+            if (!model.containsAttribute("storedDurationMinutes")) {
+                model.addAttribute("storedDurationMinutes", exam == null ? null : exam.getDurationMinutes());
+            }
+            boolean examLocked = exam != null
+                    && ("PUBLISHED".equals(exam.getStatus()) || "ACTIVE".equals(exam.getStatus()));
+            model.addAttribute("examLocked", examLocked);
+            if (examLocked) model.addAttribute("examLockedMessage", ManagerExamService.lockedEditMessage(exam.getStatus()));
             model.addAttribute("sectionProgress", managerExamService.sectionProgress(examId));
         }
         return "pages/manager/exam/form";

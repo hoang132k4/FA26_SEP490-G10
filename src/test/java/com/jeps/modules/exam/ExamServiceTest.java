@@ -823,6 +823,94 @@ public class ExamServiceTest {
     }
 
     @Test
+    @DisplayName("Milestone đạt điểm dùng lesson được gửi từ form khi đề chưa liên kết với lesson")
+    void milestonePass_explicitLessonFallback_marksProgress() {
+        Exam milestoneExam = new Exam(509L, "Milestone N4", "MILESTONE", "N4", 60, 20, 60,
+                "ACTIVE", "Milestone N4", null);
+        List<QuestionDto> questions = buildMockQuestions(8, 10, 0, 0, 0, 0);
+        Map<String, String> answers = new HashMap<>(buildAllAnswers(questions));
+        answers.put("activeMilestoneCourseId", "2");
+        answers.put("activeMilestoneLessonId", "201");
+        when(examRepository.findById(509L)).thenReturn(Optional.of(milestoneExam));
+        when(questionReader.findQuestionsForEvaluation(509L)).thenReturn(questions);
+        when(resultWriter.saveExamResultSummary(eq(1L), eq(509L), eq(80), any(), eq(true), eq("PASSED"), eq(600)))
+                .thenReturn(889L);
+        when(lessonRepository.findByCourseIdOrderByOrderIndexAsc(2L)).thenReturn(List.of());
+
+        ExamResultResponse result = examService.evaluateAndSaveSubmission(509L, 1L, answers, 600);
+
+        assertTrue(result.getPassed());
+        verify(lessonProgressService).markLessonCompleted(1L, 2L, 201L);
+    }
+
+    @Test
+    @DisplayName("Đậu bài cuối kỳ đánh dấu bài kiểm tra cột mốc cuối cùng khi đề chưa gắn lesson")
+    void finalExamPass_withoutLinkedLesson_marksLastMilestone() {
+        Exam finalExam = new Exam(510L, "Final N4", "FINAL", "N4", 60, 20, 60,
+                "ACTIVE", "Final N4", 2L);
+        List<QuestionDto> questions = buildMockQuestions(8, 10, 0, 0, 0, 0);
+        Map<String, String> answers = buildAllAnswers(questions);
+        Course course = Course.builder().id(2L).build();
+        Lesson midterm = createLesson(201L, course, "Thi giữa kỳ", 2, "EXAM", null);
+        Lesson ending = createLesson(202L, course, "Thi cuối kỳ", 4, "EXAM", null);
+        when(examRepository.findById(510L)).thenReturn(Optional.of(finalExam));
+        when(questionReader.findQuestionsForEvaluation(510L)).thenReturn(questions);
+        when(resultWriter.saveExamResultSummary(eq(1L), eq(510L), eq(80), any(), eq(true), eq("PASSED"), eq(600)))
+                .thenReturn(890L);
+        when(lessonRepository.findByCourseIdOrderByOrderIndexAsc(2L)).thenReturn(List.of(midterm, ending));
+
+        ExamResultResponse result = examService.evaluateAndSaveSubmission(510L, 1L, answers, 600);
+
+        assertTrue(result.getPassed());
+        verify(lessonProgressService).markLessonCompleted(1L, 2L, 202L);
+        verify(lessonProgressService, never()).markLessonCompleted(1L, 2L, 201L);
+    }
+
+    @Test
+    @DisplayName("Đậu bài cột mốc tìm lesson liên kết khi đề không có courseId")
+    void milestonePass_withoutCourseId_findsLinkedLesson() {
+        Exam exam = new Exam(511L, "Milestone N4", "MILESTONE", "N4", 60, 20, 60,
+                "ACTIVE", "Milestone N4", null);
+        List<QuestionDto> questions = buildMockQuestions(8, 10, 0, 0, 0, 0);
+        Map<String, String> answers = buildAllAnswers(questions);
+        Course course = Course.builder().id(2L).build();
+        Lesson lesson = createLesson(203L, course, "Thi cột mốc", 3, "EXAM", 511L);
+        when(examRepository.findById(511L)).thenReturn(Optional.of(exam));
+        when(questionReader.findQuestionsForEvaluation(511L)).thenReturn(questions);
+        when(resultWriter.saveExamResultSummary(eq(1L), eq(511L), eq(80), any(), eq(true), eq("PASSED"), eq(600)))
+                .thenReturn(891L);
+        when(lessonRepository.findAll()).thenReturn(List.of(lesson));
+
+        ExamResultResponse result = examService.evaluateAndSaveSubmission(511L, 1L, answers, 600);
+
+        assertTrue(result.getPassed());
+        verify(lessonProgressService).markLessonCompleted(1L, 2L, 203L);
+    }
+
+    @Test
+    @DisplayName("Đậu bài giữa kỳ tìm lesson cột mốc đầu tiên khi đề chưa gắn lesson")
+    void midtermPass_withoutLinkedLesson_marksFirstMilestone() {
+        Exam exam = new Exam(512L, "Midterm N4", "MIDTERM", "N4", 60, 20, 60,
+                "ACTIVE", "Midterm N4", 2L);
+        List<QuestionDto> questions = buildMockQuestions(8, 10, 0, 0, 0, 0);
+        Map<String, String> answers = buildAllAnswers(questions);
+        Course course = Course.builder().id(2L).build();
+        Lesson first = createLesson(201L, course, "Thi giữa kỳ", 2, "EXAM", null);
+        Lesson last = createLesson(202L, course, "Thi cuối kỳ", 4, "EXAM", null);
+        when(examRepository.findById(512L)).thenReturn(Optional.of(exam));
+        when(questionReader.findQuestionsForEvaluation(512L)).thenReturn(questions);
+        when(resultWriter.saveExamResultSummary(eq(1L), eq(512L), eq(80), any(), eq(true), eq("PASSED"), eq(600)))
+                .thenReturn(892L);
+        when(lessonRepository.findByCourseIdOrderByOrderIndexAsc(2L)).thenReturn(List.of(first, last));
+
+        ExamResultResponse result = examService.evaluateAndSaveSubmission(512L, 1L, answers, 600);
+
+        assertTrue(result.getPassed());
+        verify(lessonProgressService).markLessonCompleted(1L, 2L, 201L);
+        verify(lessonProgressService, never()).markLessonCompleted(1L, 2L, 202L);
+    }
+
+    @Test
     @DisplayName("Test 5: PLACEMENT_TEST luôn passed = true dù điểm thấp")
     void testJlpt180_Test5_PlacementTest_AlwaysPassed() {
         Exam placement = new Exam(505L, "Placement Assessment", "PLACEMENT_TEST", "N5", 60, 40, null, "ACTIVE", "Placement");
@@ -1454,6 +1542,67 @@ public class ExamServiceTest {
 
     // ── Prerequisites Validation Tests ──
 
+    @Test
+    @DisplayName("checkExamPrerequisites khóa bài thi khi thiếu ID hoặc không tìm thấy đề")
+    void checkExamPrerequisites_missingExam_isLocked() {
+        assertFalse(examService.checkExamPrerequisites(null, 1L).isUnlocked());
+        when(examRepository.findById(999L)).thenReturn(Optional.empty());
+        ExamPrerequisiteResult missing = examService.checkExamPrerequisites(999L, 1L);
+        assertFalse(missing.isUnlocked());
+        assertTrue(missing.getMessage().contains("999"));
+    }
+
+    @Test
+    @DisplayName("checkExamPrerequisites mở bài thi khóa học chưa có bài học")
+    void checkExamPrerequisites_courseWithoutLessons_isUnlocked() {
+        Exam exam = new Exam(807L, "Midterm", "MIDTERM", "N5", 40, 20, 50, "ACTIVE", "", 10L);
+        when(examRepository.findById(807L)).thenReturn(Optional.of(exam));
+        when(courseRegistrationRepository.existsByUserIdAndCourseId(1L, 10L)).thenReturn(true);
+        when(lessonRepository.findByCourseIdOrderByOrderIndexAsc(10L)).thenReturn(List.of());
+
+        ExamPrerequisiteResult result = examService.checkExamPrerequisites(807L, 1L);
+
+        assertTrue(result.isUnlocked());
+        assertEquals(0, result.getTotalRequiredLessons());
+    }
+
+    @Test
+    @DisplayName("checkExamPrerequisites dùng nửa đầu bài học khi đề giữa kỳ chưa gắn với lesson")
+    void checkExamPrerequisites_midtermWithoutExamLesson_requiresFirstHalf() {
+        Exam exam = new Exam(808L, "Midterm", "MIDTERM", "N5", 40, 20, 50, "ACTIVE", "", 10L);
+        Course course = Course.builder().id(10L).build();
+        Lesson first = createLesson(101L, course, "Bài 1", 1, "VIDEO", null);
+        Lesson second = createLesson(102L, course, "Bài 2", 2, "VIDEO", null);
+        when(examRepository.findById(808L)).thenReturn(Optional.of(exam));
+        when(courseRegistrationRepository.existsByUserIdAndCourseId(1L, 10L)).thenReturn(true);
+        when(lessonRepository.findByCourseIdOrderByOrderIndexAsc(10L)).thenReturn(List.of(first, second));
+        when(lessonProgressService.getCompletedLessonIds(1L, 10L)).thenReturn(Set.of(101L));
+
+        ExamPrerequisiteResult result = examService.checkExamPrerequisites(808L, 1L);
+
+        assertTrue(result.isUnlocked());
+        assertEquals(1, result.getTotalRequiredLessons());
+    }
+
+    @Test
+    @DisplayName("checkExamPrerequisites tìm khóa học qua lesson gắn với đề")
+    void checkExamPrerequisites_examLinkedThroughLesson_usesCourse() {
+        Exam exam = new Exam(809L, "Cột mốc", "MILESTONE", "N5", 40, 20, 50, "ACTIVE", "", null);
+        Course course = Course.builder().id(10L).build();
+        Lesson first = createLesson(101L, course, "Bài 1", 1, "VIDEO", null);
+        Lesson milestone = createLesson(102L, course, "Thi cột mốc", 2, "EXAM", 809L);
+        when(examRepository.findById(809L)).thenReturn(Optional.of(exam));
+        when(lessonRepository.findAll()).thenReturn(List.of(first, milestone));
+        when(lessonRepository.findByCourseIdOrderByOrderIndexAsc(10L)).thenReturn(List.of(first, milestone));
+        when(courseRegistrationRepository.existsByUserIdAndCourseId(1L, 10L)).thenReturn(true);
+        when(lessonProgressService.getCompletedLessonIds(1L, 10L)).thenReturn(Set.of(101L));
+
+        ExamPrerequisiteResult result = examService.checkExamPrerequisites(809L, 1L);
+
+        assertTrue(result.isUnlocked());
+        assertEquals(1, result.getTotalRequiredLessons());
+    }
+
     private Lesson createLesson(Long id, Course course, String title, int orderIndex, String type, Long examId) {
         Lesson l = Lesson.builder()
                 .course(course)
@@ -1570,6 +1719,25 @@ public class ExamServiceTest {
         assertTrue(result.isUnlocked());
         assertEquals(2, result.getTotalRequiredLessons());
         assertEquals(2, result.getCompletedRequiredLessons());
+    }
+
+    @Test
+    @DisplayName("Lọc đề thi khóa học trả rỗng khi thiếu courseId hoặc loại đề")
+    void getCourseExamsByType_missingFilter_returnsEmpty() {
+        assertTrue(examService.getCourseExamsByType(null, "MILESTONE").isEmpty());
+        assertTrue(examService.getCourseExamsByType(2L, null).isEmpty());
+        verifyNoInteractions(examRepository);
+    }
+
+    @Test
+    @DisplayName("Lọc đề thi khóa học dùng đúng courseId và loại đề")
+    void getCourseExamsByType_validFilter_queriesRepository() {
+        when(examRepository.findByCourseIdAndExamTypeIgnoreCase(2L, "MILESTONE"))
+                .thenReturn(List.of(mockMilestoneExam));
+
+        List<Exam> result = examService.getCourseExamsByType(2L, "MILESTONE");
+
+        assertEquals(List.of(mockMilestoneExam), result);
     }
 
     @Test
