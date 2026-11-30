@@ -14,18 +14,18 @@
         <!-- Page Header -->
         <div class="d-flex justify-content-between align-items-center mb-4">
             <div>
-                <h3 class="fw-bold mb-0" style="color: var(--navy-dark)">Chi tiết đơn hàng (Order Detail)</h3>
+                <h3 class="fw-bold mb-0" style="color: var(--navy-dark)">Chi tiết đơn hàng</h3>
                 <span class="text-muted small">Mã đơn: <strong th:text="${order.orderNumber}"></strong></span>
             </div>
             <div>
                 <span th:if="${order.orderStatus.name() == 'COMPLETED'}" class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill fw-semibold fs-6">
-                    <i class="bi bi-check-circle-fill me-1"></i> Completed
+                    <i class="bi bi-check-circle-fill me-1"></i> Hoàn thành
                 </span>
                 <span th:if="${order.orderStatus.name() == 'PROCESSING'}" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2 rounded-pill fw-semibold fs-6">
-                    <i class="bi bi-clock-history me-1"></i> Processing
+                    <i class="bi bi-clock-history me-1"></i> Đang xử lý
                 </span>
                 <span th:if="${order.orderStatus.name() == 'CANCELLED'}" class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill fw-semibold fs-6">
-                    <i class="bi bi-x-circle-fill me-1"></i> Cancelled
+                    <i class="bi bi-x-circle-fill me-1"></i> Đã hủy
                 </span>
             </div>
         </div>
@@ -35,33 +35,37 @@
             <div class="col-12">
                 <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
                     <h5 class="fw-bold mb-3 d-flex align-items-center" style="color: var(--navy-dark)">
-                        <i class="bi bi-info-circle me-2 text-primary"></i> Thông tin đơn hàng (Order Information)
+                        <i class="bi bi-info-circle me-2 text-primary"></i> Thông tin đơn hàng
                     </h5>
                     <div class="row g-3">
                         <div class="col-md-6 col-lg-3">
                             <div class="p-3 bg-light rounded-3">
-                                <span class="text-muted small d-block mb-1">Order No. :</span>
+                                <span class="text-muted small d-block mb-1">Mã đơn hàng:</span>
                                 <strong class="fs-6" style="color: var(--navy-dark)" th:text="${order.orderNumber}"></strong>
                             </div>
                         </div>
                         <div class="col-md-6 col-lg-3">
                             <div class="p-3 bg-light rounded-3">
+<<<<<<< HEAD
                                 <span class="text-muted small d-block mb-1">Ngày đăng ký :</span>
+=======
+                                <span class="text-muted small d-block mb-1">Ngày đặt hàng:</span>
+>>>>>>> 7b884a64481046fa67412256f13235e1fc01b927
                                 <strong class="fs-6" style="color: var(--text-main)" th:text="${order.orderDateFormatted}"></strong>
                             </div>
                         </div>
                         <div class="col-md-6 col-lg-3">
                             <div class="p-3 bg-light rounded-3">
-                                <span class="text-muted small d-block mb-1">Payment Method :</span>
+                                <span class="text-muted small d-block mb-1">Phương thức thanh toán:</span>
                                 <strong class="fs-6 text-primary" th:text="${order.paymentMethod}"></strong>
                             </div>
                         </div>
                         <div class="col-md-6 col-lg-3">
                             <div class="p-3 bg-light rounded-3">
-                                <span class="text-muted small d-block mb-1">Status :</span>
+                                <span class="text-muted small d-block mb-1">Trạng thái:</span>
                                 <strong class="fs-6"
                                         th:classappend="${order.orderStatus.name() == 'COMPLETED'} ? 'text-success' : (${order.orderStatus.name() == 'CANCELLED'} ? 'text-danger' : 'text-warning-emphasis')"
-                                        th:text="${order.statusEnglish}"></strong>
+                                        th:text="${order.statusVietnamese}"></strong>
                             </div>
                         </div>
                     </div>
@@ -73,17 +77,17 @@
                 <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
                     <div class="p-4 border-bottom">
                         <h5 class="fw-bold mb-0" style="color: var(--navy-dark)">
-                            <i class="bi bi-box-seam me-2 text-primary"></i> Danh sách mục đã đặt (Order Items)
+                            <i class="bi bi-box-seam me-2 text-primary"></i> Danh sách khóa học đã đặt
                         </h5>
                     </div>
                     <div class="table-responsive">
                         <table class="table align-middle mb-0">
                             <thead class="table-light text-secondary small text-uppercase fw-semibold" style="border-bottom: 2px solid var(--border-subtle);">
                                 <tr>
-                                    <th scope="col" class="ps-4 py-3">Item</th>
-                                    <th scope="col" class="py-3">Price</th>
-                                    <th scope="col" class="py-3 text-center">Quantity</th>
-                                    <th scope="col" class="text-end pe-4 py-3">Subtotal</th>
+                                    <th scope="col" class="ps-4 py-3">Khóa học</th>
+                                    <th scope="col" class="py-3">Đơn giá</th>
+                                    <th scope="col" class="py-3 text-center">Số lượng</th>
+                                    <th scope="col" class="text-end pe-4 py-3">Thành tiền</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -117,8 +121,8 @@
                     <!-- Bottom Summary Area -->
                     <div class="p-4 bg-light d-flex justify-content-end align-items-center border-top">
                         <div class="text-end">
-                            <span class="text-muted small d-block">Tổng giá trị đơn hàng (Total Amount)</span>
-                            <span class="fs-4 fw-bold" style="color: var(--sunset-coral);" th:text="'Total: ' + ${order.totalAmountFormatted}"></span>
+                            <span class="text-muted small d-block">Tổng giá trị đơn hàng</span>
+                            <span class="fs-4 fw-bold" style="color: var(--sunset-coral);" th:text="'Tổng cộng: ' + ${order.totalAmountFormatted}"></span>
                         </div>
                     </div>
                 </div>

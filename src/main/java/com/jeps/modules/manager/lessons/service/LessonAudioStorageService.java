@@ -13,6 +13,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * Lưu file âm thanh cho câu hỏi nghe của bài học.
+ */
 @Service
 public class LessonAudioStorageService {
     private static final long MAX_AUDIO_SIZE = 50L * 1024 * 1024;
@@ -23,10 +26,17 @@ public class LessonAudioStorageService {
 
     private final Path uploadDirectory;
 
+    /**
+     * Khởi tạo thư mục lưu file nghe: {upload-dir}/lessons/audio.
+     */
     public LessonAudioStorageService(@Value("${app.upload-dir:uploads}") String uploadDirectory) {
         this.uploadDirectory = Path.of(uploadDirectory).toAbsolutePath().normalize().resolve("lessons/audio").normalize();
     }
 
+    /**
+     * Xác định URL file nghe cho từng câu hỏi nghe: chế độ "file" thì lưu file tải lên và dùng URL nội bộ,
+     * chế độ "url" thì kiểm tra URL hợp lệ. URL cuối cùng được ghi đè lại vào params.
+     */
     public void applyQuestionAudioFiles(MultiValueMap<String, String> params, List<MultipartFile> files) throws IOException {
         List<String> urls = params.get("questionAudioUrl");
         List<String> modes = params.get("questionAudioMode");
@@ -51,10 +61,16 @@ public class LessonAudioStorageService {
         }
     }
 
+    /**
+     * Kiểm tra có file được tải lên không.
+     */
     private boolean hasFile(MultipartFile file) {
         return file != null && !file.isEmpty();
     }
 
+    /**
+     * Lưu file âm thanh với tên ngẫu nhiên (chỉ nhận MP3, WAV, OGG, M4A, AAC, WEBM) và trả về đường dẫn /uploads/lessons/audio/...
+     */
     private String store(MultipartFile file) throws IOException {
         String contentType = file.getContentType() == null ? "" : file.getContentType().trim().toLowerCase(Locale.ROOT);
         String extension = AUDIO_EXTENSIONS.get(contentType);

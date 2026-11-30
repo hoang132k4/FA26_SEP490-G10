@@ -69,7 +69,7 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
             items.add(RecommendedCourseItem.builder()
                     .course(c)
                     .matchPercentage(98)
-                    .matchReason("Phù hợp 100% với mục tiêu đỗ JLPT " + targetLevel + " trong lộ trình học tập của bạn.")
+                    .matchReason("Phù hợp 100% với mục tiêu đỗ JLPT " + targetLevel + " trong lịch trình học tập của bạn.")
                     .tag("Mục tiêu trọng tâm")
                     .isEnrolled(enrolled)
                     .build());

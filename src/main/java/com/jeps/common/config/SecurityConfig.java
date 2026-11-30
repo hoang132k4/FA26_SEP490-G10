@@ -126,8 +126,8 @@ public class SecurityConfig {
                                 "/order/**",
                                 "/exams/**",
                                 "/assessment/**",
-                                "/learning-path/**",
-                                "/learning-path",
+                                "/learning-schedule/**",
+                                "/learning-schedule",
                                 "/flashcards/**",
                                 "/quiz/**"
                         ).authenticated()

@@ -2976,3 +2976,50 @@ textarea.lesson-field {
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
+
+/* ==================== LESSON FORM VALIDATION ==================== */
+.lesson-field.is-invalid {
+  border-color: #dc3545 !important;
+  background-color: #fff5f5 !important;
+  box-shadow: 0 0 0 2px rgba(220, 53, 69, 0.25) !important;
+}
+
+.lesson-modal-alert, .lesson-client-alert {
+  border-left: 4px solid #dc3545;
+  background-color: #fff5f5;
+  color: #b02a37;
+  font-weight: 500;
+  border-radius: 6px;
+}
+
+/* ==================== HALF-STEP SPACING & OPACITY UTILITIES ====================
+ * Templates dùng các class kiểu Tailwind (py-1.5, px-2.5, gap-1.5, opacity-10...)
+ * mà Bootstrap 5 không có, nên trước đây chúng bị bỏ qua hoàn toàn.
+ * Bọc trong :where() (specificity 0) để class responsive của Bootstrap đi kèm
+ * (vd. "p-3.5 p-md-4") vẫn được ưu tiên ở breakpoint của nó.
+ */
+:where(.p-1\.5)  { padding: .375rem !important; }
+:where(.p-2\.5)  { padding: .75rem !important; }
+:where(.p-3\.5)  { padding: 1.25rem !important; }
+:where(.px-2\.5) { padding-left: .75rem !important; padding-right: .75rem !important; }
+:where(.px-3\.5) { padding-left: 1.25rem !important; padding-right: 1.25rem !important; }
+:where(.py-0\.5) { padding-top: .125rem !important; padding-bottom: .125rem !important; }
+:where(.py-1\.5) { padding-top: .375rem !important; padding-bottom: .375rem !important; }
+:where(.py-2\.5) { padding-top: .75rem !important; padding-bottom: .75rem !important; }
+:where(.pt-0\.5) { padding-top: .125rem !important; }
+:where(.mt-0\.5) { margin-top: .125rem !important; }
+:where(.mt-1\.5) { margin-top: .375rem !important; }
+:where(.mt-2\.5) { margin-top: .75rem !important; }
+:where(.mb-1\.5) { margin-bottom: .375rem !important; }
+:where(.mb-2\.5) { margin-bottom: .75rem !important; }
+:where(.my-2\.5) { margin-top: .75rem !important; margin-bottom: .75rem !important; }
+:where(.me-0\.5) { margin-right: .125rem !important; }
+:where(.me-1\.5) { margin-right: .375rem !important; }
+:where(.ms-0\.5) { margin-left: .125rem !important; }
+:where(.gap-1\.5) { gap: .375rem !important; }
+:where(.gap-2\.5) { gap: .75rem !important; }
+:where(.g-2\.5)  { --bs-gutter-x: .75rem; --bs-gutter-y: .75rem; }
+
+:where(.opacity-10) { opacity: .1 !important; }
+:where(.opacity-15) { opacity: .15 !important; }
+:where(.opacity-20) { opacity: .2 !important; }
