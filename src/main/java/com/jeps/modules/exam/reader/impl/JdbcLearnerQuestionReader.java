@@ -55,18 +55,24 @@ public class JdbcLearnerQuestionReader implements LearnerQuestionReader {
         if (examId == null) return new ArrayList<>();
 
         String sqlWithJunction = """
-            SELECT q.id AS q_id, q.category, q.content, q.audio_url, eq.points, q.explanation, eq.order_index, eq.section,
+            SELECT q.id AS q_id, q.category, q.content, q.audio_url,
+                   parent.content AS passage_content,
+                   eq.points, q.explanation, eq.order_index, eq.section,
                    q.options AS options_json, q.answer_key AS answer_key_json
             FROM exam_questions eq
             JOIN questions q ON q.id = eq.question_id
+            LEFT JOIN questions parent ON parent.id = q.parent_id
             WHERE eq.exam_id = ?
             ORDER BY eq.order_index ASC, q.id ASC
             """;
 
         String fallbackSql = """
-            SELECT q.id AS q_id, q.category, q.content, q.audio_url, q.points, q.explanation, q.order_index, NULL AS section,
+            SELECT q.id AS q_id, q.category, q.content, q.audio_url,
+                   parent.content AS passage_content,
+                   q.points, q.explanation, q.order_index, NULL AS section,
                    q.options AS options_json, q.answer_key AS answer_key_json
             FROM questions q
+            LEFT JOIN questions parent ON parent.id = q.parent_id
             WHERE q.exam_id = ?
             ORDER BY q.order_index ASC, q.id ASC
             """;
@@ -124,6 +130,7 @@ public class JdbcLearnerQuestionReader implements LearnerQuestionReader {
                                 .skillGroup(skillGroup)
                                 .skillGroupLabel(resolveSkillGroupLabel(skillGroup))
                                 .content(rs.getString("content"))
+                                .passageContent(rs.getString("passage_content"))
                                 .audioUrl(audio)
                                 .explanation(forEvaluation ? rs.getString("explanation") : null)
                                 .orderIndex(rs.getObject("order_index") != null ? rs.getInt("order_index") : null)

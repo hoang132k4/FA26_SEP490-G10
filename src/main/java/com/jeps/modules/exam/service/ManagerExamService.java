@@ -112,17 +112,20 @@ public class ManagerExamService {
         validateSectionCounts(form);
         validatePublishReady(examId, form);
         Exam exam = findById(examId);
+        if ("PUBLISHED".equals(exam.getStatus()) || "ACTIVE".equals(exam.getStatus())) {
+            throw new IllegalArgumentException(lockedEditMessage(exam.getStatus()));
+        }
         boolean levelChanged = !form.getJlptLevel().equals(exam.getJlptLevel());
         if (levelChanged && examQuestionRepository.countByExamId(examId) > 0) {
             throw new IllegalArgumentException("Không thể đổi cấp độ khi đề thi đã có câu hỏi. Hãy gỡ hết câu hỏi trước.");
         }
-        // Duration always follows the level's configured structure; course exams keep their 100-point scale.
+        // Keep an exam's stored duration unless its level changes or no duration has been set.
         JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
         boolean isMilestone = "MILESTONE".equalsIgnoreCase(form.getExamType())
                 || "MIDTERM".equalsIgnoreCase(form.getExamType())
                 || "FINAL".equalsIgnoreCase(form.getExamType());
         boolean isPlacement = "PLACEMENT_TEST".equalsIgnoreCase(form.getExamType());
-        exam.setDurationMinutes(jlpt.durationMinutes());
+        if (levelChanged || exam.getDurationMinutes() == null) exam.setDurationMinutes(jlpt.durationMinutes());
         if (isMilestone || isPlacement) {
             if (exam.getTotalPoints() == null || exam.getTotalPoints() == JlptExamStructure.TOTAL_SCORE) {
                 exam.setTotalPoints(100);
@@ -539,7 +542,7 @@ public class ManagerExamService {
         Map<String, List<Long>> bySection = new LinkedHashMap<>();
         for (QuestionImportService.ImportedRow row : rows) {
             Question question = row.question();
-            if ("PASSAGE".equals(question.getQuestionType()) || question.getParentId() != null) continue;
+            if ("PASSAGE".equals(question.getQuestionType())) continue;
             String section = row.values().getOrDefault("section", "").trim().toUpperCase(Locale.ROOT);
             if (section.isEmpty()) section = sectionOf(question.getSkillType());
             if (!SECTIONS.contains(section)) {
@@ -696,4 +699,10 @@ public class ManagerExamService {
     }
 
     public record ManagerExamOptions(List<String> examTypes, List<String> jlptLevels, List<String> statuses) {}
+
+    public static String lockedEditMessage(String status) {
+        return "PUBLISHED".equals(status)
+                ? "Đề thi đã được công bố nên không thể lưu thay đổi."
+                : "Đề thi đang hoạt động nên không thể lưu thay đổi.";
+    }
 }

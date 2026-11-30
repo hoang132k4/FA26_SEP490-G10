@@ -67,7 +67,9 @@ public class ManagerExamController {
     @GetMapping("/{examId}/edit")
     public String editPage(@PathVariable long examId, Model model, RedirectAttributes redirectAttributes) {
         try {
-            return formPage(managerExamService.toForm(managerExamService.findById(examId)), model, examId);
+            var exam = managerExamService.findById(examId);
+            model.addAttribute("storedDurationMinutes", exam.getDurationMinutes());
+            return formPage(managerExamService.toForm(exam), model, examId);
         } catch (IllegalArgumentException exception) {
             redirectAttributes.addFlashAttribute("examError", exception.getMessage());
             return "redirect:/manager/exams";
@@ -271,6 +273,14 @@ public class ManagerExamController {
         model.addAttribute("jlptStructures", JlptExamStructure.all());
         model.addAttribute("isEdit", examId != null);
         if (examId != null) {
+            var exam = managerExamService.findById(examId);
+            if (!model.containsAttribute("storedDurationMinutes")) {
+                model.addAttribute("storedDurationMinutes", exam == null ? null : exam.getDurationMinutes());
+            }
+            boolean examLocked = exam != null
+                    && ("PUBLISHED".equals(exam.getStatus()) || "ACTIVE".equals(exam.getStatus()));
+            model.addAttribute("examLocked", examLocked);
+            if (examLocked) model.addAttribute("examLockedMessage", ManagerExamService.lockedEditMessage(exam.getStatus()));
             model.addAttribute("sectionProgress", managerExamService.sectionProgress(examId));
         }
         return "pages/manager/exam/form";

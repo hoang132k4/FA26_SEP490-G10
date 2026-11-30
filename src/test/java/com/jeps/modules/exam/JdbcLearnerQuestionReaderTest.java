@@ -6,6 +6,9 @@ import com.jeps.modules.exam.reader.impl.JdbcLearnerQuestionReader;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -17,6 +20,7 @@ import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -113,6 +117,51 @@ public class JdbcLearnerQuestionReaderTest {
     }
 
     // ── resolveSkillGroup (tested indirectly via returned DTO skillGroup) ──
+
+    @ParameterizedTest(name = "{0}: category={1}, section={3} => {4}")
+    @MethodSource("skillGroupRows")
+    @DisplayName("Phân loại kỹ năng từ hàng câu hỏi JDBC theo ưu tiên audio, category, section")
+    void mapsSkillGroupFromDatabaseRow(String scenario, String category, String audio, String section,
+                                         String expectedGroup) throws Exception {
+        ResultSet row = mock(ResultSet.class);
+        when(row.next()).thenReturn(true, false);
+        when(row.getLong("q_id")).thenReturn(101L);
+        when(row.getString("category")).thenReturn(category);
+        when(row.getString("audio_url")).thenReturn(audio);
+        when(row.getString("section")).thenReturn(section);
+        when(row.getString("options_json")).thenReturn("[{\"key\":\"A\",\"text\":\"Đáp án\"}]");
+        when(jdbcTemplate.query(anyString(), any(ResultSetExtractor.class), eq(1L))).thenAnswer(invocation -> {
+            ResultSetExtractor<List<QuestionDto>> extractor = invocation.getArgument(1);
+            return extractor.extractData(row);
+        });
+
+        List<QuestionDto> questions = questionReader.findQuestionsForTaking(1L);
+
+        assertEquals(1, questions.size(), scenario);
+        assertEquals(expectedGroup, questions.get(0).getSkillGroup(), scenario);
+        assertEquals(1, questions.get(0).getOptions().size(), scenario);
+    }
+
+    private static Stream<Arguments> skillGroupRows() {
+        return Stream.of(
+                Arguments.of("audio ưu tiên hơn danh mục", "Đọc hiểu", "audio.mp3", "READING", "LISTENING"),
+                Arguments.of("danh mục nghe", "Nghe hiểu", null, null, "LISTENING"),
+                Arguments.of("danh mục Choukai", "Choukai", null, null, "LISTENING"),
+                Arguments.of("danh mục Listening", "Listening", null, null, "LISTENING"),
+                Arguments.of("danh mục đọc", "Đọc hiểu", null, null, "READING"),
+                Arguments.of("danh mục Dokkai", "Dokkai", null, null, "READING"),
+                Arguments.of("danh mục Reading", "Reading", null, null, "READING"),
+                Arguments.of("danh mục thông báo", "Thông báo", null, null, "READING"),
+                Arguments.of("danh mục từ vựng", "Từ vựng", null, null, "VOCAB_GRAMMAR"),
+                Arguments.of("danh mục Bunpou", "Bunpou", null, null, "VOCAB_GRAMMAR"),
+                Arguments.of("danh mục Kanji", "Kanji", null, null, "VOCAB_GRAMMAR"),
+                Arguments.of("danh mục kính ngữ", "Kính ngữ", null, null, "VOCAB_GRAMMAR"),
+                Arguments.of("section đọc", "Khác", null, "READING", "READING"),
+                Arguments.of("section nghe", "Khác", null, "LISTENING", "LISTENING"),
+                Arguments.of("section mặc định", "Khác", null, "OTHER", "VOCAB_GRAMMAR"),
+                Arguments.of("không có metadata", null, null, null, "VOCAB_GRAMMAR")
+        );
+    }
 
     @Test
     @DisplayName("resolveSkillGroup - audioUrl present → LISTENING")

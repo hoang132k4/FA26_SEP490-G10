@@ -6,6 +6,7 @@ import com.jeps.modules.exam.dto.ExamCardDto;
 import com.jeps.modules.exam.dto.ExamHistoryDto;
 import com.jeps.modules.exam.dto.ExamResultResponse;
 import com.jeps.modules.exam.dto.ExamTakeResponse;
+import com.jeps.modules.exam.repository.ExamRepository;
 import com.jeps.modules.exam.service.ExamService;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
@@ -17,6 +18,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
@@ -31,6 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(ExamController.class)
 @AutoConfigureMockMvc
+@ActiveProfiles("test")
 @DisplayName("Integration Test: Exam & Placement Screens (Screens 4, 8, 9, 10, 11, 12, 17, 18)")
 class LearnerExamPlacementIntegrationTest {
 
@@ -39,6 +42,9 @@ class LearnerExamPlacementIntegrationTest {
 
     @MockBean
     private ExamService examService;
+
+    @MockBean
+    private ExamRepository examRepository;
 
     @MockBean
     private CurrentUserSession currentUserSession;
