@@ -15,6 +15,7 @@ import com.jeps.modules.question.dto.QuestionImportException;
 import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.repository.QuestionRepository;
 import com.jeps.modules.question.service.QuestionImportService;
+import com.jeps.modules.question.service.QuestionAudioDatabaseService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.hibernate.Session;
@@ -64,6 +65,7 @@ class ManagerExamServiceTest {
     @Mock private QuestionRepository questionRepository;
     @Mock private EntityManager entityManager;
     @Mock private QuestionImportService questionImportService;
+    @Mock private QuestionAudioDatabaseService audioDatabaseService;
 
     @InjectMocks
     private ManagerExamService service;

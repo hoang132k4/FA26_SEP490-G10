@@ -7,6 +7,7 @@ import com.jeps.modules.exam.dto.GeneratePreview;
 import com.jeps.modules.exam.dto.ManagerExamForm;
 import com.jeps.modules.exam.service.JlptExamStructure;
 import com.jeps.modules.exam.service.ManagerExamService;
+import com.jeps.modules.exam.service.ExamImportArchive;
 import com.jeps.modules.question.controller.ManagerQuestionController;
 import com.jeps.modules.question.dto.QuestionImportException;
 import jakarta.validation.Valid;
@@ -24,6 +25,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import jakarta.servlet.http.HttpSession;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 @Controller
 @RequestMapping("/manager/exams")
@@ -252,9 +254,19 @@ public class ManagerExamController {
 
     @PostMapping("/{examId}/import")
     public String importQuestions(@PathVariable long examId, @RequestParam("file") MultipartFile file,
+                                  @RequestParam(value = "audioFiles", required = false) List<MultipartFile> audioFiles,
                                   RedirectAttributes redirectAttributes) {
         try {
-            int count = managerExamService.importQuestions(examId, file);
+            String filename = file.getOriginalFilename();
+            int count;
+            if (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+                var archive = ExamImportArchive.read(file);
+                count = managerExamService.importQuestions(examId, archive.workbook(), archive.audioFiles());
+            } else if (audioFiles == null || audioFiles.stream().allMatch(audio -> audio == null || audio.isEmpty())) {
+                count = managerExamService.importQuestions(examId, file);
+            } else {
+                count = managerExamService.importQuestions(examId, file, audioFiles);
+            }
             redirectAttributes.addFlashAttribute("examSuccess", "Đã import và gắn " + count + " câu hỏi vào đề thi.");
         } catch (QuestionImportException exception) {
             redirectAttributes.addFlashAttribute("examError", "Import thất bại, chưa có dữ liệu nào được lưu. Sửa các lỗi sau rồi thử lại:");
