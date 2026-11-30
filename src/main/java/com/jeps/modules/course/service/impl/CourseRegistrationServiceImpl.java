@@ -143,11 +143,8 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
         CourseRegistration saved = registrationRepository.save(registration);
         incrementEnrollmentCount(registration.getCourse());
         onRegistrationActivated(registration.getUser(), registration.getCourse());
-<<<<<<< HEAD
         orderService.createForRegistration(saved);
-=======
         createOrderForRegistration(registration.getUser(), registration.getCourse(), paidAmount.doubleValue(), paymentMethod);
->>>>>>> 7b884a64481046fa67412256f13235e1fc01b927
         return saved;
     }
 
@@ -222,11 +219,8 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
         if (CourseRegistration.STATUS_ACTIVE.equals(status)) {
             incrementEnrollmentCount(course);
             onRegistrationActivated(user, course);
-<<<<<<< HEAD
             orderService.createForRegistration(saved);
-=======
             createOrderForRegistration(user, course, paidAmount, paymentMethod);
->>>>>>> 7b884a64481046fa67412256f13235e1fc01b927
         }
         return saved;
     }

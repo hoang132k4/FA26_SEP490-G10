@@ -42,7 +42,6 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
-<<<<<<< HEAD
     public void createForRegistration(CourseRegistration registration) {
         if (registration == null || registration.getId() == null
                 || registration.getUser() == null || registration.getCourse() == null) {
@@ -83,8 +82,6 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional(readOnly = true)
-=======
->>>>>>> 7b884a64481046fa67412256f13235e1fc01b927
     public List<OrderHistoryItemResponse> getOrderHistory(String userIdentifier, String statusFilter) {
         User user = findUserByIdentifier(userIdentifier);
         syncOrdersFromRegistrations(user);
