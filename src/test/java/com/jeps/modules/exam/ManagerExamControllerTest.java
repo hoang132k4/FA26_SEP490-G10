@@ -151,6 +151,21 @@ class ManagerExamControllerTest {
     }
 
     @Test
+    void editPage_showsStoredDurationInsteadOfJlptDefault() throws Exception {
+        exam.setDurationMinutes(45);
+        ManagerExamForm form = validForm();
+        form.setExamId(EXAM_ID);
+        when(managerExamService.findById(EXAM_ID)).thenReturn(exam);
+        when(managerExamService.toForm(exam)).thenReturn(form);
+
+        mockMvc.perform(get("/manager/exams/1/edit"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("storedDurationMinutes", 45))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"duration\">45</span>")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("var storedDuration = 45;")));
+    }
+
+    @Test
     void editPage_notFound_redirectsWithError() throws Exception {
         when(managerExamService.findById(999L)).thenThrow(new IllegalArgumentException("Không tìm thấy đề thi."));
 
