@@ -64,7 +64,8 @@
                     <div class="d-flex align-items-center text-warning small fw-bold">
                         <i class="bi bi-star-fill me-1"></i>
                         <span class="text-dark me-1" th:text="${course.rating != null ? course.rating : '4.9'}">4.9</span>
-                        <span class="text-muted fw-normal" style="font-size: 0.78rem;">(120+ học viên)</span>
+                        <span class="text-muted fw-normal" style="font-size: 0.78rem;"
+                              th:text="'(' + ${course.enrollmentCount != null ? course.enrollmentCount : 0} + ' lượt đăng ký)'">(0 lượt đăng ký)</span>
                     </div>
                     <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1 small" style="font-size: 0.72rem; font-weight: 600;">
                         JLPT Chuẩn format

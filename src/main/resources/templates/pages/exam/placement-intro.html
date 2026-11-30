@@ -16,7 +16,7 @@
                     <h1 class="fw-bold mb-3 text-white display-6">Bài kiểm tra Đánh giá Năng lực Đầu vào</h1>
                     <p class="text-white-50 mb-4" style="max-width: 680px; font-size: 1.05rem; line-height: 1.6;">
                         Xác định chính xác trình độ tiếng Nhật hiện tại của bạn theo chuẩn khung JLPT (N5 &ndash; N3).
-                        Dữ liệu làm bài được chuyển tới trợ lý AI để phân tích điểm mạnh, điểm yếu và xây dựng lộ trình học tập cá nhân hóa phù hợp nhất.
+                        Dữ liệu làm bài được chuyển tới trợ lý AI để phân tích điểm mạnh, điểm yếu và xây dựng lịch trình học tập cá nhân hóa phù hợp nhất.
                     </p>
                     <div class="d-flex flex-wrap gap-3">
                         <span class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 rounded-pill px-3 py-2">
@@ -208,7 +208,7 @@
                             th:text="${exam.examTitle}">Bài kiểm tra đánh giá năng lực tiếng Nhật đầu vào</h3>
                         <p class="text-muted small mb-3" style="max-width: 650px;"
                            id="cardExamDesc"
-                           th:text="${exam.description}">Đánh giá toàn diện kiến thức nhằm giúp AI xây dựng lộ trình học tập và đề xuất khóa học phù hợp nhất.</p>
+                           th:text="${exam.description}">Đánh giá toàn diện kiến thức nhằm giúp AI xây dựng lịch trình học tập và đề xuất khóa học phù hợp nhất.</p>
 
                         <div class="d-flex flex-wrap gap-4 text-muted small">
                             <div><i class="bi bi-clock me-1 text-primary"></i> Thời lượng: <strong class="text-dark" id="cardDurationText" th:text="${exam.durationMinutes} + ' phút'"></strong></div>

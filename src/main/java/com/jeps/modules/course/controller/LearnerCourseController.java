@@ -48,7 +48,7 @@ public class LearnerCourseController {
     private final CourseRegistrationRepository courseRegistrationRepository;
     private final StudyMaterialService studyMaterialService;
     private final FlashcardRepository flashcardRepository;
-    private final com.jeps.modules.learningpath.service.LessonProgressService lessonProgressService;
+    private final com.jeps.modules.learningschedule.service.LessonProgressService lessonProgressService;
     private final com.jeps.modules.exam.service.ExamService examService;
     private final LessonDetailService lessonDetailService;
 
@@ -455,7 +455,7 @@ public class LearnerCourseController {
             }
         }
 
-        // Record granular lesson completion in Learning Path & synchronize course
+        // Record granular lesson completion in Learning Schedule & synchronize course
         // registration progress
         try {
             if (!lessonProgressService.markLessonCompleted(learner.getId(), course.getId(), lesson.getId())) {

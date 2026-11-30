@@ -2,8 +2,10 @@ package com.jeps.modules.manager.flashcards.controller;
 
 import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardForm;
+import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetCardForm;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetForm;
 import com.jeps.modules.manager.flashcards.model.ManagerFlashcard;
+import com.jeps.modules.manager.flashcards.model.ManagerFlashcardDeck;
 import com.jeps.modules.manager.flashcards.service.ManagerFlashcardService;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.security.Principal;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,8 +64,31 @@ public class ManagerFlashcardController {
     @GetMapping("/new")
     public String newFlashcardSet(Model model) {
         model.addAttribute("flashcardSetForm", new ManagerFlashcardSetForm());
+        model.addAttribute("editMode", false);
         loadLessons(model);
         return "pages/manager/flashcard/manager-flashcard-create";
+    }
+
+    @GetMapping("/sets/{representativeId}/edit")
+    public String editFlashcardSet(@PathVariable long representativeId, Model model,
+                                   RedirectAttributes redirectAttributes) {
+        try {
+            List<ManagerFlashcard> cards = flashcardService.findFlashcardSet(representativeId);
+            if (cards.isEmpty()) {
+                redirectAttributes.addFlashAttribute("flashcardError", "Không tìm thấy bộ thẻ cần cập nhật.");
+                return "redirect:/manager/flashcards";
+            }
+            model.addAttribute("flashcardSetForm", toSetForm(cards));
+            model.addAttribute("editMode", true);
+            model.addAttribute("representativeId", representativeId);
+            loadLessons(model);
+            return "pages/manager/flashcard/manager-flashcard-create";
+        } catch (DataAccessException | TransactionException exception) {
+            log.error("Could not load flashcard set {}", representativeId, exception);
+            redirectAttributes.addFlashAttribute("flashcardError",
+                    "Không thể đọc bộ thẻ từ database. Chi tiết lỗi đã được ghi vào log ứng dụng.");
+            return "redirect:/manager/flashcards";
+        }
     }
 
     @PostMapping("/sets")
@@ -92,6 +118,39 @@ public class ManagerFlashcardController {
             log.error("Could not create flashcard set '{}'", form.getDeckName(), exception);
             bindingResult.reject("flashcard.database",
                     "Không thể lưu bộ thẻ vào database. Chi tiết lỗi đã được ghi vào log ứng dụng.");
+            loadLessons(model);
+            return "pages/manager/flashcard/manager-flashcard-create";
+        }
+    }
+
+    @PostMapping("/sets/{representativeId}")
+    public String updateFlashcardSet(@PathVariable long representativeId,
+                                     @Valid @ModelAttribute("flashcardSetForm") ManagerFlashcardSetForm form,
+                                     BindingResult bindingResult, Model model,
+                                     RedirectAttributes redirectAttributes) {
+        if (bindingResult.hasErrors()) {
+            model.addAttribute("editMode", true);
+            model.addAttribute("representativeId", representativeId);
+            loadLessons(model);
+            return "pages/manager/flashcard/manager-flashcard-create";
+        }
+        try {
+            int cardCount = flashcardService.updateFlashcardSet(representativeId, form);
+            redirectAttributes.addFlashAttribute("flashcardSuccess",
+                    "Đã cập nhật bộ thẻ “" + form.getDeckName().trim() + "” gồm " + cardCount + " flashcard.");
+            return "redirect:/manager/flashcards";
+        } catch (IllegalArgumentException exception) {
+            reject(bindingResult, exception, "Thông tin bộ thẻ không hợp lệ.");
+            model.addAttribute("editMode", true);
+            model.addAttribute("representativeId", representativeId);
+            loadLessons(model);
+            return "pages/manager/flashcard/manager-flashcard-create";
+        } catch (DataAccessException | TransactionException exception) {
+            log.error("Could not update flashcard set {}", representativeId, exception);
+            bindingResult.reject("flashcard.database",
+                    "Không thể lưu thay đổi của bộ thẻ vào database. Chi tiết lỗi đã được ghi vào log ứng dụng.");
+            model.addAttribute("editMode", true);
+            model.addAttribute("representativeId", representativeId);
             loadLessons(model);
             return "pages/manager/flashcard/manager-flashcard-create";
         }
@@ -150,13 +209,17 @@ public class ManagerFlashcardController {
 
     private void loadFlashcards(Model model) {
         try {
-            List<ManagerFlashcard> flashcards = flashcardService.findFlashcards();
-            model.addAttribute("flashcards", flashcards);
-            model.addAttribute("flashcardCount", flashcards.size());
+            List<ManagerFlashcardDeck> flashcardSets = flashcardService.findFlashcardDecks();
+            model.addAttribute("flashcardSets", flashcardSets);
+            model.addAttribute("flashcardSetCount", flashcardSets.size());
+            model.addAttribute("flashcardCount", flashcardSets.stream()
+                    .mapToInt(ManagerFlashcardDeck::cardCount)
+                    .sum());
             model.addAttribute("flashcardListAvailable", true);
         } catch (DataAccessException | TransactionException exception) {
             log.error("Could not read rows from Supabase table 'flashcards'", exception);
-            model.addAttribute("flashcards", List.of());
+            model.addAttribute("flashcardSets", List.of());
+            model.addAttribute("flashcardSetCount", null);
             model.addAttribute("flashcardCount", null);
             model.addAttribute("flashcardListAvailable", false);
             model.addAttribute("flashcardError",
@@ -200,6 +263,28 @@ public class ManagerFlashcardController {
         form.setReviewStatus(flashcard.getReviewStatus());
         form.setCustomDeckName(flashcard.getCustomDeckName());
         form.setCustom(flashcard.isCustom());
+        return form;
+    }
+
+    private ManagerFlashcardSetForm toSetForm(List<ManagerFlashcard> cards) {
+        ManagerFlashcard first = cards.get(0);
+        ManagerFlashcardSetForm form = new ManagerFlashcardSetForm();
+        form.setDeckName(first.getCustomDeckName() == null || first.getCustomDeckName().isBlank()
+                ? "Bộ thẻ bài học #" + first.getLessonId()
+                : first.getCustomDeckName());
+        form.setLessonId(first.getLessonId());
+        form.setJlptLevel(first.getJlptLevel());
+        List<ManagerFlashcardSetCardForm> cardForms = new ArrayList<>();
+        for (ManagerFlashcard card : cards) {
+            ManagerFlashcardSetCardForm cardForm = new ManagerFlashcardSetCardForm();
+            cardForm.setFlashcardId(card.getFlashcardId());
+            cardForm.setVocabulary(card.getVocabulary());
+            cardForm.setReading(card.getReading());
+            cardForm.setMeaning(card.getMeaning());
+            cardForm.setExampleSentence(card.getExampleSentence());
+            cardForms.add(cardForm);
+        }
+        form.setCards(cardForms);
         return form;
     }
 

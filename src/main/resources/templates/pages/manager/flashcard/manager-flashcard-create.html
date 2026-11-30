@@ -1,22 +1,28 @@
 <div th:replace="~{layouts/manager-layout :: html(
-    pageTitle='Tạo bộ Flashcard - Manager',
+    pageTitle=${editMode} ? 'Chỉnh sửa bộ Flashcard - Manager' : 'Tạo bộ Flashcard - Manager',
     activeMenu='manager-flashcards',
     content=~{::#mainContent}
 )}">
     <div id="mainContent">
-        <form method="post" th:action="@{/manager/flashcards/sets}" th:object="${flashcardSetForm}" id="flashcardSetForm">
+        <form method="post"
+              th:action="${editMode} ? @{/manager/flashcards/sets/{id}(id=${representativeId})} : @{/manager/flashcards/sets}"
+              th:object="${flashcardSetForm}" id="flashcardSetForm">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                 <div>
                     <a class="text-decoration-none small" th:href="@{/manager/flashcards}">
                         <i class="bi bi-arrow-left me-1"></i>Quay lại danh sách
                     </a>
-                    <h1 class="h3 fw-bold mt-2 mb-1" style="color:var(--navy-dark);">Tạo bộ Flashcard</h1>
-                    <p class="mb-0 text-muted">Tạo bộ thẻ theo cách học thuật ngữ và định nghĩa như Quizlet.</p>
+                    <h1 class="h3 fw-bold mt-2 mb-1" style="color:var(--navy-dark);"
+                        th:text="${editMode} ? 'Chỉnh sửa bộ Flashcard' : 'Tạo bộ Flashcard'">Tạo bộ Flashcard</h1>
+                    <p class="mb-0 text-muted"
+                       th:text="${editMode} ? 'Quản lý các thẻ trong bộ: thêm, sửa hoặc bỏ thẻ.' : 'Tạo bộ thẻ theo cách học thuật ngữ và định nghĩa như Quizlet.'">
+                        Tạo bộ thẻ theo cách học thuật ngữ và định nghĩa như Quizlet.
+                    </p>
                 </div>
                 <div class="d-flex gap-2">
                     <a class="btn btn-outline-secondary" th:href="@{/manager/flashcards}">Huỷ</a>
                     <button class="btn btn-primary px-4" type="submit">
-                        <i class="bi bi-check2 me-1"></i>Tạo bộ thẻ
+                        <i class="bi bi-check2 me-1"></i><span th:text="${editMode} ? 'Lưu bộ thẻ' : 'Tạo bộ thẻ'">Tạo bộ thẻ</span>
                     </button>
                 </div>
             </div>
@@ -115,6 +121,7 @@
                         </button>
                     </div>
                     <div class="p-4">
+                        <input type="hidden" th:field="*{cards[__${state.index}__].flashcardId}">
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold">Thuật ngữ <span class="text-danger">*</span></label>
@@ -157,6 +164,7 @@
                     </button>
                 </div>
                 <div class="p-4">
+                    <input type="hidden" name="cards[__INDEX__].flashcardId" value="">
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Thuật ngữ <span class="text-danger">*</span></label>

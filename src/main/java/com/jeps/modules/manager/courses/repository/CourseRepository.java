@@ -16,6 +16,10 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Set;
 
+/**
+ * Đọc/ghi bảng courses cho trang quản lý. Bảng có thể có nhiều tên cột khác nhau cho cùng một dữ liệu
+ * (ví dụ title/course_title), nên câu SQL được dựng theo các cột thực sự tồn tại.
+ */
 @Repository("managerCourseRepository")
 public class CourseRepository {
 
@@ -27,21 +31,33 @@ public class CourseRepository {
             nullableDouble(rs.getObject("course_discount_price")), nullableInteger(rs.getObject("course_duration_minutes")),
             rs.getString("course_skills"), nullableBoolean(rs.getObject("course_featured")));
 
+    /**
+     * Khởi tạo repository với JdbcTemplate.
+     */
     public CourseRepository(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    /**
+     * Lấy tất cả khóa học, sắp theo cấp độ JLPT giảm dần.
+     */
     public List<CourseOption> findAll() {
         Set<String> columns = allCourseColumns();
         String levelCol = columns.contains("level") ? "c.level" : (columns.contains("jlpt_level") ? "c.jlpt_level" : "c.course_id");
         return jdbcTemplate.query(courseSelect(columns) + " ORDER BY " + levelCol + " DESC, c.course_id", courseRowMapper);
     }
 
+    /**
+     * Lấy một khóa học theo ID.
+     */
     public Optional<CourseOption> findById(long courseId) {
         return jdbcTemplate.query(courseSelect(allCourseColumns()) + " WHERE c.course_id = ?", courseRowMapper, courseId)
                 .stream().findFirst();
     }
 
+    /**
+     * Dựng câu SELECT khóa học theo các cột đang có, kèm tổng thời lượng và số bài học.
+     */
     private String courseSelect(Set<String> columns) {
         return "SELECT c.course_id, " + optionalColumn(columns, "course_code", "code", "course_code") + ", "
                 + optionalColumn(columns, "course_title", "title", "course_title") + ", "
@@ -59,6 +75,9 @@ public class CourseRepository {
                 + "FROM courses c";
     }
 
+    /**
+     * Chọn cột đầu tiên tồn tại trong danh sách ứng viên và đặt alias; không có thì trả về NULL.
+     */
     private String optionalColumn(Set<String> columns, String alias, String... candidates) {
         for (String candidate : candidates) {
             if (columns.contains(candidate)) return "c." + candidate + " AS " + alias;
@@ -66,6 +85,9 @@ public class CourseRepository {
         return "NULL AS " + alias;
     }
 
+    /**
+     * Lấy tên tất cả các cột của bảng courses từ metadata.
+     */
     private Set<String> allCourseColumns() {
         return jdbcTemplate.execute((ConnectionCallback<Set<String>>) connection -> {
             Set<String> columns = new java.util.HashSet<>();
@@ -76,25 +98,40 @@ public class CourseRepository {
         });
     }
 
+    /**
+     * Đổi giá trị số sang Double, không phải số thì trả về null.
+     */
     private static Double nullableDouble(Object value) {
         return value instanceof Number number ? number.doubleValue() : null;
     }
 
+    /**
+     * Đổi giá trị số sang Integer, không phải số thì trả về null.
+     */
     private static Integer nullableInteger(Object value) {
         return value instanceof Number number ? number.intValue() : null;
     }
 
+    /**
+     * Đổi giá trị sang Boolean (hỗ trợ kiểu boolean, số và chuỗi).
+     */
     private static Boolean nullableBoolean(Object value) {
         if (value instanceof Boolean booleanValue) return booleanValue;
         if (value instanceof Number number) return number.intValue() != 0;
         return value == null ? null : Boolean.parseBoolean(value.toString());
     }
 
+    /**
+     * Lấy trạng thái hiện tại của khóa học.
+     */
     public Optional<String> findStatusById(long courseId) {
         return jdbcTemplate.query("SELECT status FROM courses WHERE course_id = ?",
                 (rs, row) -> rs.getString("status"), courseId).stream().findFirst();
     }
 
+    /**
+     * Cập nhật trạng thái khóa học; lần đầu xuất bản thì ghi published_date. Trả về số dòng được cập nhật.
+     */
     public int transitionStatus(long courseId, String status) {
         List<String> columns = jdbcTemplate.execute((ConnectionCallback<List<String>>) connection ->
                 matchingColumns(connection.getMetaData().getColumns(null, null, "courses", null)));
@@ -115,7 +152,9 @@ public class CourseRepository {
         return jdbcTemplate.update("UPDATE courses SET status = ?" + updatedAtAssignment + " WHERE course_id = ?", status, courseId);
     }
 
-    /** Returns every persisted course column for the manager detail view. */
+    /**
+     * Lấy toàn bộ các cột của khóa học cho trang chi tiết, số học viên được đếm trực tiếp từ bảng đăng ký.
+     */
     public Optional<Map<String, Object>> findDetailsById(long courseId) {
         return jdbcTemplate.queryForList("SELECT * FROM courses WHERE course_id = ?", courseId)
                 .stream().findFirst()
@@ -132,14 +171,23 @@ public class CourseRepository {
                 });
     }
 
+    /**
+     * Kiểm tra mã khóa học đã tồn tại chưa (không phân biệt hoa thường).
+     */
     public boolean existsByCode(String code, Long excludedCourseId) {
         return existsByValue(code, excludedCourseId, "code", "course_code");
     }
 
+    /**
+     * Kiểm tra tên khóa học đã tồn tại chưa (không phân biệt hoa thường).
+     */
     public boolean existsByTitle(String title, Long excludedCourseId) {
         return existsByValue(title, excludedCourseId, "course_title", "title");
     }
 
+    /**
+     * Đếm khóa học có giá trị trùng ở cột đầu tiên tồn tại trong danh sách ứng viên.
+     */
     private boolean existsByValue(String value, Long excludedCourseId, String... candidates) {
         Set<String> columns = allCourseColumns();
         String column = java.util.Arrays.stream(candidates).filter(columns::contains).findFirst().orElse(null);
@@ -152,6 +200,9 @@ public class CourseRepository {
         return matches != null && matches > 0;
     }
 
+    /**
+     * Thêm khóa học mới vào các cột đang có của bảng courses và trả về ID vừa tạo.
+     */
     public long insert(String title, String code, String level, String status, Double price, Double discountPrice,
                        String shortDescription, String description, String thumbnailUrl, String objectives,
                        String prerequisites, String targetAudience) {
@@ -183,6 +234,9 @@ public class CourseRepository {
         return key.longValue();
     }
 
+    /**
+     * Cập nhật thông tin khóa học vào các cột đang có; trả về số dòng được cập nhật.
+     */
     public int update(long courseId, String title, String code, String level, Double price, Double discountPrice,
                       String shortDescription, String description, String thumbnailUrl, String objectives,
                       String prerequisites, String targetAudience) {
@@ -203,6 +257,9 @@ public class CourseRepository {
         return jdbcTemplate.update("UPDATE courses SET " + String.join(", ", assignments) + " WHERE course_id = ?", parameters.toArray());
     }
 
+    /**
+     * Map tên cột và giá trị, gồm mọi tên cột có thể có của cùng một dữ liệu.
+     */
     private Map<String, Object> courseValues(String title, String code, String level, String status, Double price,
                                              Double discountPrice, String shortDescription, String description,
                                              String thumbnailUrl, String objectives,
@@ -232,6 +289,9 @@ public class CourseRepository {
         return values;
     }
 
+    /**
+     * Lọc các cột của bảng courses mà repository được phép ghi.
+     */
     private List<String> matchingColumns(java.sql.ResultSet metadata) throws java.sql.SQLException {
         try (metadata) {
             Set<String> allowed = new java.util.HashSet<>(courseValues("", "", "", "", 0d, 0d, "", "", "", "", "", "").keySet());

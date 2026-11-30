@@ -5,6 +5,8 @@ import com.jeps.modules.order.dto.OrderHistoryItemResponse;
 import com.jeps.modules.order.entity.Order;
 import com.jeps.modules.order.entity.OrderItem;
 import com.jeps.modules.order.entity.OrderStatus;
+import com.jeps.modules.course.entity.Course;
+import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.order.repository.OrderRepository;
 import com.jeps.modules.order.service.impl.OrderServiceImpl;
 import com.jeps.modules.user.entity.User;
@@ -21,6 +23,8 @@ import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+
+import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -128,6 +132,35 @@ class OrderServiceUnitTest {
         assertNotNull(list);
         assertEquals(1, list.size());
         assertEquals("ORD-20260210-001", list.get(0).getOrderNumber());
+    }
+
+    @Test
+    void createForRegistrationPersistsCoursePriceAndRegistrationDate() {
+        User user = createSampleUser();
+        Course course = Course.builder().title("JLPT N3").build();
+        course.setId(3L);
+        LocalDateTime registeredAt = LocalDateTime.of(2026, 11, 20, 9, 30);
+        CourseRegistration registration = CourseRegistration.builder()
+                .user(user)
+                .course(course)
+                .registeredAt(registeredAt)
+                .paidAmount(499000.0)
+                .paymentMethod("SEPAY")
+                .build();
+        registration.setId(55L);
+
+        orderService.createForRegistration(registration);
+
+        ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
+        verify(orderRepository).save(orderCaptor.capture());
+        Order order = orderCaptor.getValue();
+        assertEquals(55L, order.getRegistrationId());
+        assertEquals(registeredAt, order.getRegisteredAt());
+        assertEquals(new BigDecimal("499000.0"), order.getTotalAmount());
+        assertEquals("SEPAY", order.getPaymentMethod());
+        assertEquals("PAID", order.getPaymentStatus());
+        assertEquals("JLPT N3", order.getItems().get(0).getItemName());
+        assertEquals(new BigDecimal("499000.0"), order.getItems().get(0).getPrice());
     }
 
     @Test

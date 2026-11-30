@@ -12,7 +12,7 @@ import com.jeps.modules.exam.service.AssessmentScoringService;
 import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.LessonRepository;
-import com.jeps.modules.learningpath.service.LessonProgressService;
+import com.jeps.modules.learningschedule.service.LessonProgressService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
@@ -987,7 +987,7 @@ public class ExamServiceImpl implements ExamService {
 
     private String generateRecommendation(String examType, boolean passed, String weakest) {
         if ("PLACEMENT_TEST".equalsIgnoreCase(examType)) {
-            return "Xem lộ trình học tập gợi ý dựa trên kết quả đánh giá năng lực.";
+            return "Xem lịch trình học tập gợi ý dựa trên kết quả đánh giá năng lực.";
         }
         if (passed) {
             return "Tiếp tục duy trì phong độ và luyện tập thêm các đề thi cấp độ cao hơn.";

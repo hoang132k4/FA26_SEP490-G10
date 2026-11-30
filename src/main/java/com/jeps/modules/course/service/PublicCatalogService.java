@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Comparator;
 
 @Service
 public class PublicCatalogService {
@@ -53,9 +54,32 @@ public class PublicCatalogService {
 
     @Cacheable(value = "courses", key = "'featured'")
     public List<Course> getFeaturedCourses() {
-        return courseRepository.findByFeaturedTrueOrderByCourseIdAsc().stream()
+        return sortFeaturedCourses(courseRepository.findByFeaturedTrueOrderByCourseIdAsc());
+    }
+
+    @Cacheable(value = "courses", key = "'featured_' + (#level ?: 'ALL')")
+    public List<Course> getFeaturedCourses(String level) {
+        String normalizedLevel = normalize(level);
+
+        return sortFeaturedCourses(courseRepository.findByFeaturedTrueOrderByCourseIdAsc().stream()
+                .filter(course -> normalizedLevel.isEmpty()
+                        || "ALL".equals(normalizedLevel)
+                        || normalizedLevel.equals(normalize(course.getJlptLevel())))
+                .toList());
+    }
+
+    private List<Course> sortFeaturedCourses(List<Course> courses) {
+        if (courses == null) {
+            return List.of();
+        }
+
+        return courses.stream()
                 .filter(this::isPublic)
-                .limit(6)
+                .sorted(Comparator
+                        .comparingInt((Course course) ->
+                                course.getEnrollmentCount() != null ? course.getEnrollmentCount() : 0)
+                        .reversed()
+                        .thenComparing(Course::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
     }
 

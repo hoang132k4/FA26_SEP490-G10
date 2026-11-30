@@ -21,10 +21,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Business rules of the lesson workspace.
- *
- * <p>Ordering is scoped to a single (course, skill) pair and is always kept as a gapless
- * {@code 1..n} sequence. Every mutation that can disturb it calls {@link #normalizeOrders}.</p>
+ * Nghiệp vụ quản lý bài học của khóa học: tạo, sửa, xóa, đổi trạng thái, quản lý chương và sắp xếp bài học.
+ * order_index luôn là dãy liên tục 1..N trên toàn khóa học; mọi thao tác làm xáo trộn thứ tự đều đánh lại thứ tự.
  */
 @Service
 public class LessonService {
@@ -38,21 +36,33 @@ public class LessonService {
     private final LessonRepository lessonRepository;
     private final CourseService courseService;
 
+    /**
+     * Khởi tạo service với repository bài học và service khóa học.
+     */
     public LessonService(LessonRepository lessonRepository, CourseService courseService) {
         this.lessonRepository = lessonRepository;
         this.courseService = courseService;
     }
 
+    /**
+     * Lấy toàn bộ bài học của khóa học theo thứ tự.
+     */
     @Transactional(readOnly = true)
     public List<LessonRow> findLessons(long courseId) {
         return lessonRepository.findByCourse(courseId);
     }
 
+    /**
+     * Lấy một bài học theo ID.
+     */
     @Transactional(readOnly = true)
     public Optional<LessonRow> findLesson(long lessonId) {
         return lessonRepository.findById(lessonId);
     }
 
+    /**
+     * Trong danh sách bài học, lấy những bài đã có flashcard; lỗi truy vấn thì trả về tập rỗng.
+     */
     @Transactional(readOnly = true)
     public Set<Long> findLessonIdsWithFlashcards(List<Long> lessonIds) {
         if (lessonIds == null || lessonIds.isEmpty()) return Set.of();
@@ -63,6 +73,9 @@ public class LessonService {
         }
     }
 
+    /**
+     * Trong danh sách bài học, lấy những bài đã có bài luyện tập; lỗi truy vấn thì trả về tập rỗng.
+     */
     @Transactional(readOnly = true)
     public Set<Long> findLessonIdsWithExercises(List<Long> lessonIds) {
         if (lessonIds == null || lessonIds.isEmpty()) return Set.of();
@@ -73,11 +86,17 @@ public class LessonService {
         }
     }
 
+    /**
+     * Kiểm tra bài học đã có học viên học chưa.
+     */
     @Transactional(readOnly = true)
     public boolean hasLearnersStudied(long lessonId) {
         return lessonRepository.hasLearnersStudied(lessonId);
     }
 
+    /**
+     * Lấy các bài học đã có học viên học; lỗi truy vấn thì trả về tập rỗng.
+     */
     @Transactional(readOnly = true)
     public Set<Long> findStudiedLessonIds(long courseId, List<Long> lessonIds) {
         if (lessonIds == null || lessonIds.isEmpty()) return Set.of();
@@ -88,6 +107,10 @@ public class LessonService {
         }
     }
 
+    /**
+     * Tạo bài học thuộc một kỹ năng: kiểm tra dữ liệu, không trùng tên trong cùng chương,
+     * luôn tạo ở trạng thái ẩn (INACTIVE) rồi đánh lại thứ tự khóa học. Trả về ID bài học mới.
+     */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public long create(long courseId, LessonInput rawInput) {
@@ -101,7 +124,6 @@ public class LessonService {
             throw new IllegalArgumentException("Tên bài học “" + input.title() + "” đã tồn tại trong chương này.");
         }
 
-        // Trạng thái bài học khi tạo mặc định là không hiển thị (INACTIVE)
         LessonInput inactiveInput = new LessonInput(
                 input.title(),
                 input.sectionName(),
@@ -121,6 +143,9 @@ public class LessonService {
         return lessonId;
     }
 
+    /**
+     * Tạo bài học ở cột "Khác" (không thuộc kỹ năng nào), luôn ở trạng thái ẩn và nằm cuối khóa học.
+     */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public long createOther(long courseId, LessonInput rawInput) {
@@ -134,7 +159,6 @@ public class LessonService {
             throw new IllegalArgumentException("Tên bài học “" + input.title() + "” đã tồn tại trong chương này.");
         }
 
-        // Trạng thái bài học khi tạo mặc định là không hiển thị (INACTIVE)
         LessonInput inactiveInput = new LessonInput(
                 input.title(),
                 input.sectionName(),
@@ -152,6 +176,9 @@ public class LessonService {
         return lessonId;
     }
 
+    /**
+     * Cập nhật bài học thuộc một kỹ năng; không cho trùng tên trong cùng chương, đổi vị trí thì đánh lại thứ tự.
+     */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void update(long lessonId, LessonInput rawInput) {
@@ -175,6 +202,9 @@ public class LessonService {
         }
     }
 
+    /**
+     * Cập nhật bài học ở cột "Khác"; bài kiểm tra cột mốc được giữ nguyên skill_type EXAM/MILESTONE.
+     */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void updateOther(long lessonId, LessonInput rawInput) {
@@ -202,11 +232,17 @@ public class LessonService {
         lessonRepository.update(lessonId, input, existing.order());
     }
 
+    /**
+     * Kiểm tra skill_type có đánh dấu bài kiểm tra cột mốc (EXAM hoặc MILESTONE) không.
+     */
     private boolean isMilestoneMarker(String rawSkillType) {
         return rawSkillType != null
                 && ("EXAM".equalsIgnoreCase(rawSkillType.trim()) || "MILESTONE".equalsIgnoreCase(rawSkillType.trim()));
     }
 
+    /**
+     * Xóa bài học nếu chưa có học viên học, rồi đánh lại thứ tự khóa học.
+     */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void delete(long lessonId) {
@@ -218,6 +254,9 @@ public class LessonService {
         normalizeOrders(existing.courseId());
     }
 
+    /**
+     * Đổi tên một chương trong khóa học.
+     */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void renameSection(long courseId, String oldName, String newName) {
@@ -226,6 +265,9 @@ public class LessonService {
         lessonRepository.renameSection(courseId, oldName, newName);
     }
 
+    /**
+     * Xóa một chương: các bài học thuộc chương đó chuyển về "Chưa phân chương".
+     */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void deleteSection(long courseId, String sectionName) {
@@ -234,6 +276,9 @@ public class LessonService {
         lessonRepository.clearSection(courseId, sectionName);
     }
 
+    /**
+     * Đổi trạng thái hiển thị của bài học; không truyền trạng thái thì đảo trạng thái hiện tại. Trả về trạng thái mới.
+     */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public LessonStatusEnum changeStatus(long lessonId, LessonStatusEnum requestedStatus) {
@@ -246,8 +291,8 @@ public class LessonService {
     }
 
     /**
-     * Moves a lesson one position up (direction < 0) or down (direction > 0)
-     * inside its specific chapter and skill column. Returns {@code false} when it cannot move.
+     * Di chuyển bài học lên (direction < 0) hoặc xuống (direction > 0) một vị trí trong cột kỹ năng của chương.
+     * Trả về false nếu không thể di chuyển.
      */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
@@ -284,7 +329,8 @@ public class LessonService {
     }
 
     /**
-     * Reorders lessons within a specific chapter and skill column based on submittedIds.
+     * Sắp xếp lại các bài học trong một cột kỹ năng của chương theo danh sách ID gửi lên.
+     * Danh sách phải khớp đúng các bài hiện có trong cột, nếu không thì từ chối.
      */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
@@ -312,6 +358,10 @@ public class LessonService {
         applyColumnOrder(allLessons, uniqueSubmitted);
     }
 
+    /**
+     * Đặt các bài trong danh sách mới vào đúng các vị trí mà nhóm bài đó đang chiếm, giữ nguyên chỗ của các bài khác,
+     * rồi lưu lại thứ tự toàn khóa học.
+     */
     private void applyColumnOrder(List<LessonRow> allLessons, List<Long> reorderedIds) {
         Map<Long, LessonRow> lessonById = allLessons.stream()
                 .collect(Collectors.toMap(LessonRow::id, l -> l));
@@ -333,11 +383,17 @@ public class LessonService {
         lessonRepository.batchUpdateOrders(orderedIds);
     }
 
+    /**
+     * Tên chương của bài học, bài chưa có chương thì là "Chưa phân chương".
+     */
     private String getChapterName(LessonRow lesson) {
         String sectionName = lesson.sectionName();
         return sectionName == null || sectionName.isBlank() ? "Chưa phân chương" : sectionName.trim();
     }
 
+    /**
+     * Kiểm tra kỹ năng của bài học có thuộc cột đang xét không (cột "Khác" gồm các bài không có kỹ năng).
+     */
     private boolean matchesColumn(String skillValue, List<String> acceptedSkills) {
         if (acceptedSkills.isEmpty() || acceptedSkills.contains("OTHER")) {
             return SkillTypeEnum.fromParam(skillValue) == null;
@@ -346,6 +402,9 @@ public class LessonService {
         return skill != null && acceptedSkills.contains(skill.getValue());
     }
 
+    /**
+     * Cột mặc định theo kỹ năng: Từ vựng + Kanji, Ngữ pháp, Đọc + Nghe, hoặc "Khác".
+     */
     private List<String> defaultColumnForSkill(String skillValue) {
         SkillTypeEnum skill = SkillTypeEnum.fromParam(skillValue);
         if (skill == null) {
@@ -358,7 +417,9 @@ public class LessonService {
         };
     }
 
-    /** Moves a lesson one place up or down inside its skill or chapter column. Returns {@code false} when it cannot move. */
+    /**
+     * Di chuyển bài học lên hoặc xuống một vị trí trong cột mặc định của kỹ năng. Trả về false nếu không thể di chuyển.
+     */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public boolean move(long lessonId, int direction) {
@@ -366,8 +427,8 @@ public class LessonService {
     }
 
     /**
-     * Persists the order produced by the sort mode. The submitted ids must match the current
-     * lessons of the skill exactly, otherwise the whole request is rejected.
+     * Lưu thứ tự từ chế độ sắp xếp theo kỹ năng. Danh sách ID gửi lên phải khớp đúng các bài hiện có của kỹ năng,
+     * nếu không thì từ chối toàn bộ yêu cầu.
      */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
@@ -383,29 +444,42 @@ public class LessonService {
         applyColumnOrder(new ArrayList<>(lessonRepository.findByCourse(courseId)), uniqueIds);
     }
 
+    /**
+     * Lưu thứ tự 1..N theo danh sách ID.
+     */
     private void applyOrder(List<Long> orderedIds) {
         if (orderedIds == null || orderedIds.isEmpty()) return;
         lessonRepository.batchUpdateOrders(orderedIds);
     }
 
     /**
-     * order_index được đánh liên tục 1..N trên toàn khóa học (không theo từng kỹ năng),
-     * vì cả màn hình quản lý lẫn lộ trình học viên đều sắp xếp bài theo thứ tự toàn khóa.
+     * Đánh lại order_index liên tục 1..N trên toàn khóa học (không theo từng kỹ năng),
+     * vì cả màn hình quản lý lẫn lịch trình học của học viên đều sắp xếp bài theo thứ tự toàn khóa.
      */
     private void normalizeOrders(long courseId) {
         applyOrder(lessonRepository.findByCourse(courseId).stream().map(LessonRow::id).toList());
     }
 
+    /**
+     * Lấy bài học theo ID, không có thì báo lỗi.
+     */
     private LessonRow requireLesson(long lessonId) {
         return lessonRepository.findById(lessonId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bài học cần thao tác."));
     }
 
+    /**
+     * Chuẩn hóa kỹ năng từ tham số, không hợp lệ thì mặc định là Từ vựng.
+     */
     private String resolveSkillValue(String rawSkill) {
         SkillTypeEnum skill = SkillTypeEnum.fromParam(rawSkill);
         return skill == null ? SkillTypeEnum.VOCABULARY.getValue() : skill.getValue();
     }
 
+    /**
+     * Kiểm tra và chuẩn hóa dữ liệu form bài học (tên, kỹ năng, chương, mô tả, nội dung, thời lượng, vị trí).
+     * allowOtherSkill = true cho phép bài không có kỹ năng (cột "Khác").
+     */
     private LessonInput validate(LessonInput rawInput, boolean allowOtherSkill) {
         if (rawInput == null) {
             throw new IllegalArgumentException("Không nhận được dữ liệu bài học.");
@@ -467,6 +541,9 @@ public class LessonService {
                 rawInput.freePreview());
     }
 
+    /**
+     * Cắt khoảng trắng, chuỗi rỗng thì trả về null.
+     */
     private String trim(String value) {
         if (value == null) {
             return null;

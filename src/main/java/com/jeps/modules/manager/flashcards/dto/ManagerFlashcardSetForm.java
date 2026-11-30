@@ -25,7 +25,7 @@ public class ManagerFlashcardSetForm {
     @NotEmpty(message = "Bộ thẻ cần có ít nhất một thẻ.")
     @Size(max = 200, message = "Mỗi bộ thẻ tối đa 200 flashcard.")
     private List<ManagerFlashcardSetCardForm> cards = new ArrayList<>(
-            List.of(new ManagerFlashcardSetCardForm(), new ManagerFlashcardSetCardForm()));
+            List.of(new ManagerFlashcardSetCardForm()));
 
     public String getDeckName() { return deckName; }
     public void setDeckName(String deckName) { this.deckName = deckName; }

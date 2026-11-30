@@ -126,12 +126,12 @@ public class NotificationServiceImpl implements NotificationService {
 
                 Notification.builder()
                         .user(null)
-                        .title("Lộ trình học tập cá nhân đã được tối ưu")
+                        .title("Lịch trình học tập cá nhân đã được tối ưu")
                         .content("Hệ thống đã phân tích mục tiêu JLPT N4 của bạn và lập kế hoạch từng chặng kiến thức chi tiết.")
                         .type("REMINDER")
                         .icon("bi-diagram-3")
                         .iconColor("text-info")
-                        .targetUrl("/learning-path")
+                        .targetUrl("/learning-schedule")
                         .read(true)
                         .build()
         );

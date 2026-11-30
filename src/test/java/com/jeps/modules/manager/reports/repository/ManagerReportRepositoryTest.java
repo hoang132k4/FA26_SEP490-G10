@@ -22,7 +22,7 @@ class ManagerReportRepositoryTest {
         dataSource.setDriverClassName("org.h2.Driver");
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
         jdbcTemplate.execute("DROP ALL OBJECTS");
-        jdbcTemplate.execute("CREATE TABLE users (id BIGINT PRIMARY KEY, full_name VARCHAR(100), username VARCHAR(50), email VARCHAR(150))");
+        jdbcTemplate.execute("CREATE TABLE users (user_id BIGINT PRIMARY KEY, full_name VARCHAR(100), username VARCHAR(50), email VARCHAR(150))");
         jdbcTemplate.execute("CREATE TABLE exams (exam_id BIGINT PRIMARY KEY, exam_title VARCHAR(200), jlpt_level VARCHAR(20))");
         jdbcTemplate.execute("""
                 CREATE TABLE exam_results (
@@ -30,7 +30,7 @@ class ManagerReportRepositoryTest {
                     passed_status BOOLEAN, end_time TIMESTAMP
                 )
                 """);
-        jdbcTemplate.execute("CREATE TABLE courses (course_id BIGINT PRIMARY KEY, course_title VARCHAR(200), jlpt_level VARCHAR(20))");
+        jdbcTemplate.execute("CREATE TABLE courses (course_id BIGINT PRIMARY KEY, title VARCHAR(200), level VARCHAR(20))");
         jdbcTemplate.execute("""
                 CREATE TABLE course_registrations (
                     user_id BIGINT, course_id BIGINT, progress_percent INTEGER, status VARCHAR(30), registered_at TIMESTAMP

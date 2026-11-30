@@ -13,7 +13,7 @@ import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.LessonRepository;
-import com.jeps.modules.learningpath.service.LessonProgressService;
+import com.jeps.modules.learningschedule.service.LessonProgressService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

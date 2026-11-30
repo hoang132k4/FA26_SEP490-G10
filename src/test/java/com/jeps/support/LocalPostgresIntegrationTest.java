@@ -17,7 +17,7 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Nền chung cho integration test của Report 5.2 (Course / Lesson / Learning Path).
+ * Nền chung cho integration test của Report 5.2 (Course / Lesson / Learning Schedule).
  *
  * <ul>
  *   <li>Chạy toàn bộ ứng dụng (@SpringBootTest + MockMvc) trên PostgreSQL cục bộ {@code jeps_test}.</li>

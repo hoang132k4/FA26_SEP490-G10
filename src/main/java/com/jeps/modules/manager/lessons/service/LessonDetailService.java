@@ -30,7 +30,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** Stores skill-specific lesson data and provides the content-library form model. */
+/**
+ * Lưu dữ liệu riêng theo kỹ năng của bài học (lesson_details), dựng dữ liệu form/trang học thử
+ * và kết nối với các thư viện Ngữ pháp, Từ vựng, Kanji.
+ */
 @Service
 public class LessonDetailService {
 
@@ -46,6 +49,9 @@ public class LessonDetailService {
     private final QuizService quizService;
     private final LessonRepository managerLessonRepository;
 
+    /**
+     * Khởi tạo service với các repository và service liên quan.
+     */
     public LessonDetailService(LessonDetailRepository detailRepository,
                                LessonLibraryRepository libraryRepository,
                                ObjectMapper objectMapper,
@@ -64,11 +70,17 @@ public class LessonDetailService {
         this.managerLessonRepository = managerLessonRepository;
     }
 
+    /**
+     * Dựng dữ liệu trang học thử theo ID bài học; không tìm thấy bài thì trả về null.
+     */
     public LessonStudyView buildLessonStudyView(long lessonId) {
         LessonRow lesson = managerLessonRepository.findById(lessonId).orElse(null);
         return lesson == null ? null : buildLessonStudyView(lesson);
     }
 
+    /**
+     * Dựng dữ liệu trang học thử: tài liệu, flashcard, bài luyện tập, câu hỏi nghe/đọc và chi tiết theo kỹ năng.
+     */
     public LessonStudyView buildLessonStudyView(LessonRow lesson) {
         if (lesson == null) return null;
         List<StudyMaterial> materials = List.of();
@@ -141,11 +153,17 @@ public class LessonDetailService {
                 kanjiDetail, grammarDetail, vocabDetail);
     }
 
+    /**
+     * Kỹ năng có thư viện nội dung không (Ngữ pháp, Từ vựng, Kanji).
+     */
     public boolean supportsLibrary(SkillTypeEnum skill) {
         return skill == SkillTypeEnum.GRAMMAR || skill == SkillTypeEnum.VOCABULARY
                 || skill == SkillTypeEnum.KANJI;
     }
 
+    /**
+     * Tìm mục trong thư viện của kỹ năng theo cấp độ JLPT và từ khóa.
+     */
     public List<LibraryItem> findLibrary(SkillTypeEnum skill, String level, String query) {
         return switch (skill) {
             case GRAMMAR -> libraryRepository.findGrammarPoints(level, query);
@@ -155,6 +173,9 @@ public class LessonDetailService {
         };
     }
 
+    /**
+     * Lấy tiêu đề của một mục thư viện (mẫu câu, từ hoặc chữ Kanji).
+     */
     public Optional<String> findLibraryTitle(SkillTypeEnum skill, Long entryId) {
         if (skill == null || entryId == null) return Optional.empty();
         Optional<Map<String, Object>> entry = findEntry(skill, entryId);
@@ -166,10 +187,16 @@ public class LessonDetailService {
         }));
     }
 
+    /**
+     * Lấy dữ liệu chi tiết của bài học.
+     */
     public Optional<LessonDetail> findDetail(long lessonId) {
         return detailRepository.findByLessonId(lessonId);
     }
 
+    /**
+     * Lấy danh sách câu hỏi nghe của bài học; dữ liệu cũ chỉ có audio_url thì tạo một câu hỏi từ file nghe đó.
+     */
     public List<Map<String, Object>> findListeningQuestions(long lessonId) {
         LessonDetail detail = findDetail(lessonId).orElse(null);
         if (detail == null) return List.of();
@@ -181,11 +208,17 @@ public class LessonDetailService {
         return List.of(legacyQuestion);
     }
 
+    /**
+     * Lấy danh sách câu hỏi đọc hiểu của bài học.
+     */
     public List<Map<String, Object>> findReadingQuestions(long lessonId) {
         LessonDetail detail = findDetail(lessonId).orElse(null);
         return detail == null ? List.of() : findQuestionRows(detail);
     }
 
+    /**
+     * Dựng chi tiết Kanji để hiển thị: lấy từ payload đã lưu, thiếu thì bổ sung từ thư viện Kanji và thư viện từ vựng.
+     */
     public Map<String, Object> findKanjiDetail(LessonRow lesson) {
         if (lesson == null) return Map.of();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -323,6 +356,10 @@ public class LessonDetailService {
         return result;
     }
 
+    /**
+     * Dựng chi tiết Ngữ pháp để hiển thị: mẫu câu, nghĩa, cấu trúc, giải thích, lưu ý và câu ví dụ;
+     * thiếu thì bổ sung từ thư viện ngữ pháp.
+     */
     public Map<String, Object> findGrammarDetail(LessonRow lesson) {
         if (lesson == null) return Map.of();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -364,7 +401,7 @@ public class LessonDetailService {
         if (meaning.isBlank() && grammarEntry != null) {
             meaning = string(grammarEntry, "meaning");
         }
-        // Strict guard: Grammar meaning must NEVER be the lesson title or contain "Bài ", "Ngữ pháp", "Mẫu câu"
+        // Nghĩa ngữ pháp không được trùng tên bài học hoặc chứa "Bài ", "Ngữ pháp", "Mẫu câu"
         if (meaning != null && !meaning.isBlank()) {
             String lower = meaning.trim().toLowerCase();
             String titleLower = lesson.title() != null ? lesson.title().trim().toLowerCase() : "";
@@ -457,6 +494,9 @@ public class LessonDetailService {
         return result;
     }
 
+    /**
+     * Dựng danh sách từ vựng để hiển thị: lấy từ payload đã lưu, thiếu thì bổ sung từ thư viện từ vựng.
+     */
     public Map<String, Object> findVocabDetail(LessonRow lesson) {
         if (lesson == null) return Map.of();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -571,6 +611,9 @@ public class LessonDetailService {
         return result;
     }
 
+    /**
+     * Ghép âm Hán Việt cho từng chữ Kanji trong một từ (mỗi chữ lấy âm đầu tiên).
+     */
     public String findHanvietForWord(String word) {
         if (word == null || word.isBlank()) return "";
         StringBuilder sb = new StringBuilder();
@@ -588,10 +631,16 @@ public class LessonDetailService {
         return sb.toString();
     }
 
+    /**
+     * Chuẩn hóa từ loại về nhãn ngắn như (N), (V), (Adj).
+     */
     public String formatPartOfSpeech(String rawPos) {
         return LessonLibraryRepository.formatPartOfSpeech(rawPos);
     }
 
+    /**
+     * Lấy đoạn văn đọc hiểu của bài học: ưu tiên body, sau đó là trường passage trong payload.
+     */
     public String findReadingPassage(long lessonId) {
         Optional<LessonDetail> detailOpt = findDetail(lessonId);
         if (detailOpt.isPresent()) {
@@ -612,6 +661,9 @@ public class LessonDetailService {
         return "";
     }
 
+    /**
+     * Đọc danh sách câu hỏi trong payload của bài học.
+     */
     private List<Map<String, Object>> findQuestionRows(LessonDetail detail) {
         if (detail.payload() != null && !detail.payload().isBlank()) {
             try {
@@ -635,6 +687,10 @@ public class LessonDetailService {
         return List.of();
     }
 
+    /**
+     * Dựng dữ liệu cho form thêm/sửa bài học: thông tin chung, dữ liệu kỹ năng đã lưu
+     * và dữ liệu từ mục thư viện được chọn (nếu có).
+     */
     public Map<String, Object> buildForm(SkillTypeEnum skill, Long entryId,
                                          LessonRow lesson, LessonDetail detail) {
         Map<String, Object> form = new LinkedHashMap<>();
@@ -866,6 +922,10 @@ public class LessonDetailService {
         return form;
     }
 
+    /**
+     * Lưu dữ liệu chi tiết theo kỹ năng của bài học; có thể thêm mới mục vào thư viện.
+     * Trả về ID mục thư viện được liên kết (null nếu không liên kết).
+     */
     public Long save(long lessonId, SkillTypeEnum skill, Long sourceEntryId,
                      MultiValueMap<String, String> params, boolean saveToLibrary, String level) {
         validateDetail(skill, params);
@@ -885,8 +945,8 @@ public class LessonDetailService {
     }
 
     /**
-     * lesson_details has FKs to the dictionary tables, so only keep an entry id that really exists in
-     * the dictionary of this skill; anything else (other skill, deleted entry, 0) is stored as no link.
+     * lesson_details có khóa ngoại tới các bảng thư viện, nên chỉ giữ ID thực sự tồn tại trong thư viện của kỹ năng này;
+     * các trường hợp khác (kỹ năng khác, mục đã xóa, 0) đều lưu là không liên kết.
      */
     private Long existingEntryOrNull(SkillTypeEnum skill, Long entryId) {
         if (entryId == null || entryId <= 0) return null;
@@ -899,6 +959,9 @@ public class LessonDetailService {
         return exists ? entryId : null;
     }
 
+    /**
+     * Tạo payload JSON từ dữ liệu form theo các trường của từng kỹ năng, kèm các danh sách dòng (ví dụ, câu hỏi...).
+     */
     private Map<String, Object> payload(MultiValueMap<String, String> params, SkillTypeEnum skill) {
         Map<String, Object> result = new LinkedHashMap<>();
         String[] fields = switch (skill) {
@@ -931,6 +994,9 @@ public class LessonDetailService {
         return result;
     }
 
+    /**
+     * Gom các tham số dạng mảng thành danh sách dòng, bỏ qua dòng trống hoàn toàn.
+     */
     private List<Map<String, String>> rows(MultiValueMap<String, String> params, String... keys) {
         int count = keys.length == 0 ? 0 : params.getOrDefault(keys[0], List.of()).size();
         List<Map<String, String>> result = new ArrayList<>();
@@ -948,6 +1014,9 @@ public class LessonDetailService {
         return result;
     }
 
+    /**
+     * Điền dữ liệu của mục thư viện vào form theo kỹ năng.
+     */
     private void applyEntry(Map<String, Object> form, SkillTypeEnum skill, Map<String, Object> row) {
         switch (skill) {
             case GRAMMAR -> {
@@ -1041,6 +1110,9 @@ public class LessonDetailService {
         }
     }
 
+    /**
+     * Thêm mục mới vào thư viện của kỹ năng từ dữ liệu form, trả về ID vừa tạo.
+     */
     private Long createLibraryEntry(SkillTypeEnum skill, MultiValueMap<String, String> params, String level) {
         return switch (skill) {
             case GRAMMAR -> libraryRepository.insertGrammarPoint(first(params, "pattern"), first(params, "meaning"),
@@ -1054,6 +1126,9 @@ public class LessonDetailService {
         };
     }
 
+    /**
+     * Lấy một mục thư viện theo kỹ năng và ID.
+     */
     private Optional<Map<String, Object>> findEntry(SkillTypeEnum skill, long id) {
         return switch (skill) {
             case GRAMMAR -> libraryRepository.findGrammarPoint(id);
@@ -1063,6 +1138,9 @@ public class LessonDetailService {
         };
     }
 
+    /**
+     * Kiểm tra dữ liệu form theo kỹ năng của bài học.
+     */
     public void validateDetail(SkillTypeEnum skill, MultiValueMap<String, String> params) {
         if (skill == null || params == null) return;
         switch (skill) {
@@ -1083,6 +1161,9 @@ public class LessonDetailService {
     private static final java.util.regex.Pattern ON_KUN_PATTERN =
             java.util.regex.Pattern.compile("^[\\u3040-\\u309F\\u30A0-\\u30FFー・\\s]+$");
 
+    /**
+     * Kiểm tra dữ liệu bài Từ vựng: cần ít nhất một từ, kiểm tra cách đọc, nghĩa, từ loại và câu ví dụ.
+     */
     private void validateVocabulary(MultiValueMap<String, String> params) {
         List<String> words = params.get("word");
         List<String> readings = params.get("wordReading") != null ? params.get("wordReading") : params.get("reading");
@@ -1145,6 +1226,9 @@ public class LessonDetailService {
         }
     }
 
+    /**
+     * Kiểm tra dữ liệu bài Kanji: đúng một chữ Hán hợp lệ, âm On/Kun, nghĩa, số nét và các trường liên quan.
+     */
     private void validateKanji(MultiValueMap<String, String> params) {
         String character = first(params, "character").trim();
         if (character.isBlank()) {
@@ -1204,6 +1288,9 @@ public class LessonDetailService {
         }
     }
 
+    /**
+     * Kiểm tra dữ liệu bài Ngữ pháp: mẫu câu, nghĩa, cấu trúc và câu ví dụ.
+     */
     private void validateGrammar(MultiValueMap<String, String> params) {
         String pattern = first(params, "pattern").trim();
         if (pattern.isBlank()) {
@@ -1247,6 +1334,9 @@ public class LessonDetailService {
         }
     }
 
+    /**
+     * Kiểm tra dữ liệu bài Đọc hiểu: đoạn văn và các câu hỏi.
+     */
     private void validateReading(MultiValueMap<String, String> params) {
         String passage = first(params, "passage");
         String stripped = passage.replaceAll("<[^>]*>", "").replaceAll("&nbsp;", " ").trim();
@@ -1288,6 +1378,9 @@ public class LessonDetailService {
         }
     }
 
+    /**
+     * Kiểm tra dữ liệu bài Nghe hiểu: file nghe và các câu hỏi.
+     */
     private void validateListening(MultiValueMap<String, String> params) {
         String audioUrl = first(params, "audioUrl").trim();
         String questionAudioUrl = first(params, "questionAudioUrl").trim();
@@ -1326,15 +1419,30 @@ public class LessonDetailService {
         }
     }
 
+    /**
+     * Lấy giá trị đầu tiên của tham số, đã cắt khoảng trắng.
+     */
     private String first(MultiValueMap<String, String> params, String key) { return value(params.getFirst(key)); }
+    /**
+     * Cắt khoảng trắng, null thì trả về chuỗi rỗng.
+     */
     private String value(String value) { return value == null ? "" : value.trim(); }
+    /**
+     * Đổi chuỗi sang số nguyên, rỗng hoặc sai định dạng thì trả về null.
+     */
     private Integer integer(String value) { try { return value.isBlank() ? null : Integer.valueOf(value); } catch (NumberFormatException e) { return null; } }
+    /**
+     * Lấy giá trị dạng chuỗi của một khóa trong map, không có thì trả về chuỗi rỗng.
+     */
     private String string(Map<?, ?> row, String key) {
         if (row == null) return "";
         Object val = row.get(key);
         return val == null ? "" : value(String.valueOf(val));
     }
 
+    /**
+     * Không cho trùng nội dung trong khóa học: chữ Kanji hoặc mẫu ngữ pháp đã có ở bài khác cùng kỹ năng thì báo lỗi.
+     */
     public void validateUniqueContent(long courseId, Long excludeLessonId, SkillTypeEnum skill, MultiValueMap<String, String> params) {
         if (skill != SkillTypeEnum.KANJI && skill != SkillTypeEnum.GRAMMAR) {
             return;
@@ -1372,6 +1480,9 @@ public class LessonDetailService {
         }
     }
 
+    /**
+     * Lấy chữ Kanji của một bài đã có: ưu tiên payload, nếu không có thì tìm trong nội dung bài học.
+     */
     private String extractKanjiCharacter(Map<String, Object> existing) {
         String payloadJson = (String) existing.get("payload");
         if (payloadJson != null && !payloadJson.isBlank()) {
@@ -1410,6 +1521,9 @@ public class LessonDetailService {
         return "";
     }
 
+    /**
+     * Lấy mẫu ngữ pháp của một bài đã có: ưu tiên payload, nếu không có thì tìm trong nội dung bài học.
+     */
     private String extractGrammarPattern(Map<String, Object> existing) {
         String payloadJson = (String) existing.get("payload");
         if (payloadJson != null && !payloadJson.isBlank()) {
@@ -1445,6 +1559,9 @@ public class LessonDetailService {
         return "";
     }
 
+    /**
+     * Chuẩn hóa mẫu ngữ pháp để so sánh trùng: thống nhất dấu 〜, bỏ khoảng trắng, chữ thường.
+     */
     private String normalizeGrammarPattern(String pattern) {
         if (pattern == null) return "";
         return pattern.trim()

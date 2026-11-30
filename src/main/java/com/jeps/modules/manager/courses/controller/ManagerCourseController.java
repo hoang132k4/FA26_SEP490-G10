@@ -25,6 +25,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Trang quản lý khóa học (/manager/courses): danh sách, thêm, sửa, xem chi tiết và chuyển trạng thái khóa học.
+ */
 @Controller
 @RequestMapping("/manager/courses")
 public class ManagerCourseController {
@@ -34,6 +37,9 @@ public class ManagerCourseController {
     private final CourseImageStorageService courseImageStorageService;
     private final CoursePriceCalculator priceCalculator;
 
+    /**
+     * Khởi tạo controller với các service cần dùng.
+     */
     public ManagerCourseController(
             CourseService courseService,
             CourseImageStorageService courseImageStorageService,
@@ -43,6 +49,9 @@ public class ManagerCourseController {
         this.priceCalculator = priceCalculator;
     }
 
+    /**
+     * Hiển thị danh sách khóa học; lỗi kết nối database thì hiển thị danh sách rỗng kèm thông báo.
+     */
     @GetMapping
     public String courses(Model model) {
         List<Map<String, Object>> courses;
@@ -58,6 +67,9 @@ public class ManagerCourseController {
         return "pages/manager/course/manager-courses";
     }
 
+    /**
+     * Mở form thêm khóa học với các giá trị mặc định.
+     */
     @GetMapping("/new")
     public String newCourse(Model model) {
         Map<String, Object> form = new LinkedHashMap<>();
@@ -71,6 +83,9 @@ public class ManagerCourseController {
         return courses(model);
     }
 
+    /**
+     * Mở form sửa khóa học với dữ liệu hiện tại; không tìm thấy thì quay về danh sách.
+     */
     @GetMapping("/{courseId}/edit")
     public String editCourse(@PathVariable long courseId, Model model, RedirectAttributes redirectAttributes) {
         return courseService.findCourseDetails(courseId).map(course -> {
@@ -97,6 +112,9 @@ public class ManagerCourseController {
         });
     }
 
+    /**
+     * Hiển thị trang chi tiết khóa học kèm trạng thái có thể chuyển tiếp; không tìm thấy thì quay về danh sách.
+     */
     @GetMapping("/{courseId}/view")
     public String viewCourse(@PathVariable long courseId, Model model, RedirectAttributes redirectAttributes) {
         return courseService.findCourseDetails(courseId).map(course -> {
@@ -130,6 +148,9 @@ public class ManagerCourseController {
         });
     }
 
+    /**
+     * Tạo khóa học mới: kiểm tra dữ liệu form, lưu ảnh (tải lên hoặc URL) rồi tạo khóa học ở trạng thái DRAFT.
+     */
     @PostMapping
     public String createCourse(@RequestParam(required = false) String name, @RequestParam(required = false) String code,
                                @RequestParam(required = false) String level, @RequestParam(required = false) String price,
@@ -167,6 +188,9 @@ public class ManagerCourseController {
         return "redirect:/manager/courses";
     }
 
+    /**
+     * Cập nhật khóa học: kiểm tra dữ liệu form, lưu ảnh mới nếu có rồi cập nhật thông tin.
+     */
     @PostMapping("/{courseId}")
     public String updateCourse(@PathVariable long courseId, @RequestParam(required = false) String name,
                                @RequestParam(required = false) String code, @RequestParam(required = false) String level,
@@ -203,6 +227,9 @@ public class ManagerCourseController {
         return "redirect:/manager/courses";
     }
 
+    /**
+     * Chuyển trạng thái khóa học (xuất bản, chuyển về nháp, lưu trữ).
+     */
     @PostMapping("/{courseId}/status")
     public String transitionCourseStatus(@PathVariable long courseId, @RequestParam String status,
                                          RedirectAttributes redirectAttributes) {
@@ -218,6 +245,9 @@ public class ManagerCourseController {
         return "redirect:/manager/courses/" + courseId + "/view";
     }
 
+    /**
+     * Chuyển dữ liệu khóa học thành danh sách trường có nhãn tiếng Việt để hiển thị ở trang chi tiết.
+     */
     private List<Map<String, Object>> toCourseDetailFields(Map<String, Object> course) {
         Map<String, String> labels = Map.ofEntries(
                 Map.entry("id", "Mã khóa học"), Map.entry("course_id", "Mã khóa học"),
@@ -260,6 +290,9 @@ public class ManagerCourseController {
         }).toList();
     }
 
+    /**
+     * Kiểm tra dữ liệu form khóa học (tên, mã, cấp độ, giá, mô tả, ảnh...) và trả về map lỗi theo từng trường.
+     */
     private Map<String, String> validateCourseForm(String name, String code, String level, String price,
             String discountPrice, String shortDescription, String description, String objectives,
             String prerequisites, String targetAudience, String thumbnailUrl, String imageMode,
@@ -314,6 +347,9 @@ public class ManagerCourseController {
         return errors;
     }
 
+    /**
+     * Đọc giá từ form (số nguyên từ 0 trở lên); bỏ trống trường bắt buộc, sai định dạng hoặc âm thì ghi lỗi vào map và trả về null.
+     */
     private Double parsePriceField(String rawValue, String field, boolean required, Map<String, String> errors) {
         String value = rawValue == null ? "" : rawValue.trim();
         if (value.isEmpty()) {
@@ -338,10 +374,16 @@ public class ManagerCourseController {
         }
     }
 
+    /**
+     * Ghi lỗi nếu giá trị vượt quá độ dài tối đa.
+     */
     private void checkMaxLength(String value, int max, String field, String label, Map<String, String> errors) {
         if (value != null && value.length() > max) errors.put(field, label + " tối đa " + max + " ký tự.");
     }
 
+    /**
+     * Gom dữ liệu đã nhập để hiển thị lại form khi có lỗi.
+     */
     private Map<String, Object> courseFormValues(String id, String name, String code, String level,
             String price, String discountPrice, String shortDescription, String description,
             String objectives, String prerequisites, String targetAudience, String thumbnailUrl, String imageMode) {
@@ -359,6 +401,9 @@ public class ManagerCourseController {
         return form;
     }
 
+    /**
+     * Hiển thị lại trang danh sách với form khóa học và các lỗi kiểm tra.
+     */
     private String showInvalidCourseForm(Model model, Map<String, String> errors, Map<String, Object> form) {
         model.addAttribute("courseErrors", errors);
         model.addAttribute("courseForm", form);
@@ -366,6 +411,9 @@ public class ManagerCourseController {
         return courses(model);
     }
 
+    /**
+     * Chuyển một khóa học thành dữ liệu hiển thị ở trang danh sách (giá cuối, thời lượng, trạng thái...).
+     */
     private Map<String, Object> toCourseView(CourseOption row) {
         Map<String, Object> course = new LinkedHashMap<>();
         course.put("id", row.id()); course.put("name", row.title()); course.put("code", row.code()); course.put("level", row.level());
@@ -386,6 +434,9 @@ public class ManagerCourseController {
         return course;
     }
 
+    /**
+     * Lấy giá trị đầu tiên khác null theo danh sách tên cột (không phân biệt hoa thường).
+     */
     private Object getCourseValue(Map<String, Object> course, String... keys) {
         for (String key : keys) {
             for (Map.Entry<String, Object> entry : course.entrySet()) {
@@ -395,12 +446,21 @@ public class ManagerCourseController {
         return "";
     }
 
+    /**
+     * Cắt khoảng trắng, chuỗi rỗng thì trả về null.
+     */
     private String cleanOptional(String value) { if (value == null) return null; String cleaned = value.trim(); return cleaned.isEmpty() ? null : cleaned; }
+    /**
+     * Kiểm tra mã khóa học không trống và tối đa 50 ký tự.
+     */
     private String cleanCourseCode(String code) {
         String value = code == null ? "" : code.trim();
         if (value.isBlank() || value.length() > 50) throw new IllegalArgumentException("Mã khóa học không được để trống và tối đa 50 ký tự.");
         return value;
     }
+    /**
+     * Đổi số phút sang dạng chữ (ví dụ "2 giờ 30 phút").
+     */
     private String formatDuration(Integer minutes) {
         int total = minutes == null ? 0 : Math.max(0, minutes);
         int hours = total / 60;
@@ -408,6 +468,9 @@ public class ManagerCourseController {
         if (hours == 0) return total + " phút";
         return remainingMinutes == 0 ? hours + " giờ" : hours + " giờ " + remainingMinutes + " phút";
     }
+    /**
+     * Kiểm tra đường dẫn ảnh: URL http/https hợp lệ hoặc ảnh đã tải lên (/uploads/courses/...), tối đa 500 ký tự.
+     */
     private String validThumbnailUrl(String value) {
         String url = cleanOptional(value);
         if (url == null) return null;
@@ -423,6 +486,9 @@ public class ManagerCourseController {
         }
         return url;
     }
+    /**
+     * Ưu tiên ảnh tải lên, nếu không có thì dùng URL ảnh đã nhập.
+     */
     private String resolveThumbnailUrl(String value, MultipartFile imageFile) throws java.io.IOException {
         if (courseImageStorageService.hasFile(imageFile)) return courseImageStorageService.store(imageFile);
         return validThumbnailUrl(value);
@@ -436,22 +502,40 @@ public class ManagerCourseController {
         }
         return value;
     }
+    /**
+     * Đọc giá, để trống thì là 0.
+     */
     private Double validPrice(String price) {
         Double parsed = parseOptionalPrice(price);
         return parsed == null ? 0d : parsed;
     }
+    /**
+     * Đọc giá, để trống thì trả về null.
+     */
     private Double parseOptionalPrice(String price) {
         if (price == null || price.isBlank()) return null;
         return Double.parseDouble(price.trim());
     }
+    /**
+     * Kiểm tra tên khóa học không trống và tối đa 255 ký tự.
+     */
     private String clean(String name) { String value = name == null ? "" : name.trim(); if (value.isBlank() || value.length() > 255) throw new IllegalArgumentException("Tên khóa học không được để trống và tối đa 255 ký tự."); return value; }
+    /**
+     * Kiểm tra cấp độ JLPT thuộc N5–N1.
+     */
     private String validLevel(String level) { String value = level == null ? "" : level.trim().toUpperCase(); if (!List.of("N5", "N4", "N3", "N2", "N1").contains(value)) throw new IllegalArgumentException("Vui lòng chọn cấp độ JLPT hợp lệ."); return value; }
+    /**
+     * Nhãn hiển thị của trạng thái khóa học (Published, Unpublished, Archived).
+     */
     private String courseStatusLabel(String status) {
         if ("PUBLISHED".equalsIgnoreCase(status) || "ACTIVE".equalsIgnoreCase(status)) return "Published";
         if ("UNPUBLISHED".equalsIgnoreCase(status) || "INACTIVE".equalsIgnoreCase(status) || "DRAFT".equalsIgnoreCase(status)) return "Unpublished";
         if ("ARCHIVED".equalsIgnoreCase(status)) return "Archived";
         return status;
     }
+    /**
+     * Chuẩn hóa trạng thái cũ (ACTIVE, INACTIVE, UNPUBLISHED) về trạng thái hiện dùng.
+     */
     private String normalizedCourseStatus(String status) {
         if ("ACTIVE".equalsIgnoreCase(status)) return "published";
         if ("INACTIVE".equalsIgnoreCase(status) || "UNPUBLISHED".equalsIgnoreCase(status)) return "DRAFT";
