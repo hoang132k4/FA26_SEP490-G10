@@ -1,5 +1,6 @@
 package com.jeps.modules.quiz;
 
+import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.quiz.dto.QuizQuestionDto;
@@ -980,6 +981,33 @@ class QuizServiceImplTest {
     }
 
     // ── seedQuizQuestionsForLesson — additional tests ──
+
+    @Test
+    @DisplayName("seed - bài học N2 tạo bộ câu hỏi N2 thay vì bộ mặc định")
+    void seed_n2Lesson_usesN2QuestionSet() {
+        Lesson n2Lesson = Lesson.builder().title("Ngữ pháp N2").course(Course.builder().level("N2").build()).build();
+        n2Lesson.setId(200L);
+        when(lessonRepository.findById(200L)).thenReturn(Optional.of(n2Lesson));
+        Exercise n2Exercise = Exercise.builder().exerciseId(70L).lessonId(200L).build();
+        when(exerciseRepository.findByLessonId(200L)).thenReturn(Optional.of(n2Exercise));
+        when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(70L)).thenReturn(List.of());
+        when(questionRepository.save(any())).thenAnswer(invocation -> {
+            Question question = invocation.getArgument(0);
+            question.setId(99L);
+            return question;
+        });
+        when(questionBankRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(exerciseQuestionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(exerciseRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        quizService.seedQuizQuestionsForLesson(200L);
+
+        var questions = org.mockito.ArgumentCaptor.forClass(Question.class);
+        verify(questionRepository, times(5)).save(questions.capture());
+        assertTrue(questions.getAllValues().get(0).getContent().contains("困難"));
+        assertTrue(questions.getAllValues().stream().allMatch(q -> "N2".equals(q.getJlptLevel())));
+        assertEquals(5, n2Exercise.getTotalQuestions());
+    }
 
     @Test
     @DisplayName("seed - lesson null → mặc định level N4")
