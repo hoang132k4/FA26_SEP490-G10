@@ -19,6 +19,7 @@ import com.jeps.modules.question.service.QuestionPicker;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.hibernate.Session;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -87,17 +88,14 @@ public class ManagerExamService {
     }
 
     @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
     public Exam create(ManagerExamForm form) {
         validateDomainValues(form);
         validateSectionCounts(form);
         validatePublishReady(null, form);
         JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
-        boolean isMilestone = "MILESTONE".equalsIgnoreCase(form.getExamType())
-                || "MIDTERM".equalsIgnoreCase(form.getExamType())
-                || "FINAL".equalsIgnoreCase(form.getExamType());
-        boolean isPlacement = "PLACEMENT_TEST".equalsIgnoreCase(form.getExamType());
-        int passingScore = (isMilestone || isPlacement) ? 60 : jlpt.passingScore();
-        int totalPoints = (isMilestone || isPlacement) ? 100 : JlptExamStructure.TOTAL_SCORE;
+        int passingScore = jlpt.passingScore();
+        int totalPoints = JlptExamStructure.TOTAL_SCORE;
         Exam exam = new Exam(null, clean(form.getExamTitle()), form.getExamType(), form.getJlptLevel(),
                 jlpt.durationMinutes(), totalQuestions(form), passingScore,
                 form.getStatus(), optional(form.getDescription()));
@@ -107,6 +105,7 @@ public class ManagerExamService {
     }
 
     @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
     public Exam update(long examId, ManagerExamForm form) {
         validateDomainValues(form);
         validateSectionCounts(form);
@@ -121,21 +120,10 @@ public class ManagerExamService {
         }
         // Keep an exam's stored duration unless its level changes or no duration has been set.
         JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
-        boolean isMilestone = "MILESTONE".equalsIgnoreCase(form.getExamType())
-                || "MIDTERM".equalsIgnoreCase(form.getExamType())
-                || "FINAL".equalsIgnoreCase(form.getExamType());
-        boolean isPlacement = "PLACEMENT_TEST".equalsIgnoreCase(form.getExamType());
         if (levelChanged || exam.getDurationMinutes() == null) exam.setDurationMinutes(jlpt.durationMinutes());
-        if (isMilestone || isPlacement) {
-            if (exam.getTotalPoints() == null || exam.getTotalPoints() == JlptExamStructure.TOTAL_SCORE) {
-                exam.setTotalPoints(100);
-            }
-            if (exam.getPassingScore() == null || exam.getPassingScore() > 100) {
-                exam.setPassingScore(60);
-            }
-        } else {
-            if (levelChanged || exam.getTotalPoints() == null) exam.setTotalPoints(JlptExamStructure.TOTAL_SCORE);
-            if (levelChanged || exam.getPassingScore() == null) exam.setPassingScore(jlpt.passingScore());
+        exam.setTotalPoints(JlptExamStructure.TOTAL_SCORE);
+        if (levelChanged || exam.getPassingScore() == null) {
+            exam.setPassingScore(jlpt.passingScore());
         }
         exam.setExamTitle(clean(form.getExamTitle()));
         exam.setExamType(form.getExamType());
@@ -148,6 +136,7 @@ public class ManagerExamService {
     }
 
     @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
     public int bulkUpdateStatus(List<Long> ids, String newStatus) {
         if (ids == null || ids.isEmpty()) {
             throw new IllegalArgumentException("Vui lòng chọn ít nhất một đề thi.");
@@ -287,6 +276,7 @@ public class ManagerExamService {
 
     /** Gắn câu hỏi vào đề; mỗi phần không được vượt số câu đã cấu hình. */
     @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
     public void addQuestionsToExam(long examId, ExamQuestionForm form) {
         Exam exam = findById(examId);
         if (form.getQuestionIds() == null || form.getQuestionIds().isEmpty()) {
@@ -419,6 +409,7 @@ public class ManagerExamService {
 
     /** Lưu kết quả preview đã xác nhận. */
     @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
     public int confirmGenerate(long examId, GeneratePreview preview) {
         Exam exam = findById(examId);
         requireDraft(exam);
@@ -580,6 +571,7 @@ public class ManagerExamService {
     }
 
     @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
     public void removeQuestionFromExam(long examId, long questionId) {
         ExamQuestionId eqId = new ExamQuestionId(examId, questionId);
         if (!examQuestionRepository.existsById(eqId)) {

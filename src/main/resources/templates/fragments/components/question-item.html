@@ -6,7 +6,6 @@
         <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-light">
             <div class="d-flex align-items-center">
                 <span class="badge bg-light text-dark border px-3 py-1.5 rounded-pill fw-bold fs-7" th:text="'Câu ' + ${index}"></span>
-                <span th:if="${q.points != null}" class="text-muted ms-2 small fw-semibold" th:text="${q.points} + ' điểm'"></span>
             </div>
             <span class="badge rounded-pill px-3 py-1.5 fw-medium" style="background-color: #EBF4FA; color: #173B57;" th:text="${q.skillGroupLabel != null ? q.skillGroupLabel : (q.category != null ? q.category : 'Tổng hợp')}"></span>
         </div>
@@ -19,16 +18,16 @@
         <div class="question-content fs-5 mb-4 text-dark" style="line-height: 1.7;" th:utext="${q.content}"></div>
 
         <!-- Audio Player if listening question has audio -->
-        <div th:if="${q.audioUrl != null}" class="mb-4 p-3 bg-light rounded-3 border">
+        <div th:if="${q.audioUrl != null and !#strings.isEmpty(q.audioUrl)}" class="mb-4 p-3 bg-light rounded-3 border">
             <label class="form-label small fw-bold text-muted mb-1"><i class="bi bi-headphones me-1"></i> Tệp âm thanh bài nghe:</label>
-            <audio controls class="w-100">
+            <audio controls preload="metadata" class="w-100">
                 <source th:src="${q.audioUrl}">
                 Trình duyệt không hỗ trợ phát audio.
             </audio>
         </div>
 
         <!-- Notice if listening question lacks audio -->
-        <div th:if="${q.audioUrl == null and (q.skillGroup == 'LISTENING' or (q.category != null and (q.category.contains('Nghe') or q.category.contains('Choukai'))))}" class="alert alert-secondary py-2 small mb-3">
+        <div th:if="${(q.audioUrl == null or #strings.isEmpty(q.audioUrl)) and (q.skillGroup == 'LISTENING' or (q.category != null and (q.category.contains('Nghe') or q.category.contains('Choukai'))))}" class="alert alert-secondary py-2 small mb-3">
             <i class="bi bi-volume-mute me-1"></i> Chưa có tệp âm thanh cho câu hỏi này.
         </div>
 

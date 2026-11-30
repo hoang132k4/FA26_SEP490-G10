@@ -229,8 +229,28 @@ public class PublicCourseController {
     }
 
     @GetMapping("/mock-exam")
-    public String mockExamIntro(Model model) {
-        model.addAttribute("mockExams", catalogService.getJlptMockExams());
+    public String mockExamIntro(@RequestParam(value = "level", required = false) String level,
+                                @RequestParam(value = "page", defaultValue = "1") int page,
+                                Model model) {
+        String activeLevel = (level != null && !level.trim().isEmpty()) ? level.trim().toUpperCase() : "ALL";
+        List<Exam> allFiltered = catalogService.getJlptMockExams(activeLevel);
+
+        int pageSize = 6; // 3 bài / 1 hàng (2 hàng / trang)
+        int totalExams = allFiltered.size();
+        int totalPages = Math.max(1, (int) Math.ceil(totalExams / (double) pageSize));
+        int currentPage = Math.max(1, Math.min(page, totalPages));
+        int fromIndex = (currentPage - 1) * pageSize;
+        int toIndex = Math.min(fromIndex + pageSize, totalExams);
+        List<Exam> pagedExams = totalExams > 0 ? allFiltered.subList(fromIndex, toIndex) : List.of();
+
+        model.addAttribute("mockExams", pagedExams);
+        model.addAttribute("totalMockExams", totalExams);
+        model.addAttribute("fromExamIndex", totalExams > 0 ? fromIndex + 1 : 0);
+        model.addAttribute("toExamIndex", toIndex);
+        model.addAttribute("currentPage", currentPage);
+        model.addAttribute("totalPages", totalPages);
+        model.addAttribute("activeLevel", activeLevel);
+        model.addAttribute("levels", List.of("ALL", "N5", "N4", "N3", "N2", "N1"));
         model.addAttribute("activeMenu", "mock-exam");
         return "pages/public/public-JLPT-mock-exam";
     }

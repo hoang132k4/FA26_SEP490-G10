@@ -25,11 +25,11 @@
                         <span class="badge rounded-pill bg-white text-dark px-3 py-1.5 fs-7 fw-bold shadow-sm"
                               th:text="${result.jlptLevel != null ? result.jlptLevel : 'N4'}"></span>
 
-                        <!-- Pass/Fail Badge -->
-                        <span th:if="${result.passed == true}" class="badge bg-success text-white rounded-pill px-3 py-1.5 fs-7 fw-bold shadow-sm">
+                        <!-- Pass/Fail Badge (Ẩn đối với bài đánh giá đầu vào PLACEMENT_TEST) -->
+                        <span th:if="${result.examType != 'PLACEMENT_TEST' and result.passed == true}" class="badge bg-success text-white rounded-pill px-3 py-1.5 fs-7 fw-bold shadow-sm">
                             <i class="bi bi-check-circle-fill me-1"></i> ĐẠT (PASSED)
                         </span>
-                        <span th:if="${result.passed != true}" class="badge bg-danger text-white rounded-pill px-3 py-1.5 fs-7 fw-bold shadow-sm">
+                        <span th:if="${result.examType != 'PLACEMENT_TEST' and result.passed != true}" class="badge bg-danger text-white rounded-pill px-3 py-1.5 fs-7 fw-bold shadow-sm">
                             <i class="bi bi-x-circle-fill me-1"></i> CHƯA ĐẠT (NOT PASSED)
                         </span>
 
@@ -141,7 +141,7 @@
                             <span class="small text-muted d-flex align-items-center gap-1.5">
                                 <strong th:text="${skill.earnedPoints}"></strong>/<span th:text="${skill.totalPoints}"></span> điểm 
                                 (<span th:text="${skill.percentage} + '%'"></span>)
-                                <span th:if="${skill.belowMinimum != null and skill.belowMinimum}" 
+                                <span th:if="${result.examType != 'PLACEMENT_TEST' and skill.belowMinimum != null and skill.belowMinimum}" 
                                       class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-0.5 rounded-pill fw-bold" 
                                       style="font-size: 0.72rem;">
                                     <i class="bi bi-exclamation-triangle-fill me-0.5"></i> Điểm liệt (sàn: <span th:text="${skill.minRequired}"></span>đ)
@@ -151,15 +151,15 @@
                         <div class="progress" style="height: 8px; border-radius: 6px; background-color: #E2E8F0;">
                             <div class="progress-bar"
                                  role="progressbar"
-                                 th:style="'width: ' + ${skill.percentage} + '%; background-color: ' + (${skill.belowMinimum != null and skill.belowMinimum} ? '#DC2626' : 'var(--steel-blue)') + ';'"
+                                 th:style="'width: ' + ${skill.percentage} + '%; background-color: ' + (${result.examType != 'PLACEMENT_TEST' and skill.belowMinimum != null and skill.belowMinimum} ? '#DC2626' : 'var(--steel-blue)') + ';'"
                                  th:aria-valuenow="${skill.percentage}"
                                  aria-valuemin="0"
                                  aria-valuemax="100"></div>
                         </div>
                     </div>
 
-                    <!-- Ghi chú quy đổi chuẩn JLPT (chỉ hiện cho đề thi thử JLPT) -->
-                    <div th:if="${result.examType == 'JLPT_MOCK'}" class="small text-muted fst-italic mb-3" style="font-size: 0.78rem; line-height: 1.4;">
+                    <!-- Ghi chú quy đổi chuẩn JLPT (áp dụng thống nhất cho tất cả các loại đề thi) -->
+                    <div class="small text-muted fst-italic mb-3" style="font-size: 0.78rem; line-height: 1.4;">
                         <i class="bi bi-info-circle me-1 text-primary"></i> 
                         Điểm số được quy đổi xấp xỉ tuyến tính theo chuẩn JLPT thang 180 điểm (kỳ thi JLPT chính thức sử dụng thang chuẩn hóa IRT không công bố công thức).
                     </div>
@@ -443,8 +443,8 @@
                     <div class="question-content fs-6 fw-medium mb-3 text-dark" style="line-height: 1.7;" th:utext="${q.content}"></div>
 
                     <!-- Optional Audio player if listening -->
-                    <div th:if="${q.audioUrl != null}" class="mb-3 p-2 bg-light rounded-3 border" style="max-width: 480px;">
-                        <audio controls class="w-100" style="height: 36px;">
+                    <div th:if="${q.audioUrl != null and !#strings.isEmpty(q.audioUrl)}" class="mb-3 p-2 bg-light rounded-3 border" style="max-width: 480px;">
+                        <audio controls preload="metadata" class="w-100" style="height: 36px;">
                             <source th:src="${q.audioUrl}">
                         </audio>
                     </div>

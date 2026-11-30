@@ -55,24 +55,26 @@ public class JdbcLearnerQuestionReader implements LearnerQuestionReader {
         if (examId == null) return new ArrayList<>();
 
         String sqlWithJunction = """
-            SELECT q.id AS q_id, q.category, q.content, q.audio_url,
-                   parent.content AS passage_content,
+            SELECT q.id AS q_id, q.category, q.content,
+                   COALESCE(NULLIF(TRIM(q.audio_url), ''), p.audio_url) AS audio_url,
+                   p.content AS passage_content,
                    eq.points, q.explanation, eq.order_index, eq.section,
                    q.options AS options_json, q.answer_key AS answer_key_json
             FROM exam_questions eq
             JOIN questions q ON q.id = eq.question_id
-            LEFT JOIN questions parent ON parent.id = q.parent_id
+            LEFT JOIN questions p ON p.id = q.parent_id
             WHERE eq.exam_id = ?
             ORDER BY eq.order_index ASC, q.id ASC
             """;
 
         String fallbackSql = """
-            SELECT q.id AS q_id, q.category, q.content, q.audio_url,
-                   parent.content AS passage_content,
+            SELECT q.id AS q_id, q.category, q.content,
+                   COALESCE(NULLIF(TRIM(q.audio_url), ''), p.audio_url) AS audio_url,
+                   p.content AS passage_content,
                    q.points, q.explanation, q.order_index, NULL AS section,
                    q.options AS options_json, q.answer_key AS answer_key_json
             FROM questions q
-            LEFT JOIN questions parent ON parent.id = q.parent_id
+            LEFT JOIN questions p ON p.id = q.parent_id
             WHERE q.exam_id = ?
             ORDER BY q.order_index ASC, q.id ASC
             """;
@@ -98,7 +100,7 @@ public class JdbcLearnerQuestionReader implements LearnerQuestionReader {
                 map.computeIfAbsent(qId, id -> {
                     try {
                         String cat = rs.getString("category");
-                        String audio = rs.getString("audio_url");
+                        String audio = normalizeAudioUrl(rs.getString("audio_url"));
                         String sec = rs.getString("section");
                         String skillGroup = resolveSkillGroup(cat, audio, sec);
 
@@ -144,6 +146,21 @@ public class JdbcLearnerQuestionReader implements LearnerQuestionReader {
             }
             return new ArrayList<>(map.values());
         }, examId);
+    }
+
+    private String normalizeAudioUrl(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.startsWith("/") || trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            return trimmed;
+        }
+        // Ignore invalid non-URL placeholders such as "DRAFT"
+        return null;
     }
 
     private String resolveSkillGroup(String category, String audioUrl, String section) {

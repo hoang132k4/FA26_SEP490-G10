@@ -144,7 +144,7 @@ public class JdbcLearnerQuestionReaderTest {
 
     private static Stream<Arguments> skillGroupRows() {
         return Stream.of(
-                Arguments.of("audio ưu tiên hơn danh mục", "Đọc hiểu", "audio.mp3", "READING", "LISTENING"),
+                Arguments.of("audio ưu tiên hơn danh mục", "Đọc hiểu", "/audio.mp3", "READING", "LISTENING"),
                 Arguments.of("danh mục nghe", "Nghe hiểu", null, null, "LISTENING"),
                 Arguments.of("danh mục Choukai", "Choukai", null, null, "LISTENING"),
                 Arguments.of("danh mục Listening", "Listening", null, null, "LISTENING"),
@@ -401,6 +401,31 @@ public class JdbcLearnerQuestionReaderTest {
         List<QuestionDto> noKeyEval = questionReader.findQuestionsForEvaluation(49L);
         assertFalse(noKeyEval.get(0).getOptions().get(0).getCorrect());
         assertFalse(noKeyEval.get(0).getOptions().get(1).getCorrect());
+    }
+
+    @Test
+    @DisplayName("findQuestionsForTaking - bỏ qua giá trị audio_url không phải URL (như 'DRAFT') và giữ URL hợp lệ")
+    void testFindQuestionsForTaking_normalizesInvalidAudioUrl() throws Exception {
+        ResultSet rsDraftAudio = mockSingleQuestionResultSet(
+                70L,
+                "Đọc hiểu",
+                "文章",
+                "[{\"key\":\"A\",\"text\":\"1\"},{\"key\":\"B\",\"text\":\"2\"}]",
+                "[\"A\"]"
+        );
+        when(rsDraftAudio.getString("audio_url")).thenReturn("DRAFT");
+        when(rsDraftAudio.getString("section")).thenReturn("READING");
+
+        when(jdbcTemplate.query(anyString(), any(ResultSetExtractor.class), eq(50L))).thenAnswer(inv -> {
+            @SuppressWarnings("unchecked")
+            ResultSetExtractor<List<QuestionDto>> extractor = inv.getArgument(1);
+            return extractor.extractData(rsDraftAudio);
+        });
+
+        List<QuestionDto> result = questionReader.findQuestionsForTaking(50L);
+        assertEquals(1, result.size());
+        assertNull(result.get(0).getAudioUrl());
+        assertEquals("READING", result.get(0).getSkillGroup());
     }
 
     private ResultSet mockSingleQuestionResultSet(long qId, String category, String content,

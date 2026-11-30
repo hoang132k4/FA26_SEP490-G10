@@ -154,9 +154,8 @@ class ManagerExamServiceTest {
         assertEquals(4, saved.getReadingQuestions());
         assertEquals(6, saved.getListeningQuestions());
         assertEquals(20, saved.getTotalQuestions());
-        // Placement and course exams are scored out of 100 and passed at 60, not on the JLPT 180-point scale.
-        assertEquals(100, saved.getTotalPoints());
-        assertEquals(60, saved.getPassingScore());
+        assertEquals(180, saved.getTotalPoints());
+        assertEquals(90, saved.getPassingScore());
         assertEquals("DRAFT", saved.getStatus());
     }
 
@@ -558,7 +557,7 @@ class ManagerExamServiceTest {
     @Test
     void updateKeepsStoredDurationWhenLevelIsUnchanged() {
         Exam midterm = new Exam(EXAM_ID, "Giữa kỳ", "MIDTERM", "N5", 35, 5, 50, "DRAFT", null);
-        midterm.setTotalPoints(100);
+        midterm.setTotalPoints(180);
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(midterm));
         when(examRepository.save(midterm)).thenReturn(midterm);
 
@@ -566,7 +565,7 @@ class ManagerExamServiceTest {
 
         assertEquals(35, saved.getDurationMinutes());
         assertEquals(50, saved.getPassingScore());
-        assertEquals(100, saved.getTotalPoints());
+        assertEquals(180, saved.getTotalPoints());
         assertEquals(5, saved.getTotalQuestions());
     }
 
@@ -1167,22 +1166,22 @@ class ManagerExamServiceTest {
         return q;
     }
 
-    // ── course exams use a 100-point scale ──
+    // ── course and placement exams use the unified JLPT 180-point scale ──
 
     @ParameterizedTest
     @ValueSource(strings = {"MILESTONE", "MIDTERM", "FINAL"})
-    void createCourseExamIsScoredOutOf100AndPassedAt60(String type) {
+    void createCourseExamIsScoredOutOf180WithJlptPassingScore(String type) {
         when(examRepository.save(any(Exam.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Exam saved = service.create(examForm(type, "N5", "DRAFT", 5, 0, 0));
 
-        assertEquals(100, saved.getTotalPoints());
-        assertEquals(60, saved.getPassingScore());
+        assertEquals(180, saved.getTotalPoints());
+        assertEquals(80, saved.getPassingScore());
         assertEquals(90, saved.getDurationMinutes());
     }
 
     @Test
-    void updateMilestoneResetsJlptScaleAndFillsMissingDuration() {
+    void updateMilestoneUsesJlptScaleAndFillsMissingDuration() {
         Exam milestone = new Exam(EXAM_ID, "Cột mốc", "MILESTONE", "N5", null, 5, 120, "DRAFT", null);
         milestone.setTotalPoints(JlptExamStructure.TOTAL_SCORE);
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(milestone));
@@ -1191,8 +1190,8 @@ class ManagerExamServiceTest {
         Exam saved = service.update(EXAM_ID, examForm("MILESTONE", "N5", "DRAFT", 5, 0, 0));
 
         assertEquals(90, saved.getDurationMinutes());
-        assertEquals(100, saved.getTotalPoints());
-        assertEquals(60, saved.getPassingScore());
+        assertEquals(180, saved.getTotalPoints());
+        assertEquals(120, saved.getPassingScore());
     }
 
     @Test
@@ -1205,12 +1204,12 @@ class ManagerExamServiceTest {
         Exam saved = service.update(EXAM_ID, examForm("FINAL", "N5", "DRAFT", 5, 0, 0));
 
         assertEquals(40, saved.getDurationMinutes());
-        assertEquals(100, saved.getTotalPoints());
-        assertEquals(60, saved.getPassingScore());
+        assertEquals(180, saved.getTotalPoints());
+        assertEquals(80, saved.getPassingScore());
     }
 
     @Test
-    void updatePlacementKeepsItsOwnScale() {
+    void updatePlacementUsesJlptScale() {
         Exam placement = new Exam(EXAM_ID, "Đầu vào", "PLACEMENT_TEST", "N5", 30, 5, 70, "DRAFT", null);
         placement.setTotalPoints(100);
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(placement));
@@ -1218,7 +1217,7 @@ class ManagerExamServiceTest {
 
         Exam saved = service.update(EXAM_ID, examForm("PLACEMENT_TEST", "N5", "DRAFT", 5, 0, 0));
 
-        assertEquals(100, saved.getTotalPoints());
+        assertEquals(180, saved.getTotalPoints());
         assertEquals(70, saved.getPassingScore());
     }
 
