@@ -47,8 +47,8 @@ public class GoogleOAuth2ServiceImpl implements GoogleOAuth2Service {
         if (existingUserByProvider.isPresent()) {
             User linkedUser = existingUserByProvider.get();
 
-            // Status check
-            if ("DISABLED".equalsIgnoreCase(linkedUser.getStatus()) || "LOCKED".equalsIgnoreCase(linkedUser.getStatus())) {
+            // Status check (status or account_status)
+            if (User.isBlockedByDisableOrLock(linkedUser.getStatus(), linkedUser.getAccountStatus())) {
                 log.warn("Google login rejected: Linked user ID {} is disabled or locked.", linkedUser.getId());
                 throw new OAuth2AuthenticationException(new OAuth2Error("account_disabled"),
                         "Tài khoản của bạn đã bị khóa hoặc vô hiệu hóa.");
@@ -77,8 +77,8 @@ public class GoogleOAuth2ServiceImpl implements GoogleOAuth2Service {
         if (existingUserByEmail.isPresent()) {
             User existingUser = existingUserByEmail.get();
 
-            // Status check
-            if ("DISABLED".equalsIgnoreCase(existingUser.getStatus()) || "LOCKED".equalsIgnoreCase(existingUser.getStatus())) {
+            // Status check (status or account_status)
+            if (User.isBlockedByDisableOrLock(existingUser.getStatus(), existingUser.getAccountStatus())) {
                 log.warn("Google login rejected: Account {} is disabled or locked.", existingUser.getEmail());
                 throw new OAuth2AuthenticationException(new OAuth2Error("account_disabled"),
                         "Tài khoản của bạn đã bị khóa hoặc vô hiệu hóa.");

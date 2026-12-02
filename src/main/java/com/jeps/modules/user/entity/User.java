@@ -36,6 +36,10 @@ public class User extends BaseEntity {
     @Builder.Default
     private String status = "ACTIVE";
 
+    @Column(name = "account_status", length = 20)
+    @Builder.Default
+    private String accountStatus = "ACTIVE";
+
     @Column(name = "phone_number", length = 20)
     private String phone;
 
@@ -91,5 +95,24 @@ public class User extends BaseEntity {
 
     public void setEmailAddress(String emailAddress) {
         this.email = emailAddress;
+    }
+
+    public static boolean isBlockedByDisableOrLock(String status, String accountStatus) {
+        return isBlockedToken(status) || isBlockedToken(accountStatus);
+    }
+
+    public static boolean isAccountEnabled(String status, String accountStatus) {
+        if (isBlockedByDisableOrLock(status, accountStatus)) {
+            return false;
+        }
+        return status == null || !"UNVERIFIED".equalsIgnoreCase(status.trim());
+    }
+
+    private static boolean isBlockedToken(String value) {
+        if (value == null || value.isBlank()) {
+            return false;
+        }
+        String norm = value.trim().toUpperCase(java.util.Locale.ROOT);
+        return "DISABLED".equals(norm) || "LOCKED".equals(norm) || "INACTIVE".equals(norm) || "BANNED".equals(norm);
     }
 }

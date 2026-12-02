@@ -2,6 +2,8 @@ package com.jeps.common.config;
 
 import com.jeps.modules.auth.security.CustomAuthenticationFailureHandler;
 import com.jeps.modules.auth.security.CustomAuthenticationSuccessHandler;
+import com.jeps.modules.auth.security.DisabledAccountSessionFilter;
+import com.jeps.modules.user.repository.UserRepository;
 import com.jeps.modules.auth.service.impl.CustomOAuth2UserService;
 import com.jeps.modules.auth.service.impl.CustomOidcUserService;
 import com.jeps.modules.auth.service.impl.CustomUserDetailsService;
@@ -44,6 +46,9 @@ public class SecurityConfig {
 
     @Autowired(required = false)
     private ClientRegistrationRepository clientRegistrationRepository;
+
+    @Autowired(required = false)
+    private UserRepository userRepository;
 
     @Bean
     public DaoAuthenticationProvider authenticationProvider() {
@@ -190,6 +195,13 @@ public class SecurityConfig {
                 .headers(headers -> headers
                         .frameOptions(frame -> frame.sameOrigin())
                 );
+
+        if (userRepository != null) {
+            http.addFilterAfter(
+                    new DisabledAccountSessionFilter(userRepository),
+                    org.springframework.security.web.context.SecurityContextHolderFilter.class
+            );
+        }
 
         return http.build();
     }
