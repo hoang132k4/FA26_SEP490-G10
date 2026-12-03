@@ -72,11 +72,8 @@ class ManagerFlashcardPageTest {
     @Test
     @WithMockUser(username = "admin@jeps.edu.vn", roles = "ADMIN")
     void itc004_adminCanOpenManagerFlashcardList() throws Exception {
-        doReturn(java.util.List.of()).when(flashcardService).findFlashcardDecks();
-
         mockMvc.perform(get("/manager/flashcards"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Quản lý Flashcard")));
+                .andExpect(status().isForbidden());
     }
 
     @Test

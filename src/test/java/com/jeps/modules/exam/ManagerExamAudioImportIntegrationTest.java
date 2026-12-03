@@ -58,7 +58,7 @@ class ManagerExamAudioImportIntegrationTest {
                                 "", "", "", "clip.mp3", ""),
                         List.of("listen_01", "MULTI_CHOICE", "何時ですか。", "N4", "LISTENING",
                                 "十時", "九時", "A", "clip.mp3", "LISTENING")));
-        byte[] audioBytes = {1, 2, 3, 4};
+        byte[] audioBytes = {'I', 'D', '3', 3};
         var audio = new MockMultipartFile("audioFiles", "clip.mp3", "audio/mpeg", audioBytes);
 
         mockMvc.perform(multipart("/manager/exams/{id}/import", exam.getExamId())
@@ -81,7 +81,7 @@ class ManagerExamAudioImportIntegrationTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get(urls.get(0)).header("Range", "bytes=1-2"))
                 .andExpect(status().isPartialContent())
-                .andExpect(content().bytes(new byte[]{2, 3}));
+                .andExpect(content().bytes(new byte[]{'D', '3'}));
     }
 
     @Test
@@ -100,7 +100,7 @@ class ManagerExamAudioImportIntegrationTest {
                                 "", "", "", "clip.mp3", ""),
                         List.of("zip_01", "MULTI_CHOICE", "Câu nghe trong ZIP", "N4", "LISTENING",
                                 "十時", "九時", "A", "clip.mp3", "LISTENING")));
-        byte[] audioBytes = {5, 6, 7, 8};
+        byte[] audioBytes = {'I', 'D', '3', 4};
         var archive = zip(workbook.getBytes(), audioBytes);
 
         mockMvc.perform(multipart("/manager/exams/{id}/import", exam.getExamId())
