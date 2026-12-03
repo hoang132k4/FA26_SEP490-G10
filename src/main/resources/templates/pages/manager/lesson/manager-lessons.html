@@ -1482,7 +1482,7 @@
                                     </div>
                                     <div class="reading-rich-editor lesson-field is-japanese" id="readingPassage" contenteditable="true"
                                          role="textbox" aria-multiline="true" aria-label="Đoạn văn" data-rich-editor
-                                         th:utext="${form['passage']}"></div>
+                                         th:utext="${@htmlSanitizer.sanitize(form['passage'])}"></div>
                                     <textarea class="reading-rich-value" name="passage" data-rich-value th:text="${form['passage']}"></textarea>
                                 </div>
                                 <div>
@@ -1723,7 +1723,7 @@
                                 </div>
                                 <div class="reading-rich-editor lesson-field mb-3" id="otherLessonContent" contenteditable="true"
                                      role="textbox" aria-multiline="true" aria-label="Nội dung" data-rich-editor style="min-height:10rem"
-                                     th:utext="${form['content']}"></div>
+                                     th:utext="${@htmlSanitizer.sanitize(form['content'])}"></div>
                                 <textarea class="reading-rich-value" name="content" data-rich-value th:text="${form['content']}"></textarea>
                                 <label class="lesson-field-label" for="otherLessonDuration">Thời lượng (phút)</label>
                                 <input class="lesson-field" id="otherLessonDuration" name="durationMinutes" type="number" min="0" max="360" th:value="${form['durationMinutes']}">
@@ -1762,7 +1762,10 @@
                     var target = source.parentElement.querySelector('.manager-markdown-rendered');
                     if (!target || !source.textContent.trim() || target.dataset.rendered === 'true') return;
                     var markdown = source.textContent.replace(/\\(?:rightarrow|to)\b/g, '→').replace(/\\(?:leftarrow)\b/g, '←');
-                    target.innerHTML = window.marked.parse(markdown);
+                    var sanitizeHtml = window.sanitizeSafeHtml || function (h) {
+                        return String(h || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    };
+                    target.innerHTML = sanitizeHtml(window.marked.parse(markdown));
                     if (window.renderMathInElement) {
                         window.renderMathInElement(target, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});
                     }

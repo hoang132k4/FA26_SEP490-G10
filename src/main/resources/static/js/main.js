@@ -139,3 +139,88 @@ window.initTablePagination = function(config) {
 
     renderPage(1);
 };
+
+/**
+ * Context-aware DOMPurify-equivalent HTML sanitizer using browser DOMParser allowlist.
+ * Preserves Japanese ruby annotations (<ruby>/<rt>/<rp>) and basic formatting while stripping
+ * executable tags, inline event handlers, style attributes, and unsafe URI schemes.
+ */
+window.sanitizeSafeHtml = function (dirtyHtml) {
+    if (!dirtyHtml) {
+        return '';
+    }
+    const allowedTags = new Set([
+        'RUBY', 'RT', 'RP', 'RB', 'RTC',
+        'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'INS', 'MARK', 'SMALL', 'SUB', 'SUP',
+        'BR', 'HR', 'P', 'DIV', 'SPAN', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'CODE', 'PRE',
+        'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+        'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TH', 'TD',
+        'A', 'IMG'
+    ]);
+    const dropBodyTags = new Set([
+        'SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'APPLET',
+        'SVG', 'MATH', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'OPTION',
+        'TEMPLATE', 'NOSCRIPT', 'TITLE', 'BASE', 'META', 'LINK'
+    ]);
+    const doc = new DOMParser().parseFromString(String(dirtyHtml), 'text/html');
+    const cleanNode = (node) => {
+        const children = Array.from(node.childNodes);
+        for (const child of children) {
+            if (child.nodeType === Node.COMMENT_NODE) {
+                child.remove();
+                continue;
+            }
+            if (child.nodeType !== Node.ELEMENT_NODE) {
+                continue;
+            }
+            const tag = child.tagName ? child.tagName.toUpperCase() : '';
+            if (dropBodyTags.has(tag)) {
+                child.remove();
+                continue;
+            }
+            cleanNode(child);
+            if (!allowedTags.has(tag)) {
+                while (child.firstChild) {
+                    node.insertBefore(child.firstChild, child);
+                }
+                child.remove();
+                continue;
+            }
+            const attrs = Array.from(child.attributes);
+            for (const attr of attrs) {
+                const name = attr.name.toLowerCase();
+                const val = attr.value || '';
+                if (name.startsWith('on') || name === 'style' || name === 'srcdoc') {
+                    child.removeAttribute(attr.name);
+                    continue;
+                }
+                if (tag === 'A' && name === 'href') {
+                    const trimmed = val.trim().toLowerCase();
+                    if (!(trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/'))) {
+                        child.removeAttribute(attr.name);
+                    }
+                    continue;
+                }
+                if (tag === 'IMG' && name === 'src') {
+                    const trimmed = val.trim().toLowerCase();
+                    if (!(trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/'))) {
+                        child.removeAttribute(attr.name);
+                    }
+                    continue;
+                }
+                if (!['class', 'lang', 'dir', 'alt', 'title', 'target', 'colspan', 'rowspan'].includes(name)) {
+                    child.removeAttribute(attr.name);
+                }
+            }
+            if (tag === 'A' && child.getAttribute('target') === '_blank') {
+                child.setAttribute('rel', 'noopener noreferrer');
+            }
+        }
+    };
+    if (doc.body) {
+        cleanNode(doc.body);
+        return doc.body.innerHTML;
+    }
+    return '';
+};
+

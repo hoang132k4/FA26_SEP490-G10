@@ -239,7 +239,7 @@ public class FlashcardController {
 
         String cardsJson = "[]";
         try {
-            cardsJson = objectMapper.writeValueAsString(cards);
+            cardsJson = com.jeps.common.util.HtmlSanitizer.escapeJsonForHtmlScript(objectMapper.writeValueAsString(cards));
         } catch (JsonProcessingException e) {
             log.error("Failed to serialize flashcards to JSON: {}", e.getMessage());
         }
@@ -392,7 +392,7 @@ public class FlashcardController {
 
         String cardsJson = "[]";
         try {
-            cardsJson = objectMapper.writeValueAsString(cards);
+            cardsJson = com.jeps.common.util.HtmlSanitizer.escapeJsonForHtmlScript(objectMapper.writeValueAsString(cards));
         } catch (JsonProcessingException e) {
             log.error("Failed to serialize deck cards: {}", e.getMessage());
         }

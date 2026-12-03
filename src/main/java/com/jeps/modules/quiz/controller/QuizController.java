@@ -1,6 +1,7 @@
 package com.jeps.modules.quiz.controller;
 
 import com.jeps.common.util.CurrentUserSession;
+import com.jeps.common.util.HtmlSanitizer;
 import com.jeps.modules.auth.model.CustomUserDetails;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.Lesson;
@@ -110,6 +111,14 @@ public class QuizController {
         }
 
         List<QuizQuestionDto> questions = quizService.getQuestionsForExercise(exercise.getExerciseId());
+        if (questions != null) {
+            for (QuizQuestionDto q : questions) {
+                if (q != null) {
+                    q.setContent(HtmlSanitizer.sanitize(q.getContent()));
+                    q.setExplanation(HtmlSanitizer.sanitize(q.getExplanation()));
+                }
+            }
+        }
         Course course = (lesson != null) ? lesson.getCourse() : null;
 
         model.addAttribute("exercise", exercise);
@@ -198,6 +207,15 @@ public class QuizController {
 
         Lesson lesson = (result.getLessonId() != null) ? lessonRepository.findById(result.getLessonId()).orElse(null) : null;
         Course course = (lesson != null) ? lesson.getCourse() : null;
+
+        if (result.getQuestions() != null) {
+            for (var q : result.getQuestions()) {
+                if (q != null) {
+                    q.setContent(HtmlSanitizer.sanitize(q.getContent()));
+                    q.setExplanation(HtmlSanitizer.sanitize(q.getExplanation()));
+                }
+            }
+        }
 
         model.addAttribute("result", result);
         model.addAttribute("lesson", lesson);

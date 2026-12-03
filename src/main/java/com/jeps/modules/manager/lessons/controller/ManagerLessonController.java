@@ -2,6 +2,7 @@ package com.jeps.modules.manager.lessons.controller;
 
 import com.jeps.common.constants.LessonStatusEnum;
 import com.jeps.common.constants.SkillTypeEnum;
+import com.jeps.common.util.HtmlSanitizer;
 import com.jeps.modules.course.entity.StudyMaterial;
 import com.jeps.modules.course.service.StudyMaterialService;
 import com.jeps.modules.flashcard.entity.Flashcard;
@@ -581,7 +582,7 @@ public class ManagerLessonController {
                             .findFirst().orElse(null);
                 }
                 LessonInput input = new LessonInput(title, sectionName, null,
-                        params.getFirst("content"), null, LessonStatusEnum.INACTIVE.name(), null,
+                        HtmlSanitizer.sanitize(params.getFirst("content")), null, LessonStatusEnum.INACTIVE.name(), null,
                         integerValue(params, "durationMinutes"), booleanValue(params, "freePreview"));
                 createdLessonId = lessonService.createOther(courseId, input);
                 redirectAttributes.addFlashAttribute("lessonSuccess", "Đã lưu bài học “" + trimmed(title) + "” vào cột Khác.");
@@ -676,7 +677,7 @@ public class ManagerLessonController {
                 String sectionName = (rawSectionName == null || rawSectionName.isBlank())
                         ? existing.sectionName() : rawSectionName;
                 LessonInput otherInput = new LessonInput(title, sectionName, existing.description(),
-                        params.getFirst("content"), null, existing.status().name(), null,
+                        HtmlSanitizer.sanitize(params.getFirst("content")), null, existing.status().name(), null,
                         integerValue(params, "durationMinutes"), booleanValue(params, "freePreview"));
                 lessonService.updateOther(lessonId, otherInput);
                 redirectAttributes.addFlashAttribute("lessonSuccess", "Đã lưu bài học “" + trimmed(title) + "”.");

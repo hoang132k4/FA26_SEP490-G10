@@ -1,6 +1,7 @@
 package com.jeps.modules.exam.controller;
 
 import com.jeps.common.util.CurrentUserSession;
+import com.jeps.common.util.HtmlSanitizer;
 import com.jeps.modules.exam.dto.ExamCardDto;
 import com.jeps.modules.exam.dto.ExamHistoryDto;
 import com.jeps.modules.exam.dto.ExamResultResponse;
@@ -158,6 +159,7 @@ public class ExamController {
 
         Long userId = getAuthenticatedUserId(session, principal);
         ExamTakeResponse examData = examService.getPlacementExamForTaking(assignedLevel);
+        sanitizeExamTake(examData);
         recordExamStartTime(session, model, examData, userId);
         model.addAttribute("exam", examData);
         model.addAttribute("activeMenu", "placement");
@@ -210,6 +212,7 @@ public class ExamController {
         }
 
         ExamTakeResponse examData = examService.getMilestoneExamForTaking(id);
+        sanitizeExamTake(examData);
         recordExamStartTime(session, model, examData, userId);
         model.addAttribute("exam", examData);
         model.addAttribute("activeMenu", "exams");
@@ -263,6 +266,7 @@ public class ExamController {
         }
 
         ExamTakeResponse examData = examService.getExamForTaking(id);
+        sanitizeExamTake(examData);
         recordExamStartTime(session, model, examData, userId);
         model.addAttribute("exam", examData);
         model.addAttribute("activeMenu", "exams");
@@ -371,6 +375,7 @@ public class ExamController {
             }
         }
 
+        sanitizeExamResult(result);
         model.addAttribute("result", result);
         boolean isPlacement = result != null && ("PLACEMENT_TEST".equalsIgnoreCase(result.getExamType())
                 || (result.getExamTitle() != null && result.getExamTitle().toLowerCase().contains("đầu vào"))
@@ -578,6 +583,7 @@ public class ExamController {
         }
 
         ExamResultResponse result = examService.getHistoricalResult(resultId, userId);
+        sanitizeExamResult(result);
 
         model.addAttribute("result", result);
         model.addAttribute("isHistoricalView", true);
@@ -588,5 +594,35 @@ public class ExamController {
     @GetMapping("/admin/exams")
     public String adminExamList() {
         return "pages/admin/exam/list";
+    }
+
+    private void sanitizeExamTake(ExamTakeResponse examData) {
+        if (examData == null) {
+            return;
+        }
+        sanitizeExamQuestions(examData.getQuestions());
+        sanitizeExamQuestions(examData.getVocabGrammarQuestions());
+        sanitizeExamQuestions(examData.getReadingQuestions());
+        sanitizeExamQuestions(examData.getListeningQuestions());
+    }
+
+    private void sanitizeExamResult(ExamResultResponse result) {
+        if (result == null) {
+            return;
+        }
+        sanitizeExamQuestions(result.getQuestions());
+    }
+
+    private void sanitizeExamQuestions(List<com.jeps.modules.exam.dto.QuestionDto> questions) {
+        if (questions == null) {
+            return;
+        }
+        for (com.jeps.modules.exam.dto.QuestionDto q : questions) {
+            if (q != null) {
+                q.setContent(HtmlSanitizer.sanitize(q.getContent()));
+                q.setPassageContent(HtmlSanitizer.sanitize(q.getPassageContent()));
+                q.setExplanation(HtmlSanitizer.sanitize(q.getExplanation()));
+            }
+        }
     }
 }
