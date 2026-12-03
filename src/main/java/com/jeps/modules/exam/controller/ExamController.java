@@ -156,8 +156,9 @@ public class ExamController {
             session.setAttribute("placement_assigned_level", assignedLevel);
         }
 
+        Long userId = getAuthenticatedUserId(session, principal);
         ExamTakeResponse examData = examService.getPlacementExamForTaking(assignedLevel);
-        recordExamStartTime(session, model, examData);
+        recordExamStartTime(session, model, examData, userId);
         model.addAttribute("exam", examData);
         model.addAttribute("activeMenu", "placement");
         model.addAttribute("pageTitle", "Làm bài kiểm tra đầu vào (Placement Test "
@@ -165,8 +166,14 @@ public class ExamController {
         return "pages/exam/take-exam";
     }
 
-    private void recordExamStartTime(HttpSession session, Model model, ExamTakeResponse examData) {
+    private void recordExamStartTime(HttpSession session, Model model, ExamTakeResponse examData, Long userId) {
         long startTimeMs = System.currentTimeMillis();
+        if (userId != null && examData != null && examData.getExamId() != null) {
+            java.time.Instant serverStart = examService.startOrGetAttemptStartTime(examData.getExamId(), userId);
+            if (serverStart != null) {
+                startTimeMs = serverStart.toEpochMilli();
+            }
+        }
         if (session != null && examData != null && examData.getExamId() != null) {
             session.setAttribute("EXAM_START_TIME_" + examData.getExamId(), startTimeMs);
             if (examData.getDurationMinutes() != null && examData.getDurationMinutes() > 0) {
@@ -203,7 +210,7 @@ public class ExamController {
         }
 
         ExamTakeResponse examData = examService.getMilestoneExamForTaking(id);
-        recordExamStartTime(session, model, examData);
+        recordExamStartTime(session, model, examData, userId);
         model.addAttribute("exam", examData);
         model.addAttribute("activeMenu", "exams");
         model.addAttribute("pageTitle", "Kiểm tra cột mốc khóa học - JEPS");
@@ -256,7 +263,7 @@ public class ExamController {
         }
 
         ExamTakeResponse examData = examService.getExamForTaking(id);
-        recordExamStartTime(session, model, examData);
+        recordExamStartTime(session, model, examData, userId);
         model.addAttribute("exam", examData);
         model.addAttribute("activeMenu", "exams");
         return "pages/exam/take-exam";
@@ -278,12 +285,11 @@ public class ExamController {
 
         int effectiveTimeSpent = (timeSpentSeconds != null && timeSpentSeconds >= 0) ? timeSpentSeconds : 0;
         boolean autoSubmittedOnTimeout = allParams != null && "true".equalsIgnoreCase(allParams.get("autoSubmitted"));
+        final int graceSeconds = 15;
 
         if (session != null) {
             Object startObj = session.getAttribute("EXAM_START_TIME_" + id);
             Object durObj = session.getAttribute("EXAM_DURATION_SECONDS_" + id);
-            session.removeAttribute("EXAM_START_TIME_" + id);
-            session.removeAttribute("EXAM_DURATION_SECONDS_" + id);
 
             Integer maxDurationSeconds = (durObj instanceof Integer d && d > 0) ? d : null;
             if (maxDurationSeconds == null && examRepository != null) {
@@ -300,7 +306,12 @@ public class ExamController {
                 }
             }
 
-            if (maxDurationSeconds != null && effectiveTimeSpent >= maxDurationSeconds) {
+            // Clamp legitimate timer auto-submits near timeout (e.g. client network jitter),
+            // while passing tampered overtime (e.g. timeSpentSeconds=99999 or non-auto overtime) to evaluateAndSaveSubmission() for 403 rejection.
+            if (maxDurationSeconds != null
+                    && effectiveTimeSpent >= maxDurationSeconds
+                    && ((autoSubmittedOnTimeout && effectiveTimeSpent <= maxDurationSeconds + 180)
+                        || effectiveTimeSpent <= maxDurationSeconds + graceSeconds)) {
                 effectiveTimeSpent = maxDurationSeconds;
                 autoSubmittedOnTimeout = true;
             }
@@ -308,6 +319,8 @@ public class ExamController {
 
         Long userId = getAuthenticatedUserId(session, principal);
         Map<String, String> submissionParams = allParams != null ? new java.util.HashMap<>(allParams) : new java.util.HashMap<>();
+        submissionParams.remove("activeMilestoneCourseId");
+        submissionParams.remove("activeMilestoneLessonId");
         if (session != null) {
             Object activeCourseId = session.getAttribute("ACTIVE_MILESTONE_COURSE_ID");
             Object activeLessonId = session.getAttribute("ACTIVE_MILESTONE_LESSON_ID");
@@ -319,6 +332,10 @@ public class ExamController {
             }
         }
         ExamResultResponse result = examService.evaluateAndSaveSubmission(id, userId, submissionParams, effectiveTimeSpent);
+        if (session != null) {
+            session.removeAttribute("EXAM_START_TIME_" + id);
+            session.removeAttribute("EXAM_DURATION_SECONDS_" + id);
+        }
         if (autoSubmittedOnTimeout && result != null) {
             log.info("Exam {} for user {} was auto-submitted/locked upon timeout ({}s)", id, userId, effectiveTimeSpent);
         }

@@ -809,6 +809,7 @@ public class ExamServiceTest {
         Lesson milestoneLesson = createLesson(201L, course, "Bài kiểm tra cột mốc", 2, "EXAM", 508L);
 
         when(examRepository.findById(508L)).thenReturn(Optional.of(milestoneExam));
+        when(courseRegistrationRepository.existsEligibleByUserIdAndCourseId(1L, 2L)).thenReturn(true);
         when(questionReader.findQuestionsForEvaluation(508L)).thenReturn(questions);
         when(resultWriter.saveExamResultSummary(eq(1L), eq(508L), eq(144), any(), eq(true), eq("PASSED"), eq(600)))
                 .thenReturn(888L);
@@ -854,6 +855,8 @@ public class ExamServiceTest {
         Lesson midterm = createLesson(201L, course, "Thi giữa kỳ", 2, "EXAM", null);
         Lesson ending = createLesson(202L, course, "Thi cuối kỳ", 4, "EXAM", null);
         when(examRepository.findById(510L)).thenReturn(Optional.of(finalExam));
+        lenient().when(courseRegistrationRepository.existsEligibleByUserIdAndCourseId(1L, 2L)).thenReturn(true);
+        lenient().when(lessonProgressService.getCompletedLessonIds(1L, 2L)).thenReturn(Set.of(201L));
         when(questionReader.findQuestionsForEvaluation(510L)).thenReturn(questions);
         when(resultWriter.saveExamResultSummary(eq(1L), eq(510L), eq(80), any(), eq(true), eq("PASSED"), eq(600)))
                 .thenReturn(890L);
@@ -876,6 +879,7 @@ public class ExamServiceTest {
         Course course = Course.builder().id(2L).build();
         Lesson lesson = createLesson(203L, course, "Thi cột mốc", 3, "EXAM", 511L);
         when(examRepository.findById(511L)).thenReturn(Optional.of(exam));
+        lenient().when(courseRegistrationRepository.existsEligibleByUserIdAndCourseId(1L, 2L)).thenReturn(true);
         when(questionReader.findQuestionsForEvaluation(511L)).thenReturn(questions);
         when(resultWriter.saveExamResultSummary(eq(1L), eq(511L), eq(80), any(), eq(true), eq("PASSED"), eq(600)))
                 .thenReturn(891L);
@@ -898,6 +902,7 @@ public class ExamServiceTest {
         Lesson first = createLesson(201L, course, "Thi giữa kỳ", 2, "EXAM", null);
         Lesson last = createLesson(202L, course, "Thi cuối kỳ", 4, "EXAM", null);
         when(examRepository.findById(512L)).thenReturn(Optional.of(exam));
+        lenient().when(courseRegistrationRepository.existsEligibleByUserIdAndCourseId(1L, 2L)).thenReturn(true);
         when(questionReader.findQuestionsForEvaluation(512L)).thenReturn(questions);
         when(resultWriter.saveExamResultSummary(eq(1L), eq(512L), eq(80), any(), eq(true), eq("PASSED"), eq(600)))
                 .thenReturn(892L);

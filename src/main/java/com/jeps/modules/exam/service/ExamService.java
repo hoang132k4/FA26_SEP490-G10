@@ -83,6 +83,13 @@ public interface ExamService {
     com.jeps.modules.exam.dto.ExamPrerequisiteResult checkExamPrerequisites(Long examId, Long userId);
 
     /**
+     * Khởi tạo hoặc tiếp tục phiên làm bài phía server trong bảng attempts và trả về thời điểm bắt đầu.
+     */
+    default java.time.Instant startOrGetAttemptStartTime(Long examId, Long userId) {
+        return java.time.Instant.now();
+    }
+
+    /**
      * Lấy danh sách các bài thi của khóa học theo loại (MIDTERM, FINAL, MILESTONE) có cache in-memory.
      */
     List<com.jeps.modules.exam.entity.Exam> getCourseExamsByType(Long courseId, String examType);
