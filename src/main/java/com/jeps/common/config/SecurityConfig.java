@@ -103,7 +103,7 @@ public class SecurityConfig {
                         // Admin-only management routes
                         .requestMatchers("/admin/dashboard/**", "/admin/users/**", "/admin/logs/**").hasRole("ADMIN")
 
-                        // Academic & Content management routes (accessible by both Admin and Manager)
+                        // Academic & Content management routes (Manager-only per SRS Section 4.4 Permission Matrix)
                         .requestMatchers(
                                 "/admin/courses/**",
                                 "/admin/lessons/**",
@@ -112,13 +112,13 @@ public class SecurityConfig {
                                 "/admin/exams/**",
                                 "/admin/flashcards/**",
                                 "/admin/reports/**"
-                        ).hasAnyRole("ADMIN", "MANAGER")
+                        ).hasRole("MANAGER")
 
                         // Default for any other /admin routes is Admin-only
                         .requestMatchers("/admin/**").hasRole("ADMIN")
 
-                        // Manager routes
-                        .requestMatchers("/manager/**").hasAnyRole("MANAGER", "ADMIN")
+                        // Manager-only routes (PO-confirmed Admin RBAC isolation per SRS Section 4.4)
+                        .requestMatchers("/manager/**").hasRole("MANAGER")
 
                         // Learner-only routes (SRS Section 4.4 Permission Matrix)
                         .requestMatchers(
