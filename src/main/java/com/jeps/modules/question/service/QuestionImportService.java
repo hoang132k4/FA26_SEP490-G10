@@ -13,6 +13,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.*;
+import java.util.function.UnaryOperator;
 
 @Service
 public class QuestionImportService {
@@ -40,6 +41,12 @@ public class QuestionImportService {
      */
     @Transactional
     public List<ImportedRow> importFile(MultipartFile file, String forcedStatus) {
+        return importFile(file, forcedStatus, UnaryOperator.identity());
+    }
+
+    @Transactional
+    public List<ImportedRow> importFile(MultipartFile file, String forcedStatus,
+                                        UnaryOperator<String> audioUrlResolver) {
         List<Map<String, String>> rows = readRows(file);
         if (rows.isEmpty()) throw new QuestionImportException(List.of("File không có dòng dữ liệu nào."));
 
@@ -47,6 +54,7 @@ public class QuestionImportService {
         List<ImportedRow> imported = new ArrayList<>();
         Map<String, Long> passageByGroup = new HashMap<>();
         Set<String> failedGroups = new HashSet<>();
+        Set<List<String>> seenQuestions = new HashSet<>();
 
         for (Map<String, String> row : rows) {
             int rowNumber = Integer.parseInt(row.get("_row"));
@@ -54,6 +62,10 @@ public class QuestionImportService {
             boolean isPassage = "PASSAGE".equals(upper(row.get("question_type")));
             try {
                 ManagerQuestionForm form = toForm(row, forcedStatus);
+                String audioUrl = form.getAudioUrl();
+                if (audioUrl != null && !audioUrl.isBlank()) {
+                    form.setAudioUrl(audioUrlResolver.apply(audioUrl));
+                }
                 if (!group.isEmpty()) {
                     if (isPassage) {
                         if (passageByGroup.containsKey(group) || failedGroups.contains(group)) {
@@ -68,6 +80,17 @@ public class QuestionImportService {
                             throw new IllegalArgumentException("Nhóm '" + group + "' cần có dòng PASSAGE nằm phía trên các câu hỏi con.");
                         }
                         form.setParentId(parentId);
+                    }
+                }
+                String normalizedContent = form.getContent().trim().toLowerCase(Locale.ROOT);
+                if (!normalizedContent.isEmpty()) {
+                    String level = Objects.toString(form.getJlptLevel(), "");
+                    String skill = Objects.toString(form.getSkillType(), "");
+                    List<String> key = List.of(normalizedContent, form.getQuestionType(), level, skill,
+                            Objects.toString(form.getParentId(), ""));
+                    if (!seenQuestions.add(key) || questionRepository.existsImportedQuestion(normalizedContent,
+                            form.getQuestionType(), level, skill, form.getParentId())) {
+                        throw new IllegalArgumentException("Câu hỏi trùng với câu hỏi trong file hoặc ngân hàng.");
                     }
                 }
                 Question saved = questionService.create(form);
@@ -171,6 +194,7 @@ public class QuestionImportService {
             lines.add("- Số câu mỗi phần không được vượt số câu đã cấu hình cho đề (vượt thì cả file bị từ chối).");
             lines.add("- Không cần nhập điểm: điểm được quy đổi tự động theo phần, thang 180 điểm như JLPT.");
             lines.add("- Khi import vào đề thi, cột status bị bỏ qua: câu hỏi được lưu ACTIVE vào ngân hàng và gắn luôn vào đề.");
+            lines.add("- Để lưu audio vào database cùng câu hỏi, tạo file ZIP gồm questions.xlsx và thư mục audio/ chứa file nghe. Cột audio_url ghi tên file, ví dụ listening-01.mp3; bài nghe PASSAGE và câu hỏi con dùng cùng tên file.");
         } else {
             lines.add("");
             lines.add("- status: DRAFT (mặc định) | ACTIVE | ARCHIVED. Khi import vào quiz, cột status bị bỏ qua: câu hỏi được lưu ACTIVE và gắn luôn vào quiz.");

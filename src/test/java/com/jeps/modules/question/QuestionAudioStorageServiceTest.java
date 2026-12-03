@@ -18,6 +18,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class QuestionAudioStorageServiceTest {
 
+    @Test
+    void rejectsExecutableDisguisedAsMp3() {
+        var file = new MockMultipartFile("file", "fake.mp3", "audio/mpeg",
+                "<script>alert(1)</script>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThrows(IllegalArgumentException.class, () -> storageService.store(file));
+        assertTrue(Files.notExists(tempDir.resolve("questions/audio")));
+    }
+
     @TempDir
     Path tempDir;
 
@@ -42,7 +50,7 @@ class QuestionAudioStorageServiceTest {
 
     @Test
     void store_validMp3_returnsUrlPath() throws IOException {
-        MockMultipartFile mp3 = new MockMultipartFile("file", "test.mp3", "audio/mpeg", new byte[]{1, 2, 3});
+        MockMultipartFile mp3 = new MockMultipartFile("file", "test.mp3", "audio/mpeg", com.jeps.support.AudioFixtures.header("mp3"));
 
         String url = storageService.store(mp3);
 
@@ -53,7 +61,7 @@ class QuestionAudioStorageServiceTest {
 
     @Test
     void store_validWav_returnsUrlPath() throws IOException {
-        MockMultipartFile wav = new MockMultipartFile("file", "test.wav", "audio/wav", new byte[]{1, 2, 3});
+        MockMultipartFile wav = new MockMultipartFile("file", "test.wav", "audio/wav", com.jeps.support.AudioFixtures.header("wav"));
 
         String url = storageService.store(wav);
 
@@ -63,7 +71,7 @@ class QuestionAudioStorageServiceTest {
 
     @Test
     void store_validOgg_returnsUrlPath() throws IOException {
-        MockMultipartFile ogg = new MockMultipartFile("file", "test.ogg", "audio/ogg", new byte[]{1, 2, 3});
+        MockMultipartFile ogg = new MockMultipartFile("file", "test.ogg", "audio/ogg", com.jeps.support.AudioFixtures.header("ogg"));
 
         String url = storageService.store(ogg);
 
@@ -73,7 +81,7 @@ class QuestionAudioStorageServiceTest {
 
     @Test
     void store_audioMp4_returnsM4aExtension() throws IOException {
-        MockMultipartFile m4a = new MockMultipartFile("file", "test.m4a", "audio/mp4", new byte[]{1, 2, 3});
+        MockMultipartFile m4a = new MockMultipartFile("file", "test.m4a", "audio/mp4", com.jeps.support.AudioFixtures.header("m4a"));
 
         String url = storageService.store(m4a);
 
@@ -83,7 +91,7 @@ class QuestionAudioStorageServiceTest {
 
     @Test
     void store_audioAac_returnsAacExtension() throws IOException {
-        MockMultipartFile aac = new MockMultipartFile("file", "test.aac", "audio/aac", new byte[]{1, 2, 3});
+        MockMultipartFile aac = new MockMultipartFile("file", "test.aac", "audio/aac", com.jeps.support.AudioFixtures.header("aac"));
 
         String url = storageService.store(aac);
 
@@ -93,7 +101,7 @@ class QuestionAudioStorageServiceTest {
 
     @Test
     void store_audioWebm_returnsWebmExtension() throws IOException {
-        MockMultipartFile webm = new MockMultipartFile("file", "test.webm", "audio/webm", new byte[]{1, 2, 3});
+        MockMultipartFile webm = new MockMultipartFile("file", "test.webm", "audio/webm", com.jeps.support.AudioFixtures.header("webm"));
 
         String url = storageService.store(webm);
 
@@ -103,7 +111,7 @@ class QuestionAudioStorageServiceTest {
 
     @Test
     void store_audioXWav_returnsWavExtension() throws IOException {
-        MockMultipartFile xwav = new MockMultipartFile("file", "test.wav", "audio/x-wav", new byte[]{1, 2, 3});
+        MockMultipartFile xwav = new MockMultipartFile("file", "test.wav", "audio/x-wav", com.jeps.support.AudioFixtures.header("wav"));
 
         String url = storageService.store(xwav);
 
@@ -112,7 +120,7 @@ class QuestionAudioStorageServiceTest {
 
     @Test
     void store_audioXM4a_returnsM4aExtension() throws IOException {
-        MockMultipartFile xm4a = new MockMultipartFile("file", "test.m4a", "audio/x-m4a", new byte[]{1, 2, 3});
+        MockMultipartFile xm4a = new MockMultipartFile("file", "test.m4a", "audio/x-m4a", com.jeps.support.AudioFixtures.header("m4a"));
 
         String url = storageService.store(xm4a);
 
@@ -121,7 +129,7 @@ class QuestionAudioStorageServiceTest {
 
     @Test
     void store_audioMp3ContentType_returnsCorrectExtension() throws IOException {
-        MockMultipartFile mp3 = new MockMultipartFile("file", "test.mp3", "audio/mp3", new byte[]{1, 2, 3});
+        MockMultipartFile mp3 = new MockMultipartFile("file", "test.mp3", "audio/mp3", com.jeps.support.AudioFixtures.header("mp3"));
 
         String url = storageService.store(mp3);
 
@@ -130,7 +138,7 @@ class QuestionAudioStorageServiceTest {
 
     @Test
     void store_urlContainsUUIDFilename() throws IOException {
-        MockMultipartFile mp3 = new MockMultipartFile("file", "test.mp3", "audio/mpeg", new byte[]{1, 2, 3});
+        MockMultipartFile mp3 = new MockMultipartFile("file", "test.mp3", "audio/mpeg", com.jeps.support.AudioFixtures.header("mp3"));
 
         String url = storageService.store(mp3);
 
@@ -143,7 +151,7 @@ class QuestionAudioStorageServiceTest {
     void store_createsDirectoryIfNotExist() throws IOException {
         Path nested = tempDir.resolve("nested/deep");
         QuestionAudioStorageService nestedService = new QuestionAudioStorageService(nested.toString());
-        MockMultipartFile mp3 = new MockMultipartFile("file", "test.mp3", "audio/mpeg", new byte[]{1, 2, 3});
+        MockMultipartFile mp3 = new MockMultipartFile("file", "test.mp3", "audio/mpeg", com.jeps.support.AudioFixtures.header("mp3"));
 
         String url = nestedService.store(mp3);
 
@@ -153,7 +161,7 @@ class QuestionAudioStorageServiceTest {
 
     @Test
     void store_fileWrittenToDisk() throws IOException {
-        MockMultipartFile mp3 = new MockMultipartFile("file", "test.mp3", "audio/mpeg", new byte[]{10, 20, 30});
+        MockMultipartFile mp3 = new MockMultipartFile("file", "test.mp3", "audio/mpeg", com.jeps.support.AudioFixtures.header("mp3"));
 
         storageService.store(mp3);
 
