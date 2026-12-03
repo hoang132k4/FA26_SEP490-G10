@@ -370,10 +370,12 @@
                                 </li>
                                 <li><hr class="dropdown-divider my-1" style="border-color: #F1F5F9;"></li>
                                 <li>
-                                    <a class="dropdown-item py-2 px-3 d-flex align-items-center gap-2 fw-medium text-danger" th:href="@{/auth/logout}">
-                                        <i class="bi bi-box-arrow-right text-danger fs-6" style="width: 20px;"></i>
-                                        <span>Đăng xuất</span>
-                                    </a>
+                                    <form th:action="@{/auth/logout}" method="post" class="m-0">
+                                        <button type="submit" class="dropdown-item py-2 px-3 d-flex align-items-center gap-2 fw-medium text-danger border-0 bg-transparent w-100 text-start">
+                                            <i class="bi bi-box-arrow-right text-danger fs-6" style="width: 20px;"></i>
+                                            <span>Đăng xuất</span>
+                                        </button>
+                                    </form>
                                 </li>
                             </ul>
                         </div>

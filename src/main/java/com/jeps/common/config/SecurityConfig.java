@@ -172,7 +172,8 @@ public class SecurityConfig {
                     }
                 })
                 .logout(logout -> logout
-                        .logoutRequestMatcher(new AntPathRequestMatcher("/auth/logout", "GET"))
+                        // FIX-NFR-009: Restrict logout to CSRF-protected POST /auth/logout
+                        .logoutUrl("/auth/logout")
                         .logoutSuccessUrl("/auth/login?logout=true")
                         .invalidateHttpSession(true)
                         .clearAuthentication(true)
