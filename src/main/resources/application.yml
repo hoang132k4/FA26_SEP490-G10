@@ -48,11 +48,11 @@ spring:
             scope: openid,profile,email
             redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
 
-  # Supabase PostgreSQL Database configuration
+  # PostgreSQL Database configuration (inject credentials via environment variables)
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require&prepareThreshold=0&tcpKeepAlive=true}
-    username: ${SPRING_DATASOURCE_USERNAME:postgres.eztcijnvnmcievogjufk}
-    password: ${SPRING_DATASOURCE_PASSWORD:Cme85Dpt1b2HwrBQ}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/jeps_dev}
+    username: ${SPRING_DATASOURCE_USERNAME:jeps_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 20
@@ -75,20 +75,20 @@ spring:
           lob:
             non_contextual_creation: true
 
-  # Mail configuration (Gmail SMTP)
+  # Mail configuration (inject SMTP credentials via environment variables; debug disabled by default)
   mail:
-    host: ${SPRING_MAIL_HOST:smtp.gmail.com}
+    host: ${SPRING_MAIL_HOST:localhost}
     port: ${SPRING_MAIL_PORT:587}
-    username: ${SPRING_MAIL_USERNAME:phanmanh14122000@gmail.com}
-    password: ${SPRING_MAIL_PASSWORD:yvzhbqyfzaubwjzd}
+    username: ${SPRING_MAIL_USERNAME:}
+    password: ${SPRING_MAIL_PASSWORD:}
     properties:
       mail:
-        debug: true
+        debug: ${SPRING_MAIL_DEBUG:false}
         smtp:
-          auth: true
+          auth: ${SPRING_MAIL_SMTP_AUTH:false}
           starttls:
-            enable: true
-            required: true
+            enable: ${SPRING_MAIL_SMTP_STARTTLS:false}
+            required: ${SPRING_MAIL_SMTP_STARTTLS_REQUIRED:false}
 
 # Application Custom Configurations
 app:
@@ -97,19 +97,6 @@ app:
     token-validity-minutes: 15
     rate-limit-per-window: 3
     rate-limit-window-minutes: 15
-
-  # Mail configuration (uses env vars if provided)
-  mail:
-    host: ${SPRING_MAIL_HOST:localhost}
-    port: ${SPRING_MAIL_PORT:587}
-    username: ${SPRING_MAIL_USERNAME:}
-    password: ${SPRING_MAIL_PASSWORD:}
-    properties:
-      mail:
-        smtp:
-          auth: ${SPRING_MAIL_SMTP_AUTH:false}
-          starttls:
-            enable: ${SPRING_MAIL_SMTP_STARTTLS:false}
 
 
 # Logging
@@ -126,9 +113,9 @@ spring:
     activate:
       on-profile: supabase
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://db.eztcijnvnmcievogjufk.supabase.co:5432/postgres}
-    username: ${SPRING_DATASOURCE_USERNAME:postgres}
-    password: ${SPRING_DATASOURCE_PASSWORD:Cme85Dpt1b2HwrBQ}
+    url: ${SPRING_DATASOURCE_URL:}
+    username: ${SPRING_DATASOURCE_USERNAME:}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
     driver-class-name: org.postgresql.Driver
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
@@ -152,6 +139,6 @@ server:
 app:
   base-url: ${LOCAL_APP_BASE_URL:http://localhost:8081}
 
-BANK_ACCOUNT_NUMBER: ${LOCAL_BANK_ACCOUNT_NUMBER:0979431974}
-SEPAY_WEBHOOK_SECRET: ${LOCAL_SEPAY_WEBHOOK_SECRET:1234567890Hhh}
+BANK_ACCOUNT_NUMBER: ${LOCAL_BANK_ACCOUNT_NUMBER:}
+SEPAY_WEBHOOK_SECRET: ${LOCAL_SEPAY_WEBHOOK_SECRET:}
 
