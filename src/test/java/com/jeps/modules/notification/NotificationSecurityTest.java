@@ -73,4 +73,24 @@ class NotificationSecurityTest {
         mockMvc.perform(post("/api/notifications/reset-demo").with(user("notif_admin@jeps.test").roles("ADMIN")))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    @DisplayName("FIX-NFR-007: Notification ownership enforced on POST /api/notifications/{id}/read")
+    void markAsReadEnforcesOwnership() throws Exception {
+        User owner = ensureUser("notif_owner_2", "notif_owner_2@jeps.test", RoleEnum.LEARNER);
+        ensureUser("notif_other", "notif_other@jeps.test", RoleEnum.LEARNER);
+        Notification n = notificationRepository.save(Notification.builder()
+                .user(owner).title("Owner Only").content("Secret notice").type("PAYMENT").read(false).build());
+
+        mockMvc.perform(post("/api/notifications/" + n.getId() + "/read").with(user("notif_other@jeps.test").roles("LEARNER")))
+                .andExpect(status().isForbidden());
+        assertThat(notificationRepository.findById(n.getId()).orElseThrow().isRead()).isFalse();
+
+        mockMvc.perform(post("/api/notifications/999999/read").with(user("notif_owner_2@jeps.test").roles("LEARNER")))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/api/notifications/" + n.getId() + "/read").with(user("notif_owner_2@jeps.test").roles("LEARNER")))
+                .andExpect(status().isOk());
+        assertThat(notificationRepository.findById(n.getId()).orElseThrow().isRead()).isTrue();
+    }
 }

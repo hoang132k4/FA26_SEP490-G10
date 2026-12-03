@@ -55,7 +55,7 @@ public class NotificationController {
         if (userId == null) {
             return ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED).build();
         }
-        notificationService.markAsRead(id);
+        notificationService.markAsRead(id, userId);
         long unreadCount = notificationService.getUnreadCount(userId);
         return ResponseEntity.ok(Map.of("success", true, "unreadCount", unreadCount));
     }
