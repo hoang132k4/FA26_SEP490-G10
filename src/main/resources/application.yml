@@ -1,10 +1,18 @@
 server:
   port: 8081
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      remote-ip-header: x-forwarded-for
+      protocol-header: x-forwarded-proto
+      port-header: x-forwarded-port
+      host-header: x-forwarded-host
   servlet:
     session:
       cookie:
         http-only: true
         same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
   compression:
     enabled: true
     mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json
@@ -141,4 +149,19 @@ app:
 
 BANK_ACCOUNT_NUMBER: ${LOCAL_BANK_ACCOUNT_NUMBER:}
 SEPAY_WEBHOOK_SECRET: ${LOCAL_SEPAY_WEBHOOK_SECRET:}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: https
+server:
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: true
+app:
+  base-url: ${APP_BASE_URL:https://localhost:8443}
 
