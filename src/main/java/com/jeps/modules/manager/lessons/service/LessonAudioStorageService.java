@@ -1,5 +1,6 @@
 package com.jeps.modules.manager.lessons.service;
 
+import com.jeps.common.util.AudioFileValidator;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.MultiValueMap;
@@ -9,8 +10,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -19,10 +18,6 @@ import java.util.UUID;
 @Service
 public class LessonAudioStorageService {
     private static final long MAX_AUDIO_SIZE = 50L * 1024 * 1024;
-    private static final Map<String, String> AUDIO_EXTENSIONS = Map.of(
-            "audio/mpeg", ".mp3", "audio/mp3", ".mp3", "audio/wav", ".wav",
-            "audio/x-wav", ".wav", "audio/ogg", ".ogg", "audio/mp4", ".m4a",
-            "audio/x-m4a", ".m4a", "audio/aac", ".aac", "audio/webm", ".webm");
 
     private final Path uploadDirectory;
 
@@ -72,20 +67,10 @@ public class LessonAudioStorageService {
      * Lưu file âm thanh với tên ngẫu nhiên (chỉ nhận MP3, WAV, OGG, M4A, AAC, WEBM) và trả về đường dẫn /uploads/lessons/audio/...
      */
     private String store(MultipartFile file) throws IOException {
-        String contentType = file.getContentType() == null ? "" : file.getContentType().trim().toLowerCase(Locale.ROOT);
-        String extension = AUDIO_EXTENSIONS.get(contentType);
-        if (extension == null) {
-            String originalName = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
-            if (originalName.endsWith(".mp3")) extension = ".mp3";
-            else if (originalName.endsWith(".wav")) extension = ".wav";
-            else if (originalName.endsWith(".ogg")) extension = ".ogg";
-            else if (originalName.endsWith(".m4a")) extension = ".m4a";
-            else if (originalName.endsWith(".aac")) extension = ".aac";
-            else if (originalName.endsWith(".webm")) extension = ".webm";
-        }
-        if (extension == null) throw new IllegalArgumentException("Chỉ chấp nhận file âm thanh MP3, WAV, OGG, M4A, AAC hoặc WEBM.");
+        AudioFileValidator.ValidatedAudio validated = AudioFileValidator.validate(
+                file, MAX_AUDIO_SIZE, "File nghe không được vượt quá 50 MB.");
         Files.createDirectories(uploadDirectory);
-        String filename = UUID.randomUUID() + extension;
+        String filename = UUID.randomUUID() + validated.extension();
         Path destination = uploadDirectory.resolve(filename).normalize();
         if (!destination.startsWith(uploadDirectory)) throw new IllegalArgumentException("Tên file nghe không hợp lệ.");
         file.transferTo(destination);
