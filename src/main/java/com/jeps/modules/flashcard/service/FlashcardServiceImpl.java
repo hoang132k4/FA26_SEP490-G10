@@ -9,8 +9,10 @@ import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -108,16 +110,41 @@ public class FlashcardServiceImpl implements FlashcardService {
     @Override
     @Transactional(readOnly = true)
     public List<Flashcard> getPracticeFlashcards(String level, Long lessonId, String deckName, Integer limit) {
+        return getPracticeFlashcardsInternal(level, lessonId, deckName, limit, null, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Flashcard> getPracticeFlashcards(String level, Long lessonId, String deckName, Integer limit, Long currentUserId) {
+        return getPracticeFlashcardsInternal(level, lessonId, deckName, limit, currentUserId, true);
+    }
+
+    private List<Flashcard> getPracticeFlashcardsInternal(
+            String level, Long lessonId, String deckName, Integer limit, Long currentUserId, boolean enforceOwnership) {
         List<Flashcard> list;
         if (deckName != null && !deckName.trim().isEmpty()) {
             String trimmed = deckName.trim();
-            list = flashcardRepository.findByCustomDeckName(trimmed);
-            if (list.isEmpty()) {
-                list = flashcardRepository.findByCustomDeckNameIgnoreCase(trimmed);
+            List<Flashcard> raw = flashcardRepository.findByCustomDeckName(trimmed);
+            if (raw.isEmpty()) {
+                raw = flashcardRepository.findByCustomDeckNameIgnoreCase(trimmed);
+            }
+            if (enforceOwnership) {
+                list = raw.stream()
+                        .filter(c -> isVisibleToUser(c, currentUserId))
+                        .collect(Collectors.toList());
+                if (!raw.isEmpty() && list.isEmpty()) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                            "Bạn không có quyền truy cập bộ thẻ riêng tư này.");
+                }
+            } else {
+                list = raw;
             }
         } else {
             String cleanLevel = (level != null && !level.trim().isEmpty() && !level.equalsIgnoreCase("ALL")) ? level.trim() : null;
-            list = flashcardRepository.searchFlashcards(null, cleanLevel, lessonId, null);
+            List<Flashcard> found = flashcardRepository.searchFlashcards(null, cleanLevel, lessonId, null);
+            list = enforceOwnership
+                    ? found.stream().filter(c -> isVisibleToUser(c, currentUserId)).collect(Collectors.toList())
+                    : found;
         }
 
         // Sort: prioritize NEW, then REVIEWING, then MASTERED, and shuffle within groups
@@ -145,6 +172,19 @@ public class FlashcardServiceImpl implements FlashcardService {
 
         int max = (limit != null && limit > 0) ? Math.min(limit, combined.size()) : combined.size();
         return combined.subList(0, max);
+    }
+
+    private boolean isVisibleToUser(Flashcard card, Long currentUserId) {
+        if (card == null) {
+            return false;
+        }
+        if (card.getCreatorId() != null) {
+            return currentUserId != null && currentUserId.equals(card.getCreatorId());
+        }
+        if (!Boolean.TRUE.equals(card.getIsCustom())) {
+            return true;
+        }
+        return currentUserId == null;
     }
 
     @Override

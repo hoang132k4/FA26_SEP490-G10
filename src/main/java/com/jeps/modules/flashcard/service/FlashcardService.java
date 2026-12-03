@@ -21,6 +21,10 @@ public interface FlashcardService {
 
     List<Flashcard> getPracticeFlashcards(String level, Long lessonId, String deckName, Integer limit);
 
+    default List<Flashcard> getPracticeFlashcards(String level, Long lessonId, String deckName, Integer limit, Long currentUserId) {
+        return getPracticeFlashcards(level, lessonId, deckName, limit);
+    }
+
     Flashcard updateReviewStatus(Long id, String status);
 
     Map<String, Long> getStatistics();
