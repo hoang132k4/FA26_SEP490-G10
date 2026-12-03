@@ -26,10 +26,10 @@ import jakarta.servlet.http.HttpSession;
 
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -50,6 +50,9 @@ public class ProfileServiceImpl implements ProfileService {
 
     @Value("${app.base-url:http://localhost:8081}")
     private String baseUrl = "http://localhost:8081";
+
+    @Value("${app.upload-dir:uploads}")
+    private String uploadDir = "uploads";
 
     @Value("${app.email-verification.token-validity-minutes:15}")
     private int tokenValidityMinutes = 15;
@@ -116,11 +119,17 @@ public class ProfileServiceImpl implements ProfileService {
         user.setPhone(trimmedPhone);
 
         // Process avatar file upload if provided
+        String previousAvatarUrl = user.getAvatarUrl();
+        boolean avatarReplaced = false;
         if (avatarFile != null && !avatarFile.isEmpty()) {
             handleAvatarUpload(user, avatarFile);
+            avatarReplaced = true;
         }
 
         User savedUser = userRepository.save(user);
+        if (avatarReplaced) {
+            deleteLocalAvatarIfReplaced(previousAvatarUrl, savedUser.getAvatarUrl());
+        }
         log.info("Profile updated successfully for user ID: {}, email: {}, pendingEmail: {}",
                 savedUser.getId(), savedUser.getEmail(), savedUser.getPendingEmail());
 
@@ -202,36 +211,87 @@ public class ProfileServiceImpl implements ProfileService {
     }
 
     private void handleAvatarUpload(User user, MultipartFile avatarFile) {
+        String extension = validateAvatarAndGetExtension(
+                avatarFile,
+                false,
+                "Định dạng ảnh không hợp lệ. Vui lòng tải lên ảnh định dạng JPEG, PNG hoặc WebP.",
+                "Dung lượng ảnh đại diện không được vượt quá 5MB."
+        );
+        user.setAvatarUrl(storeAvatarFile(user, avatarFile, extension));
+    }
+
+    private String validateAvatarAndGetExtension(
+            MultipartFile avatarFile,
+            boolean allowGif,
+            String invalidFormatMessage,
+            String sizeExceededMessage) {
         String contentType = avatarFile.getContentType();
         String normalizedType = contentType == null ? "" : contentType.trim().toLowerCase(Locale.ROOT);
         String extension = switch (normalizedType) {
             case "image/jpeg", "image/jpg" -> ".jpg";
             case "image/png" -> ".png";
             case "image/webp" -> ".webp";
-            default -> throw new IllegalArgumentException("Định dạng ảnh không hợp lệ. Vui lòng tải lên ảnh định dạng JPEG, PNG hoặc WebP.");
+            case "image/gif" -> allowGif ? ".gif" : null;
+            default -> null;
         };
-
-        if (avatarFile.getSize() > 5 * 1024 * 1024) {
-            throw new IllegalArgumentException("Dung lượng ảnh đại diện không được vượt quá 5MB.");
+        if (extension == null) {
+            throw new IllegalArgumentException(invalidFormatMessage);
         }
+        if (avatarFile.getSize() > 5L * 1024 * 1024) {
+            throw new IllegalArgumentException(sizeExceededMessage);
+        }
+        return extension;
+    }
 
+    /**
+     * Resolves the isolated avatar storage directory under configured {@code app.upload-dir}.
+     */
+    private Path resolveAvatarDirectory() {
+        String effectiveDir = (uploadDir == null || uploadDir.isBlank()) ? "uploads" : uploadDir.trim();
+        return Path.of(effectiveDir).toAbsolutePath().normalize().resolve("avatars").normalize();
+    }
+
+    private String storeAvatarFile(User user, MultipartFile avatarFile, String extension) {
         try {
-            Path uploadDir = Paths.get("uploads", "avatars").toAbsolutePath().normalize();
-            if (!Files.exists(uploadDir)) {
-                Files.createDirectories(uploadDir);
-            }
+            Path avatarDir = resolveAvatarDirectory();
+            Files.createDirectories(avatarDir);
 
             String fileName = "avatar_" + user.getId() + "_" + UUID.randomUUID() + extension;
-            Path targetPath = uploadDir.resolve(fileName).normalize();
-            if (!targetPath.startsWith(uploadDir)) {
+            Path targetPath = avatarDir.resolve(fileName).normalize();
+            if (!targetPath.startsWith(avatarDir)) {
                 throw new IllegalArgumentException("Đường dẫn tệp không hợp lệ.");
             }
-            Files.copy(avatarFile.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
-
-            user.setAvatarUrl("/uploads/avatars/" + fileName);
+            try (InputStream inputStream = avatarFile.getInputStream()) {
+                Files.copy(inputStream, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return "/uploads/avatars/" + fileName;
         } catch (IOException e) {
             log.error("Failed to save avatar image for user ID: {}", user.getId(), e);
             throw new RuntimeException("Không thể lưu ảnh đại diện. Vui lòng thử lại sau.", e);
+        }
+    }
+
+    private void deleteLocalAvatarIfReplaced(String previousAvatarUrl, String currentAvatarUrl) {
+        if (previousAvatarUrl == null || previousAvatarUrl.equals(currentAvatarUrl)) {
+            return;
+        }
+        final String prefix = "/uploads/avatars/";
+        if (!previousAvatarUrl.startsWith(prefix)) {
+            return;
+        }
+        String fileName = previousAvatarUrl.substring(prefix.length());
+        if (fileName.isBlank() || fileName.contains("/") || fileName.contains("\\") || fileName.contains("..")) {
+            return;
+        }
+        Path avatarDir = resolveAvatarDirectory();
+        Path previousPath = avatarDir.resolve(fileName).normalize();
+        if (!previousPath.startsWith(avatarDir)) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(previousPath);
+        } catch (IOException e) {
+            log.warn("Could not delete superseded avatar file {} for cleanup: {}", previousPath.getFileName(), e.getMessage());
         }
     }
 
@@ -303,47 +363,24 @@ public class ProfileServiceImpl implements ProfileService {
             throw new IllegalArgumentException("Vui lòng chọn tệp ảnh hợp lệ.");
         }
 
-        String contentType = avatarFile.getContentType();
-        String normalizedType = contentType == null ? "" : contentType.trim().toLowerCase(Locale.ROOT);
-        String extension = switch (normalizedType) {
-            case "image/jpeg", "image/jpg" -> ".jpg";
-            case "image/png" -> ".png";
-            case "image/webp" -> ".webp";
-            case "image/gif" -> ".gif";
-            default -> throw new IllegalArgumentException("Chỉ chấp nhận tệp hình ảnh (JPG, PNG, WEBP, GIF).");
-        };
-
-        if (avatarFile.getSize() > 5 * 1024 * 1024) {
-            throw new IllegalArgumentException("Kích thước ảnh tối đa là 5MB.");
-        }
+        String extension = validateAvatarAndGetExtension(
+                avatarFile,
+                true,
+                "Chỉ chấp nhận tệp hình ảnh (JPG, PNG, WEBP, GIF).",
+                "Kích thước ảnh tối đa là 5MB."
+        );
 
         User user = findUserByIdentifier(identifier);
+        String previousAvatarUrl = user.getAvatarUrl();
 
-        try {
-            Path uploadDir = Paths.get("uploads", "avatars").toAbsolutePath().normalize();
-            if (!Files.exists(uploadDir)) {
-                Files.createDirectories(uploadDir);
-            }
+        String avatarUrl = storeAvatarFile(user, avatarFile, extension);
+        user.setAvatarUrl(avatarUrl);
+        userRepository.save(user);
+        deleteLocalAvatarIfReplaced(previousAvatarUrl, avatarUrl);
 
-            String fileName = "avatar_" + user.getId() + "_" + UUID.randomUUID() + extension;
-            Path targetPath = uploadDir.resolve(fileName).normalize();
-            if (!targetPath.startsWith(uploadDir)) {
-                throw new IllegalArgumentException("Đường dẫn tệp không hợp lệ.");
-            }
-
-            Files.copy(avatarFile.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
-
-            String avatarUrl = "/uploads/avatars/" + fileName;
-            user.setAvatarUrl(avatarUrl);
-            userRepository.save(user);
-
-            updateSecurityContext(user);
-            log.info("Avatar updated successfully for user ID: {}, path: {}", user.getId(), avatarUrl);
-            return mapToProfileResponse(user);
-        } catch (IOException e) {
-            log.error("Failed to save avatar image", e);
-            throw new RuntimeException("Không thể lưu ảnh đại diện. Vui lòng thử lại sau.", e);
-        }
+        updateSecurityContext(user);
+        log.info("Avatar updated successfully for user ID: {}, path: {}", user.getId(), avatarUrl);
+        return mapToProfileResponse(user);
     }
 
     private void updateSecurityContext(User user) {
