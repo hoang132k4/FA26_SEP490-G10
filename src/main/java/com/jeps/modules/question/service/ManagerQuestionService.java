@@ -323,6 +323,12 @@ public class ManagerQuestionService {
     }
 
     private void validateDomain(ManagerQuestionForm form) {
+        for (String text : Arrays.asList(form.getContent(), form.getExplanation(), form.getOptionA(),
+                form.getOptionB(), form.getOptionC(), form.getOptionD())) {
+            if (text != null && java.util.regex.Pattern.compile("<[\\s]*[a-zA-Z!/?]").matcher(text).find()) {
+                throw new IllegalArgumentException("Nội dung câu hỏi, giải thích và đáp án chỉ được chứa văn bản, không chứa thẻ HTML.");
+            }
+        }
         if (Arrays.stream(QuestionTypeEnum.values()).noneMatch(v -> v.name().equals(form.getQuestionType()))) {
             throw new IllegalArgumentException("Loại câu hỏi không hợp lệ.");
         }

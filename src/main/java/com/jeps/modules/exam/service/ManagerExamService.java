@@ -15,6 +15,7 @@ import com.jeps.modules.question.dto.QuestionImportException;
 import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.repository.QuestionRepository;
 import com.jeps.modules.question.service.QuestionImportService;
+import com.jeps.modules.question.service.QuestionAudioDatabaseService;
 import com.jeps.modules.question.service.QuestionPicker;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
@@ -40,6 +41,7 @@ import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.UnaryOperator;
 
 import static com.jeps.modules.exam.service.JlptExamStructure.LISTENING;
 import static com.jeps.modules.exam.service.JlptExamStructure.READING;
@@ -59,18 +61,21 @@ public class ManagerExamService {
     private final ExamQuestionRepository examQuestionRepository;
     private final QuestionRepository questionRepository;
     private final QuestionImportService questionImportService;
+    private final QuestionAudioDatabaseService audioDatabaseService;
     private final Random random = new Random();
 
     public ManagerExamService(ExamRepository examRepository,
                               ExamQuestionRepository examQuestionRepository,
                               QuestionRepository questionRepository,
                               EntityManager entityManager,
-                              QuestionImportService questionImportService) {
+                              QuestionImportService questionImportService,
+                              QuestionAudioDatabaseService audioDatabaseService) {
         this.examRepository = examRepository;
         this.examQuestionRepository = examQuestionRepository;
         this.questionRepository = questionRepository;
         this.entityManager = entityManager;
         this.questionImportService = questionImportService;
+        this.audioDatabaseService = audioDatabaseService;
     }
 
     // ── Exam CRUD ──
@@ -111,13 +116,16 @@ public class ManagerExamService {
         validateSectionCounts(form);
         validatePublishReady(examId, form);
         Exam exam = findById(examId);
+        if ("PUBLISHED".equals(exam.getStatus()) || "ACTIVE".equals(exam.getStatus())) {
+            throw new IllegalArgumentException(lockedEditMessage(exam.getStatus()));
+        }
         boolean levelChanged = !form.getJlptLevel().equals(exam.getJlptLevel());
         if (levelChanged && examQuestionRepository.countByExamId(examId) > 0) {
             throw new IllegalArgumentException("Không thể đổi cấp độ khi đề thi đã có câu hỏi. Hãy gỡ hết câu hỏi trước.");
         }
-        // Duration, passingScore, and totalPoints (180) follow the level's configured JLPT structure for all exam types.
+        // Keep an exam's stored duration unless its level changes or no duration has been set.
         JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
-        exam.setDurationMinutes(jlpt.durationMinutes());
+        if (levelChanged || exam.getDurationMinutes() == null) exam.setDurationMinutes(jlpt.durationMinutes());
         exam.setTotalPoints(JlptExamStructure.TOTAL_SCORE);
         if (levelChanged || exam.getPassingScore() == null) {
             exam.setPassingScore(jlpt.passingScore());
@@ -524,13 +532,47 @@ public class ManagerExamService {
 
     @Transactional
     public int importQuestions(long examId, MultipartFile file) {
+        return importQuestions(examId, file, List.of());
+    }
+
+    @Transactional
+    public int importQuestions(long examId, MultipartFile file, List<MultipartFile> audioFiles) {
         Exam exam = findById(examId);
-        List<QuestionImportService.ImportedRow> rows = questionImportService.importFile(file, "ACTIVE");
+        Map<String, MultipartFile> audioByName = new HashMap<>();
+        if (audioFiles != null) {
+            for (MultipartFile audio : audioFiles) {
+                if (audio == null || audio.isEmpty()) continue;
+                String name = audio.getOriginalFilename();
+                if (name == null || name.isBlank() || name.contains("/") || name.contains("\\")) {
+                    throw new QuestionImportException(List.of("Tên file audio không hợp lệ."));
+                }
+                if (audioByName.putIfAbsent(name.toLowerCase(Locale.ROOT), audio) != null) {
+                    throw new QuestionImportException(List.of("Tên file audio bị trùng: " + name));
+                }
+            }
+        }
+        Map<String, String> uploadedUrls = new HashMap<>();
+        UnaryOperator<String> audioUrlResolver = audioByName.isEmpty() ? UnaryOperator.identity() : source -> {
+            String name = source.substring(Math.max(source.lastIndexOf('/'), source.lastIndexOf('\\')) + 1);
+            String key = name.toLowerCase(Locale.ROOT);
+            MultipartFile audio = audioByName.get(key);
+            if (audio == null) {
+                throw new IllegalArgumentException("Thiếu file audio '" + name + "' trong danh sách upload.");
+            }
+            return uploadedUrls.computeIfAbsent(key, ignored -> audioDatabaseService.store(audio));
+        };
+        List<QuestionImportService.ImportedRow> rows = audioByName.isEmpty()
+                ? questionImportService.importFile(file, "ACTIVE")
+                : questionImportService.importFile(file, "ACTIVE", audioUrlResolver);
+        if (uploadedUrls.size() != audioByName.size()) {
+            List<String> unused = audioByName.keySet().stream().filter(name -> !uploadedUrls.containsKey(name)).toList();
+            throw new QuestionImportException(List.of("File audio không được tham chiếu trong Excel: " + String.join(", ", unused)));
+        }
         List<String> errors = new ArrayList<>();
         Map<String, List<Long>> bySection = new LinkedHashMap<>();
         for (QuestionImportService.ImportedRow row : rows) {
             Question question = row.question();
-            if ("PASSAGE".equals(question.getQuestionType()) || question.getParentId() != null) continue;
+            if ("PASSAGE".equals(question.getQuestionType())) continue;
             String section = row.values().getOrDefault("section", "").trim().toUpperCase(Locale.ROOT);
             if (section.isEmpty()) section = sectionOf(question.getSkillType());
             if (!SECTIONS.contains(section)) {
@@ -688,4 +730,10 @@ public class ManagerExamService {
     }
 
     public record ManagerExamOptions(List<String> examTypes, List<String> jlptLevels, List<String> statuses) {}
+
+    public static String lockedEditMessage(String status) {
+        return "PUBLISHED".equals(status)
+                ? "Đề thi đã được công bố nên không thể lưu thay đổi."
+                : "Đề thi đang hoạt động nên không thể lưu thay đổi.";
+    }
 }

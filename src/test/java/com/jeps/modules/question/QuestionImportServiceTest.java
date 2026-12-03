@@ -38,6 +38,15 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class QuestionImportServiceTest {
 
+    @Test
+    void rejectsRepeatedQuestionInWorkbook() {
+        stubCreateReturns("MULTI_CHOICE");
+        var file = QuestionExcel.xlsx(List.of("content", "option_a", "option_b", "answer"),
+                List.of(List.of("同じ質問", "A", "B", "A"), List.of("同じ質問", "A", "B", "A")));
+        var ex = assertThrows(QuestionImportException.class, () -> importService.importFile(file, null));
+        assertTrue(ex.getErrors().stream().anyMatch(error -> error.contains("trùng")));
+    }
+
     @Mock private ManagerQuestionService questionService;
     @Mock private QuestionRepository questionRepository;
 
