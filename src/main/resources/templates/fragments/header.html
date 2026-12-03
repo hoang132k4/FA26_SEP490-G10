@@ -384,16 +384,27 @@
 
             </div>
         </div>
-    </nav>
 
     <!-- Notification Client Script -->
     <script>
+        function getCsrfHeaders() {
+            const headers = {};
+            const metaToken = document.querySelector('meta[name="_csrf"]')?.getAttribute('content');
+            const metaHeader = document.querySelector('meta[name="_csrf_header"]')?.getAttribute('content') || 'X-CSRF-TOKEN';
+            const formToken = document.querySelector('input[name="_csrf"]')?.value;
+            const token = metaToken || formToken;
+            if (token) {
+                headers[metaHeader] = token;
+            }
+            return headers;
+        }
+
         function markAllNotificationsRead(e) {
             if (e) {
                 e.preventDefault();
                 e.stopPropagation();
             }
-            fetch('/api/notifications/read-all', { method: 'POST' })
+            fetch('/api/notifications/read-all', { method: 'POST', headers: getCsrfHeaders() })
                 .then(res => res.json())
                 .then(data => {
                     const badge = document.getElementById('unreadBadgeCount');
@@ -411,7 +422,7 @@
         }
 
         function markSingleNotificationRead(id, e) {
-            fetch('/api/notifications/' + id + '/read', { method: 'POST' })
+            fetch('/api/notifications/' + id + '/read', { method: 'POST', headers: getCsrfHeaders() })
                 .then(res => res.json())
                 .then(data => {
                     const item = document.getElementById('notif-item-' + id);
@@ -448,5 +459,6 @@
             }
         });
     </script>
+    </nav>
 </body>
 </html>

@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -64,32 +65,41 @@ class NotificationSecurityTest {
         int guestReset = mockMvc.perform(post("/api/notifications/reset-demo")).andReturn().getResponse().getStatus();
         assertThat(guestReset).isIn(302, 401, 403);
 
-        mockMvc.perform(post("/api/notifications/reset-demo").with(user("notif_owner@jeps.test").roles("LEARNER")))
+        mockMvc.perform(post("/api/notifications/reset-demo").with(csrf()).with(user("notif_owner@jeps.test").roles("LEARNER")))
                 .andExpect(status().isForbidden());
 
         Notification reloaded = notificationRepository.findById(n.getId()).orElseThrow();
         assertThat(reloaded.isRead()).isTrue();
 
+        // Missing/invalid CSRF rejected even for ADMIN
         mockMvc.perform(post("/api/notifications/reset-demo").with(user("notif_admin@jeps.test").roles("ADMIN")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/notifications/reset-demo").with(csrf()).with(user("notif_admin@jeps.test").roles("ADMIN")))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @DisplayName("FIX-NFR-007: Notification ownership enforced on POST /api/notifications/{id}/read")
+    @DisplayName("FIX-NFR-007 & FIX-NFR-008: Notification ownership and CSRF enforced on POST /api/notifications/{id}/read")
     void markAsReadEnforcesOwnership() throws Exception {
         User owner = ensureUser("notif_owner_2", "notif_owner_2@jeps.test", RoleEnum.LEARNER);
         ensureUser("notif_other", "notif_other@jeps.test", RoleEnum.LEARNER);
         Notification n = notificationRepository.save(Notification.builder()
                 .user(owner).title("Owner Only").content("Secret notice").type("PAYMENT").read(false).build());
 
-        mockMvc.perform(post("/api/notifications/" + n.getId() + "/read").with(user("notif_other@jeps.test").roles("LEARNER")))
+        // Missing CSRF rejected with 403 even for owner
+        mockMvc.perform(post("/api/notifications/" + n.getId() + "/read").with(user("notif_owner_2@jeps.test").roles("LEARNER")))
                 .andExpect(status().isForbidden());
         assertThat(notificationRepository.findById(n.getId()).orElseThrow().isRead()).isFalse();
 
-        mockMvc.perform(post("/api/notifications/999999/read").with(user("notif_owner_2@jeps.test").roles("LEARNER")))
+        mockMvc.perform(post("/api/notifications/" + n.getId() + "/read").with(csrf()).with(user("notif_other@jeps.test").roles("LEARNER")))
+                .andExpect(status().isForbidden());
+        assertThat(notificationRepository.findById(n.getId()).orElseThrow().isRead()).isFalse();
+
+        mockMvc.perform(post("/api/notifications/999999/read").with(csrf()).with(user("notif_owner_2@jeps.test").roles("LEARNER")))
                 .andExpect(status().isNotFound());
 
-        mockMvc.perform(post("/api/notifications/" + n.getId() + "/read").with(user("notif_owner_2@jeps.test").roles("LEARNER")))
+        mockMvc.perform(post("/api/notifications/" + n.getId() + "/read").with(csrf()).with(user("notif_owner_2@jeps.test").roles("LEARNER")))
                 .andExpect(status().isOk());
         assertThat(notificationRepository.findById(n.getId()).orElseThrow().isRead()).isTrue();
     }
