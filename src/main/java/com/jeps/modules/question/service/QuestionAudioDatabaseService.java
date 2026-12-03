@@ -41,8 +41,10 @@ public class QuestionAudioDatabaseService {
             throw new IllegalArgumentException("Mỗi file nghe import không được vượt quá 10 MB.");
         }
         try {
+            byte[] data = file.getBytes();
+            QuestionAudioValidator.validate(data, extension);
             String id = UUID.randomUUID().toString();
-            repository.save(new QuestionAudioFile(id, contentType, file.getBytes()));
+            repository.save(new QuestionAudioFile(id, contentType, data));
             return "/audio/questions/" + id;
         } catch (IOException exception) {
             throw new IllegalArgumentException("Không đọc được file audio '" + name + "'.", exception);

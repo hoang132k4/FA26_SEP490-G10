@@ -36,9 +36,11 @@ public class QuestionAudioStorageService {
         if (extension == null) {
             throw new IllegalArgumentException("Chỉ chấp nhận file âm thanh MP3, WAV, OGG, M4A, AAC hoặc WEBM.");
         }
+        byte[] data = file.getBytes();
+        QuestionAudioValidator.validate(data, extension);
         Files.createDirectories(uploadDirectory);
         String filename = UUID.randomUUID() + extension;
-        file.transferTo(uploadDirectory.resolve(filename));
+        Files.write(uploadDirectory.resolve(filename), data);
         return "/uploads/questions/audio/" + filename;
     }
 }

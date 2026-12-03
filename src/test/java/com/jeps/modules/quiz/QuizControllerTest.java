@@ -3,6 +3,7 @@ package com.jeps.modules.quiz;
 import com.jeps.modules.auth.model.CustomUserDetails;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.Lesson;
+import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.quiz.controller.QuizController;
 import com.jeps.modules.quiz.dto.QuizQuestionDto;
@@ -44,6 +45,7 @@ class QuizControllerTest {
     @MockBean private QuizService quizService;
     @MockBean private LessonRepository lessonRepository;
     @MockBean private UserRepository userRepository;
+    @MockBean private CourseRegistrationRepository courseRegistrationRepository;
     @MockBean private com.jeps.modules.notification.service.NotificationService notificationService;
 
     private Exercise exercise;
@@ -122,10 +124,61 @@ class QuizControllerTest {
         when(quizService.getOrCreateExerciseForLesson(100L)).thenReturn(exercise);
         when(quizService.getQuestionsForExercise(1L)).thenReturn(Collections.emptyList());
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson));
+        when(courseRegistrationRepository.existsByUserIdAndCourseId(5L, 10L)).thenReturn(true);
 
         mockMvc.perform(get("/quiz/do").param("lessonId", "100"))
                 .andExpect(status().isOk())
                 .andExpect(model().attributeExists("lesson", "course"));
+    }
+
+    @Test
+    void doQuiz_withoutCourseRegistration_redirectsToCourse() throws Exception {
+        Course course = Course.builder().id(10L).build();
+        Lesson lesson = Lesson.builder().course(course).lessonType("QUIZ").build();
+        lesson.setId(100L);
+        when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson));
+
+        mockMvc.perform(get("/quiz/do").param("lessonId", "100"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/courses/10"));
+    }
+
+    @Test
+    void doQuiz_freePreview_allowsLearnerWithoutRegistration() throws Exception {
+        Course course = Course.builder().id(10L).build();
+        Lesson lesson = Lesson.builder().course(course).lessonType("QUIZ").isFreePreview(true).build();
+        lesson.setId(100L);
+        when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson));
+        when(quizService.getOrCreateExerciseForLesson(100L)).thenReturn(exercise);
+
+        mockMvc.perform(get("/quiz/do").param("lessonId", "100"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("pages/quiz/do-quiz"));
+    }
+
+    @Test
+    void doQuiz_inactiveLesson_redirectsEvenIfFreePreview() throws Exception {
+        Course course = Course.builder().id(10L).build();
+        Lesson lesson = Lesson.builder().course(course).lessonType("QUIZ")
+                .status("INACTIVE").isFreePreview(true).build();
+        lesson.setId(100L);
+        when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson));
+
+        mockMvc.perform(get("/quiz/do").param("lessonId", "100"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/courses/10"));
+    }
+
+    @Test
+    void submitQuiz_withoutCourseRegistration_returnsForbidden() throws Exception {
+        Course course = Course.builder().id(10L).build();
+        Lesson lesson = Lesson.builder().course(course).lessonType("QUIZ").build();
+        lesson.setId(100L);
+        when(quizService.getExercise(1L)).thenReturn(exercise);
+        when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson));
+
+        mockMvc.perform(post("/quiz/submit").with(csrf()).param("exerciseId", "1"))
+                .andExpect(status().isForbidden());
     }
 
     @Test
