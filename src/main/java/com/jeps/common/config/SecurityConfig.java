@@ -119,14 +119,9 @@ public class SecurityConfig {
                         // Manager routes
                         .requestMatchers("/manager/**").hasAnyRole("MANAGER", "ADMIN")
 
-                        // Learner routes
-                        .requestMatchers("/learning/**").hasRole("LEARNER")
-
-                        // Authenticated user common routes (Profile, Complete Profile, Change Password, Orders, etc.)
+                        // Learner-only routes (SRS Section 4.4 Permission Matrix)
                         .requestMatchers(
-                                "/profile/**",
-                                "/auth/complete-profile",
-                                "/auth/change-password",
+                                "/learning/**",
                                 "/orders/**",
                                 "/order/**",
                                 "/exams/**",
@@ -134,7 +129,17 @@ public class SecurityConfig {
                                 "/learning-schedule/**",
                                 "/learning-schedule",
                                 "/flashcards/**",
-                                "/quiz/**"
+                                "/quiz/**",
+                                "/payment/**",
+                                "/invoice/**",
+                                "/api/payments/**"
+                        ).hasRole("LEARNER")
+
+                        // Authenticated user common routes (Profile, Complete Profile, Change Password)
+                        .requestMatchers(
+                                "/profile/**",
+                                "/auth/complete-profile",
+                                "/auth/change-password"
                         ).authenticated()
 
                         // Deny by default for any unspecified routes
