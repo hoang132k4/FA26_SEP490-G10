@@ -8,6 +8,12 @@
         <a class="btn btn-outline-secondary" th:href="@{/manager/exams}">Quay lại</a>
     </div>
     <div class="alert alert-danger" th:if="${examError}" th:text="${examError}"></div>
+    <div class="alert alert-warning" th:if="${examLocked == true && examError == null}" th:text="${examLockedMessage}"></div>
+    <form th:if="${examLocked == true}" method="post" th:action="@{/manager/exams/bulk-status}" class="mb-3">
+        <input type="hidden" name="ids" th:value="${examForm.examId}">
+        <input type="hidden" name="status" value="DRAFT">
+        <button class="btn btn-outline-primary" type="submit">Chuyển về bản nháp</button>
+    </form>
 
     <!-- Tiến độ gắn câu theo phần (chỉ khi sửa) -->
     <div th:if="${isEdit}" class="kotoba-card p-3 mb-3">
@@ -107,7 +113,7 @@
                 </div>
                 <div class="col-md-3">
                     <div class="text-muted small">Thời lượng</div>
-                    <div class="fw-bold fs-5"><span id="duration">0</span> phút</div>
+                    <div class="fw-bold fs-5"><span id="duration" th:text="${isEdit && storedDurationMinutes != null ? storedDurationMinutes : 0}">0</span> phút</div>
                 </div>
                 <div class="col-md-3">
                     <div class="text-muted small">Điểm đạt</div>
@@ -132,13 +138,16 @@
 
         <div class="mt-4 d-flex justify-content-end gap-2">
             <a class="btn btn-outline-secondary" th:href="@{/manager/exams}">Huỷ</a>
-            <button class="btn btn-primary" type="submit">Lưu cấu hình</button>
+            <button class="btn btn-primary" type="submit" th:disabled="${examLocked}">Lưu cấu hình</button>
         </div>
     </form>
 
 <script th:inline="javascript">
 (function () {
     var JLPT = /*[[${jlptStructures}]]*/ {};
+    var isEdit = /*[[${isEdit}]]*/ false;
+    var initialLevel = /*[[${examForm.jlptLevel}]]*/ 'N5';
+    var storedDuration = /*[[${storedDurationMinutes}]]*/ null;
     var FIELDS = ['languageQuestions', 'readingQuestions', 'listeningQuestions'];
     var levelSelect = document.getElementById('jlptLevel');
     var inputs = FIELDS.map(function (id) { return document.getElementById(id); });
@@ -153,7 +162,9 @@
     function renderStructure() {
         var s = current();
         document.getElementById('structureLevel').textContent = s.level;
-        document.getElementById('duration').textContent = s.durationMinutes;
+        document.getElementById('duration').textContent =
+            isEdit && levelSelect.value === initialLevel && storedDuration != null
+                ? storedDuration : s.durationMinutes;
         document.getElementById('passingScore').textContent = s.passingScore;
         FIELDS.forEach(function (id) {
             document.querySelector('[data-default="' + id + '"]').textContent = s[id];

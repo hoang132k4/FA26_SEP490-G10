@@ -54,6 +54,7 @@ public class QuestionImportService {
         List<ImportedRow> imported = new ArrayList<>();
         Map<String, Long> passageByGroup = new HashMap<>();
         Set<String> failedGroups = new HashSet<>();
+        Set<List<String>> seenQuestions = new HashSet<>();
 
         for (Map<String, String> row : rows) {
             int rowNumber = Integer.parseInt(row.get("_row"));
@@ -79,6 +80,17 @@ public class QuestionImportService {
                             throw new IllegalArgumentException("Nhóm '" + group + "' cần có dòng PASSAGE nằm phía trên các câu hỏi con.");
                         }
                         form.setParentId(parentId);
+                    }
+                }
+                String normalizedContent = form.getContent().trim().toLowerCase(Locale.ROOT);
+                if (!normalizedContent.isEmpty()) {
+                    String level = Objects.toString(form.getJlptLevel(), "");
+                    String skill = Objects.toString(form.getSkillType(), "");
+                    List<String> key = List.of(normalizedContent, form.getQuestionType(), level, skill,
+                            Objects.toString(form.getParentId(), ""));
+                    if (!seenQuestions.add(key) || questionRepository.existsImportedQuestion(normalizedContent,
+                            form.getQuestionType(), level, skill, form.getParentId())) {
+                        throw new IllegalArgumentException("Câu hỏi trùng với câu hỏi trong file hoặc ngân hàng.");
                     }
                 }
                 Question saved = questionService.create(form);

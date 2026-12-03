@@ -52,6 +52,18 @@ class ManagerQuestionIntegrationTest {
 
     private static final String MARK = "IT-QUESTION ";
 
+    @Test
+    void importRejectsQuestionAlreadyInBank() throws Exception {
+        Question existing = saveChoice("Câu đã có trước import", "DRAFT");
+        var file = QuestionExcel.xlsx(
+                List.of("content", "jlpt_level", "skill_type", "option_a", "option_b", "answer"),
+                List.of(List.of(existing.getContent(), "", "", "A", "B", "A")));
+        long before = questionRepository.count();
+        mockMvc.perform(multipart("/manager/questions/import").file(file).with(csrf()))
+                .andExpect(flash().attributeExists("importErrors"));
+        assertEquals(before, questionRepository.count());
+    }
+
     @Autowired private MockMvc mockMvc;
     @Autowired private QuestionRepository questionRepository;
     @Autowired private ExamRepository examRepository;

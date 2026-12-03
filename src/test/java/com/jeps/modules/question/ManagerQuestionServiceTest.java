@@ -47,6 +47,27 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ManagerQuestionServiceTest {
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "<script>alert(1)</script>", "<img src=x onerror=alert(1)>", "<svg/onload=alert(1)>"})
+    void rejectsHtmlInQuestionContent(String payload) {
+        org.mockito.Mockito.lenient().when(questionRepository.save(any(Question.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        assertThrows(IllegalArgumentException.class, () -> service.create(choice(f -> f.setContent(payload))));
+        verify(questionRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectsHtmlInExplanationOnUpdate() {
+        org.mockito.Mockito.lenient().when(questionRepository.findById(1L))
+                .thenReturn(Optional.of(question(1L, "MULTI_CHOICE", "DRAFT")));
+        org.mockito.Mockito.lenient().when(questionRepository.save(any(Question.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.update(1L, choice(f -> f.setExplanation("<img src=x onerror=alert(1)>"))));
+        verify(questionRepository, never()).save(any());
+    }
+
     private static final Pageable FIRST_PAGE = PageRequest.of(0, ManagerQuestionService.PAGE_SIZE);
 
     private final ObjectMapper objectMapper = new ObjectMapper();
