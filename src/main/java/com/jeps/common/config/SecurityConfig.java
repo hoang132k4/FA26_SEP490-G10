@@ -94,11 +94,12 @@ public class SecurityConfig {
                                 "/images/**",
                                 "/uploads/**",
                                 "/favicon.ico",
-                                "/h2-console/**",
-                                "/api/notifications/**"
+                                "/h2-console/**"
                         ).permitAll()
 
                         // Role-Based Access Control
+                        .requestMatchers(HttpMethod.POST, "/api/notifications/reset-demo").hasRole("ADMIN")
+                        .requestMatchers("/api/notifications/**").authenticated()
                         // Admin-only management routes
                         .requestMatchers("/admin/dashboard/**", "/admin/users/**", "/admin/logs/**").hasRole("ADMIN")
 

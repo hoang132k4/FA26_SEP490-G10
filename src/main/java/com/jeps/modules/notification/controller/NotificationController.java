@@ -39,10 +39,7 @@ public class NotificationController {
     public ResponseEntity<Map<String, Object>> getNotifications(Principal principal, HttpSession session) {
         Long userId = resolveUserId(principal, session);
         if (userId == null) {
-            return ResponseEntity.ok(Map.of(
-                    "notifications", List.of(),
-                    "unreadCount", 0L
-            ));
+            return ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED).build();
         }
         List<Notification> list = notificationService.getRecentNotifications(userId);
         long unreadCount = notificationService.getUnreadCount(userId);
@@ -74,7 +71,12 @@ public class NotificationController {
     }
 
     @PostMapping("/reset-demo")
-    public ResponseEntity<Map<String, Object>> resetDemo() {
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Map<String, Object>> resetDemo(Principal principal, HttpSession session) {
+        Long userId = resolveUserId(principal, session);
+        if (userId == null) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED).build();
+        }
         notificationService.resetUnreadForDemo();
         return ResponseEntity.ok(Map.of("success", true, "unreadCount", 3));
     }
