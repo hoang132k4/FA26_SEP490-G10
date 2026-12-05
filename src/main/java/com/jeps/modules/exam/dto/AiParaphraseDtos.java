@@ -129,4 +129,24 @@ public final class AiParaphraseDtos {
             String errorMessage
     ) implements Serializable {
     }
+
+    public record BatchParaphraseItem(
+            long sourceQuestionId,
+            String sourceContent,
+            String section,
+            String jlptLevel,
+            String skillType,
+            GeneratedVariant bestVariant,
+            String errorReason
+    ) implements Serializable {
+    }
+
+    public record AiParaphraseBatchPreview(
+            long sourceExamId,
+            String sourceExamTitle,
+            String newExamTitle,
+            boolean cloneToNewExam,
+            List<BatchParaphraseItem> items
+    ) implements Serializable {
+    }
 }

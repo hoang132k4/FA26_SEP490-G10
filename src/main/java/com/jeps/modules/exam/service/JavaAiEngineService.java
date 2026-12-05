@@ -16,9 +16,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Pure-Java Hybrid AI Engine:
- * 1) LLM Generation: Gemini 2.5 Flash (AI Studio / Vertex Express) -> fallback Ollama local (/api/generate)
- * 2) Semantic Similarity & Embeddings: Gemini/Ollama Embedding API -> fallback Unicode N-Gram Cosine Similarity
+ * Pure-Java AI Engine:
+ * 1) LLM Generation: Google Gemini API (AI Studio)
+ * 2) Semantic Similarity & Embeddings: Gemini Embedding API -> fallback Unicode N-Gram Cosine Similarity
  */
 @Slf4j
 public class JavaAiEngineService {
@@ -29,20 +29,13 @@ public class JavaAiEngineService {
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final String ollamaGenerateUrl;
-    private final String ollamaEmbedUrl;
-    private final String ollamaModel;
     private final String geminiApiKey;
     private final String geminiModel;
 
     private final Map<String, double[]> embeddingCache = new ConcurrentHashMap<>();
     private volatile boolean remoteEmbeddingUnsupported = false;
 
-    public JavaAiEngineService(String ollamaGenerateUrl, String ollamaModel,
-                               String geminiApiKey, String geminiModel, int readTimeoutMs) {
-        this.ollamaGenerateUrl = normalizeOllamaGenerateUrl(ollamaGenerateUrl);
-        this.ollamaEmbedUrl = this.ollamaGenerateUrl.replace("/api/generate", "/api/embed");
-        this.ollamaModel = (ollamaModel != null && !ollamaModel.isBlank()) ? ollamaModel.trim() : "qwen2.5:3b";
+    public JavaAiEngineService(String geminiApiKey, String geminiModel, int readTimeoutMs) {
         this.geminiApiKey = resolveGeminiKey(geminiApiKey);
         this.geminiModel = (geminiModel != null && !geminiModel.isBlank()) ? geminiModel.trim() : "gemini-3.5-flash-lite";
 
@@ -50,14 +43,6 @@ public class JavaAiEngineService {
         factory.setConnectTimeout(4_000);
         factory.setReadTimeout(Math.max(15_000, readTimeoutMs));
         this.restClient = RestClient.builder().requestFactory(factory).build();
-    }
-
-    private static String normalizeOllamaGenerateUrl(String raw) {
-        String u = (raw == null || raw.isBlank()) ? "http://127.0.0.1:11434/api/generate" : raw.trim();
-        if (!u.endsWith("/api/generate")) {
-            u = u.endsWith("/") ? u + "api/generate" : u + "/api/generate";
-        }
-        return u;
     }
 
     private static String resolveGeminiKey(String configured) {
@@ -90,77 +75,86 @@ public class JavaAiEngineService {
     }
 
     /**
-     * Gọi LLM (ưu tiên Gemini 2.5 Flash nếu có API key hoạt động, fallback sang Ollama local).
-     * Ném RuntimeException nếu cả Gemini và Ollama đều không kết nối được.
+     * Gọi LLM qua Google Gemini API (có tự động retry và fallback sang model Gemini dự phòng khi gặp 503/429).
+     * Ném RuntimeException nếu chưa cấu hình GEMINI_API_KEY hoặc không kết nối được Gemini API.
      */
     @SuppressWarnings("unchecked")
     public String generateJsonWithLlm(String prompt, double temperature, int numPredict) {
-        if (geminiApiKey != null && !geminiApiKey.isBlank()) {
-            try {
-                String url = "https://generativelanguage.googleapis.com/v1beta/models/" + geminiModel + ":generateContent";
+        if (geminiApiKey == null || geminiApiKey.isBlank()) {
+            throw new IllegalStateException("GEMINI_API_KEY chưa được cấu hình.");
+        }
 
-                Map<String, Object> body = Map.of(
-                        "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", prompt)))),
-                        "generationConfig", Map.of(
-                                "temperature", temperature,
-                                "maxOutputTokens", Math.max(512, numPredict),
-                                "responseMimeType", "application/json"
-                        )
-                );
+        List<String> candidateModels = new ArrayList<>();
+        candidateModels.add(geminiModel);
+        if (!"gemini-2.5-flash".equalsIgnoreCase(geminiModel)) {
+            candidateModels.add("gemini-2.5-flash");
+        }
+        if (!"gemini-2.5-flash-lite".equalsIgnoreCase(geminiModel)) {
+            candidateModels.add("gemini-2.5-flash-lite");
+        }
 
-                Map<String, Object> resp = restClient.post()
-                        .uri(url)
-                        .header("x-goog-api-key", geminiApiKey)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(body)
-                        .retrieve()
-                        .body(Map.class);
+        RuntimeException lastError = null;
+        for (int mIdx = 0; mIdx < candidateModels.size(); mIdx++) {
+            String modelToUse = candidateModels.get(mIdx);
+            int attempts = (mIdx == 0) ? 2 : 1;
+            for (int attempt = 0; attempt < attempts; attempt++) {
+                try {
+                    String url = "https://generativelanguage.googleapis.com/v1beta/models/" + modelToUse + ":generateContent";
+                    Map<String, Object> body = Map.of(
+                            "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", prompt)))),
+                            "generationConfig", Map.of(
+                                    "temperature", temperature,
+                                    "maxOutputTokens", Math.max(512, numPredict),
+                                    "responseMimeType", "application/json"
+                            )
+                    );
 
-                if (resp != null && resp.get("candidates") instanceof List<?> candidates && !candidates.isEmpty()) {
-                    Object first = candidates.get(0);
-                    if (first instanceof Map<?, ?> candMap && candMap.get("content") instanceof Map<?, ?> contentMap
-                            && contentMap.get("parts") instanceof List<?> parts) {
-                        StringBuilder sb = new StringBuilder();
-                        for (Object part : parts) {
-                            if (part instanceof Map<?, ?> pm && pm.get("text") != null) {
-                                sb.append(pm.get("text"));
+                    Map<String, Object> resp = restClient.post()
+                            .uri(url)
+                            .header("x-goog-api-key", geminiApiKey)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(body)
+                            .retrieve()
+                            .body(Map.class);
+
+                    if (resp != null && resp.get("candidates") instanceof List<?> candidates && !candidates.isEmpty()) {
+                        Object first = candidates.get(0);
+                        if (first instanceof Map<?, ?> candMap && candMap.get("content") instanceof Map<?, ?> contentMap
+                                && contentMap.get("parts") instanceof List<?> parts) {
+                            StringBuilder sb = new StringBuilder();
+                            for (Object part : parts) {
+                                if (part instanceof Map<?, ?> pm && pm.get("text") != null) {
+                                    sb.append(pm.get("text"));
+                                }
+                            }
+                            String text = sb.toString().trim();
+                            if (!text.isEmpty()) {
+                                return text;
                             }
                         }
-                        String text = sb.toString().trim();
-                        if (!text.isEmpty()) {
-                            return text;
+                    }
+                    lastError = new IllegalStateException("Gemini API (" + modelToUse + ") returned empty response");
+                } catch (Exception ex) {
+                    String safeMsg = ex.getMessage() != null ? ex.getMessage().replaceAll("key=[^&\\s\\)]+", "key=***") : "error";
+                    log.warn("Gemini API ({}) attempt {} failed: {}", modelToUse, attempt + 1, safeMsg);
+                    lastError = (ex instanceof RuntimeException re) ? re : new RuntimeException(safeMsg, ex);
+                    if (attempt + 1 < attempts) {
+                        try {
+                            Thread.sleep(700L);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            break;
                         }
                     }
                 }
-            } catch (Exception ex) {
-                String safeMsg = ex.getMessage() != null ? ex.getMessage().replaceAll("key=[^&\\s\\)]+", "key=***") : "error";
-                log.info("Gemini fallback to Ollama ({}): {}", ollamaModel, safeMsg);
             }
         }
-
-        Map<String, Object> ollamaBody = new LinkedHashMap<>();
-        ollamaBody.put("model", ollamaModel);
-        ollamaBody.put("prompt", prompt);
-        ollamaBody.put("stream", false);
-        ollamaBody.put("format", "json");
-        ollamaBody.put("keep_alive", "15m");
-        ollamaBody.put("options", Map.of("temperature", temperature, "num_predict", numPredict));
-
-        Map<String, Object> resp = restClient.post()
-                .uri(ollamaGenerateUrl)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(ollamaBody)
-                .retrieve()
-                .body(Map.class);
-        if (resp == null || resp.get("response") == null) {
-            throw new IllegalStateException("Ollama returned empty response");
-        }
-        return String.valueOf(resp.get("response"));
+        throw lastError != null ? lastError : new IllegalStateException("Gemini API unavailable");
     }
 
     /**
      * Tính độ tương đồng ngữ nghĩa giữa query và từng document trong danh sách.
-     * Tự động dùng Gemini/Ollama Embedding API nếu hỗ trợ, fallback về Java Unicode N-gram Cosine Similarity.
+     * Tự động dùng Gemini Embedding API nếu hỗ trợ, fallback về Java Unicode N-gram Cosine Similarity.
      */
     public List<Double> computeSimilarities(String query, List<String> documents) {
         if (documents == null || documents.isEmpty()) {
@@ -242,33 +236,6 @@ public class JavaAiEngineService {
                 } catch (Exception ex) {
                     String safeMsg = ex.getMessage() != null ? ex.getMessage().replaceAll("key=[^&\\s\\)]+", "key=***") : "error";
                     log.info("Gemini Embedding API unavailable ({}), falling back.", safeMsg);
-                }
-            }
-
-            // 2. Fallback Ollama /api/embed nếu hỗ trợ
-            if (!loaded) {
-                try {
-                    Map<String, Object> resp = restClient.post()
-                            .uri(ollamaEmbedUrl)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .body(Map.of("model", ollamaModel, "input", missing))
-                            .retrieve()
-                            .body(Map.class);
-                    if (resp != null && resp.get("embeddings") instanceof List<?> embList && embList.size() == missing.size()) {
-                        if (embeddingCache.size() > 2000) embeddingCache.clear();
-                        for (int i = 0; i < missing.size(); i++) {
-                            if (embList.get(i) instanceof List<?> nums) {
-                                double[] vec = new double[nums.size()];
-                                for (int j = 0; j < nums.size(); j++) {
-                                    vec[j] = ((Number) nums.get(j)).doubleValue();
-                                }
-                                embeddingCache.put(missing.get(i), vec);
-                            }
-                        }
-                        loaded = true;
-                    }
-                } catch (Exception ex) {
-                    log.info("Remote /api/embed unavailable ({}), using pure-Java Unicode N-gram similarity.", ex.getMessage());
                 }
             }
 

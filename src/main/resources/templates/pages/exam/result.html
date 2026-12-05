@@ -202,10 +202,10 @@
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3 pb-3 border-bottom">
                 <div>
                     <span class="badge px-3 py-1.5 rounded-pill fw-bold text-white mb-2" style="background: linear-gradient(135deg, #15803D 0%, #16A34A 100%); font-size: 0.85rem;">
-                        <i class="bi bi-signpost-split me-1"></i> BƯỚC TIẾP THEO · TẠO LỘ TRÌNH HỌC BẰNG AI
+                        <i class="bi bi-signpost-split me-1"></i> BƯỚC TIẾP THEO · TẠO LỘ TRÌNH HỌC CÁ NHÂN HÓA
                     </span>
-                    <h4 class="fw-bold text-dark mb-1">Sẵn sàng tạo AI Learning Roadmap từ bài đánh giá đầu vào</h4>
-                    <p class="text-muted small mb-0">Gemini AI sẽ phân tích các câu bạn làm sai và mức độ từng kỹ năng để chọn chuỗi khóa học phù hợp nhất.</p>
+                    <h4 class="fw-bold text-dark mb-1">Sẵn sàng tạo Lộ trình học cá nhân hóa từ bài đánh giá đầu vào</h4>
+                    <p class="text-muted small mb-0">Hệ thống sẽ phân tích các câu bạn làm sai và mức độ từng kỹ năng để chọn chuỗi khóa học phù hợp nhất.</p>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
                     <span th:if="${targetLevel != null or (recommendationData != null and recommendationData.targetLevel != null)}" 
@@ -236,7 +236,7 @@
                         <h6 class="fw-bold mb-1 text-dark" th:text="${recommendationData != null ? recommendationData.evaluationTitle : 'Đã ghi nhận kết quả đánh giá đầu vào'}">
                             Kết quả đánh giá năng lực
                         </h6>
-                        <p class="mb-0 text-dark small" style="line-height: 1.6;" th:text="${recommendationData != null ? recommendationData.evaluationSummary : 'Kết quả bài thi đầu vào đã được lưu. Hãy bấm nút bên dưới để AI phân tích và tạo Roadmap cá nhân hóa cho bạn.'}">
+                        <p class="mb-0 text-dark small" style="line-height: 1.6;" th:text="${recommendationData != null ? recommendationData.evaluationSummary : 'Kết quả bài thi đầu vào đã được lưu. Hãy bấm nút bên dưới để hệ thống phân tích và tạo Lộ trình học cá nhân hóa cho bạn.'}">
                             Nội dung đánh giá năng lực...
                         </p>
                     </div>

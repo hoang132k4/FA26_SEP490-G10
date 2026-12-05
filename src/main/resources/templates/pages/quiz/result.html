@@ -8,7 +8,7 @@
         <!-- Breadcrumb -->
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb mb-2 small">
-                <li class="breadcrumb-item"><a th:href="@{/learning/dashboard}" class="text-decoration-none">Học tập</a></li>
+                <li class="breadcrumb-item"><a th:href="@{/learning/courses}" class="text-decoration-none">Học tập</a></li>
                 <li class="breadcrumb-item" th:if="${course != null}">
                     <a th:href="@{/courses/{id}(id=${course.id})}" class="text-decoration-none" th:text="${course.title}">Khóa học</a>
                 </li>
@@ -57,7 +57,7 @@
                         <a th:if="${lesson != null}" th:href="@{/learning/lessons/{id}(id=${lesson.id})}" class="btn btn-steel rounded-pill px-4 shadow-sm">
                             <i class="bi bi-arrow-left me-1"></i> Quay lại bài học
                         </a>
-                        <a th:href="@{/learning/dashboard}" class="btn btn-light rounded-pill px-4">
+                        <a th:href="@{/learning/courses}" class="btn btn-light rounded-pill px-4">
                             <i class="bi bi-house me-1"></i> Trang học tập
                         </a>
                     </div>
@@ -215,7 +215,7 @@
                 const pendingBoxes = Array.from(document.querySelectorAll('.quiz-explain-box[data-needs-ai="true"]'));
                 if (pendingBoxes.length === 0) return;
 
-                // Chạy tối đa 2 câu song song để lời giải hiện lần lượt mà không làm quá tải Ollama cục bộ
+                // Chạy tối đa 2 câu song song để lời giải hiện lần lượt mà không vượt rate limit Gemini API
                 const concurrency = 2;
                 let cursor = 0;
                 async function worker() {

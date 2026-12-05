@@ -2,6 +2,7 @@ package com.jeps.modules.exam.controller;
 
 import com.jeps.common.constants.JlptLevelEnum;
 import com.jeps.common.constants.SkillTypeEnum;
+import com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphraseBatchPreview;
 import com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphrasePreview;
 import com.jeps.modules.exam.dto.ExamQuestionForm;
 import com.jeps.modules.exam.dto.GeneratePreview;
@@ -235,6 +236,7 @@ public class ManagerExamController {
             var exam = managerExamService.findById(examId);
             model.addAttribute("exam", exam);
             model.addAttribute("preview", preview);
+            model.addAttribute("sourceInExam", managerExamService.isQuestionInExam(examId, sourceQuestionId));
             model.addAttribute("sectionLabels", JlptExamStructure.SECTION_LABELS);
             return "pages/manager/exam/ai-paraphrase-preview";
         } catch (IllegalArgumentException | DataAccessException exception) {
@@ -246,6 +248,7 @@ public class ManagerExamController {
     @PostMapping("/{examId}/questions/ai-paraphrase/confirm")
     public String confirmAiParaphrase(@PathVariable long examId,
                                       @RequestParam(value = "selectedIndices", required = false) java.util.List<Integer> selectedIndices,
+                                      @RequestParam(defaultValue = "false") boolean replaceSource,
                                       HttpSession session, RedirectAttributes redirectAttributes) {
         try {
             AiParaphrasePreview preview = (AiParaphrasePreview) session.getAttribute("aiParaphrasePreview_" + examId);
@@ -253,14 +256,58 @@ public class ManagerExamController {
                 redirectAttributes.addFlashAttribute("examError", "Phiên xem trước AI Paraphrase đã hết hạn. Hãy thử lại.");
                 return "redirect:/manager/exams/" + examId + "/questions";
             }
-            int count = managerExamService.confirmAiParaphrase(examId, preview, selectedIndices);
+            int count = managerExamService.confirmAiParaphrase(examId, preview, selectedIndices, replaceSource);
             session.removeAttribute("aiParaphrasePreview_" + examId);
             redirectAttributes.addFlashAttribute("examSuccess",
-                    "Đã lưu " + count + " câu hỏi mới từ AI Paraphrase (đã kiểm định ngữ nghĩa AI) vào đề thi.");
+                    (replaceSource ? "Đã thay thế câu gốc bằng " : "Đã lưu ") + count
+                            + " câu hỏi mới từ AI Paraphrase (đã kiểm định ngữ nghĩa AI) vào đề thi.");
         } catch (IllegalArgumentException | DataAccessException exception) {
             redirectAttributes.addFlashAttribute("examError", UserMessages.of(exception));
         }
         return "redirect:/manager/exams/" + examId + "/questions";
+    }
+
+    @PostMapping("/{examId}/questions/ai-paraphrase/batch")
+    public String previewBatchAiParaphrase(@PathVariable long examId,
+                                           @RequestParam(value = "sourceQuestionIds", required = false) List<Long> sourceQuestionIds,
+                                           @RequestParam(value = "newExamTitle", required = false) String newExamTitle,
+                                           @RequestParam(defaultValue = "true") boolean cloneToNewExam,
+                                           HttpSession session, Model model, RedirectAttributes redirectAttributes) {
+        try {
+            AiParaphraseBatchPreview preview = managerExamService.previewBatchAiParaphrase(
+                    examId, sourceQuestionIds, newExamTitle, cloneToNewExam);
+            session.setAttribute("aiParaphraseBatchPreview_" + examId, preview);
+            model.addAttribute("exam", managerExamService.findById(examId));
+            model.addAttribute("preview", preview);
+            model.addAttribute("sectionLabels", JlptExamStructure.SECTION_LABELS);
+            return "pages/manager/exam/ai-paraphrase-batch-preview";
+        } catch (IllegalArgumentException | DataAccessException exception) {
+            redirectAttributes.addFlashAttribute("examError", UserMessages.of(exception));
+            return "redirect:/manager/exams/" + examId + "/questions";
+        }
+    }
+
+    @PostMapping("/{examId}/questions/ai-paraphrase/batch/confirm")
+    public String confirmBatchAiParaphrase(@PathVariable long examId,
+                                           @RequestParam(value = "approvedSourceIds", required = false) List<Long> approvedSourceIds,
+                                           HttpSession session, RedirectAttributes redirectAttributes) {
+        try {
+            AiParaphraseBatchPreview preview = (AiParaphraseBatchPreview) session.getAttribute("aiParaphraseBatchPreview_" + examId);
+            if (preview == null) {
+                redirectAttributes.addFlashAttribute("examError", "Phiên xem trước Paraphrase hàng loạt đã hết hạn. Hãy thử lại.");
+                return "redirect:/manager/exams/" + examId + "/questions";
+            }
+            long targetExamId = managerExamService.confirmBatchAiParaphrase(examId, preview, approvedSourceIds);
+            session.removeAttribute("aiParaphraseBatchPreview_" + examId);
+            redirectAttributes.addFlashAttribute("examSuccess",
+                    preview.cloneToNewExam()
+                            ? "Đã nhân bản thành công đề thi mới với các câu hỏi AI Paraphrase đã duyệt!"
+                            : "Đã cập nhật các câu hỏi được duyệt trong đề thi!");
+            return "redirect:/manager/exams/" + targetExamId + "/questions";
+        } catch (IllegalArgumentException | DataAccessException exception) {
+            redirectAttributes.addFlashAttribute("examError", UserMessages.of(exception));
+            return "redirect:/manager/exams/" + examId + "/questions";
+        }
     }
 
     @PostMapping("/{examId}/questions/reorder")

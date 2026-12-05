@@ -16,8 +16,8 @@ import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
 /**
- * Pure-Java Hybrid AI Client:
- * - LLM: Gemini 2.5 Flash (nếu có API key hợp lệ) -> tự động fallback Ollama local (qwen2.5:3b)
+ * Pure-Java AI Client:
+ * - LLM: Google Gemini API (gemini-3.5-flash-lite)
  * - Semantic Similarity: Gemini Embedding API -> fallback Unicode N-Gram Cosine Similarity trong Java
  * Kiến trúc thuần Java, không phụ thuộc sidecar bên ngoài.
  */
@@ -30,11 +30,11 @@ public class AiQuestionGeneratorClient {
     private static final double INTER_VARIANT_DEDUP_SIM = 0.96;
 
     private static final List<String> DIVERSE_ANGLES = List.of(
-            "ngữ cảnh giao tiếp gia đình hoặc bạn bè (dạng hội thoại hoặc kể chuyện đời thường)",
-            "ngữ cảnh trường học, lớp học hoặc nơi làm việc/công ty",
-            "đổi sang câu hỏi, lời mời hoặc thì quá khứ/phủ định",
-            "ngữ cảnh đi lại, mua sắm, du lịch hoặc cuối tuần",
-            "đổi hoàn toàn cấu trúc câu (thêm mệnh đề nguyên nhân/thời gian như 〜とき, 〜から, 〜まえに)"
+            "giữ nguyên ý nghĩa và chủ đề chính, chỉ thay đổi cách diễn đạt bề mặt hoặc trật tự cụm từ trong câu",
+            "giữ nguyên bối cảnh cốt lõi, thay đổi chủ ngữ/tên riêng hoặc trạng từ chỉ thời gian/tần suất tương đương",
+            "chuyển đổi nhẹ sắc thái lịch sự/thông thường (です・ます <-> thể thường) hoặc đổi sang dạng phủ định/nghi vấn giữ nguyên nghĩa kiểm tra",
+            "diễn đạt lại vế câu bằng từ đồng nghĩa/cấu trúc tương đương cùng cấp độ JLPT nhưng vẫn giữ 75-90% ngữ nghĩa gốc",
+            "giữ nguyên từ khóa/ngữ pháp mục tiêu và ngữ cảnh chính, viết lại phần mở đầu hoặc phần kết câu cho tự nhiên"
     );
 
     private final JavaAiEngineService aiEngine;
@@ -48,18 +48,16 @@ public class AiQuestionGeneratorClient {
         this(baseUrl, 90_000);
     }
 
-    public AiQuestionGeneratorClient(String baseUrl, int readTimeoutMs) {
-        this.aiEngine = new JavaAiEngineService(baseUrl, "qwen2.5:3b", "", "gemini-3.5-flash-lite", readTimeoutMs);
+    public AiQuestionGeneratorClient(String ignoredBaseUrl, int readTimeoutMs) {
+        this.aiEngine = new JavaAiEngineService("", "gemini-3.5-flash-lite", readTimeoutMs);
     }
 
     @Autowired
     public AiQuestionGeneratorClient(
-            @Value("${app.ai.ollama-url:http://127.0.0.1:11434/api/generate}") String ollamaUrl,
-            @Value("${app.ai.ollama-model:qwen2.5:3b}") String ollamaModel,
             @Value("${app.ai.gemini-api-key:}") String geminiApiKey,
             @Value("${app.ai.gemini-model:gemini-3.5-flash-lite}") String geminiModel,
             @Value("${app.ai.read-timeout-ms:90000}") int readTimeoutMs) {
-        this.aiEngine = new JavaAiEngineService(ollamaUrl, ollamaModel, geminiApiKey, geminiModel, readTimeoutMs);
+        this.aiEngine = new JavaAiEngineService(geminiApiKey, geminiModel, readTimeoutMs);
     }
 
     public AiParaphraseResult paraphraseQuestion(Question source, int numVariants, List<String> existingContents) {
@@ -114,6 +112,16 @@ public class AiQuestionGeneratorClient {
             String avoidBlock = alreadyGenerated.isEmpty()
                     ? ""
                     : "\nDo NOT repeat or closely mimic these already-generated variants: " + toJsonSafe(alreadyGenerated);
+            if (attempt > 0 && !rejected.isEmpty()) {
+                long tooLow = rejected.stream().filter(r -> r.semanticSimilarity() != null && r.semanticSimilarity() < DEFAULT_MIN_SIM).count();
+                long tooHigh = rejected.stream().filter(r -> r.semanticSimilarity() != null && r.semanticSimilarity() > DEFAULT_MAX_SIM).count();
+                if (tooLow > 0) {
+                    avoidBlock += "\nIMPORTANT ADJUSTMENT: Previous variants drifted too far in meaning (similarity < 0.72). Keep the core topic, keywords, and semantic meaning MUCH CLOSER to the original sentence while still changing surface wording.";
+                }
+                if (tooHigh > 0) {
+                    avoidBlock += "\nIMPORTANT ADJUSTMENT: Previous variants were too similar to the original (> 0.98). Change enough wording/phrasing so they are not near-copies.";
+                }
+            }
 
             StringBuilder angles = new StringBuilder();
             for (int i = 0; i < needed; i++) {
@@ -132,12 +140,12 @@ public class AiQuestionGeneratorClient {
 
             String prompt = """
                     You are a Japanese JLPT %s (%s) exam author.
-                    Generate EXACTLY %d HIGHLY DIVERSE paraphrased variants of the following multiple-choice question.
+                    Generate EXACTLY %d meaning-preserving paraphrased variants of the following multiple-choice question.
 
                     CRITICAL RULES:
                     1. Keep the same language style as the original question (Japanese sentence/options stay in Japanese; if the original question prompt is in Vietnamese, keep the prompt in Vietnamese). NEVER output Chinese (中文).
-                    2. Keep the same JLPT %s difficulty and test the same target word/grammar/kanji/concept.
-                    3. Make every variant SUBSTANTIALLY DIFFERENT from the original AND from all other variants. Rewrite the scenario/structure using these required angles:
+                    2. Keep the same JLPT %s difficulty and test the EXACT same target word/grammar/kanji/concept.
+                    3. PRESERVE 75%%-90%% of the core semantic meaning and domain context of the original question (target semantic similarity 0.75-0.92), while changing surface wording, phrasing, names, or clause order so it is NOT a copy. Apply these variations:
                     %s
                     4. Provide 4 options, and "correct_answer" must match one of the options verbatim.
                     %s Return ONLY a valid JSON object where "variants" has EXACTLY %d item(s):
@@ -162,7 +170,7 @@ public class AiQuestionGeneratorClient {
 
             String rawText;
             try {
-                rawText = aiEngine.generateJsonWithLlm(prompt, Math.min(0.95, 0.78 + attempt * 0.05), numPredictTokens);
+                rawText = aiEngine.generateJsonWithLlm(prompt, Math.min(0.75, 0.48 + attempt * 0.10), numPredictTokens);
                 anyReachable = true;
             } catch (Exception ex) {
                 log.warn("AI paraphrase LLM failed (attempt {}): {}", attempt + 1, ex.getMessage());
@@ -227,7 +235,7 @@ public class AiQuestionGeneratorClient {
         if (!anyReachable) {
             return new AiParaphraseResult(
                     false,
-                    "Không kết nối được AI (Gemini / Ollama local 127.0.0.1:11434).",
+                    "Không kết nối được Google Gemini API (hoặc model đang quá tải 503). Hãy thử lại sau vài giây.",
                     List.of(),
                     List.of()
             );
@@ -321,7 +329,7 @@ public class AiQuestionGeneratorClient {
             return new ExplainAnswerResult(
                     false,
                     null,
-                    "Không kết nối được AI (Gemini / Ollama local 127.0.0.1:11434)."
+                    "Không kết nối được Google Gemini API. Hãy kiểm tra GEMINI_API_KEY."
             );
         }
     }

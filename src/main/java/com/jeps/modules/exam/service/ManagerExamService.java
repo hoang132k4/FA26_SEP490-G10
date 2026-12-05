@@ -2,8 +2,10 @@ package com.jeps.modules.exam.service;
 
 import com.jeps.common.constants.*;
 import com.jeps.common.util.QuestionOptionsCodec;
+import com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphraseBatchPreview;
 import com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphrasePreview;
 import com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphraseResult;
+import com.jeps.modules.exam.dto.AiParaphraseDtos.BatchParaphraseItem;
 import com.jeps.modules.exam.dto.AiParaphraseDtos.GeneratedVariant;
 import com.jeps.modules.exam.dto.ExamQuestionForm;
 import com.jeps.modules.exam.dto.ExamQuestionRow;
@@ -449,8 +451,8 @@ public class ManagerExamService {
         requireDraft(exam);
         Question source = questionRepository.findById(sourceQuestionId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy câu hỏi gốc #" + sourceQuestionId + "."));
-        if (!"MULTI_CHOICE".equalsIgnoreCase(source.getQuestionType())) {
-            throw new IllegalArgumentException("Chỉ hỗ trợ AI Paraphrase cho câu hỏi trắc nghiệm (MULTI_CHOICE).");
+        if ("PASSAGE".equalsIgnoreCase(source.getQuestionType())) {
+            throw new IllegalArgumentException("Không hỗ trợ AI Paraphrase trực tiếp cho cụm bài đọc/nghe (PASSAGE). Hãy chọn câu hỏi trắc nghiệm đơn.");
         }
 
         List<String> existingContents = questionRepository.findAvailableForExam(examId, norm(exam.getJlptLevel()), "")
@@ -484,6 +486,13 @@ public class ManagerExamService {
     @Transactional
     @CacheEvict(value = "exams", allEntries = true)
     public int confirmAiParaphrase(long examId, AiParaphrasePreview preview, List<Integer> selectedIndices) {
+        return confirmAiParaphrase(examId, preview, selectedIndices, false);
+    }
+
+    /** Lưu các biến thể AI đã được Manager duyệt, hỗ trợ tùy chọn thay thế câu gốc trong đề. */
+    @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
+    public int confirmAiParaphrase(long examId, AiParaphrasePreview preview, List<Integer> selectedIndices, boolean replaceSource) {
         if (preview == null || selectedIndices == null || selectedIndices.isEmpty()) {
             throw new IllegalArgumentException("Hãy chọn ít nhất 1 biến thể câu hỏi để thêm vào đề.");
         }
@@ -491,7 +500,17 @@ public class ManagerExamService {
         requireDraft(exam);
 
         String targetSection = preview.targetSection() != null ? preview.targetSection() : JlptExamStructure.LANGUAGE;
-        long linked = examQuestionRepository.countByExamIdAndSection(examId, targetSection);
+        ExamQuestionId oldLinkId = new ExamQuestionId(examId, preview.sourceQuestionId());
+        boolean willRemoveOld = replaceSource && examQuestionRepository.existsById(oldLinkId);
+        int insertOrder = examQuestionRepository.maxOrderIndex(examId, targetSection);
+        if (willRemoveOld) {
+            var oldLinkOpt = examQuestionRepository.findById(oldLinkId);
+            if (oldLinkOpt.isPresent()) {
+                insertOrder = oldLinkOpt.get().getOrderIndex() != null ? oldLinkOpt.get().getOrderIndex() - 1 : insertOrder;
+            }
+        }
+
+        long linked = examQuestionRepository.countByExamIdAndSection(examId, targetSection) - (willRemoveOld ? 1 : 0);
         int required = requiredQuestions(exam, targetSection);
         if (linked + selectedIndices.size() > required) {
             throw new IllegalArgumentException("Số câu được chọn vượt quá giới hạn phần "
@@ -499,7 +518,12 @@ public class ManagerExamService {
                     + " (" + linked + "/" + required + ").");
         }
 
-        int order = examQuestionRepository.maxOrderIndex(examId, targetSection);
+        if (willRemoveOld) {
+            examQuestionRepository.deleteById(oldLinkId);
+            entityManager.flush();
+        }
+
+        int order = insertOrder;
         List<ExamQuestion> links = new ArrayList<>();
         int savedCount = 0;
 
@@ -508,36 +532,11 @@ public class ManagerExamService {
                 continue;
             }
             GeneratedVariant v = preview.acceptedVariants().get(idx);
-            if (v.content() == null || v.content().isBlank() || v.options() == null || v.options().size() < 2) {
+            Question saved = buildAndSaveParaphrasedQuestion(
+                    v, preview.sourceQuestionId(), preview.jlptLevel(), preview.skillType());
+            if (saved == null) {
                 continue;
             }
-
-            List<QuestionOptionsCodec.OptionInput> optionInputs = new ArrayList<>();
-            String correctKey = "A";
-            for (int i = 0; i < v.options().size(); i++) {
-                String key = String.valueOf((char) ('A' + i));
-                String text = v.options().get(i);
-                optionInputs.add(new QuestionOptionsCodec.OptionInput(key, text));
-                if (v.correctAnswer() != null && v.correctAnswer().trim().equalsIgnoreCase(text.trim())) {
-                    correctKey = key;
-                }
-            }
-
-            Question newQ = Question.builder()
-                    .content(v.content().trim())
-                    .questionType("MULTI_CHOICE")
-                    .jlptLevel(preview.jlptLevel())
-                    .skillType(preview.skillType())
-                    .category(preview.skillType())
-                    .explanation(v.explanation() != null && !v.explanation().isBlank()
-                            ? v.explanation().trim()
-                            : "Sinh từ câu #" + preview.sourceQuestionId() + " (Độ tương đồng AI=" + v.semanticSimilarity() + ")")
-                    .options(QuestionOptionsCodec.toOptionsJson(optionInputs))
-                    .answerKey(QuestionOptionsCodec.toAnswerKeyJson(List.of(correctKey)))
-                    .status("ACTIVE")
-                    .build();
-
-            Question saved = questionRepository.save(newQ);
             links.add(ExamQuestion.builder()
                     .id(new ExamQuestionId(examId, saved.getId()))
                     .exam(exam)
@@ -553,6 +552,205 @@ public class ManagerExamService {
             saveLinks(links);
         }
         return savedCount;
+    }
+
+    /** Mức 2: Xem trước Paraphrase hàng loạt các câu trắc nghiệm đã chọn trong đề thi (để nhân bản hoặc làm mới đề). */
+    @Transactional(readOnly = true)
+    public AiParaphraseBatchPreview previewBatchAiParaphrase(long examId, List<Long> sourceQuestionIds,
+                                                             String newExamTitle, boolean cloneToNewExam) {
+        if (aiQuestionGeneratorClient == null) {
+            throw new IllegalArgumentException("AI Question Generator chưa được cấu hình.");
+        }
+        if (sourceQuestionIds == null || sourceQuestionIds.isEmpty()) {
+            throw new IllegalArgumentException("Hãy chọn ít nhất 1 câu trắc nghiệm trong đề để Paraphrase.");
+        }
+        Exam exam = findById(examId);
+        if (!cloneToNewExam) {
+            requireDraft(exam);
+        }
+
+        List<ExamQuestion> examLinks = examQuestionRepository.findByExamIdWithQuestion(examId);
+        Map<Long, ExamQuestion> linkByQid = new LinkedHashMap<>();
+        for (ExamQuestion eq : examLinks) {
+            linkByQid.put(eq.getId().getQuestionId(), eq);
+        }
+
+        List<Question> sources = new ArrayList<>();
+        for (Long qid : sourceQuestionIds) {
+            if (qid == null) continue;
+            ExamQuestion link = linkByQid.get(qid);
+            if (link == null || link.getQuestion() == null) continue;
+            Question q = link.getQuestion();
+            if (!"PASSAGE".equalsIgnoreCase(q.getQuestionType())
+                    && !QuestionOptionsCodec.parse(q.getId(), q.getOptions(), q.getAnswerKey()).isEmpty()) {
+                sources.add(q);
+            }
+        }
+        if (sources.isEmpty()) {
+            throw new IllegalArgumentException("Không có câu trắc nghiệm (MULTI_CHOICE) hợp lệ được chọn.");
+        }
+
+        Map<Long, AiParaphraseResult> batchResults = aiQuestionGeneratorClient.paraphraseQuestionBatch(sources, 2, true, 1);
+        List<BatchParaphraseItem> items = new ArrayList<>();
+        for (Question src : sources) {
+            ExamQuestion link = linkByQid.get(src.getId());
+            String section = link != null && link.getSection() != null ? link.getSection() : sectionOf(src.getSkillType());
+            AiParaphraseResult res = batchResults.get(src.getId());
+            GeneratedVariant best = null;
+            String err = null;
+            if (res == null || !res.aiReachable()) {
+                err = res != null && res.errorMessage() != null ? res.errorMessage() : "Không kết nối được Gemini API.";
+            } else if (res.acceptedVariants() != null && !res.acceptedVariants().isEmpty()) {
+                best = res.acceptedVariants().stream()
+                        .max(Comparator.comparingDouble(v -> v.semanticSimilarity() != null ? v.semanticSimilarity() : 0.0))
+                        .orElse(res.acceptedVariants().get(0));
+            } else {
+                err = "Không có biến thể nào đạt ngưỡng kiểm định ngữ nghĩa (0.72 – 0.98).";
+            }
+            items.add(new BatchParaphraseItem(
+                    src.getId(),
+                    src.getContent(),
+                    section,
+                    src.getJlptLevel() != null ? src.getJlptLevel() : exam.getJlptLevel(),
+                    src.getSkillType(),
+                    best,
+                    err
+            ));
+        }
+
+        String resolvedTitle = (newExamTitle != null && !newExamTitle.isBlank())
+                ? newExamTitle.trim()
+                : exam.getExamTitle() + " (Phiên bản mới)";
+
+        return new AiParaphraseBatchPreview(examId, exam.getExamTitle(), resolvedTitle, cloneToNewExam, items);
+    }
+
+    /** Mức 2: Xác nhận nhân bản đề mới hoặc thay thế trực tiếp các câu đã duyệt trong đề hiện tại. */
+    @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
+    public long confirmBatchAiParaphrase(long examId, AiParaphraseBatchPreview preview, List<Long> approvedSourceIds) {
+        if (preview == null || approvedSourceIds == null || approvedSourceIds.isEmpty()) {
+            throw new IllegalArgumentException("Hãy chọn ít nhất 1 biến thể để xác nhận.");
+        }
+        Exam sourceExam = findById(examId);
+        if (!preview.cloneToNewExam()) {
+            requireDraft(sourceExam);
+        }
+
+        Set<Long> approvedSet = new HashSet<>(approvedSourceIds);
+        Map<Long, BatchParaphraseItem> itemMap = new LinkedHashMap<>();
+        for (BatchParaphraseItem item : preview.items()) {
+            if (approvedSet.contains(item.sourceQuestionId()) && item.bestVariant() != null) {
+                itemMap.put(item.sourceQuestionId(), item);
+            }
+        }
+        if (itemMap.isEmpty()) {
+            throw new IllegalArgumentException("Không có biến thể hợp lệ nào được chọn.");
+        }
+
+        List<ExamQuestion> existingLinks = examQuestionRepository.findByExamIdWithQuestion(examId);
+
+        if (preview.cloneToNewExam()) {
+            Exam cloned = new Exam(
+                    null,
+                    preview.newExamTitle(),
+                    sourceExam.getExamType(),
+                    sourceExam.getJlptLevel(),
+                    sourceExam.getDurationMinutes(),
+                    sourceExam.getTotalQuestions(),
+                    sourceExam.getPassingScore(),
+                    "DRAFT",
+                    sourceExam.getDescription()
+            );
+            cloned.setTotalPoints(sourceExam.getTotalPoints());
+            cloned.setLanguageQuestions(sourceExam.getLanguageQuestions());
+            cloned.setReadingQuestions(sourceExam.getReadingQuestions());
+            cloned.setListeningQuestions(sourceExam.getListeningQuestions());
+            Exam savedExam = examRepository.save(cloned);
+
+            List<ExamQuestion> newLinks = new ArrayList<>();
+            for (ExamQuestion eq : existingLinks) {
+                Long oldQid = eq.getId().getQuestionId();
+                BatchParaphraseItem rep = itemMap.get(oldQid);
+                Question targetQ = eq.getQuestion();
+                if (rep != null) {
+                    Question created = buildAndSaveParaphrasedQuestion(
+                            rep.bestVariant(), oldQid, rep.jlptLevel(), rep.skillType());
+                    if (created != null) {
+                        targetQ = created;
+                    }
+                }
+                newLinks.add(ExamQuestion.builder()
+                        .id(new ExamQuestionId(savedExam.getExamId(), targetQ.getId()))
+                        .exam(savedExam)
+                        .question(targetQ)
+                        .section(eq.getSection())
+                        .orderIndex(eq.getOrderIndex())
+                        .points(eq.getPoints())
+                        .build());
+            }
+            saveLinks(newLinks);
+            return savedExam.getExamId();
+        } else {
+            List<ExamQuestion> replacementLinks = new ArrayList<>();
+            for (ExamQuestion eq : existingLinks) {
+                Long oldQid = eq.getId().getQuestionId();
+                BatchParaphraseItem rep = itemMap.get(oldQid);
+                if (rep == null) continue;
+                Question created = buildAndSaveParaphrasedQuestion(
+                        rep.bestVariant(), oldQid, rep.jlptLevel(), rep.skillType());
+                if (created == null) continue;
+                examQuestionRepository.deleteById(eq.getId());
+                replacementLinks.add(ExamQuestion.builder()
+                        .id(new ExamQuestionId(examId, created.getId()))
+                        .exam(sourceExam)
+                        .question(created)
+                        .section(eq.getSection())
+                        .orderIndex(eq.getOrderIndex())
+                        .points(eq.getPoints())
+                        .build());
+            }
+            entityManager.flush();
+            if (!replacementLinks.isEmpty()) {
+                saveLinks(replacementLinks);
+            }
+            return examId;
+        }
+    }
+
+    private Question buildAndSaveParaphrasedQuestion(GeneratedVariant v, long sourceQuestionId,
+                                                     String jlptLevel, String skillType) {
+        if (v == null || v.content() == null || v.content().isBlank() || v.options() == null || v.options().size() < 2) {
+            return null;
+        }
+        List<QuestionOptionsCodec.OptionInput> optionInputs = new ArrayList<>();
+        String correctKey = "A";
+        for (int i = 0; i < v.options().size(); i++) {
+            String key = String.valueOf((char) ('A' + i));
+            String text = v.options().get(i);
+            optionInputs.add(new QuestionOptionsCodec.OptionInput(key, text));
+            if (v.correctAnswer() != null && v.correctAnswer().trim().equalsIgnoreCase(text.trim())) {
+                correctKey = key;
+            }
+        }
+        Question newQ = Question.builder()
+                .content(v.content().trim())
+                .questionType("MULTI_CHOICE")
+                .jlptLevel(jlptLevel)
+                .skillType(skillType)
+                .category(skillType)
+                .explanation(v.explanation() != null && !v.explanation().isBlank()
+                        ? v.explanation().trim()
+                        : "Sinh từ câu #" + sourceQuestionId + " (Độ tương đồng AI=" + v.semanticSimilarity() + ")")
+                .options(QuestionOptionsCodec.toOptionsJson(optionInputs))
+                .answerKey(QuestionOptionsCodec.toAnswerKeyJson(List.of(correctKey)))
+                .status("ACTIVE")
+                .build();
+        return questionRepository.save(newQ);
+    }
+
+    public boolean isQuestionInExam(long examId, long questionId) {
+        return examQuestionRepository.existsById(new ExamQuestionId(examId, questionId));
     }
 
     /** Lưu kết quả preview đã xác nhận. */

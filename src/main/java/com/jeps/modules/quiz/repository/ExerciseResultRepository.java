@@ -50,4 +50,16 @@ public interface ExerciseResultRepository extends JpaRepository<ExerciseResult, 
     List<Object[]> findWeeklyWrongQuizQuestions(@Param("userId") Long userId,
                                                 @Param("courseId") Long courseId,
                                                 @Param("since") ZonedDateTime since);
+
+    /**
+     * Lấy tập ID các câu hỏi học viên đã từng làm trong Quiz để ưu tiên chọn câu mới chưa từng làm từ kho.
+     */
+    @Query("""
+            SELECT DISTINCT erd.questionId
+            FROM ExerciseResultDetail erd
+            JOIN ExerciseResult er ON erd.exerciseResultId = er.exerciseResultId
+            WHERE er.userId = :userId
+              AND erd.questionId IS NOT NULL
+            """)
+    java.util.Set<Long> findAttemptedQuestionIdsByUser(@Param("userId") Long userId);
 }

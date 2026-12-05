@@ -369,12 +369,54 @@ public class LearningScheduleController {
                 leaveText = "từ " + request.getStartDate().format(fmt) + " đến " + request.getEndDate().format(fmt);
             }
             redirectAttributes.addFlashAttribute("successMessage",
-                    "Đã ghi nhận báo nghỉ " + leaveText + ". Hệ thống đã tự động dời các bài học tiếp theo và bảo lưu chuỗi ngày học liên tục 🔥 của bạn!");
+                    "Đã tạm dừng lịch học " + leaveText + ". Hệ thống đã tự động dời các bài học tiếp theo và bảo lưu chuỗi ngày học liên tục 🔥 của bạn!");
         } catch (Exception ex) {
-            log.error("Error submitting leave of absence for user={}", username, ex);
-            redirectAttributes.addFlashAttribute("errorMessage", "Không thể ghi nhận báo nghỉ: " + ex.getMessage());
+            log.error("Error submitting pause plan for user={}", username, ex);
+            redirectAttributes.addFlashAttribute("errorMessage", "Không thể tạm dừng lịch học: " + ex.getMessage());
         }
 
+        return "redirect:" + redirectUrl;
+    }
+
+    /**
+     * Đặt lại hạn hoàn thành từ hôm nay theo phong cách Coursera (Reset Deadlines - 1 click).
+     * Giữ nguyên nhịp độ giờ/tuần và các ngày học hiện tại, tịnh tiến toàn bộ bài chưa học bắt đầu từ hôm nay.
+     */
+    @PostMapping({"/reset-deadlines", "/reset-deadlines/"})
+    public String resetDeadlinesFromToday(
+            Principal principal,
+            @RequestParam(value = "courseId", required = false) Long courseId,
+            RedirectAttributes redirectAttributes) {
+
+        if (principal == null) {
+            return "redirect:/auth/login";
+        }
+        String username = principal.getName();
+        String redirectUrl = "/learning-schedule" + (courseId != null ? "?courseId=" + courseId : "");
+
+        try {
+            LearningScheduleResponse path = learningScheduleService.getLearningSchedule(username, courseId);
+            if (path == null || !path.isHasPath()) {
+                redirectAttributes.addFlashAttribute("errorMessage", "Bạn chưa có lịch trình học để đặt lại.");
+                return "redirect:" + redirectUrl;
+            }
+            if (path.isAllLessonsCompleted()) {
+                redirectAttributes.addFlashAttribute("errorMessage", "Bạn đã hoàn thành toàn bộ bài học trong khóa này.");
+                return "redirect:" + redirectUrl;
+            }
+            RecalibrateRequest resetReq = RecalibrateRequest.builder()
+                    .courseId(path.getCourseId())
+                    .weeklyHours(path.getWeeklyHours() != null ? path.getWeeklyHours() : 5)
+                    .studyDays(path.getStudyDays())
+                    .startDate(java.time.LocalDate.now())
+                    .build();
+            learningScheduleService.applyRecalibratedSchedule(username, resetReq);
+            redirectAttributes.addFlashAttribute("successMessage",
+                    "Đã đặt lại lịch học bắt đầu từ hôm nay! Các bài chưa hoàn thành đã được sắp xếp lại theo nhịp độ hiện tại.");
+        } catch (Exception ex) {
+            log.error("Failed to reset deadlines for user={}", username, ex);
+            redirectAttributes.addFlashAttribute("errorMessage", "Không thể đặt lại lịch học: " + ex.getMessage());
+        }
         return "redirect:" + redirectUrl;
     }
 
@@ -396,10 +438,10 @@ public class LearningScheduleController {
 
         try {
             learningScheduleService.cancelLeaveOfAbsence(username, courseId, leaveId);
-            redirectAttributes.addFlashAttribute("successMessage", "Đã hủy đợt báo nghỉ. Lịch học của bạn đã được cập nhật lại bình thường!");
+            redirectAttributes.addFlashAttribute("successMessage", "Đã hủy lịch tạm dừng. Lịch học của bạn đã được cập nhật lại bình thường!");
         } catch (Exception ex) {
             log.error("Error cancelling leave of absence for user={}, leaveId={}", username, leaveId, ex);
-            redirectAttributes.addFlashAttribute("errorMessage", "Không thể hủy đợt báo nghỉ: " + ex.getMessage());
+            redirectAttributes.addFlashAttribute("errorMessage", "Không thể hủy lịch tạm dừng: " + ex.getMessage());
         }
 
         return "redirect:" + redirectUrl;
@@ -449,7 +491,7 @@ public class LearningScheduleController {
             return java.util.Map.of("ok", false, "message", "Vui lòng đăng nhập để sử dụng cố vấn AI.");
         }
         if (aiQuestionGeneratorClient == null) {
-            return java.util.Map.of("ok", false, "message", "AI Local Service chưa được cấu hình.");
+            return java.util.Map.of("ok", false, "message", "Dịch vụ AI chưa được cấu hình.");
         }
 
         Long courseId = null;
@@ -461,7 +503,12 @@ public class LearningScheduleController {
         }
 
         if (weeklyAiSupplementaryService != null) {
-            return weeklyAiSupplementaryService.buildAiAdviceForUser(principal.getName(), courseId);
+            try {
+                return weeklyAiSupplementaryService.buildAiAdviceForUser(principal.getName(), courseId);
+            } catch (Exception ex) {
+                log.error("Failed to build supplementary plan for user={}, courseId={}", principal.getName(), courseId, ex);
+                return java.util.Map.of("ok", false, "message", "Không thể tạo gói ôn bổ trợ lúc này: " + ex.getMessage());
+            }
         }
         return java.util.Map.of("ok", false, "message", "Dịch vụ AI bổ trợ chưa sẵn sàng.");
     }
@@ -1106,99 +1153,175 @@ public class LearningScheduleController {
             weakestSkill = schedule.getSkillProfile().getWeakestSkillName();
         }
 
-        // 2. Gom hạt giống: ưu tiên toàn bộ câu sai, sau đó bổ sung thêm câu cùng cấp độ JLPT để đủ sinh 15-20 câu
+        // 2. Gom câu hỏi theo chiến lược 2 tầng để chống học vẹt mà vẫn tối ưu tốc độ:
+        //    - Ưu tiên 1: Lấy câu hỏi tương đương (cùng skillType & level) trong question_bank mà học viên CHƯA TỪNG LÀM.
+        //    - Ưu tiên 2: Với những câu sai mà kho không có câu tương đương chưa làm -> AI Paraphrase biến thể mới.
         String lvl = schedule.getTargetLevel() != null ? schedule.getTargetLevel() : "N4";
-        java.util.List<Long> seedQuestionIds = new java.util.ArrayList<>(wrongSeedIds);
-        if (seedQuestionIds.size() < MAX_QUESTIONS) {
-            var bankQuestions = questionRepository.findAvailableForExam(0L, lvl, "");
-            for (var q : bankQuestions) {
-                if ("MULTI_CHOICE".equalsIgnoreCase(q.getQuestionType()) && !seedQuestionIds.contains(q.getId())) {
-                    seedQuestionIds.add(q.getId());
-                    if (seedQuestionIds.size() >= MAX_QUESTIONS) break;
+        java.util.Set<Long> attemptedIds = new java.util.HashSet<>(wrongSeedIds);
+        if (userRepository != null && exerciseResultRepository != null) {
+            try {
+                Long uid = userRepository.findByUsername(username)
+                        .or(() -> userRepository.findByEmailIgnoreCase(username))
+                        .map(com.jeps.modules.user.entity.User::getId)
+                        .orElse(null);
+                if (uid != null) {
+                    var seen = exerciseResultRepository.findAttemptedQuestionIdsByUser(uid);
+                    if (seen != null) {
+                        attemptedIds.addAll(seen);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        var bankQuestions = questionRepository.findAvailableForExam(0L, lvl, "");
+        java.util.List<com.jeps.modules.question.entity.Question> unseenBankPool = new java.util.ArrayList<>();
+        for (var bq : bankQuestions) {
+            if (!"MULTI_CHOICE".equalsIgnoreCase(bq.getQuestionType())) continue;
+            if (attemptedIds.contains(bq.getId())) continue;
+            var opts = com.jeps.common.util.QuestionOptionsCodec.parse(bq.getId(), bq.getOptions(), bq.getAnswerKey());
+            if (opts.size() >= 2) {
+                unseenBankPool.add(bq);
+            }
+        }
+
+        java.util.List<Long> finalQuestionIds = new java.util.ArrayList<>();
+        java.util.List<com.jeps.modules.question.entity.Question> paraphraseSeeds = new java.util.ArrayList<>();
+        int fromBankCount = 0;
+        int paraphrasedCount = 0;
+
+        for (Long wrongId : wrongSeedIds) {
+            if (finalQuestionIds.size() >= MAX_QUESTIONS) break;
+            var wrongOpt = questionRepository.findById(wrongId);
+            if (wrongOpt.isEmpty()) continue;
+            var wrongQ = wrongOpt.get();
+            String targetSkill = wrongQ.getSkillType() != null ? wrongQ.getSkillType().trim() : "";
+
+            // Ưu tiên 1: Tìm câu tương đương (cùng skillType) trong kho mà học viên chưa từng làm
+            com.jeps.modules.question.entity.Question matchedBankQ = null;
+            for (var candidate : unseenBankPool) {
+                if (finalQuestionIds.contains(candidate.getId())) continue;
+                String candSkill = candidate.getSkillType() != null ? candidate.getSkillType().trim() : "";
+                if (!targetSkill.isEmpty() && targetSkill.equalsIgnoreCase(candSkill)) {
+                    matchedBankQ = candidate;
+                    break;
+                }
+            }
+
+            if (matchedBankQ != null) {
+                finalQuestionIds.add(matchedBankQ.getId());
+                fromBankCount++;
+            } else {
+                // Ưu tiên 2: Kho không có câu tương đương chưa làm -> đưa vào danh sách AI Paraphrase
+                var parsedOpts = com.jeps.common.util.QuestionOptionsCodec.parse(
+                        wrongQ.getId(), wrongQ.getOptions(), wrongQ.getAnswerKey());
+                if (parsedOpts.size() >= 2) {
+                    paraphraseSeeds.add(wrongQ);
                 }
             }
         }
 
-        if (seedQuestionIds.isEmpty()) {
+        // Nếu chưa đủ MIN_QUESTIONS và cũng không có câu sai cần paraphrase, bổ sung thêm câu chưa làm từ kho
+        if (paraphraseSeeds.isEmpty() && finalQuestionIds.size() < MIN_QUESTIONS) {
+            for (var candidate : unseenBankPool) {
+                if (finalQuestionIds.size() >= MAX_QUESTIONS) break;
+                if (!finalQuestionIds.contains(candidate.getId())) {
+                    finalQuestionIds.add(candidate.getId());
+                    fromBankCount++;
+                }
+            }
+        }
+
+        if (finalQuestionIds.isEmpty() && paraphraseSeeds.isEmpty()) {
+            // Fallback cuối cùng nếu kho hết sạch câu chưa làm
+            for (var bq : bankQuestions) {
+                if ("MULTI_CHOICE".equalsIgnoreCase(bq.getQuestionType())) {
+                    var parsedOpts = com.jeps.common.util.QuestionOptionsCodec.parse(
+                            bq.getId(), bq.getOptions(), bq.getAnswerKey());
+                    if (parsedOpts.size() >= 2) {
+                        paraphraseSeeds.add(bq);
+                        if (paraphraseSeeds.size() >= 7) break;
+                    }
+                }
+            }
+        }
+
+        if (finalQuestionIds.isEmpty() && paraphraseSeeds.isEmpty()) {
             return java.util.Map.of("ok", false, "message", "Chưa có câu hỏi trắc nghiệm phù hợp để tạo Quiz bổ trợ.");
         }
 
-        // 3. Paraphrase bằng Gemini AI & Semantic theo lô song song (tối đa 2 luồng) để giảm độ trễ
-        java.util.List<Long> finalQuestionIds = new java.util.ArrayList<>();
-        int paraphrasedCount = 0;
+        // 3. Ưu tiên 2: Paraphrase những câu sai chưa có câu thay thế tương đương trong kho
+        int remainingSlots = Math.max(0, MAX_QUESTIONS - finalQuestionIds.size());
+        if (!paraphraseSeeds.isEmpty() && remainingSlots > 0) {
+            int variantsPerSeed = paraphraseSeeds.size() <= 7 ? 3 : 2;
+            int maxSeedsForAi = Math.min(paraphraseSeeds.size(), (int) Math.ceil((double) remainingSlots / variantsPerSeed));
+            java.util.List<com.jeps.modules.question.entity.Question> aiBatchSeeds = paraphraseSeeds.subList(0, maxSeedsForAi);
 
-        java.util.List<com.jeps.modules.question.entity.Question> validSeeds = new java.util.ArrayList<>();
-        for (Long qId : seedQuestionIds) {
-            var qOpt = questionRepository.findById(qId);
-            if (qOpt.isEmpty()) continue;
-            var source = qOpt.get();
-            var parsedOpts = com.jeps.common.util.QuestionOptionsCodec.parse(
-                    source.getId(), source.getOptions(), source.getAnswerKey());
-            if (parsedOpts.size() >= 2) {
-                validSeeds.add(source);
-            }
-        }
+            java.util.Map<Long, com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphraseResult> batchResults =
+                    (aiQuestionGeneratorClient != null && !aiBatchSeeds.isEmpty())
+                            ? aiQuestionGeneratorClient.paraphraseQuestionBatch(aiBatchSeeds, variantsPerSeed, false, 1)
+                            : java.util.Map.of();
 
-        // Chỉ gửi tối đa 7 câu hạt giống x 3 biến thể (= tối đa 21 câu) để giảm số lần gọi Ollama
-        int variantsPerSeed = validSeeds.size() <= 7 ? 3 : 2;
-        int maxSeedsForAi = Math.min(validSeeds.size(), (int) Math.ceil((double) MAX_QUESTIONS / variantsPerSeed));
-        java.util.List<com.jeps.modules.question.entity.Question> aiBatchSeeds = validSeeds.subList(0, maxSeedsForAi);
-
-        java.util.Map<Long, com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphraseResult> batchResults =
-                (aiQuestionGeneratorClient != null && !aiBatchSeeds.isEmpty())
-                        ? aiQuestionGeneratorClient.paraphraseQuestionBatch(aiBatchSeeds, variantsPerSeed, false, 1)
-                        : java.util.Map.of();
-
-        for (var source : aiBatchSeeds) {
-            if (finalQuestionIds.size() >= MAX_QUESTIONS) break;
-            var res = batchResults.get(source.getId());
-            boolean addedFromAi = false;
-            if (res != null && res.aiReachable() && res.acceptedVariants() != null && !res.acceptedVariants().isEmpty()) {
-                for (var v : res.acceptedVariants()) {
-                    if (finalQuestionIds.size() >= MAX_QUESTIONS) break;
-                    if (v.content() == null || v.content().isBlank() || v.options() == null || v.options().size() < 2) {
-                        continue;
-                    }
-                    java.util.List<com.jeps.common.util.QuestionOptionsCodec.OptionInput> optInputs = new java.util.ArrayList<>();
-                    String correctKey = null;
-                    for (int oi = 0; oi < v.options().size(); oi++) {
-                        String key = String.valueOf((char) ('A' + oi));
-                        String text = v.options().get(oi);
-                        optInputs.add(new com.jeps.common.util.QuestionOptionsCodec.OptionInput(key, text));
-                        if (v.correctAnswer() != null && text != null && v.correctAnswer().trim().equalsIgnoreCase(text.trim())) {
-                            correctKey = key;
+            for (var source : aiBatchSeeds) {
+                if (finalQuestionIds.size() >= MAX_QUESTIONS) break;
+                var res = batchResults.get(source.getId());
+                boolean addedFromAi = false;
+                if (res != null && res.aiReachable() && res.acceptedVariants() != null && !res.acceptedVariants().isEmpty()) {
+                    for (var v : res.acceptedVariants()) {
+                        if (finalQuestionIds.size() >= MAX_QUESTIONS) break;
+                        if (v.content() == null || v.content().isBlank() || v.options() == null || v.options().size() < 2) {
+                            continue;
                         }
+                        java.util.List<com.jeps.common.util.QuestionOptionsCodec.OptionInput> optInputs = new java.util.ArrayList<>();
+                        String correctKey = null;
+                        for (int oi = 0; oi < v.options().size(); oi++) {
+                            String key = String.valueOf((char) ('A' + oi));
+                            String text = v.options().get(oi);
+                            optInputs.add(new com.jeps.common.util.QuestionOptionsCodec.OptionInput(key, text));
+                            if (v.correctAnswer() != null && text != null && v.correctAnswer().trim().equalsIgnoreCase(text.trim())) {
+                                correctKey = key;
+                            }
+                        }
+                        if (correctKey == null) {
+                            continue;
+                        }
+                        var newQ = com.jeps.modules.question.entity.Question.builder()
+                                .content(v.content().trim())
+                                .questionType("MULTI_CHOICE")
+                                .jlptLevel(source.getJlptLevel() != null ? source.getJlptLevel() : lvl)
+                                .skillType(source.getSkillType())
+                                .category(source.getSkillType())
+                                .explanation(v.explanation() != null && !v.explanation().isBlank()
+                                        ? v.explanation().trim()
+                                        : null)
+                                .options(com.jeps.common.util.QuestionOptionsCodec.toOptionsJson(optInputs))
+                                .answerKey(com.jeps.common.util.QuestionOptionsCodec.toAnswerKeyJson(java.util.List.of(correctKey)))
+                                .status("ACTIVE")
+                                .build();
+                        var savedQ = questionRepository.save(newQ);
+                        finalQuestionIds.add(savedQ.getId());
+                        paraphrasedCount++;
+                        addedFromAi = true;
                     }
-                    if (correctKey == null) {
-                        continue;
-                    }
-                    var newQ = com.jeps.modules.question.entity.Question.builder()
-                            .content(v.content().trim())
-                            .questionType("MULTI_CHOICE")
-                            .jlptLevel(source.getJlptLevel() != null ? source.getJlptLevel() : lvl)
-                            .skillType(source.getSkillType())
-                            .category(source.getSkillType())
-                            .explanation(v.explanation() != null && !v.explanation().isBlank()
-                                    ? v.explanation().trim()
-                                    : null)
-                            .options(com.jeps.common.util.QuestionOptionsCodec.toOptionsJson(optInputs))
-                            .answerKey(com.jeps.common.util.QuestionOptionsCodec.toAnswerKeyJson(java.util.List.of(correctKey)))
-                            .status("ACTIVE")
-                            .build();
-                    var savedQ = questionRepository.save(newQ);
-                    finalQuestionIds.add(savedQ.getId());
-                    paraphrasedCount++;
-                    addedFromAi = true;
+                }
+                if (!addedFromAi && finalQuestionIds.size() < MAX_QUESTIONS) {
+                    finalQuestionIds.add(source.getId());
                 }
             }
-            if (!addedFromAi && finalQuestionIds.size() < MAX_QUESTIONS) {
-                finalQuestionIds.add(source.getId());
-            }
         }
 
-        // Bù thêm câu gốc cùng cấp độ nếu sau vòng paraphrase vẫn chưa đủ MIN_QUESTIONS (15 câu)
+        // Bù thêm câu chưa làm từ kho (hoặc câu gốc nếu kho hết) để đảm bảo tối thiểu MIN_QUESTIONS (15 câu)
         if (finalQuestionIds.size() < MIN_QUESTIONS) {
-            for (Long qId : seedQuestionIds) {
+            for (var candidate : unseenBankPool) {
+                if (finalQuestionIds.size() >= MIN_QUESTIONS) break;
+                if (!finalQuestionIds.contains(candidate.getId())) {
+                    finalQuestionIds.add(candidate.getId());
+                    fromBankCount++;
+                }
+            }
+        }
+        if (finalQuestionIds.size() < MIN_QUESTIONS) {
+            for (Long qId : wrongSeedIds) {
                 if (finalQuestionIds.size() >= MIN_QUESTIONS) break;
                 if (!finalQuestionIds.contains(qId)) {
                     finalQuestionIds.add(qId);

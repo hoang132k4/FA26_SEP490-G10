@@ -8,7 +8,7 @@
         <nav aria-label="breadcrumb" class="mb-4">
             <ol class="breadcrumb small">
                 <li class="breadcrumb-item">
-                    <a th:if="${learner != null or currentUser != null}" th:href="@{/learning/dashboard}"
+                    <a th:if="${learner != null or currentUser != null}" th:href="@{/learning/courses}"
                         class="text-decoration-none text-muted">Học tập</a>
                     <a th:unless="${learner != null or currentUser != null}" th:href="@{/}"
                         class="text-decoration-none text-muted">Trang chủ</a>

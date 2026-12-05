@@ -27,7 +27,7 @@
                       th:text="${#lists.size(preview.acceptedVariants())} + ' câu đạt'"></span>
             </div>
             <div class="p-4" th:if="${#lists.isEmpty(preview.acceptedVariants())}">
-                <p class="text-muted mb-0">Chưa có biến thể nào đạt ngưỡng kiểm định ngữ nghĩa AI. Bạn hãy quay lại và thử bấm AI Paraphrase lại.</p>
+                <p class="text-muted mb-0">Chưa có biến thể nào đạt ngưỡng kiểm định ngữ nghĩa AI (0.72 – 0.98). Bạn hãy quay lại và thử bấm AI Paraphrase lại.</p>
             </div>
             <div class="list-group list-group-flush" th:if="${!#lists.isEmpty(preview.acceptedVariants())}">
                 <label class="list-group-item p-4" th:each="v, stat : ${preview.acceptedVariants()}">
@@ -67,6 +67,14 @@
                     </div>
                 </div>
             </div>
+        </div>
+
+        <div class="form-check mb-3 p-3 rounded-3 bg-light border" th:if="${sourceInExam}">
+            <input class="form-check-input ms-0 me-2" type="checkbox" id="replaceSourceCb" name="replaceSource" value="true">
+            <label class="form-check-label fw-semibold" for="replaceSourceCb">
+                Thay thế câu gốc (#<span th:text="${preview.sourceQuestionId()}"></span>) trong đề bằng biến thể đã chọn
+            </label>
+            <div class="small text-muted ms-4">Câu gốc vẫn được giữ an toàn trong Ngân hàng câu hỏi, chỉ gỡ khỏi đề thi hiện tại để thay bằng biến thể mới.</div>
         </div>
 
         <div class="d-flex justify-content-between align-items-center mb-4">
