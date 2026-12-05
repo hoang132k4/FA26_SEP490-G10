@@ -73,7 +73,7 @@ public class QuizController {
             Model model
     ) {
         if (lessonId == null && exerciseId == null) {
-            return "redirect:/learning/dashboard";
+            return "redirect:/learning/my-courses";
         }
 
         Long userId = resolveUserId(userDetails, principal, session);
@@ -87,7 +87,7 @@ public class QuizController {
             if (requestedLesson != null && !canAccessLessonQuiz(userId, requestedLesson)) {
                 return requestedLesson.getCourse() != null
                         ? "redirect:/courses/" + requestedLesson.getCourse().getId()
-                        : "redirect:/learning/dashboard";
+                        : "redirect:/learning/my-courses";
             }
         }
 
@@ -107,7 +107,7 @@ public class QuizController {
         if (lesson != null && !canAccessLessonQuiz(userId, lesson)) {
             return lesson.getCourse() != null
                     ? "redirect:/courses/" + lesson.getCourse().getId()
-                    : "redirect:/learning/dashboard";
+                    : "redirect:/learning/my-courses";
         }
 
         List<QuizQuestionDto> questions = quizService.getQuestionsForExercise(exercise.getExerciseId());

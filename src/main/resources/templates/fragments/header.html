@@ -201,7 +201,7 @@
                         <a class="nav-link px-2 px-xl-3 fw-medium text-dark text-nowrap" 
                            th:classappend="${curActive == 'recommended'} ? 'active fw-bold text-primary' : ''" 
                            th:href="@{/learning/courses/recommended}">
-                            <i class="bi bi-stars text-warning me-1"></i>Gợi ý khóa học
+                            <i class="bi bi-signpost-split text-success me-1"></i>Lộ trình &amp; Gợi ý
                         </a>
                     </li>
                 </ul>
@@ -256,6 +256,7 @@
                                     <!-- Items -->
                                     <div th:if="${recentNotifications != null and !recentNotifications.isEmpty()}" class="list-group list-group-flush">
                                         <a th:each="n : ${recentNotifications}" 
+                                           th:id="'notif-item-' + ${n.id}"
                                            th:href="${n.targetUrl != null ? n.targetUrl : '#'}" 
                                            th:onclick="'markSingleNotificationRead(' + ${n.id} + ', event)'"
                                            class="list-group-item list-group-item-action p-3 border-bottom d-flex gap-3 align-items-start transition-all"

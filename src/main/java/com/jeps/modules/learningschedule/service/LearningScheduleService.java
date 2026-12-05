@@ -59,5 +59,15 @@ public interface LearningScheduleService {
      * Khi bật, áp dụng tăng thời lượng hàng ngày hoặc học thêm cuối tuần để đẩy nhanh tiến độ bắt kịp Baseline Plan.
      */
     void toggleCatchUpMode(String username, ToggleCatchUpRequest request);
+
+    /**
+     * Lưu gói ôn tập bổ trợ AI đã được học viên Chấp nhận (Accept) vào DB kèm mốc Thứ 7 kết thúc tuần.
+     */
+    String saveAcceptedAiPlan(String username, Long courseId, String planJson);
+
+    /**
+     * Lấy danh sách lịch sử các gói ôn bổ trợ AI đã lưu/cập nhật cho khóa học.
+     */
+    java.util.List<LearningRecommendationHistoryDto> getRecommendationHistory(String username, Long courseId);
 }
 

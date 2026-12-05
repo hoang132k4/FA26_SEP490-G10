@@ -53,11 +53,14 @@
         </div>
         <div class="table-responsive">
             <table class="table table-hover mb-0 align-middle">
-                <thead><tr><th class="ps-4" style="width:70px;">#</th><th>Nội dung</th><th>Loại</th><th class="pe-4">Thao tác</th></tr></thead>
+                <thead><tr>
+                    <th class="ps-4" style="width:40px;"><input class="form-check-input" type="checkbox" id="selectAllExamMc" title="Chọn tất cả câu trắc nghiệm để Paraphrase"></th>
+                    <th style="width:70px;">#</th><th>Nội dung</th><th>Loại</th><th class="pe-4">Thao tác</th>
+                </tr></thead>
                 <th:block th:each="p : ${sectionProgress}">
                 <tbody>
                 <tr class="table-light">
-                    <td colspan="4" class="ps-4 fw-semibold">
+                    <td colspan="5" class="ps-4 fw-semibold">
                         <span th:text="${p.label}"></span>
                         <span class="text-muted fw-normal" th:text="${'(' + p.linked + '/' + p.required + ' câu)'}"></span>
                     </td>
@@ -65,7 +68,14 @@
                 </tbody>
                 <tbody class="sortable-section" th:attr="data-section=${p.section}">
                 <tr th:each="row : ${examQuestions}" th:if="${row.section == p.section}" th:attr="data-qid=${row.questionId}">
-                    <td class="ps-4 text-nowrap">
+                    <td class="ps-4">
+                        <input th:if="${row.questionType != 'PASSAGE'}"
+                               class="form-check-input batch-paraphrase-cb"
+                               type="checkbox" name="sourceQuestionIds"
+                               form="batchParaphraseForm"
+                               th:value="${row.questionId}">
+                    </td>
+                    <td class="text-nowrap">
                         <i class="bi bi-grip-vertical drag-handle text-muted me-1" title="Kéo để đổi thứ tự"></i>
                         <span class="order-no" th:text="${row.orderIndex}"></span>
                     </td>
@@ -74,7 +84,16 @@
                         <small class="text-muted" th:text="${(row.jlptLevel ?: '') + ' ' + (row.skillType ?: '')}"></small>
                     </td>
                     <td><span class="badge bg-primary" th:text="${row.questionType}"></span></td>
-                    <td class="pe-4">
+                    <td class="pe-4 text-nowrap">
+                        <form th:if="${exam.status == 'DRAFT' and row.questionType != 'PASSAGE'}"
+                              method="post" th:action="@{/manager/exams/{id}/questions/ai-paraphrase(id=${exam.examId})}"
+                              style="display:inline;" class="me-1">
+                            <input type="hidden" name="sourceQuestionId" th:value="${row.questionId}">
+                            <input type="hidden" name="numVariants" value="3">
+                            <button class="btn btn-sm btn-outline-primary" type="submit" title="Paraphrase câu hỏi này bằng Gemini AI">
+                                <i class="bi bi-stars"></i> Paraphrase
+                            </button>
+                        </form>
                         <form method="post" th:action="@{/manager/exams/{eid}/questions/{qid}/remove(eid=${exam.examId}, qid=${row.questionId})}"
                               onsubmit="return confirm('Gỡ câu hỏi này khỏi đề thi?');" style="display:inline;">
                             <button class="btn btn-sm btn-outline-danger" type="submit" title="Gỡ khỏi đề"><i class="bi bi-x-lg"></i></button>
@@ -82,7 +101,7 @@
                     </td>
                 </tr>
                 <tr th:if="${p.linked == 0}">
-                    <td colspan="4" class="text-center text-muted py-3">Chưa có câu hỏi nào trong phần này.</td>
+                    <td colspan="5" class="text-center text-muted py-3">Chưa có câu hỏi nào trong phần này.</td>
                 </tr>
                 </tbody>
                 </th:block>
@@ -90,6 +109,38 @@
         </div>
         <form id="reorderForm" class="d-none" method="post"
               th:action="@{/manager/exams/{id}/questions/reorder(id=${exam.examId})}"></form>
+    </div>
+
+    <!-- Mức 2: Nhân bản / Làm mới hàng loạt đề thi chống lộ đề -->
+    <div class="kotoba-card p-4 mb-4" th:if="${!#lists.isEmpty(examQuestions)}">
+        <h5 class="fw-bold mb-2" style="color:var(--navy-dark);">
+            <i class="bi bi-copy me-1 text-primary"></i> Nhân bản &amp; Làm mới đề thi bằng AI Paraphrase
+        </h5>
+        <p class="small text-muted mb-3">
+            Tick chọn các câu trắc nghiệm (<code>MULTI_CHOICE</code>) trong bảng phía trên để tạo đề thi phiên bản mới chống lộ đề, hoặc thay thế trực tiếp trong đề nháp (có màn hình xem trước trước khi lưu).
+        </p>
+        <form id="batchParaphraseForm" method="post"
+              th:action="@{/manager/exams/{id}/questions/ai-paraphrase/batch(id=${exam.examId})}"
+              class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold mb-1">Chế độ xử lý</label>
+                <select class="form-select" name="cloneToNewExam" id="cloneModeSelect">
+                    <option value="true" selected>Tạo đề thi mới (Chống lộ đề)</option>
+                    <option value="false" th:if="${exam.status == 'DRAFT'}">Thay thế trực tiếp trong đề này</option>
+                </select>
+            </div>
+            <div class="col-md-5" id="newExamTitleGroup">
+                <label class="form-label small fw-semibold mb-1">Tên đề thi mới</label>
+                <input type="text" class="form-control" name="newExamTitle"
+                       th:value="${exam.examTitle + ' (Phiên bản mới)'}"
+                       placeholder="Nhập tên đề thi mới...">
+            </div>
+            <div class="col-md-3">
+                <button class="btn btn-primary w-100" type="submit">
+                    <i class="bi bi-stars me-1"></i> Preview Paraphrase hàng loạt
+                </button>
+            </div>
+        </form>
     </div>
 
     <!-- Tự động chọn câu từ ngân hàng -->
@@ -101,6 +152,46 @@
                 <small class="text-muted">Lấy ngẫu nhiên câu hỏi ACTIVE cấp <strong th:text="${exam.jlptLevel}"></strong> trong ngân hàng câu hỏi, đủ số câu từng phần đã cấu hình cho đề. Câu đã chọn tay được giữ nguyên; bài đọc/nghe được lấy cả cụm. Bạn sẽ xem trước kết quả và có thể chọn lại từng phần trước khi xác nhận.</small>
             </div>
             <div class="col-md-3"><button class="btn btn-primary w-100" type="submit"><i class="bi bi-magic me-1"></i>Tự động chọn câu</button></div>
+        </form>
+    </div>
+
+    <!-- Sinh biến thể câu hỏi bằng AI -->
+    <div class="kotoba-card p-4 mb-4" th:if="${exam.status == 'DRAFT'}">
+        <h5 class="fw-bold mb-2" style="color:var(--navy-dark);">
+            <i class="bi bi-cpu me-1 text-primary"></i>Sinh biến thể câu hỏi bằng AI (Gemini API &amp; Semantic)
+        </h5>
+        <p class="small text-muted mb-3">
+            Chọn 1 câu trắc nghiệm gốc trong ngân hàng để AI viết lại thành nhiều biến thể mới và kiểm định độ tương đồng ngữ nghĩa trước khi lưu vào đề.
+        </p>
+        <div th:if="${#lists.isEmpty(aiSourceQuestions)}" class="alert alert-warning small mb-0">
+            <i class="bi bi-info-circle me-1"></i>Chưa có câu hỏi trắc nghiệm độc lập (<code>MULTI_CHOICE</code>) trạng thái <code>ACTIVE</code> cho cấp <strong th:text="${exam.jlptLevel}"></strong> trong ngân hàng để làm câu gốc.
+        </div>
+        <form th:if="${!#lists.isEmpty(aiSourceQuestions)}" class="row g-2 align-items-end" method="post"
+              th:action="@{/manager/exams/{id}/questions/ai-paraphrase(id=${exam.examId})}">
+            <div class="col-md-7">
+                <label class="form-label small fw-semibold" for="aiSourceQuestionId">Câu hỏi gốc (MULTI_CHOICE)</label>
+                <select class="form-select" id="aiSourceQuestionId" name="sourceQuestionId" required>
+                    <option th:each="q : ${aiSourceQuestions}"
+                            th:value="${q.id}"
+                            th:text="'#' + ${q.id} + ' [' + (${q.skillType} ?: 'GENERAL') + '] ' + ${#strings.abbreviate(q.content, 90)}">
+                    </option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold" for="aiNumVariants">Số biến thể</label>
+                <select class="form-select" id="aiNumVariants" name="numVariants">
+                    <option value="1">1 câu</option>
+                    <option value="2" selected>2 câu</option>
+                    <option value="3">3 câu</option>
+                    <option value="4">4 câu</option>
+                    <option value="5">5 câu</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <button class="btn btn-outline-primary w-100" type="submit">
+                    <i class="bi bi-stars me-1"></i>AI Paraphrase
+                </button>
+            </div>
         </form>
     </div>
 
@@ -175,9 +266,26 @@
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
     <script>
-        document.getElementById('selectAll').addEventListener('change', function() {
-            document.querySelectorAll('input[name="questionIds"]').forEach(cb => cb.checked = this.checked);
-        });
+        const selectAllExamMc = document.getElementById('selectAllExamMc');
+        if (selectAllExamMc) {
+            selectAllExamMc.addEventListener('change', function() {
+                document.querySelectorAll('.batch-paraphrase-cb').forEach(cb => cb.checked = this.checked);
+            });
+        }
+        const cloneModeSelect = document.getElementById('cloneModeSelect');
+        const newExamTitleGroup = document.getElementById('newExamTitleGroup');
+        if (cloneModeSelect && newExamTitleGroup) {
+            cloneModeSelect.addEventListener('change', function() {
+                newExamTitleGroup.style.display = this.value === 'true' ? '' : 'none';
+            });
+        }
+
+        const selectAllEl = document.getElementById('selectAll');
+        if (selectAllEl) {
+            selectAllEl.addEventListener('change', function() {
+                document.querySelectorAll('input[name="questionIds"]').forEach(cb => cb.checked = this.checked);
+            });
+        }
 
         (function () {
             var form = document.getElementById('reorderForm');

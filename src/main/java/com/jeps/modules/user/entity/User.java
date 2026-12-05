@@ -76,6 +76,9 @@ public class User extends BaseEntity {
     @Column(name = "email_verification_token_expiry")
     private java.time.LocalDateTime emailVerificationTokenExpiry;
 
+    @Column(name = "ai_roadmap_json", columnDefinition = "TEXT")
+    private String aiRoadmapJson;
+
     // Alias methods for compatibility across modules
     public Long getUserId() {
         return getId();

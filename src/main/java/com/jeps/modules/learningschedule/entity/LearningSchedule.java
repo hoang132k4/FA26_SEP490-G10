@@ -99,4 +99,12 @@ public class LearningSchedule {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "leave_records", columnDefinition = "jsonb")
     private String leaveRecords;
+
+    // Gói ôn tập bổ trợ AI đã được học viên Chấp nhận lưu (JSONB) & Ngày Thứ 7 kết thúc tuần
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "ai_supplementary_plan", columnDefinition = "jsonb")
+    private String aiSupplementaryPlan;
+
+    @Column(name = "ai_plan_week_end")
+    private LocalDate aiPlanWeekEnd;
 }

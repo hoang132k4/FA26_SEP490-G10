@@ -316,7 +316,7 @@ public class ProfileServiceImpl implements ProfileService {
             dashboardUrl = "/manager/dashboard";
         } else {
             roleDisplayName = "Học viên (Learner)";
-            dashboardUrl = "/learning/dashboard";
+            dashboardUrl = "/";
         }
 
         String currentJlpt = (user.getCurrentJlptLevel() != null && !user.getCurrentJlptLevel().isBlank())

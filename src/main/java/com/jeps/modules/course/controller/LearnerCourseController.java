@@ -91,15 +91,6 @@ public class LearnerCourseController {
     }
 
     /**
-     * UC: View Learner Dashboard
-     */
-    @GetMapping("/dashboard")
-    public String learnerDashboard(Principal principal, HttpSession session) {
-        getCurrentLearner(principal, session);
-        return "redirect:/learning/my-courses";
-    }
-
-    /**
      * UC: View Lesson List
      */
     @GetMapping({ "/lessons", "/courses/{courseId}/lessons" })
@@ -233,11 +224,14 @@ public class LearnerCourseController {
                     .collect(java.util.stream.Collectors.toSet());
             materials = searched.stream()
                     .filter(m -> {
-                        if (m.getLessonId() == null) return true;
+                        if (m.getLessonId() == null)
+                            return true;
                         Lesson l = matLessonMap.get(m.getLessonId());
-                        if (l == null || "INACTIVE".equalsIgnoreCase(l.getStatus())) return false;
+                        if (l == null || "INACTIVE".equalsIgnoreCase(l.getStatus()))
+                            return false;
                         Course c = l.getCourse();
-                        if (c == null || !isCoursePublicStatus(c)) return false;
+                        if (c == null || !isCoursePublicStatus(c))
+                            return false;
                         return l.isFreePreview() || enrolledIds.contains(c.getId());
                     })
                     .toList();
@@ -298,7 +292,8 @@ public class LearnerCourseController {
             return "redirect:/learning/courses/" + course.getId() + "/lessons";
         }
 
-        // Chặn quyền truy cập bài học nếu học viên chưa đăng ký khóa học (ngoại trừ bài học cho phép học thử)
+        // Chặn quyền truy cập bài học nếu học viên chưa đăng ký khóa học (ngoại trừ bài
+        // học cho phép học thử)
         boolean isEnrolled = registrationService.isUserEnrolled(learner.getId(), course.getId());
         if (!isEnrolled) {
             CourseRegistration registration = course != null
@@ -345,7 +340,8 @@ public class LearnerCourseController {
         // Registration & progress
         CourseRegistration registration = registrationService.getRegistration(learner.getId(), course.getId());
         Set<Long> completedLessonIds = lessonProgressService.getCompletedLessonIds(learner.getId(), course.getId());
-        int completedLessonsCount = computeCompletedCount(completedLessonIds.size(), registration, courseLessons.size());
+        int completedLessonsCount = computeCompletedCount(completedLessonIds.size(), registration,
+                courseLessons.size());
         int effectiveProgress = syncRegistrationProgress(registration, completedLessonsCount, courseLessons.size());
 
         // Enforce Milestone exam gate: if there is an uncompleted Milestone lesson
@@ -516,35 +512,40 @@ public class LearnerCourseController {
     public String viewRecommendedCourses(Principal principal, HttpSession session, Model model) {
         User learner = getCurrentLearner(principal, session);
         com.jeps.modules.course.dto.ExamRecommendationDto examRecommendation = null;
+        boolean hasMockOrPlacementExam = false;
         try {
             var history = examService.getLearnerExamHistory(learner.getId());
             if (history != null) {
-                var latestPlacement = history.stream()
-                        .filter(h -> "PLACEMENT_TEST".equalsIgnoreCase(h.getExamType()))
+                var latestAssessment = history.stream()
+                        .filter(h -> "PLACEMENT_TEST".equalsIgnoreCase(h.getExamType())
+                                || "JLPT_MOCK".equalsIgnoreCase(h.getExamType()))
                         .findFirst()
                         .orElse(null);
-                if (latestPlacement != null && latestPlacement.getResultId() != null) {
-                    var fullResult = examService.getHistoricalResult(latestPlacement.getResultId(), learner.getId());
+                if (latestAssessment != null && latestAssessment.getResultId() != null) {
+                    hasMockOrPlacementExam = true;
+                    var fullResult = examService.getHistoricalResult(latestAssessment.getResultId(), learner.getId());
                     if (fullResult != null) {
                         examRecommendation = recommendationService.getRecommendationsFromExamResult(
-                                fullResult, learner.getId(), learner.getTargetJlptLevel(), "NO", fullResult.getJlptLevel());
+                                fullResult, learner.getId(), learner.getTargetJlptLevel(), "NO",
+                                fullResult.getJlptLevel());
                     }
                 }
             }
         } catch (Exception ex) {
-            log.warn("Could not load placement-based recommendation for learner {}: {}", learner.getId(), ex.getMessage());
+            log.warn("Could not load placement-based recommendation for learner {}: {}", learner.getId(),
+                    ex.getMessage());
         }
 
-        List<RecommendedCourseItem> recommendedItems = (examRecommendation != null
-                && examRecommendation.getAllRecommendations() != null
-                && !examRecommendation.getAllRecommendations().isEmpty())
-                ? examRecommendation.getAllRecommendations()
-                : recommendationService.getRecommendationsForLearner(learner.getId());
+        boolean hasCourseProgress = registrationService.getUserRegistrations(learner.getId()).stream()
+                .anyMatch(r -> r.getProgressPercent() != null && r.getProgressPercent() > 0);
+        boolean canGenerateRoadmap = hasMockOrPlacementExam || examRecommendation != null || hasCourseProgress;
+
         List<Course> otherCourses = recommendationService.getOtherAvailableCourses(learner.getId());
 
         model.addAttribute("learner", learner);
+        model.addAttribute("savedRoadmapJson", learner.getAiRoadmapJson());
         model.addAttribute("examRecommendation", examRecommendation);
-        model.addAttribute("recommendedItems", recommendedItems);
+        model.addAttribute("canGenerateRoadmap", canGenerateRoadmap);
         model.addAttribute("otherCourses", otherCourses);
         model.addAttribute("levels", List.of("N5", "N4", "N3", "N2", "N1"));
         model.addAttribute("activeMenu", "recommended");
@@ -585,8 +586,7 @@ public class LearnerCourseController {
             return "redirect:/courses";
         }
 
-        CourseRegistration existingRegistration =
-                registrationService.getRegistration(learner.getId(), course.getId());
+        CourseRegistration existingRegistration = registrationService.getRegistration(learner.getId(), course.getId());
         if (registrationService.isUserEnrolled(learner.getId(), course.getId())) {
             redirectAttributes.addFlashAttribute("warningMessage",
                     "Bạn đã đăng ký khóa học này trước đó. Dưới đây là thông tin chi tiết khóa học của bạn.");
@@ -654,8 +654,8 @@ public class LearnerCourseController {
             if (finalPrice.signum() == 0) {
                 registrationService.registerCourse(learner.getId(), request);
             } else {
-                CourseRegistration pendingRegistration =
-                        registrationService.createPendingRegistration(learner.getId(), request);
+                CourseRegistration pendingRegistration = registrationService.createPendingRegistration(learner.getId(),
+                        request);
                 return "redirect:/checkout/" + id + "?registrationId=" + pendingRegistration.getId();
             }
             redirectAttributes.addFlashAttribute("successMessage",

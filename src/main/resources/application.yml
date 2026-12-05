@@ -101,6 +101,10 @@ spring:
 # Application Custom Configurations
 app:
   base-url: ${APP_BASE_URL:http://localhost:8081}
+  ai:
+    gemini-api-key: ${GEMINI_API_KEY:}
+    gemini-model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+    read-timeout-ms: ${APP_AI_READ_TIMEOUT_MS:90000}
   reset-password:
     token-validity-minutes: 15
     rate-limit-per-window: 3
