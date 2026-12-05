@@ -12,7 +12,9 @@ import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.exam.dto.ExamPrerequisiteResult;
 import com.jeps.modules.exam.service.ExamService;
+import com.jeps.modules.learningschedule.entity.LearningRecommendation;
 import com.jeps.modules.learningschedule.entity.LearningSchedule;
+import com.jeps.modules.learningschedule.repository.LearningRecommendationRepository;
 import com.jeps.modules.learningschedule.repository.LearningScheduleRepository;
 import com.jeps.modules.learningschedule.service.LearningScheduleService;
 import com.jeps.modules.learningschedule.service.LearnerVisibleLessons;
@@ -56,6 +58,9 @@ public class LearningScheduleServiceImpl implements LearningScheduleService {
     private final LessonProgressService lessonProgressService;
     private final ExamService examService;
     private final ObjectMapper objectMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LearningRecommendationRepository learningRecommendationRepository;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     /** Lựa chọn lớn nhất trên giao diện chế độ bù bài là +60 phút/ngày. */
@@ -495,6 +500,17 @@ public class LearningScheduleServiceImpl implements LearningScheduleService {
                 .enrolledCourses(enrolledCourses)
                 .items(timelineItems)
                 .weeks(weeks)
+                .savedAiPlanJson(lp.getAiSupplementaryPlan())
+                .aiPlanWeekEndFormatted(lp.getAiPlanWeekEnd() != null ? lp.getAiPlanWeekEnd().format(DATE_FORMATTER) : null)
+                .aiPlanNeedsRenewal(lp.getAiSupplementaryPlan() != null && !lp.getAiSupplementaryPlan().isBlank()
+                        && lp.getAiPlanWeekEnd() != null && LocalDate.now().isAfter(lp.getAiPlanWeekEnd()))
+                .aiPlanRenewalMessage((lp.getAiSupplementaryPlan() != null && !lp.getAiSupplementaryPlan().isBlank()
+                        && lp.getAiPlanWeekEnd() != null && LocalDate.now().isAfter(lp.getAiPlanWeekEnd()))
+                        ? "Chu kỳ ôn tập tuần (kết thúc Thứ 7 ngày " + lp.getAiPlanWeekEnd().format(DATE_FORMATTER)
+                                + ") đã đến hạn! Hãy bấm để AI tổng hợp Quiz tuần mới và cập nhật gói ôn bổ trợ mới."
+                        : null)
+                .thresholdEvaluation(buildThresholdEvaluation(skillProfile))
+                .recommendationHistory(loadRecommendationHistory(user.getId(), lp.getCourseId()))
                 .build();
     }
 
@@ -1596,194 +1612,48 @@ public class LearningScheduleServiceImpl implements LearningScheduleService {
      * Xác định tập ngày học: ưu tiên danh sách gửi lên, sau đó là chuỗi đã lưu; không có thì học cả 7 ngày.
      */
     private Set<DayOfWeek> parseStudyDays(String studyDaysStr, List<String> requestedList) {
-        if (requestedList != null && !requestedList.isEmpty()) {
-            Set<DayOfWeek> result = EnumSet.noneOf(DayOfWeek.class);
-            for (String day : requestedList) {
-                DayOfWeek dow = parseSingleDayOfWeek(day);
-                if (dow != null)
-                    result.add(dow);
-            }
-            if (!result.isEmpty())
-                return result;
-        }
-
-        if (studyDaysStr != null && !studyDaysStr.isBlank()) {
-            Set<DayOfWeek> result = EnumSet.noneOf(DayOfWeek.class);
-            for (String token : studyDaysStr.split(",")) {
-                DayOfWeek dow = parseSingleDayOfWeek(token.trim());
-                if (dow != null)
-                    result.add(dow);
-            }
-            if (!result.isEmpty())
-                return result;
-        }
-
-        return EnumSet.allOf(DayOfWeek.class);
+        return ScheduleDateSupport.parseStudyDays(studyDaysStr, requestedList);
     }
 
-    /**
-     * Đổi một chuỗi (MONDAY, MON, T2, 2, CN...) sang DayOfWeek, không hợp lệ thì trả về null.
-     */
     private DayOfWeek parseSingleDayOfWeek(String str) {
-        if (str == null || str.isBlank())
-            return null;
-        String s = str.trim().toUpperCase(Locale.ROOT);
-        try {
-            return DayOfWeek.valueOf(s);
-        } catch (IllegalArgumentException ignored) {
-        }
-        return switch (s) {
-            case "2", "T2", "MON", "MONDAY" -> DayOfWeek.MONDAY;
-            case "3", "T3", "TUE", "TUESDAY" -> DayOfWeek.TUESDAY;
-            case "4", "T4", "WED", "WEDNESDAY" -> DayOfWeek.WEDNESDAY;
-            case "5", "T5", "THU", "THURSDAY" -> DayOfWeek.THURSDAY;
-            case "6", "T6", "FRI", "FRIDAY" -> DayOfWeek.FRIDAY;
-            case "7", "T7", "SAT", "SATURDAY" -> DayOfWeek.SATURDAY;
-            case "8", "CN", "SUN", "SUNDAY", "1" -> DayOfWeek.SUNDAY;
-            default -> null;
-        };
+        return ScheduleDateSupport.parseSingleDayOfWeek(str);
     }
 
-    /**
-     * Mô tả lịch học dạng chữ, ví dụ "Thứ 2, Thứ 4 (2 buổi/tuần)".
-     */
     private String formatStudyDaysText(Set<DayOfWeek> studyDays) {
-        if (studyDays == null || studyDays.size() == 7) {
-            return "Tất cả các ngày (7 buổi/tuần)";
-        }
-        List<String> names = new ArrayList<>();
-        for (DayOfWeek dow : DayOfWeek.values()) {
-            if (studyDays.contains(dow)) {
-                names.add(formatDayOfWeekShort(dow));
-            }
-        }
-        return String.join(", ", names) + " (" + studyDays.size() + " buổi/tuần)";
+        return ScheduleDateSupport.formatStudyDaysText(studyDays);
     }
 
-    /**
-     * Tên thứ trong tuần dạng tiếng Việt (Thứ 2 ... Chủ nhật).
-     */
     private String formatDayOfWeekShort(DayOfWeek dow) {
-        if (dow == null)
-            return "";
-        return switch (dow) {
-            case MONDAY -> "Thứ 2";
-            case TUESDAY -> "Thứ 3";
-            case WEDNESDAY -> "Thứ 4";
-            case THURSDAY -> "Thứ 5";
-            case FRIDAY -> "Thứ 6";
-            case SATURDAY -> "Thứ 7";
-            case SUNDAY -> "Chủ nhật";
-        };
+        return ScheduleDateSupport.formatDayOfWeekShort(dow);
     }
 
-    /**
-     * Định dạng ngày kèm thứ, ví dụ "Thứ 2, 01/12/2026".
-     */
     private String formatDateWithDayOfWeek(LocalDate date) {
-        if (date == null)
-            return "Chưa xác định";
-        return formatDayOfWeekShort(date.getDayOfWeek()) + ", " + date.format(DATE_FORMATTER);
+        return ScheduleDateSupport.formatDateWithDayOfWeek(date);
     }
 
-    /**
-     * Sắp xếp các ngày báo nghỉ theo thời gian gần nhất đến xa nhất: ngày nghỉ hôm nay và sắp tới trước
-     * (ngày sớm nhất lên đầu), sau đó đến ngày nghỉ đã qua (ngày vừa qua lên đầu).
-     */
     private void sortLeaveRecordsNearestFirst(List<LeaveRecordDto> records, LocalDate today) {
-        records.removeIf(r -> r == null || r.getStartDate() == null);
-        records.sort((a, b) -> {
-            LocalDate aEnd = a.getEndDate() != null ? a.getEndDate() : a.getStartDate();
-            LocalDate bEnd = b.getEndDate() != null ? b.getEndDate() : b.getStartDate();
-            boolean aPast = aEnd.isBefore(today);
-            boolean bPast = bEnd.isBefore(today);
-            if (aPast != bPast) {
-                return aPast ? 1 : -1;
-            }
-            return aPast ? bEnd.compareTo(aEnd) : a.getStartDate().compareTo(b.getStartDate());
-        });
+        LeaveRecordSupport.sortLeaveRecordsNearestFirst(records, today);
     }
 
-    /**
-     * Liệt kê các ngày học từ {@code fromDate} (hôm nay, hoặc ngày bắt đầu học nếu lịch chưa bắt đầu) đến ngày
-     * dự kiến học xong để học viên chọn ngày báo nghỉ. Ngày đã báo nghỉ vẫn được liệt kê nhưng đánh dấu để không
-     * chọn lại.
-     */
     private List<LeaveDayOptionDto> buildUpcomingStudyDays(LocalDate fromDate, LocalDate today, LocalDate lastPlannedDate,
             Set<DayOfWeek> studyDays, Set<LocalDate> leaveDates, List<LearningScheduleTimelineItemDto> timelineItems) {
-        List<LeaveDayOptionDto> options = new ArrayList<>();
-        if (lastPlannedDate == null || lastPlannedDate.isBefore(fromDate) || studyDays == null || studyDays.isEmpty()) {
-            return options;
-        }
-
-        Map<LocalDate, int[]> plannedLoad = new HashMap<>();
-        for (LearningScheduleTimelineItemDto item : timelineItems) {
-            if (item.getPlannedDate() == null || item.getPlannedDate().isBefore(fromDate)
-                    || "COMPLETED".equalsIgnoreCase(item.getStatus())) {
-                continue;
-            }
-            int[] load = plannedLoad.computeIfAbsent(item.getPlannedDate(), d -> new int[2]);
-            load[0]++;
-            load[1] += item.getDurationMinutes() != null ? item.getDurationMinutes() : 0;
-        }
-
-        for (LocalDate date = fromDate; !date.isAfter(lastPlannedDate); date = date.plusDays(1)) {
-            if (!studyDays.contains(date.getDayOfWeek())) {
-                continue;
-            }
-            int[] load = plannedLoad.getOrDefault(date, new int[2]);
-            options.add(LeaveDayOptionDto.builder()
-                    .date(date)
-                    .isoDate(date.toString())
-                    .dateFormatted(date.format(DATE_FORMATTER))
-                    .dayOfWeekLabel(formatDayOfWeekShort(date.getDayOfWeek()))
-                    .lessonCount(load[0])
-                    .totalMinutes(load[1])
-                    .today(date.equals(today))
-                    .onLeave(leaveDates != null && leaveDates.contains(date))
-                    .build());
-        }
-        return options;
+        return LeaveRecordSupport.buildUpcomingStudyDays(fromDate, today, lastPlannedDate, studyDays, leaveDates, timelineItems);
     }
 
-    /**
-     * Tìm ngày học gần nhất tính từ ngày truyền vào (tính cả ngày đó), không xét ngày báo nghỉ.
-     */
     private LocalDate findNextOrSameStudyDate(LocalDate date, Set<DayOfWeek> studyDays) {
-        return findNextOrSameStudyDate(date, studyDays, Collections.emptySet());
+        return ScheduleDateSupport.findNextOrSameStudyDate(date, studyDays);
     }
 
-    /**
-     * Tìm ngày học gần nhất tính từ ngày truyền vào (tính cả ngày đó), bỏ qua ngày báo nghỉ; tìm tối đa 365 ngày.
-     */
     private LocalDate findNextOrSameStudyDate(LocalDate date, Set<DayOfWeek> studyDays, Set<LocalDate> leaveDates) {
-        if (date == null)
-            return LocalDate.now();
-        if (studyDays == null || studyDays.isEmpty()) {
-            studyDays = EnumSet.allOf(DayOfWeek.class);
-        }
-        LocalDate d = date;
-        for (int i = 0; i < 365; i++) {
-            if (studyDays.contains(d.getDayOfWeek()) && (leaveDates == null || !leaveDates.contains(d))) {
-                return d;
-            }
-            d = d.plusDays(1);
-        }
-        return date;
+        return ScheduleDateSupport.findNextOrSameStudyDate(date, studyDays, leaveDates);
     }
 
-    /**
-     * Tìm ngày học kế tiếp sau ngày truyền vào, không xét ngày báo nghỉ.
-     */
     private LocalDate findNextStudyDate(LocalDate date, Set<DayOfWeek> studyDays) {
-        return findNextStudyDate(date, studyDays, Collections.emptySet());
+        return ScheduleDateSupport.findNextStudyDate(date, studyDays);
     }
 
-    /**
-     * Tìm ngày học kế tiếp sau ngày truyền vào, bỏ qua ngày báo nghỉ.
-     */
     private LocalDate findNextStudyDate(LocalDate date, Set<DayOfWeek> studyDays, Set<LocalDate> leaveDates) {
-        return findNextOrSameStudyDate(date.plusDays(1), studyDays, leaveDates);
+        return ScheduleDateSupport.findNextStudyDate(date, studyDays, leaveDates);
     }
 
     /**
@@ -1827,17 +1697,7 @@ public class LearningScheduleServiceImpl implements LearningScheduleService {
     }
 
     private LocalDate resolveTargetExamDate(String jlptPeriod, LocalDate customExamDate, LocalDate fallbackDate) {
-        if ("DEC_2026".equalsIgnoreCase(jlptPeriod)) {
-            return LocalDate.of(2026, 12, 6);
-        } else if ("JUL_2027".equalsIgnoreCase(jlptPeriod)) {
-            return LocalDate.of(2027, 7, 4);
-        } else if ("DEC_2027".equalsIgnoreCase(jlptPeriod)) {
-            return LocalDate.of(2027, 12, 5);
-        }
-        if (customExamDate != null) {
-            return customExamDate;
-        }
-        return fallbackDate;
+        return ScheduleDateSupport.resolveTargetExamDate(jlptPeriod, customExamDate, fallbackDate);
     }
 
     /**
@@ -2356,70 +2216,16 @@ public class LearningScheduleServiceImpl implements LearningScheduleService {
                 username, enable, lp.getCatchUpExtraMinutes(), lp.getCatchUpIncludeWeekends(), lp.getCourseId());
     }
 
-    /**
-     * Đọc JSON leave_records thành danh sách đợt nghỉ và tính lại các trường hiển thị (ngày định dạng, số ngày, trạng thái).
-     */
     private List<LeaveRecordDto> parseLeaveRecords(String json) {
-        if (json == null || json.isBlank()) {
-            return new ArrayList<>();
-        }
-        try {
-            LocalDate today = LocalDate.now();
-            List<LeaveRecordDto> list = objectMapper.readValue(json, new TypeReference<List<LeaveRecordDto>>() {
-            });
-            for (LeaveRecordDto r : list) {
-                if (r.getStartDate() != null) {
-                    r.setStartDateFormatted(r.getStartDate().format(DATE_FORMATTER));
-                }
-                if (r.getEndDate() != null) {
-                    r.setEndDateFormatted(r.getEndDate().format(DATE_FORMATTER));
-                }
-                if (r.getStartDate() != null && r.getEndDate() != null) {
-                    r.setTotalDays((int) ChronoUnit.DAYS.between(r.getStartDate(), r.getEndDate()) + 1);
-                    r.setActiveNow(!today.isBefore(r.getStartDate()) && !today.isAfter(r.getEndDate()));
-                    r.setUpcoming(r.getStartDate().isAfter(today));
-                }
-            }
-            return list;
-        } catch (Exception ex) {
-            log.warn("Failed to parse leave_records JSON: {}", json, ex);
-            return new ArrayList<>();
-        }
+        return LeaveRecordSupport.parseLeaveRecords(objectMapper, json);
     }
 
-    /**
-     * Chuyển danh sách đợt nghỉ sang JSON để lưu vào leave_records.
-     */
     private String serializeLeaveRecords(List<LeaveRecordDto> records) {
-        if (records == null || records.isEmpty()) {
-            return "[]";
-        }
-        try {
-            return objectMapper.writeValueAsString(records);
-        } catch (Exception ex) {
-            // Không trả về "[]": làm vậy sẽ lặng lẽ xóa sạch các đợt báo nghỉ đã lưu. Ném lỗi để transaction rollback.
-            log.error("Failed to serialize leave_records: {}", records, ex);
-            throw new IllegalStateException("Không thể lưu danh sách báo nghỉ. Vui lòng thử lại.", ex);
-        }
+        return LeaveRecordSupport.serializeLeaveRecords(objectMapper, records);
     }
 
-    /**
-     * Trải các đợt nghỉ thành tập từng ngày nghỉ.
-     */
     private Set<LocalDate> extractLeaveDates(List<LeaveRecordDto> records) {
-        Set<LocalDate> dates = new HashSet<>();
-        if (records == null)
-            return dates;
-        for (LeaveRecordDto r : records) {
-            if (r.getStartDate() != null && r.getEndDate() != null && !r.getStartDate().isAfter(r.getEndDate())) {
-                LocalDate cur = r.getStartDate();
-                while (!cur.isAfter(r.getEndDate())) {
-                    dates.add(cur);
-                    cur = cur.plusDays(1);
-                }
-            }
-        }
-        return dates;
+        return LeaveRecordSupport.extractLeaveDates(records);
     }
 
     /**
@@ -2442,5 +2248,159 @@ public class LearningScheduleServiceImpl implements LearningScheduleService {
             }
         }
         return "Chưa xác định";
+    }
+
+    @Override
+    @Transactional
+    public String saveAcceptedAiPlan(String username, Long courseId, String planJson) {
+        if (planJson == null || planJson.isBlank()) {
+            throw new IllegalArgumentException("Gói ôn bổ trợ AI không hợp lệ.");
+        }
+        User user = findUserByUsername(username);
+        Optional<LearningSchedule> lpOpt = findPublishedLearningScheduleForUser(user.getId(), courseId);
+        if (lpOpt.isEmpty()) {
+            throw new IllegalStateException("Không tìm thấy lịch trình học tập cho khóa học này.");
+        }
+        LearningSchedule lp = lpOpt.get();
+        LocalDate saturdayEnd = LocalDate.now().with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+        // Đẩy bản CŨ xuống lịch sử mỗi khi chuyển tuần mới (COMPLETED_WEEK) hoặc cập nhật gói mới trong tuần (UPDATED)
+        if (learningRecommendationRepository != null
+                && lp.getAiSupplementaryPlan() != null && !lp.getAiSupplementaryPlan().isBlank()) {
+            boolean isNewWeek = lp.getAiPlanWeekEnd() != null && lp.getAiPlanWeekEnd().isBefore(saturdayEnd);
+            archiveOldPlanToHistory(lp, isNewWeek ? "COMPLETED_WEEK" : "UPDATED");
+        }
+        lp.setAiSupplementaryPlan(planJson);
+        lp.setAiPlanWeekEnd(saturdayEnd);
+        learningScheduleRepository.save(lp);
+        return saturdayEnd.format(DATE_FORMATTER);
+    }
+
+    private void archiveOldPlanToHistory(LearningSchedule lp, String status) {
+        try {
+            Map<String, Object> parsed = objectMapper.readValue(
+                    lp.getAiSupplementaryPlan(), new TypeReference<Map<String, Object>>() {});
+            String summary = parsed.get("summary") != null ? String.valueOf(parsed.get("summary")) : null;
+            String recLessonsJson = parsed.get("recommendedLessons") != null
+                    ? objectMapper.writeValueAsString(parsed.get("recommendedLessons"))
+                    : "[]";
+            String weakSkillsStr = parsed.get("weakSkills") instanceof List<?> ws
+                    ? ws.stream().map(String::valueOf).collect(Collectors.joining(", "))
+                    : null;
+            learningRecommendationRepository.save(LearningRecommendation.builder()
+                    .userId(lp.getUserId())
+                    .courseId(lp.getCourseId())
+                    .weekEndDate(lp.getAiPlanWeekEnd())
+                    .weakSkills(weakSkillsStr)
+                    .summary(summary)
+                    .recommendedLessons(recLessonsJson)
+                    .planPayload(lp.getAiSupplementaryPlan())
+                    .status(status)
+                    .createdAt(LocalDateTime.now())
+                    .build());
+        } catch (Exception ex) {
+            log.warn("Could not archive old AI plan to learning_recommendations: {}", ex.getMessage());
+        }
+    }
+
+    private ThresholdEvaluationDto buildThresholdEvaluation(SkillProfileDto profile) {
+        if (profile == null || profile.getSkills() == null || profile.getSkills().isEmpty()) {
+            return ThresholdEvaluationDto.builder()
+                    .thresholdTier("NO_DATA")
+                    .badgeLabel("Chưa có dữ liệu đánh giá")
+                    .badgeClass("bg-secondary-subtle text-secondary")
+                    .recommendationMessage("Làm bài kiểm tra đầu vào hoặc Quiz trong khóa để hệ thống đánh giá ngưỡng năng lực.")
+                    .suggestSupplementaryQuiz(false)
+                    .build();
+        }
+        List<Double> scores = profile.getSkills().values().stream()
+                .filter(Objects::nonNull)
+                .map(SkillMetricDto::getAccuracyPercentage)
+                .filter(Objects::nonNull)
+                .map(BigDecimal::doubleValue)
+                .toList();
+        if (scores.isEmpty()) {
+            return ThresholdEvaluationDto.builder()
+                    .thresholdTier("NO_DATA")
+                    .badgeLabel("Chưa có dữ liệu đánh giá")
+                    .badgeClass("bg-secondary-subtle text-secondary")
+                    .recommendationMessage("Chưa có điểm đánh giá kỹ năng. Hãy hoàn thành bài quiz hoặc bài thi cột mốc.")
+                    .suggestSupplementaryQuiz(false)
+                    .build();
+        }
+        double avg = scores.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
+        double rounded = Math.round(avg * 10.0) / 10.0;
+        if (rounded >= 80.0) {
+            return ThresholdEvaluationDto.builder()
+                    .averageAccuracy(rounded)
+                    .thresholdTier("EXCELLENT")
+                    .badgeLabel("≥ 80% · Đạt xuất sắc")
+                    .badgeClass("bg-success-subtle text-success border border-success-subtle")
+                    .recommendationMessage("Năng lực tổng hợp đạt " + rounded + "% (≥ 80%). Hệ thống áp dụng nhịp ôn nhanh 0.75x cho các kỹ năng vững để bạn sớm hoàn thành mục tiêu.")
+                    .suggestSupplementaryQuiz(false)
+                    .build();
+        } else if (rounded >= 60.0) {
+            return ThresholdEvaluationDto.builder()
+                    .averageAccuracy(rounded)
+                    .thresholdTier("PASS")
+                    .badgeLabel("60–79% · Đạt yêu cầu")
+                    .badgeClass("bg-warning-subtle text-warning-emphasis border border-warning-subtle")
+                    .recommendationMessage("Năng lực tổng hợp đạt " + rounded + "% (60–79%). Bạn đang đi đúng tiến độ; nên dành thêm 15–20 phút/ngày ôn nhẹ các bài AI gợi ý.")
+                    .suggestSupplementaryQuiz(false)
+                    .build();
+        }
+        return ThresholdEvaluationDto.builder()
+                .averageAccuracy(rounded)
+                .thresholdTier("NEED_REINFORCE")
+                .badgeLabel("< 60% · Cần củng cố")
+                .badgeClass("bg-danger-subtle text-danger border border-danger-subtle")
+                .recommendationMessage("Năng lực tổng hợp đạt " + rounded + "% (< 60%). Hệ thống tự động tăng 1.5x thời lượng cho kỹ năng yếu và khuyến nghị làm ngay Quiz Bổ Trợ AI (15–20 câu).")
+                .suggestSupplementaryQuiz(true)
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LearningRecommendationHistoryDto> getRecommendationHistory(String username, Long courseId) {
+        User user = findUserByUsername(username);
+        Optional<LearningSchedule> lpOpt = findPublishedLearningScheduleForUser(user.getId(), courseId);
+        if (lpOpt.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return loadRecommendationHistory(user.getId(), lpOpt.get().getCourseId());
+    }
+
+    private List<LearningRecommendationHistoryDto> loadRecommendationHistory(Long userId, Long courseId) {
+        if (learningRecommendationRepository == null || userId == null || courseId == null) {
+            return Collections.emptyList();
+        }
+        try {
+            DateTimeFormatter dtFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+            return learningRecommendationRepository.findTop10ByUserIdAndCourseIdOrderByCreatedAtDesc(userId, courseId)
+                    .stream()
+                    .map(rec -> {
+                        int count = 0;
+                        if (rec.getRecommendedLessons() != null && !rec.getRecommendedLessons().isBlank()) {
+                            try {
+                                List<?> arr = objectMapper.readValue(rec.getRecommendedLessons(), List.class);
+                                count = arr != null ? arr.size() : 0;
+                            } catch (Exception ignored) {
+                            }
+                        }
+                        return LearningRecommendationHistoryDto.builder()
+                                .id(rec.getId())
+                                .weekEndDateFormatted(rec.getWeekEndDate() != null ? rec.getWeekEndDate().format(DATE_FORMATTER) : "-")
+                                .weakSkills(rec.getWeakSkills() != null && !rec.getWeakSkills().isBlank() ? rec.getWeakSkills() : "Tổng hợp")
+                                .summary(rec.getSummary())
+                                .recommendedLessonsCount(count)
+                                .status(rec.getStatus())
+                                .createdAtFormatted(rec.getCreatedAt() != null ? rec.getCreatedAt().format(dtFmt) : "")
+                                .planPayload(rec.getPlanPayload())
+                                .build();
+                    })
+                    .toList();
+        } catch (Exception ex) {
+            log.warn("Could not load learning_recommendations history: {}", ex.getMessage());
+            return Collections.emptyList();
+        }
     }
 }

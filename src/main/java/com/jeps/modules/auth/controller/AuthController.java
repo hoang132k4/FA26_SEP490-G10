@@ -68,8 +68,8 @@ public class AuthController {
             }
         }
         if (disabled != null) {
-            // GB-05: Account is disabled or locked
-            model.addAttribute("errorMessage", "Tài khoản của bạn đã bị khóa hoặc vô hiệu hóa.");
+            // GB-05 / PO Approved Message: Account is disabled or locked
+            model.addAttribute("errorMessage", "Tài khoản của bạn đã bị khóa.");
         }
         if (unverified != null) {
             model.addAttribute("errorMessage", "Tài khoản của bạn chưa được xác nhận email. Vui lòng kiểm tra hộp thư và bấm vào liên kết xác nhận để kích hoạt tài khoản.");

@@ -1,0 +1,79 @@
+<div th:replace="~{layouts/manager-layout :: html(pageTitle='Xem trước Paraphrase hàng loạt - Manager', activeMenu='manager-exams', content=~{::#mainContent})}">
+<div id="mainContent">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1" style="color:var(--navy-dark);">Xem trước Paraphrase hàng loạt</h2>
+            <p class="mb-0 text-muted">
+                Đề gốc: <strong th:text="${preview.sourceExamTitle()}"></strong>
+                <span th:if="${preview.cloneToNewExam()}" class="badge bg-success ms-2">
+                    Nhân bản thành: <span th:text="${preview.newExamTitle()}"></span>
+                </span>
+                <span th:unless="${preview.cloneToNewExam()}" class="badge bg-warning text-dark ms-2">
+                    Thay thế trực tiếp trong đề hiện tại
+                </span>
+            </p>
+        </div>
+        <a class="btn btn-outline-secondary" th:href="@{/manager/exams/{id}/questions(id=${exam.examId})}">Quay lại</a>
+    </div>
+
+    <form method="post" th:action="@{/manager/exams/{id}/questions/ai-paraphrase/batch/confirm(id=${exam.examId})}">
+        <div class="kotoba-card overflow-hidden mb-4">
+            <div class="px-4 py-3 border-bottom d-flex justify-content-between align-items-center">
+                <span class="fw-bold text-primary">
+                    <i class="bi bi-stars me-1"></i>Danh sách câu hỏi được AI viết lại (Chọn câu đạt yêu cầu để xác nhận)
+                </span>
+                <span class="badge bg-primary-subtle text-primary"
+                      th:text="${#lists.size(preview.items())} + ' câu đã xử lý'"></span>
+            </div>
+
+            <div class="list-group list-group-flush">
+                <div class="list-group-item p-4" th:each="item : ${preview.items()}">
+                    <div class="d-flex align-items-start gap-3">
+                        <input class="form-check-input mt-1" type="checkbox"
+                               name="approvedSourceIds"
+                               th:value="${item.sourceQuestionId()}"
+                               th:checked="${item.bestVariant() != null}"
+                               th:disabled="${item.bestVariant() == null}">
+                        <div class="flex-grow-1">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <div>
+                                    <span class="badge bg-secondary me-1" th:text="${sectionLabels.get(item.section())}"></span>
+                                    <span class="badge bg-info me-1" th:text="${item.jlptLevel()}"></span>
+                                    <span class="small text-muted fw-semibold">Câu gốc #<span th:text="${item.sourceQuestionId()}"></span></span>
+                                </div>
+                                <span th:if="${item.bestVariant() != null}" class="badge bg-success-subtle text-success"
+                                      th:text="'Độ tương đồng ngữ nghĩa: ' + ${item.bestVariant().semanticSimilarity()}"></span>
+                                <span th:if="${item.bestVariant() == null}" class="badge bg-danger-subtle text-danger"
+                                      th:text="${item.errorReason()}"></span>
+                            </div>
+
+                            <div class="p-2 px-3 rounded bg-light border mb-2 small text-muted">
+                                <strong>Gốc:</strong> <span th:text="${item.sourceContent()}"></span>
+                            </div>
+
+                            <div th:if="${item.bestVariant() != null}">
+                                <p class="mb-2 fw-semibold text-dark" th:text="${item.bestVariant().content()}"></p>
+                                <ul class="small mb-1">
+                                    <li th:each="opt : ${item.bestVariant().options()}"
+                                        th:classappend="${opt == item.bestVariant().correctAnswer()} ? 'fw-bold text-success' : ''"
+                                        th:text="${opt} + (${opt == item.bestVariant().correctAnswer()} ? ' (Đáp án đúng)' : '')"></li>
+                                </ul>
+                                <div class="small text-muted" th:if="${item.bestVariant().explanation()}"
+                                     th:text="'Giải thích: ' + ${item.bestVariant().explanation()}"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <a class="btn btn-outline-secondary" th:href="@{/manager/exams/{id}/questions(id=${exam.examId})}">Huỷ bỏ</a>
+            <button class="btn btn-primary btn-lg" type="submit">
+                <i class="bi bi-check-lg me-1"></i>
+                <span th:text="${preview.cloneToNewExam()} ? 'Xác nhận &amp; Tạo đề thi mới' : 'Xác nhận thay thế trong đề'">Xác nhận</span>
+            </button>
+        </div>
+    </form>
+</div>
+</div>

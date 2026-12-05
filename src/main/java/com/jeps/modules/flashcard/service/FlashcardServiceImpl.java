@@ -9,8 +9,10 @@ import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -39,7 +41,8 @@ public class FlashcardServiceImpl implements FlashcardService {
     @Override
     @Transactional
     public Flashcard createFlashcard(FlashcardRequest request, Long creatorId) {
-        boolean custom = (creatorId != null) || (request.getCustomDeckName() != null && !request.getCustomDeckName().isBlank());
+        boolean custom = (creatorId != null)
+                || (request.getCustomDeckName() != null && !request.getCustomDeckName().isBlank());
         String customDeck = (request.getCustomDeckName() != null && !request.getCustomDeckName().isBlank())
                 ? request.getCustomDeckName().trim()
                 : null;
@@ -64,8 +67,12 @@ public class FlashcardServiceImpl implements FlashcardService {
                 .frontContent(front)
                 .backContent(back)
                 .exampleSentence(request.getExampleSentence() != null ? request.getExampleSentence().trim() : null)
-                .jlptLevel(request.getJlptLevel() != null && !request.getJlptLevel().isBlank() ? request.getJlptLevel().trim() : "N4")
-                .reviewStatus(request.getReviewStatus() != null && !request.getReviewStatus().isBlank() ? request.getReviewStatus().trim() : "NEW")
+                .jlptLevel(request.getJlptLevel() != null && !request.getJlptLevel().isBlank()
+                        ? request.getJlptLevel().trim()
+                        : "N4")
+                .reviewStatus(request.getReviewStatus() != null && !request.getReviewStatus().isBlank()
+                        ? request.getReviewStatus().trim()
+                        : "NEW")
                 .build();
 
         return flashcardRepository.save(flashcard);
@@ -77,9 +84,9 @@ public class FlashcardServiceImpl implements FlashcardService {
         Flashcard flashcard = getFlashcardById(id);
 
         flashcard.setLessonId(request.getLessonId());
-        flashcard.setVocabulary(request.getVocabulary().trim());
+        flashcard.setVocabulary(request.getVocabulary() != null ? request.getVocabulary().trim() : "");
         flashcard.setReading(request.getReading() != null ? request.getReading().trim() : null);
-        flashcard.setMeaning(request.getMeaning().trim());
+        flashcard.setMeaning(request.getMeaning() != null ? request.getMeaning().trim() : "");
         flashcard.setFrontContent(request.getFrontContent() != null ? request.getFrontContent().trim() : null);
         flashcard.setBackContent(request.getBackContent() != null ? request.getBackContent().trim() : null);
         flashcard.setExampleSentence(request.getExampleSentence() != null ? request.getExampleSentence().trim() : null);
@@ -108,19 +115,45 @@ public class FlashcardServiceImpl implements FlashcardService {
     @Override
     @Transactional(readOnly = true)
     public List<Flashcard> getPracticeFlashcards(String level, Long lessonId, String deckName, Integer limit) {
+        return getPracticeFlashcardsInternal(level, lessonId, deckName, limit, null, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Flashcard> getPracticeFlashcards(String level, Long lessonId, String deckName, Integer limit, Long currentUserId) {
+        return getPracticeFlashcardsInternal(level, lessonId, deckName, limit, currentUserId, true);
+    }
+
+    private List<Flashcard> getPracticeFlashcardsInternal(
+            String level, Long lessonId, String deckName, Integer limit, Long currentUserId, boolean enforceOwnership) {
         List<Flashcard> list;
         if (deckName != null && !deckName.trim().isEmpty()) {
             String trimmed = deckName.trim();
-            list = flashcardRepository.findByCustomDeckName(trimmed);
-            if (list.isEmpty()) {
-                list = flashcardRepository.findByCustomDeckNameIgnoreCase(trimmed);
+            List<Flashcard> raw = flashcardRepository.findByCustomDeckName(trimmed);
+            if (raw.isEmpty()) {
+                raw = flashcardRepository.findByCustomDeckNameIgnoreCase(trimmed);
+            }
+            if (enforceOwnership) {
+                list = raw.stream()
+                        .filter(c -> isVisibleToUser(c, currentUserId))
+                        .collect(Collectors.toList());
+                if (!raw.isEmpty() && list.isEmpty()) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                            "Bạn không có quyền truy cập bộ thẻ riêng tư này.");
+                }
+            } else {
+                list = raw;
             }
         } else {
             String cleanLevel = (level != null && !level.trim().isEmpty() && !level.equalsIgnoreCase("ALL")) ? level.trim() : null;
-            list = flashcardRepository.searchFlashcards(null, cleanLevel, lessonId, null);
+            List<Flashcard> found = flashcardRepository.searchFlashcards(null, cleanLevel, lessonId, null);
+            list = enforceOwnership
+                    ? found.stream().filter(c -> isVisibleToUser(c, currentUserId)).collect(Collectors.toList())
+                    : found;
         }
 
-        // Sort: prioritize NEW, then REVIEWING, then MASTERED, and shuffle within groups
+        // Sort: prioritize NEW, then REVIEWING, then MASTERED, and shuffle within
+        // groups
         List<Flashcard> newCards = new ArrayList<>();
         List<Flashcard> reviewingCards = new ArrayList<>();
         List<Flashcard> masteredCards = new ArrayList<>();
@@ -145,6 +178,19 @@ public class FlashcardServiceImpl implements FlashcardService {
 
         int max = (limit != null && limit > 0) ? Math.min(limit, combined.size()) : combined.size();
         return combined.subList(0, max);
+    }
+
+    private boolean isVisibleToUser(Flashcard card, Long currentUserId) {
+        if (card == null) {
+            return false;
+        }
+        if (card.getCreatorId() != null) {
+            return currentUserId != null && currentUserId.equals(card.getCreatorId());
+        }
+        if (!Boolean.TRUE.equals(card.getIsCustom())) {
+            return true;
+        }
+        return currentUserId == null;
     }
 
     @Override
@@ -215,7 +261,8 @@ public class FlashcardServiceImpl implements FlashcardService {
         List<Flashcard> allCards = flashcardRepository.findAll();
         List<Flashcard> userCards = allCards.stream()
                 .filter(c -> Boolean.TRUE.equals(c.getIsCustom()) || c.getCreatorId() != null)
-                .filter(c -> currentUserId == null || c.getCreatorId() == null || c.getCreatorId().equals(currentUserId))
+                .filter(c -> currentUserId == null || c.getCreatorId() == null
+                        || c.getCreatorId().equals(currentUserId))
                 .collect(Collectors.toList());
 
         // Batch fetch all lessons for user cards at once instead of N queries
@@ -223,8 +270,8 @@ public class FlashcardServiceImpl implements FlashcardService {
                 .map(Flashcard::getLessonId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, Lesson> userLessonMap = userLessonIds.isEmpty() ? Collections.emptyMap() :
-                lessonRepository.findAllById(userLessonIds).stream()
+        Map<Long, Lesson> userLessonMap = userLessonIds.isEmpty() ? Collections.emptyMap()
+                : lessonRepository.findAllById(userLessonIds).stream()
                         .collect(Collectors.toMap(Lesson::getId, l -> l, (a, b) -> a));
 
         // Group user cards by customDeckName first, fallback to lesson or level
@@ -278,7 +325,8 @@ public class FlashcardServiceImpl implements FlashcardService {
         return filterAndSortDecks(decks, keyword, level);
     }
 
-    private List<FlashcardDeckDto> groupAndFilterDecks(List<Flashcard> cardsList, String keyword, String level, String deckType, boolean custom) {
+    private List<FlashcardDeckDto> groupAndFilterDecks(List<Flashcard> cardsList, String keyword, String level,
+            String deckType, boolean custom) {
         // Group flashcards by lessonId
         Map<Long, List<Flashcard>> byLesson = cardsList.stream()
                 .filter(c -> c.getLessonId() != null)
@@ -287,14 +335,15 @@ public class FlashcardServiceImpl implements FlashcardService {
         // Group cards without lessonId by level
         Map<String, List<Flashcard>> withoutLesson = cardsList.stream()
                 .filter(c -> c.getLessonId() == null)
-                .collect(Collectors.groupingBy(c -> (c.getJlptLevel() != null ? c.getJlptLevel() : "N4"), LinkedHashMap::new, Collectors.toList()));
+                .collect(Collectors.groupingBy(c -> (c.getJlptLevel() != null ? c.getJlptLevel() : "N4"),
+                        LinkedHashMap::new, Collectors.toList()));
 
         List<FlashcardDeckDto> decks = new ArrayList<>();
 
         // Batch fetch all lessons for system decks at once instead of N queries
         Set<Long> systemLessonIds = byLesson.keySet();
-        Map<Long, Lesson> systemLessonMap = systemLessonIds.isEmpty() ? Collections.emptyMap() :
-                lessonRepository.findAllById(systemLessonIds).stream()
+        Map<Long, Lesson> systemLessonMap = systemLessonIds.isEmpty() ? Collections.emptyMap()
+                : lessonRepository.findAllById(systemLessonIds).stream()
                         .collect(Collectors.toMap(Lesson::getId, l -> l, (a, b) -> a));
 
         for (Map.Entry<Long, List<Flashcard>> entry : byLesson.entrySet()) {
@@ -332,7 +381,8 @@ public class FlashcardServiceImpl implements FlashcardService {
                     .jlptLevel(jlpt)
                     .lessonId(lessonId)
                     .lessonTitle(lesson != null ? lesson.getTitle() : "Bài học #" + lessonId)
-                    .topicName(lesson != null && lesson.getSectionName() != null ? lesson.getSectionName() : "Chủ đề bài học")
+                    .topicName(lesson != null && lesson.getSectionName() != null ? lesson.getSectionName()
+                            : "Chủ đề bài học")
                     .iconClass(icon)
                     .cards(cards)
                     .totalCards(counts.total())
@@ -378,7 +428,9 @@ public class FlashcardServiceImpl implements FlashcardService {
 
     private List<FlashcardDeckDto> filterAndSortDecks(List<FlashcardDeckDto> decks, String keyword, String level) {
         String cleanKeyword = (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim().toLowerCase() : null;
-        String cleanLevel = (level != null && !level.trim().isEmpty() && !level.equalsIgnoreCase("ALL")) ? level.trim().toUpperCase() : null;
+        String cleanLevel = (level != null && !level.trim().isEmpty() && !level.equalsIgnoreCase("ALL"))
+                ? level.trim().toUpperCase()
+                : null;
 
         if (cleanLevel != null) {
             decks = decks.stream()
@@ -390,10 +442,10 @@ public class FlashcardServiceImpl implements FlashcardService {
             decks = decks.stream()
                     .filter(d -> d.getTitle().toLowerCase().contains(cleanKeyword)
                             || d.getDescription().toLowerCase().contains(cleanKeyword)
-                            || d.getCards().stream().anyMatch(c ->
-                                (c.getVocabulary() != null && c.getVocabulary().toLowerCase().contains(cleanKeyword))
-                                || (c.getMeaning() != null && c.getMeaning().toLowerCase().contains(cleanKeyword))
-                                || (c.getReading() != null && c.getReading().toLowerCase().contains(cleanKeyword))))
+                            || d.getCards().stream().anyMatch(c -> (c.getVocabulary() != null
+                                    && c.getVocabulary().toLowerCase().contains(cleanKeyword))
+                                    || (c.getMeaning() != null && c.getMeaning().toLowerCase().contains(cleanKeyword))
+                                    || (c.getReading() != null && c.getReading().toLowerCase().contains(cleanKeyword))))
                     .collect(Collectors.toList());
         }
 
@@ -427,14 +479,17 @@ public class FlashcardServiceImpl implements FlashcardService {
     @Transactional(readOnly = true)
     public List<Flashcard> getDeckCards(String deckName, Long creatorId) {
         return findCustomDeckCards(deckName, creatorId, false, true).stream()
-                .sorted(Comparator.comparing(Flashcard::getFlashcardId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .sorted(Comparator.comparing(Flashcard::getFlashcardId,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
                 .collect(Collectors.toList());
     }
 
     @Override
     @Transactional
-    public int saveFullDeck(String oldDeckName, String newDeckName, String newJlptLevel, Long lessonId, Long creatorId, List<FlashcardRequest> cards, List<Long> deletedCardIds) {
-        String finalDeckName = (newDeckName != null && !newDeckName.isBlank()) ? newDeckName.trim() : (oldDeckName != null ? oldDeckName.trim() : "Gói từ vựng");
+    public int saveFullDeck(String oldDeckName, String newDeckName, String newJlptLevel, Long lessonId, Long creatorId,
+            List<FlashcardRequest> cards, List<Long> deletedCardIds) {
+        String finalDeckName = (newDeckName != null && !newDeckName.isBlank()) ? newDeckName.trim()
+                : (oldDeckName != null ? oldDeckName.trim() : "Gói từ vựng");
         String finalLevel = (newJlptLevel != null && !newJlptLevel.isBlank()) ? newJlptLevel.trim() : "N4";
 
         // 1. Process deletions
@@ -466,7 +521,8 @@ public class FlashcardServiceImpl implements FlashcardService {
                 if (req.getFlashcardId() != null) {
                     // Update existing card
                     Flashcard existing = flashcardRepository.findById(req.getFlashcardId()).orElse(null);
-                    if (existing != null && (creatorId == null || (existing.getCreatorId() != null && creatorId.equals(existing.getCreatorId())))) {
+                    if (existing != null && (creatorId == null
+                            || (existing.getCreatorId() != null && creatorId.equals(existing.getCreatorId())))) {
                         existing.setVocabulary(vocab);
                         existing.setReading(reading);
                         existing.setMeaning(meaning);

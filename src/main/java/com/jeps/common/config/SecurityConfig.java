@@ -2,6 +2,8 @@ package com.jeps.common.config;
 
 import com.jeps.modules.auth.security.CustomAuthenticationFailureHandler;
 import com.jeps.modules.auth.security.CustomAuthenticationSuccessHandler;
+import com.jeps.modules.auth.security.DisabledAccountSessionFilter;
+import com.jeps.modules.user.repository.UserRepository;
 import com.jeps.modules.auth.service.impl.CustomOAuth2UserService;
 import com.jeps.modules.auth.service.impl.CustomOidcUserService;
 import com.jeps.modules.auth.service.impl.CustomUserDetailsService;
@@ -44,6 +46,9 @@ public class SecurityConfig {
 
     @Autowired(required = false)
     private ClientRegistrationRepository clientRegistrationRepository;
+
+    @Autowired(required = false)
+    private UserRepository userRepository;
 
     @Bean
     public DaoAuthenticationProvider authenticationProvider() {
@@ -89,15 +94,16 @@ public class SecurityConfig {
                                 "/images/**",
                                 "/uploads/**",
                                 "/favicon.ico",
-                                "/h2-console/**",
-                                "/api/notifications/**"
+                                "/h2-console/**"
                         ).permitAll()
 
                         // Role-Based Access Control
+                        .requestMatchers(HttpMethod.POST, "/api/notifications/reset-demo").hasRole("ADMIN")
+                        .requestMatchers("/api/notifications/**").authenticated()
                         // Admin-only management routes
                         .requestMatchers("/admin/dashboard/**", "/admin/users/**", "/admin/logs/**").hasRole("ADMIN")
 
-                        // Academic & Content management routes (accessible by both Admin and Manager)
+                        // Academic & Content management routes (Manager-only per SRS Section 4.4 Permission Matrix)
                         .requestMatchers(
                                 "/admin/courses/**",
                                 "/admin/lessons/**",
@@ -106,22 +112,17 @@ public class SecurityConfig {
                                 "/admin/exams/**",
                                 "/admin/flashcards/**",
                                 "/admin/reports/**"
-                        ).hasAnyRole("ADMIN", "MANAGER")
+                        ).hasRole("MANAGER")
 
                         // Default for any other /admin routes is Admin-only
                         .requestMatchers("/admin/**").hasRole("ADMIN")
 
-                        // Manager routes
-                        .requestMatchers("/manager/**").hasAnyRole("MANAGER", "ADMIN")
+                        // Manager-only routes (PO-confirmed Admin RBAC isolation per SRS Section 4.4)
+                        .requestMatchers("/manager/**").hasRole("MANAGER")
 
-                        // Learner routes
-                        .requestMatchers("/learning/**").hasRole("LEARNER")
-
-                        // Authenticated user common routes (Profile, Complete Profile, Change Password, Orders, etc.)
+                        // Learner-only routes (SRS Section 4.4 Permission Matrix)
                         .requestMatchers(
-                                "/profile/**",
-                                "/auth/complete-profile",
-                                "/auth/change-password",
+                                "/learning/**",
                                 "/orders/**",
                                 "/order/**",
                                 "/exams/**",
@@ -129,7 +130,17 @@ public class SecurityConfig {
                                 "/learning-schedule/**",
                                 "/learning-schedule",
                                 "/flashcards/**",
-                                "/quiz/**"
+                                "/quiz/**",
+                                "/payment/**",
+                                "/invoice/**",
+                                "/api/payments/**"
+                        ).hasRole("LEARNER")
+
+                        // Authenticated user common routes (Profile, Complete Profile, Change Password)
+                        .requestMatchers(
+                                "/profile/**",
+                                "/auth/complete-profile",
+                                "/auth/change-password"
                         ).authenticated()
 
                         // Deny by default for any unspecified routes
@@ -161,7 +172,8 @@ public class SecurityConfig {
                     }
                 })
                 .logout(logout -> logout
-                        .logoutRequestMatcher(new AntPathRequestMatcher("/auth/logout", "GET"))
+                        // FIX-NFR-009: Restrict logout to CSRF-protected POST /auth/logout
+                        .logoutUrl("/auth/logout")
                         .logoutSuccessUrl("/auth/login?logout=true")
                         .invalidateHttpSession(true)
                         .clearAuthentication(true)
@@ -180,16 +192,26 @@ public class SecurityConfig {
                         })
                 )
                 .csrf(csrf -> csrf
+                        // FIX-NFR-008: Enable CSRF protection on /quiz/submit and /api/notifications/**
                         .ignoringRequestMatchers(
                                 new AntPathRequestMatcher("/api/webhooks/sepay", "POST"),
-                                new AntPathRequestMatcher("/h2-console/**"),
-                                new AntPathRequestMatcher("/quiz/submit"),
-                                new AntPathRequestMatcher("/api/notifications/**")
+                                new AntPathRequestMatcher("/h2-console/**")
                         )
                 )
                 .headers(headers -> headers
                         .frameOptions(frame -> frame.sameOrigin())
+                        .httpStrictTransportSecurity(hsts -> hsts
+                                .includeSubDomains(true)
+                                .maxAgeInSeconds(31536000)
+                        )
                 );
+
+        if (userRepository != null) {
+            http.addFilterAfter(
+                    new DisabledAccountSessionFilter(userRepository),
+                    org.springframework.security.web.context.SecurityContextHolderFilter.class
+            );
+        }
 
         return http.build();
     }

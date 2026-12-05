@@ -32,6 +32,11 @@ public class FlashcardController {
     private final LessonRepository lessonRepository;
     private final ObjectMapper objectMapper;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.user.repository.UserRepository userRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.flashcard.repository.FlashcardRepository flashcardRepository;
     /**
      * 1. View Flashcard List (System Decks vs Learner Decks)
      */
@@ -64,8 +69,15 @@ public class FlashcardController {
      * 2. View Flashcard Detail
      */
     @GetMapping("/{id}")
-    public String detail(@PathVariable Long id, Model model) {
+    public String detail(@PathVariable Long id,
+                         org.springframework.security.core.Authentication authentication,
+                         Model model) {
         Flashcard flashcard = flashcardService.getFlashcardById(id);
+        Long currentUserId = getCurrentUserId(authentication);
+        if (flashcard.getCreatorId() != null && (currentUserId == null || !currentUserId.equals(flashcard.getCreatorId()))) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền xem thẻ Flashcard riêng tư này.");
+        }
         Lesson lesson = null;
         if (flashcard.getLessonId() != null) {
             lesson = lessonRepository.findById(flashcard.getLessonId()).orElse(null);
@@ -218,16 +230,29 @@ public class FlashcardController {
             @RequestParam(required = false) String level,
             @RequestParam(required = false) Long lessonId,
             @RequestParam(required = false) String deckName,
+            @RequestParam(required = false) Long courseId,
+            @RequestParam(defaultValue = "false") boolean reviewOnly,
             @RequestParam(defaultValue = "flashcard") String mode,
             @RequestParam(defaultValue = "24") Integer limit,
+            org.springframework.security.core.Authentication authentication,
             Model model
     ) {
-        List<Flashcard> cards = flashcardService.getPracticeFlashcards(level, lessonId, deckName, limit);
+        Long currentUserId = getCurrentUserId(authentication);
+        List<Flashcard> cards;
+        if (courseId != null && reviewOnly && flashcardRepository != null) {
+            List<Flashcard> reviewing = flashcardRepository.findReviewingByCourseId(courseId);
+            cards = !reviewing.isEmpty() ? reviewing : flashcardRepository.findUnmasteredByCourseId(courseId);
+            if (limit != null && limit > 0 && cards.size() > limit) {
+                cards = cards.subList(0, limit);
+            }
+        } else {
+            cards = flashcardService.getPracticeFlashcards(level, lessonId, deckName, limit, currentUserId);
+        }
         List<Lesson> lessons = lessonRepository.findAll();
 
         String cardsJson = "[]";
         try {
-            cardsJson = objectMapper.writeValueAsString(cards);
+            cardsJson = com.jeps.common.util.HtmlSanitizer.escapeJsonForHtmlScript(objectMapper.writeValueAsString(cards));
         } catch (JsonProcessingException e) {
             log.error("Failed to serialize flashcards to JSON: {}", e.getMessage());
         }
@@ -252,9 +277,10 @@ public class FlashcardController {
             @RequestParam(required = false) Long lessonId,
             @RequestParam(required = false) String deckName,
             @RequestParam(defaultValue = "16") Integer limit,
+            org.springframework.security.core.Authentication authentication,
             Model model
     ) {
-        return practice(level, lessonId, deckName, "match", limit, model);
+        return practice(level, lessonId, deckName, null, false, "match", limit, authentication, model);
     }
 
     /**
@@ -262,9 +288,22 @@ public class FlashcardController {
      */
     @PostMapping("/practice/review")
     @ResponseBody
-    public ResponseEntity<?> updateReviewStatus(@RequestBody FlashcardReviewRequest request) {
+    public ResponseEntity<?> updateReviewStatus(
+            @RequestBody FlashcardReviewRequest request,
+            org.springframework.security.core.Authentication authentication) {
         if (request == null || request.getFlashcardId() == null) {
             return ResponseEntity.badRequest().body(Map.of("error", "Thiếu flashcardId"));
+        }
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof org.springframework.security.authentication.AnonymousAuthenticationToken) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Vui lòng đăng nhập."));
+        }
+        Flashcard existing = flashcardService.getFlashcardById(request.getFlashcardId());
+        Long currentUserId = getCurrentUserId(authentication);
+        if (existing.getCreatorId() != null && (currentUserId == null || !currentUserId.equals(existing.getCreatorId()))) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Bạn không có quyền cập nhật thẻ Flashcard của người khác."));
         }
         Flashcard updated = flashcardService.updateReviewStatus(request.getFlashcardId(), request.getStatus());
         return ResponseEntity.ok(Map.of(
@@ -366,7 +405,7 @@ public class FlashcardController {
 
         String cardsJson = "[]";
         try {
-            cardsJson = objectMapper.writeValueAsString(cards);
+            cardsJson = com.jeps.common.util.HtmlSanitizer.escapeJsonForHtmlScript(objectMapper.writeValueAsString(cards));
         } catch (JsonProcessingException e) {
             log.error("Failed to serialize deck cards: {}", e.getMessage());
         }
@@ -397,6 +436,10 @@ public class FlashcardController {
             RedirectAttributes redirectAttributes
     ) {
         Long creatorId = getCurrentUserId(authentication);
+        if (creatorId == null) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Vui lòng đăng nhập để chỉnh sửa gói flashcard.");
+            return "redirect:/auth/login?continue=/flashcards";
+        }
 
         List<FlashcardRequest> cardsList = new ArrayList<>();
         if (cardsPayload != null && !cardsPayload.isBlank()) {
@@ -446,6 +489,10 @@ public class FlashcardController {
             RedirectAttributes redirectAttributes
     ) {
         Long creatorId = getCurrentUserId(authentication);
+        if (creatorId == null) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Vui lòng đăng nhập để xóa gói flashcard.");
+            return "redirect:/auth/login?continue=/flashcards";
+        }
         int deleted = flashcardService.deleteDeck(deckName, creatorId);
         redirectAttributes.addFlashAttribute("successMessage",
                 "Đã xóa gói flashcard \"" + deckName + "\" (" + deleted + " thẻ) thành công!");
@@ -453,7 +500,18 @@ public class FlashcardController {
     }
 
     private Long getCurrentUserId(org.springframework.security.core.Authentication authentication) {
-        return CurrentUserSession.resolveAuthenticatedUserId(authentication);
+        Long resolved = CurrentUserSession.resolveAuthenticatedUserId(authentication);
+        if (resolved != null || authentication == null || !authentication.isAuthenticated() || userRepository == null) {
+            return resolved;
+        }
+        String name = authentication.getName();
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        return userRepository.findByEmailIgnoreCase(name.trim())
+                .or(() -> userRepository.findByUsername(name.trim()))
+                .map(com.jeps.modules.user.entity.User::getId)
+                .orElse(null);
     }
 }
 

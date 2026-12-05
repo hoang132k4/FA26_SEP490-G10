@@ -295,6 +295,17 @@ public final class LearningScheduleDtos {
         @Builder.Default
         private List<CourseOptionDto> enrolledCourses = new ArrayList<>();
 
+        // --- Gói ôn bổ trợ AI đã lưu & Chu kỳ kết thúc Thứ 7 ---
+        private String savedAiPlanJson;
+        private String aiPlanWeekEndFormatted;
+        private boolean aiPlanNeedsRenewal;
+        private String aiPlanRenewalMessage;
+
+        // --- Đánh giá ngưỡng tiến bộ & Lịch sử đề xuất AI ---
+        private ThresholdEvaluationDto thresholdEvaluation;
+        @Builder.Default
+        private List<LearningRecommendationHistoryDto> recommendationHistory = new ArrayList<>();
+
         /**
          * Số giờ học mỗi ngày dạng chữ (ví dụ "1.50 giờ/ngày"); ưu tiên giá trị đã định dạng sẵn.
          */
@@ -385,6 +396,17 @@ public final class LearningScheduleDtos {
 
         @Builder.Default
         private List<CourseOptionDto> enrolledCourses = new ArrayList<>();
+
+        // --- Gói ôn bổ trợ AI đã lưu & Chu kỳ kết thúc Thứ 7 ---
+        private String savedAiPlanJson;
+        private String aiPlanWeekEndFormatted;
+        private boolean aiPlanNeedsRenewal;
+        private String aiPlanRenewalMessage;
+
+        // --- Đánh giá ngưỡng tiến bộ & Lịch sử đề xuất AI ---
+        private ThresholdEvaluationDto thresholdEvaluation;
+        @Builder.Default
+        private List<LearningRecommendationHistoryDto> recommendationHistory = new ArrayList<>();
 
         private Integer originalWeeklyHours;
         private Integer newWeeklyHours;
@@ -718,6 +740,11 @@ public final class LearningScheduleDtos {
         private Integer milestoneScore;
         private String recalibrationNote;
 
+        // --- Cập nhật hàng tuần theo các bài Quiz đã làm trong 7 ngày qua ---
+        private boolean weeklyQuizUpdated;
+        private int weeklyQuizCount;
+        private String weeklyQuizSummary;
+
         @Builder.Default
         private Map<String, SkillMetricDto> skills = new LinkedHashMap<>();
 
@@ -898,5 +925,33 @@ public final class LearningScheduleDtos {
             LessonProgressItemDto item = getLessonProgress(lessonId);
             return item != null && "COMPLETED".equalsIgnoreCase(item.getStatus());
         }
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ThresholdEvaluationDto {
+        private Double averageAccuracy;
+        private String thresholdTier; // EXCELLENT, PASS, NEED_REINFORCE, NO_DATA
+        private String badgeLabel;
+        private String badgeClass;
+        private String recommendationMessage;
+        private boolean suggestSupplementaryQuiz;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class LearningRecommendationHistoryDto {
+        private Long id;
+        private String weekEndDateFormatted;
+        private String weakSkills;
+        private String summary;
+        private Integer recommendedLessonsCount;
+        private String status;
+        private String createdAtFormatted;
+        private String planPayload;
     }
 }

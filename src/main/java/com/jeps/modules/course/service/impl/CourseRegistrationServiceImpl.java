@@ -36,9 +36,6 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.jeps.modules.learningschedule.repository.LearningScheduleRepository learningScheduleRepository;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.jeps.modules.order.repository.OrderRepository orderRepository;
-
     @Override
     @Transactional
     public CourseRegistration registerCourse(Long userId, CourseRegistrationRequest request) {
@@ -143,11 +140,7 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
         CourseRegistration saved = registrationRepository.save(registration);
         incrementEnrollmentCount(registration.getCourse());
         onRegistrationActivated(registration.getUser(), registration.getCourse());
-<<<<<<< HEAD
         orderService.createForRegistration(saved);
-=======
-        createOrderForRegistration(registration.getUser(), registration.getCourse(), paidAmount.doubleValue(), paymentMethod);
->>>>>>> 7b884a64481046fa67412256f13235e1fc01b927
         return saved;
     }
 
@@ -222,11 +215,7 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
         if (CourseRegistration.STATUS_ACTIVE.equals(status)) {
             incrementEnrollmentCount(course);
             onRegistrationActivated(user, course);
-<<<<<<< HEAD
             orderService.createForRegistration(saved);
-=======
-            createOrderForRegistration(user, course, paidAmount, paymentMethod);
->>>>>>> 7b884a64481046fa67412256f13235e1fc01b927
         }
         return saved;
     }
@@ -263,42 +252,11 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
         } catch (Exception ex) {
             log.warn("Could not auto-generate LearningSchedule on course registration: {}", ex.getMessage());
         }
-        if (course.getLevel() != null && !course.getLevel().isBlank()) {
+        // Chỉ gán targetJlptLevel nếu học viên chưa từng đặt mục tiêu (tránh việc đăng ký khóa nền N5 ghi đè mục tiêu N3)
+        if (course.getLevel() != null && !course.getLevel().isBlank()
+                && (user.getTargetJlptLevel() == null || user.getTargetJlptLevel().isBlank())) {
             user.setTargetJlptLevel(course.getLevel());
             userRepository.save(user);
-        }
-    }
-
-    private void createOrderForRegistration(User user, Course course, double paidAmount, String paymentMethod) {
-        try {
-            if (orderRepository != null && user != null && course != null) {
-                java.math.BigDecimal price = java.math.BigDecimal.valueOf(paidAmount);
-                String orderNumber = "ORD-" + System.currentTimeMillis() + "-" + String.format("%04d", (int)(Math.random() * 10000));
-                com.jeps.modules.order.entity.Order order = com.jeps.modules.order.entity.Order.builder()
-                        .orderNumber(orderNumber)
-                        .user(user)
-                        .totalAmount(price)
-                        .orderStatus(com.jeps.modules.order.entity.OrderStatus.COMPLETED)
-                        .paymentMethod(paymentMethod != null ? paymentMethod : "FREE")
-                        .paymentStatus("PAID")
-                        .transactionReference("TXN-" + System.currentTimeMillis())
-                        .build();
-
-                com.jeps.modules.order.entity.OrderItem orderItem = com.jeps.modules.order.entity.OrderItem.builder()
-                        .order(order)
-                        .courseId(course.getId())
-                        .itemName(course.getTitle())
-                        .price(price)
-                        .quantity(1)
-                        .subtotal(price)
-                        .build();
-
-                order.addItem(orderItem);
-                orderRepository.save(order);
-                log.info("Auto-created Order {} for user ID: {} upon course registration ID: {}", orderNumber, user.getId(), course.getId());
-            }
-        } catch (Exception ex) {
-            log.warn("Could not create Order record for course registration: {}", ex.getMessage());
         }
     }
 

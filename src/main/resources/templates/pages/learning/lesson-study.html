@@ -8,7 +8,7 @@
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb mb-0">
-                    <li class="breadcrumb-item"><a th:href="@{/learning/dashboard}" class="text-decoration-none">Tổng
+                    <li class="breadcrumb-item"><a th:href="@{/learning/courses}" class="text-decoration-none">Tổng
                             quan</a></li>
                     <li class="breadcrumb-item"><a
                             th:href="@{/learning/courses/{id}/lessons(id=${course != null ? course.id : (lesson.course != null ? lesson.course.id : 1)})}"
@@ -1160,10 +1160,13 @@
                     if (rawText && rawText.trim().length > 0) {
                         // Pre-process common LaTeX arrows/symbols before markdown parsing
                         let preprocessed = replaceLatexSymbols(rawText);
-                        renderedEl.innerHTML = marked.parse(preprocessed);
+                        const sanitizeHtml = window.sanitizeSafeHtml || function (h) {
+                            return String(h || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                        };
+                        renderedEl.innerHTML = sanitizeHtml(marked.parse(preprocessed));
 
                         // Post-process to ensure no escaped symbols remain
-                        renderedEl.innerHTML = replaceLatexSymbols(renderedEl.innerHTML);
+                        renderedEl.innerHTML = sanitizeHtml(replaceLatexSymbols(renderedEl.innerHTML));
 
                         // If KaTeX auto-render is loaded, render any complex math expressions
                         if (window.renderMathInElement) {

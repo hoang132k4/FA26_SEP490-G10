@@ -694,7 +694,10 @@
                 var target = source.parentElement.querySelector('.manager-markdown-rendered');
                 if (!target || !source.textContent.trim() || target.dataset.rendered === 'true') return;
                 var markdown = source.textContent.replace(/\\(?:rightarrow|to)\b/g, '→').replace(/\\(?:leftarrow)\b/g, '←');
-                target.innerHTML = window.marked.parse(markdown);
+                var sanitizeHtml = window.sanitizeSafeHtml || function (h) {
+                    return String(h || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                };
+                target.innerHTML = sanitizeHtml(window.marked.parse(markdown));
                 if (window.renderMathInElement) {
                     window.renderMathInElement(target, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});
                 }
@@ -716,7 +719,8 @@
             var text = col.textContent;
             var regex = /(あるほど|であれば|ければ|ほど|なら|ば|ではない|ではないか|てはいけない|てもいい|なくてもいい|かもしれない|ばかり|たばかり|ところ|にする|になる)/g;
             if (regex.test(text)) {
-                col.innerHTML = text.replace(regex, '<span class="grammar-accent">$1</span>');
+                var escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                col.innerHTML = escaped.replace(regex, '<span class="grammar-accent">$1</span>');
                 col.dataset.accented = 'true';
             }
         });

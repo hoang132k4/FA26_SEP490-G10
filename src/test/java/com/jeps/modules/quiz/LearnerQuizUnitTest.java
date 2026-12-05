@@ -115,6 +115,15 @@ public class LearnerQuizUnitTest {
                 .build());
 
         testExercise = quizService.getOrCreateExerciseForLesson(testLesson.getId());
+
+        courseRegistrationRepository.save(com.jeps.modules.course.entity.CourseRegistration.builder()
+                .user(learnerA)
+                .course(testCourse)
+                .status("ACTIVE")
+                .progressPercent(0)
+                .paidAmount(0.0)
+                .paymentMethod("FREE")
+                .build());
     }
 
     // =========================================================================

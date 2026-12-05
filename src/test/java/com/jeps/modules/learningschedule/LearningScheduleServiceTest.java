@@ -557,10 +557,10 @@ class LearningScheduleServiceTest {
         void provisionalBaselineFlag() {
             hasPublishedPath();
 
-            assertThat(service.getLearningSchedule("learner01", COURSE_ID).isBaselineProvisional()).isTrue();
+            assertThat(!service.getLearningSchedule("learner01", COURSE_ID).isScheduleConfigured()).isTrue();
 
             lp.setScheduleMode("CUSTOM");
-            assertThat(service.getLearningSchedule("learner01", COURSE_ID).isBaselineProvisional()).isFalse();
+            assertThat(!service.getLearningSchedule("learner01", COURSE_ID).isScheduleConfigured()).isFalse();
         }
     }
 

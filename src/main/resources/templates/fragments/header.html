@@ -201,7 +201,7 @@
                         <a class="nav-link px-2 px-xl-3 fw-medium text-dark text-nowrap" 
                            th:classappend="${curActive == 'recommended'} ? 'active fw-bold text-primary' : ''" 
                            th:href="@{/learning/courses/recommended}">
-                            <i class="bi bi-stars text-warning me-1"></i>Gợi ý khóa học
+                            <i class="bi bi-signpost-split text-success me-1"></i>Lộ trình &amp; Gợi ý
                         </a>
                     </li>
                 </ul>
@@ -256,6 +256,7 @@
                                     <!-- Items -->
                                     <div th:if="${recentNotifications != null and !recentNotifications.isEmpty()}" class="list-group list-group-flush">
                                         <a th:each="n : ${recentNotifications}" 
+                                           th:id="'notif-item-' + ${n.id}"
                                            th:href="${n.targetUrl != null ? n.targetUrl : '#'}" 
                                            th:onclick="'markSingleNotificationRead(' + ${n.id} + ', event)'"
                                            class="list-group-item list-group-item-action p-3 border-bottom d-flex gap-3 align-items-start transition-all"
@@ -370,10 +371,12 @@
                                 </li>
                                 <li><hr class="dropdown-divider my-1" style="border-color: #F1F5F9;"></li>
                                 <li>
-                                    <a class="dropdown-item py-2 px-3 d-flex align-items-center gap-2 fw-medium text-danger" th:href="@{/auth/logout}">
-                                        <i class="bi bi-box-arrow-right text-danger fs-6" style="width: 20px;"></i>
-                                        <span>Đăng xuất</span>
-                                    </a>
+                                    <form th:action="@{/auth/logout}" method="post" class="m-0">
+                                        <button type="submit" class="dropdown-item py-2 px-3 d-flex align-items-center gap-2 fw-medium text-danger border-0 bg-transparent w-100 text-start">
+                                            <i class="bi bi-box-arrow-right text-danger fs-6" style="width: 20px;"></i>
+                                            <span>Đăng xuất</span>
+                                        </button>
+                                    </form>
                                 </li>
                             </ul>
                         </div>
@@ -382,16 +385,27 @@
 
             </div>
         </div>
-    </nav>
 
     <!-- Notification Client Script -->
     <script>
+        function getCsrfHeaders() {
+            const headers = {};
+            const metaToken = document.querySelector('meta[name="_csrf"]')?.getAttribute('content');
+            const metaHeader = document.querySelector('meta[name="_csrf_header"]')?.getAttribute('content') || 'X-CSRF-TOKEN';
+            const formToken = document.querySelector('input[name="_csrf"]')?.value;
+            const token = metaToken || formToken;
+            if (token) {
+                headers[metaHeader] = token;
+            }
+            return headers;
+        }
+
         function markAllNotificationsRead(e) {
             if (e) {
                 e.preventDefault();
                 e.stopPropagation();
             }
-            fetch('/api/notifications/read-all', { method: 'POST' })
+            fetch('/api/notifications/read-all', { method: 'POST', headers: getCsrfHeaders() })
                 .then(res => res.json())
                 .then(data => {
                     const badge = document.getElementById('unreadBadgeCount');
@@ -409,7 +423,7 @@
         }
 
         function markSingleNotificationRead(id, e) {
-            fetch('/api/notifications/' + id + '/read', { method: 'POST' })
+            fetch('/api/notifications/' + id + '/read', { method: 'POST', headers: getCsrfHeaders() })
                 .then(res => res.json())
                 .then(data => {
                     const item = document.getElementById('notif-item-' + id);
@@ -446,5 +460,6 @@
             }
         });
     </script>
+    </nav>
 </body>
 </html>

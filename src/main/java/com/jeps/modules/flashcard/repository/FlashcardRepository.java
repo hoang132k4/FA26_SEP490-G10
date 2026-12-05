@@ -33,4 +33,33 @@ public interface FlashcardRepository extends JpaRepository<Flashcard, Long> {
 
     @Query("SELECT f.reviewStatus, COUNT(f) FROM Flashcard f GROUP BY f.reviewStatus")
     List<Object[]> countGroupedByReviewStatus();
+
+    @Query("""
+            SELECT COUNT(f)
+            FROM Flashcard f
+            JOIN com.jeps.modules.course.entity.Lesson l ON f.lessonId = l.id
+            WHERE l.course.id = :courseId
+              AND (f.reviewStatus IS NULL OR UPPER(f.reviewStatus) <> 'MASTERED')
+            """)
+    long countUnmasteredByCourseId(@Param("courseId") Long courseId);
+
+    @Query("""
+            SELECT f
+            FROM Flashcard f
+            JOIN com.jeps.modules.course.entity.Lesson l ON f.lessonId = l.id
+            WHERE l.course.id = :courseId
+              AND UPPER(f.reviewStatus) = 'REVIEWING'
+            ORDER BY f.flashcardId DESC
+            """)
+    List<Flashcard> findReviewingByCourseId(@Param("courseId") Long courseId);
+
+    @Query("""
+            SELECT f
+            FROM Flashcard f
+            JOIN com.jeps.modules.course.entity.Lesson l ON f.lessonId = l.id
+            WHERE l.course.id = :courseId
+              AND (f.reviewStatus IS NULL OR UPPER(f.reviewStatus) <> 'MASTERED')
+            ORDER BY CASE WHEN UPPER(f.reviewStatus) = 'REVIEWING' THEN 0 ELSE 1 END, f.flashcardId DESC
+            """)
+    List<Flashcard> findUnmasteredByCourseId(@Param("courseId") Long courseId);
 }

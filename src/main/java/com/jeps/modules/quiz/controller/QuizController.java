@@ -1,6 +1,7 @@
 package com.jeps.modules.quiz.controller;
 
 import com.jeps.common.util.CurrentUserSession;
+import com.jeps.common.util.HtmlSanitizer;
 import com.jeps.modules.auth.model.CustomUserDetails;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.Lesson;
@@ -48,7 +49,18 @@ public class QuizController {
         if (lesson.isFreePreview()) {
             return true;
         }
-        return userId != null && courseRegistrationRepository.existsByUserIdAndCourseId(userId, lesson.getCourse().getId());
+        // FIX-NFR-014: Require PAID/eligible registration (ACTIVE or COMPLETED); block PENDING_PAYMENT, CANCELLED, EXPIRED
+        return userId != null && courseRegistrationRepository.existsEligibleByUserIdAndCourseId(userId, lesson.getCourse().getId());
+    }
+
+    private boolean isPublishedExercise(Exercise exercise) {
+        if (exercise == null) {
+            return false;
+        }
+        String status = exercise.getStatus();
+        return status == null || status.isBlank()
+                || "PUBLISHED".equalsIgnoreCase(status)
+                || "ACTIVE".equalsIgnoreCase(status);
     }
 
     @GetMapping("/do")
@@ -61,7 +73,7 @@ public class QuizController {
             Model model
     ) {
         if (lessonId == null && exerciseId == null) {
-            return "redirect:/learning/dashboard";
+            return "redirect:/learning/my-courses";
         }
 
         Long userId = resolveUserId(userDetails, principal, session);
@@ -75,7 +87,7 @@ public class QuizController {
             if (requestedLesson != null && !canAccessLessonQuiz(userId, requestedLesson)) {
                 return requestedLesson.getCourse() != null
                         ? "redirect:/courses/" + requestedLesson.getCourse().getId()
-                        : "redirect:/learning/dashboard";
+                        : "redirect:/learning/my-courses";
             }
         }
 
@@ -86,14 +98,27 @@ public class QuizController {
             exercise = quizService.getOrCreateExerciseForLesson(lessonId);
         }
 
+        if (!isPublishedExercise(exercise)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Bài tập này chưa được xuất bản.");
+        }
+
         Lesson lesson = (exercise.getLessonId() != null) ? lessonRepository.findById(exercise.getLessonId()).orElse(null) : null;
         if (lesson != null && !canAccessLessonQuiz(userId, lesson)) {
             return lesson.getCourse() != null
                     ? "redirect:/courses/" + lesson.getCourse().getId()
-                    : "redirect:/learning/dashboard";
+                    : "redirect:/learning/my-courses";
         }
 
         List<QuizQuestionDto> questions = quizService.getQuestionsForExercise(exercise.getExerciseId());
+        if (questions != null) {
+            for (QuizQuestionDto q : questions) {
+                if (q != null) {
+                    q.setContent(HtmlSanitizer.sanitize(q.getContent()));
+                    q.setExplanation(HtmlSanitizer.sanitize(q.getExplanation()));
+                }
+            }
+        }
         Course course = (lesson != null) ? lesson.getCourse() : null;
 
         model.addAttribute("exercise", exercise);
@@ -124,11 +149,15 @@ public class QuizController {
 
         if (courseRegistrationRepository != null) {
             Exercise ex = quizService.getExercise(exerciseId);
+            if (!isPublishedExercise(ex)) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.FORBIDDEN, "Bài tập này chưa được xuất bản.");
+            }
             if (ex != null && ex.getLessonId() != null) {
                 Lesson lesson = lessonRepository.findById(ex.getLessonId()).orElse(null);
                 if (lesson != null && !canAccessLessonQuiz(userId, lesson)) {
                     throw new org.springframework.web.server.ResponseStatusException(
-                            org.springframework.http.HttpStatus.FORBIDDEN, "Bạn cần đăng ký khóa học để nộp bài tập này.");
+                            org.springframework.http.HttpStatus.FORBIDDEN, "Bạn cần đăng ký và thanh toán hoàn tất khóa học để nộp bài tập này.");
                 }
             }
         }
@@ -178,6 +207,15 @@ public class QuizController {
 
         Lesson lesson = (result.getLessonId() != null) ? lessonRepository.findById(result.getLessonId()).orElse(null) : null;
         Course course = (lesson != null) ? lesson.getCourse() : null;
+
+        if (result.getQuestions() != null) {
+            for (var q : result.getQuestions()) {
+                if (q != null) {
+                    q.setContent(HtmlSanitizer.sanitize(q.getContent()));
+                    q.setExplanation(HtmlSanitizer.sanitize(q.getExplanation()));
+                }
+            }
+        }
 
         model.addAttribute("result", result);
         model.addAttribute("lesson", lesson);

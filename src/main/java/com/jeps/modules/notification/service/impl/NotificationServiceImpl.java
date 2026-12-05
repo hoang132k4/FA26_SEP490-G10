@@ -49,6 +49,20 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     @Transactional
+    public void markAsRead(Long notificationId, Long userId) {
+        Notification notification = notificationRepository.findById(notificationId)
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Không tìm thấy thông báo."));
+        if (notification.getUser() != null && (userId == null || !userId.equals(notification.getUser().getId()))) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền thao tác thông báo này.");
+        }
+        notification.setRead(true);
+        notificationRepository.save(notification);
+    }
+
+    @Override
+    @Transactional
     public void markAllAsRead(Long userId) {
         if (userId != null) {
             notificationRepository.markAllAsReadByUserId(userId);

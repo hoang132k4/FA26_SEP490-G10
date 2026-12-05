@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.web.DefaultRedirectStrategy;
@@ -29,6 +30,9 @@ public class CustomAuthenticationFailureHandler implements AuthenticationFailure
     @Autowired(required = false)
     private UserRepository userRepository;
 
+    @Autowired(required = false)
+    private PasswordEncoder passwordEncoder;
+
     @Override
     public void onAuthenticationFailure(
             HttpServletRequest request,
@@ -39,18 +43,30 @@ public class CustomAuthenticationFailureHandler implements AuthenticationFailure
 
         String redirectUrl = "/auth/login?error=true";
 
-        if (exception instanceof DisabledException) {
-            boolean isUnverified = false;
+        if (exception instanceof DisabledException || exception instanceof LockedException) {
             String usernameParam = request != null ? request.getParameter("username") : null;
+            String rawPassword = request != null ? request.getParameter("password") : null;
             if (userRepository != null && usernameParam != null && !usernameParam.isBlank()) {
                 String clean = usernameParam.trim();
                 Optional<User> userOpt = userRepository.findByEmailIgnoreCase(clean)
                         .or(() -> userRepository.findByUsername(clean));
-                isUnverified = userOpt.map(u -> "UNVERIFIED".equalsIgnoreCase(u.getStatus())).orElse(false);
+                if (userOpt.isPresent()) {
+                    User matched = userOpt.get();
+                    // Anti-enumeration: only disclose disabled/unverified status when submitted password actually matches
+                    boolean passwordVerified = passwordEncoder == null
+                            || (rawPassword != null && matched.getPassword() != null
+                                && passwordEncoder.matches(rawPassword, matched.getPassword()));
+                    if (passwordVerified) {
+                        boolean isUnverified = "UNVERIFIED".equalsIgnoreCase(matched.getStatus())
+                                && !User.isBlockedByDisableOrLock(null, matched.getAccountStatus());
+                        redirectUrl = isUnverified ? "/auth/login?unverified=true" : "/auth/login?disabled=true";
+                    }
+                } else if (passwordEncoder == null) {
+                    redirectUrl = "/auth/login?disabled=true";
+                }
+            } else {
+                redirectUrl = "/auth/login?disabled=true";
             }
-            redirectUrl = isUnverified ? "/auth/login?unverified=true" : "/auth/login?disabled=true";
-        } else if (exception instanceof LockedException) {
-            redirectUrl = "/auth/login?disabled=true";
         } else if (exception instanceof OAuth2AuthenticationException oauthEx) {
             OAuth2Error error = oauthEx.getError();
             String errorCode = error != null ? error.getErrorCode() : "";

@@ -459,7 +459,7 @@ class SePayWebhookSecurityIntegrationTest {
     @Test
     void paymentApiEndpointsRejectAnonymousRequestsAndUnownedRecords() throws Exception {
         mockMvc.perform(post("/api/payments")
-                        .with(user("unknown@example.com"))
+                        .with(user("unknown@example.com").roles("LEARNER"))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"registrationId\":123}")
@@ -468,7 +468,7 @@ class SePayWebhookSecurityIntegrationTest {
                 .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
 
         mockMvc.perform(get("/api/payments/123")
-                        .with(user("unknown@example.com"))
+                        .with(user("unknown@example.com").roles("LEARNER"))
                         .session(new MockHttpSession()))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
@@ -482,13 +482,13 @@ class SePayWebhookSecurityIntegrationTest {
         when(paymentService.getInvoice(eq(987654L), eq(123L)))
                 .thenThrow(new SecurityException("Not owned"));
 
-        mockMvc.perform(get("/api/payments/123").with(user("test-user")).session(session))
+        mockMvc.perform(get("/api/payments/123").with(user("test-user").roles("LEARNER")).session(session))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("PAYMENT_NOT_FOUND"));
-        mockMvc.perform(get("/api/payments/123/status").with(user("test-user")).session(session))
+        mockMvc.perform(get("/api/payments/123/status").with(user("test-user").roles("LEARNER")).session(session))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("PAYMENT_NOT_FOUND"));
-        mockMvc.perform(get("/api/payments/123/invoice").with(user("test-user")).session(session))
+        mockMvc.perform(get("/api/payments/123/invoice").with(user("test-user").roles("LEARNER")).session(session))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("PAYMENT_NOT_FOUND"));
     }
@@ -502,7 +502,7 @@ class SePayWebhookSecurityIntegrationTest {
                 .thenThrow(new PaymentConfigurationException("Bank configuration missing"));
 
         mockMvc.perform(post("/api/payments")
-                        .with(user("test-user"))
+                        .with(user("test-user").roles("LEARNER"))
                         .with(csrf())
                         .session(session)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -515,7 +515,7 @@ class SePayWebhookSecurityIntegrationTest {
                 .thenThrow(new IllegalArgumentException("Thiếu mã đăng ký cần thanh toán."));
 
         mockMvc.perform(post("/api/payments")
-                        .with(user("test-user"))
+                        .with(user("test-user").roles("LEARNER"))
                         .with(csrf())
                         .session(session)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -646,8 +646,10 @@ class SePayWebhookSecurityIntegrationTest {
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("CURRENT_LEARNER_ID", 987654L);
 
-        assertThrows(SecurityException.class,
+        org.springframework.web.server.ResponseStatusException ex = assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
                 () -> controller.paymentPage(123L, null, session, new ExtendedModelMap()));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatusCode());
     }
 
     private String sign(String timestamp, String rawBody) throws Exception {
