@@ -101,6 +101,9 @@ public class LearnerQuizUnitTest {
                 .lessonCount(5)
                 .build());
 
+        courseRegistrationRepository.save(CourseRegistration.builder()
+                .user(learnerA).course(testCourse).status(CourseRegistration.STATUS_ACTIVE).build());
+
         testLesson = lessonRepository.save(Lesson.builder()
                 .course(testCourse)
                 .title("Bài 1: Trắc nghiệm ngữ pháp căn bản")
