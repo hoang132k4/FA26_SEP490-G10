@@ -38,95 +38,69 @@
             </div>
         </div>
 
-        <!-- Section 1: AI Recommended Courses Cards (SRS 2.5.1 (1)) -->
-        <div class="mb-5">
-            <div class="d-flex justify-content-between align-items-center mb-4">
+        <!-- AI Learning Roadmap Tổng Thể (Chuỗi Khóa Học JLPT) -->
+        <div class="p-3 p-md-4 rounded-4 mb-4 border shadow-sm" style="background: linear-gradient(135deg, #F0FDF4 0%, #F8FAFC 100%); border-color: #BBF7D0 !important;">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <div class="fw-bold text-success d-flex align-items-center gap-2 fs-6">
+                        <i class="bi bi-signpost-split-fill"></i>
+                        <span>Lộ trình Tổng thể theo Mục tiêu JLPT (AI Learning Roadmap)</span>
+                    </div>
+                    <p class="small text-secondary mb-0 mt-1">
+                        AI tổng hợp chuỗi các khóa học chính thức từ trình độ hiện tại đến mục tiêu JLPT của bạn, ước tính số tuần và vai trò từng chặng.
+                    </p>
+                </div>
+                <div th:if="${canGenerateRoadmap}" class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-1 bg-white border rounded-pill px-2 py-1 shadow-sm">
+                        <label for="aiTargetLevelSelect" class="small fw-semibold text-secondary mb-0 ps-1 text-nowrap">Mục tiêu:</label>
+                        <select id="aiTargetLevelSelect" class="form-select form-select-sm border-0 bg-transparent fw-bold text-success py-0 ps-1 pe-4 shadow-none" style="width: auto;">
+                            <option th:each="lvl : ${levels}"
+                                    th:value="${lvl}"
+                                    th:text="'JLPT ' + ${lvl}"
+                                    th:selected="${(learner != null and learner.targetJlptLevel != null ? learner.targetJlptLevel : 'N3') == lvl}">JLPT N3</option>
+                        </select>
+                    </div>
+                    <button type="button" id="aiRoadmapBtn"
+                            class="btn btn-success btn-sm rounded-pill px-3 py-2 fw-semibold shadow-sm"
+                            th:data-target-level="${learner != null and learner.targetJlptLevel != null ? learner.targetJlptLevel : 'N3'}"
+                            th:data-csrf-header="${_csrf != null ? _csrf.headerName : ''}"
+                            th:data-csrf-token="${_csrf != null ? _csrf.token : ''}"
+                            onclick="requestAiRoadmap(this)">
+                        <i class="bi bi-signpost-split me-1"></i>
+                        <span th:text="${savedRoadmapJson != null and !savedRoadmapJson.isBlank()} ? 'Cập nhật lại Roadmap JLPT' : 'Tạo Roadmap &amp; Gợi ý khóa học AI'">Tạo Roadmap &amp; Gợi ý khóa học AI</span>
+                    </button>
+                </div>
+                <a th:if="${!canGenerateRoadmap}"
+                   th:href="@{/exams/placement}"
+                   class="btn btn-warning text-dark btn-sm rounded-pill px-3 py-2 fw-semibold shadow-sm">
+                    <i class="bi bi-card-checklist me-1"></i> Làm bài đánh giá đầu vào để tạo Roadmap &rarr;
+                </a>
+            </div>
+            <div th:if="${!canGenerateRoadmap}" class="alert alert-warning mt-3 mb-0 small d-flex align-items-center gap-2 rounded-3">
+                <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                <div>
+                    <strong>Chưa thể tạo AI Roadmap:</strong> Hệ thống cần dữ liệu từ <strong>Bài đánh giá đầu vào (Placement Test)</strong> hoặc kết quả học tập/thi thử để AI phân tích điểm yếu và chọn khóa học chính xác cho bạn.
+                </div>
+            </div>
+            <div id="aiRoadmapResult"
+                 class="d-none mt-3 pt-3 border-top border-success-subtle small"
+                 th:data-has-placement="${canGenerateRoadmap}"
+                 th:data-saved-roadmap="${savedRoadmapJson}"></div>
+        </div>
+
+        <!-- Section 1: Khóa học bổ sung & lựa chọn thay thế (Hạng #2 theo AI Semantic, không lặp lại Roadmap) -->
+        <div id="recommendedCoursesSection" class="mb-5 d-none">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
                 <div>
                     <h4 class="fw-bold mb-1" style="color: var(--navy-dark);">
-                        <i class="bi bi-award-fill text-warning me-2"></i> Khóa học phù hợp nhất với bạn
+                        <i class="bi bi-award-fill text-warning me-2"></i> Khóa học bổ sung &amp; lựa chọn thay thế (AI đề xuất)
                     </h4>
-                    <p class="text-muted small mb-0">Các học phần được hệ thống AI đánh giá đạt tỷ lệ tương thích cao nhất</p>
+                    <p class="text-muted small mb-0">Các khóa học khác cùng cấp độ có điểm tương thích cao tiếp theo nếu bạn muốn học bổ sung hoặc chọn phong cách học khác</p>
                 </div>
             </div>
 
-            <!-- Recommended Cards List -->
-            <div class="row">
-                <div class="col-lg-6 mb-4" th:each="item : ${recommendedItems}">
-                    <div class="card h-100 kotoba-card p-4 border-2 shadow-sm d-flex flex-column" 
-                         style="border-color: rgba(49, 92, 120, 0.25);">
-                        <!-- Badge & Match Score -->
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="badge px-3 py-1 rounded-pill bg-danger-subtle text-danger fw-semibold" th:text="${item.tag}">
-                                Mục tiêu trọng tâm
-                            </span>
-                            <span class="badge bg-success-subtle text-success px-3 py-1 rounded-pill fw-bold">
-                                <i class="bi bi-patch-check-fill me-1"></i> Phù hợp <span th:text="${item.matchPercentage + '%'}">98%</span>
-                            </span>
-                        </div>
-
-                        <!-- Course Title & Level -->
-                        <div class="d-flex align-items-start gap-3 mb-3">
-                            <img th:src="${item.course.thumbnailUrl != null and !item.course.thumbnailUrl.isBlank() ? item.course.thumbnailUrl : 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=800&auto=format&fit=crop'}" 
-                                 onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=800&auto=format&fit=crop';"
-                                 class="rounded-3" style="width: 100px; height: 75px; object-fit: cover;" alt="">
-                            <div class="flex-grow-1">
-                                <span class="badge px-2 py-1 rounded-pill mb-1" style="background-color: var(--navy-dark); color: white;" 
-                                      th:text="${item.course.level}">N4</span>
-                                <h5 class="fw-bold text-dark mb-1" style="line-height: 1.4;">
-                                    <a th:href="@{/learning/courses/{id}(id=${item.course.id})}" class="text-decoration-none text-dark hover-primary" 
-                                       th:text="${item.course.title}">
-                                        Tên khóa học
-                                    </a>
-                                </h5>
-                                <small class="text-muted" th:text="${'Mã khóa: ' + item.course.code}">JLPT-N4</small>
-                            </div>
-                        </div>
-
-                        <!-- Match Reason Box -->
-                        <div class="p-3 rounded-3 mb-3 small" style="background-color: #F8FAFC; border-left: 3px solid var(--steel-blue);">
-                            <strong class="text-dark d-block mb-1"><i class="bi bi-lightbulb text-warning me-1"></i> Lý do đề xuất:</strong>
-                            <span class="text-muted" th:text="${item.matchReason}">Lý do phù hợp...</span>
-                        </div>
-
-                        <!-- Meta Specs: Lessons, Skills, Price -->
-                        <div class="row g-2 mb-3 small text-muted">
-                            <div class="col-6">
-                                <i class="bi bi-journal-bookmark me-1 text-primary"></i> <span th:text="${item.course.lessonCount + ' bài học'}">35 bài</span>
-                            </div>
-                            <div class="col-6">
-                                <i class="bi bi-clock me-1 text-primary"></i> <span th:text="${item.course.durationHours + ' giờ đào tạo'}">50 giờ</span>
-                            </div>
-                            <div class="col-12" th:if="${item.course.coveredSkills != null}">
-                                <i class="bi bi-check2-circle me-1 text-success"></i> 
-                                <span th:text="${item.course.coveredSkills}">Kỹ năng...</span>
-                            </div>
-                        </div>
-
-                        <!-- Price & Action Buttons (SRS 2.5.1 (1)) -->
-                        <div class="d-flex justify-content-between align-items-center mt-auto pt-3 border-top border-light">
-                            <div>
-                                <span class="text-muted small d-block">Học phí:</span>
-                                <h4 class="fw-bold mb-0" style="color: var(--navy-dark);" 
-                                    th:text="${item.course.discountPrice != null && item.course.discountPrice > 0 ? #numbers.formatDecimal(item.course.discountPrice, 0, 'COMMA', 0, 'POINT') + ' đ' : (item.course.price > 0 ? #numbers.formatDecimal(item.course.price, 0, 'COMMA', 0, 'POINT') + ' đ' : 'Miễn phí')}">
-                                    299,000 đ
-                                </h4>
-                            </div>
-
-                            <div class="d-flex gap-2">
-                                <a th:href="@{/learning/courses/{id}(id=${item.course.id})}" class="btn btn-steel-outline btn-sm px-3">
-                                    <i class="bi bi-eye me-1"></i> Chi tiết
-                                </a>
-                                <a th:if="${!item.isEnrolled}" th:href="@{/learning/courses/{id}/register(id=${item.course.id})}" class="btn btn-sakura btn-sm px-3">
-                                    <i class="bi bi-pencil-square me-1"></i> Đăng ký
-                                </a>
-                                <span th:if="${item.isEnrolled}" class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill small">
-                                    <i class="bi bi-check-circle-fill me-1"></i> Đã đăng ký
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <!-- Alternative Recommended Cards List (Generated dynamically from AI Roadmap) -->
+            <div id="recommendedCoursesGrid" class="row"></div>
         </div>
 
         <!-- Section 2: Browse Other JLPT Courses (SRS 2.5.1 (2)) -->
@@ -153,5 +127,255 @@
                 </th:block>
             </div>
         </div>
+
+        <script>
+            function escapeRoadmapHtml(str) {
+                return String(str || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            function renderAiRoadmapResult(data) {
+                const out = document.getElementById('aiRoadmapResult');
+                if (!out || !data || !data.ok) return;
+                out.classList.remove('d-none');
+                let html = '<div class="p-3 rounded-3 bg-white border">';
+                html += '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">'
+                    + '<div class="fw-bold text-success fs-6"><i class="bi bi-signpost-split me-1"></i>AI Learning Roadmap ('
+                    + escapeRoadmapHtml(data.currentLevel) + ' &rarr; ' + escapeRoadmapHtml(data.targetLevel) + ')</div>'
+                    + '<div class="d-flex flex-wrap gap-1 align-items-center">'
+                    + (data.totalWeeks ? '<span class="badge bg-light text-dark border rounded-pill"><i class="bi bi-calendar3 me-1"></i>~' + data.totalWeeks + ' tuần</span>' : '')
+                    + (data.totalLessons ? '<span class="badge bg-light text-dark border rounded-pill"><i class="bi bi-journal-text me-1"></i>' + data.totalLessons + ' bài học</span>' : '')
+                    + (data.dailyHours ? '<span class="badge bg-light text-dark border rounded-pill"><i class="bi bi-clock me-1"></i>' + data.dailyHours + 'h/ngày</span>' : '')
+                    + '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill"><i class="bi bi-check-circle-fill me-1"></i>Đã lưu lộ trình</span>'
+                    + '</div></div>';
+
+                if (data.placementSummary || (Array.isArray(data.skillDiagnosis) && data.skillDiagnosis.length > 0)) {
+                    html += '<div class="p-2 px-3 rounded-3 bg-primary-subtle border border-primary-subtle mb-2">';
+                    if (data.placementSummary) {
+                        html += '<div class="small fw-semibold text-primary-emphasis"><i class="bi bi-clipboard2-data-fill me-1"></i>Chẩn đoán AI từ bài đầu vào: '
+                            + escapeRoadmapHtml(data.placementSummary) + '</div>';
+                    }
+                    if (Array.isArray(data.skillDiagnosis) && data.skillDiagnosis.length > 0) {
+                        html += '<div class="d-flex flex-wrap gap-1 mt-2">';
+                        data.skillDiagnosis.forEach(sd => {
+                            const cls = sd.tier === 'WEAK'
+                                ? 'bg-danger-subtle text-danger border-danger-subtle'
+                                : (sd.tier === 'MEDIUM'
+                                    ? 'bg-warning-subtle text-warning-emphasis border-warning-subtle'
+                                    : 'bg-success-subtle text-success border-success-subtle');
+                            const tag = sd.tier === 'WEAK' ? ' · Cần ưu tiên' : (sd.tier === 'MEDIUM' ? ' · Trung bình' : ' · Vững');
+                            html += '<span class="badge border rounded-pill ' + cls + '">'
+                                + escapeRoadmapHtml(sd.skillName) + ': ' + sd.percentage + '%' + tag + '</span>';
+                        });
+                        html += '</div>';
+                    }
+                    html += '</div>';
+                }
+
+                if (data.targetAdjustedNotice) {
+                    html += '<div class="p-2 px-3 rounded-3 bg-warning-subtle border border-warning-subtle small text-warning-emphasis mb-2">'
+                        + '<i class="bi bi-arrow-up-circle-fill me-1"></i>' + escapeRoadmapHtml(data.targetAdjustedNotice) + '</div>';
+                }
+
+                if (data.aiMilestoneGoal) {
+                    html += '<div class="p-2 px-3 rounded-3 bg-success-subtle border border-success-subtle small text-success-emphasis mb-2">'
+                        + '<i class="bi bi-bullseye me-1"></i><strong>Mục tiêu AI đề xuất:</strong> ' + escapeRoadmapHtml(data.aiMilestoneGoal) + '</div>';
+                }
+
+                if (data.roadmapSummary) {
+                    html += '<p class="mb-3 text-dark small">' + escapeRoadmapHtml(data.roadmapSummary) + '</p>';
+                }
+
+                if (Array.isArray(data.stages) && data.stages.length > 0) {
+                    html += '<div class="d-flex flex-column gap-2">';
+                    data.stages.forEach(st => {
+                        html += '<div class="p-3 rounded-3 border bg-light">'
+                            + '<div class="d-flex justify-content-between align-items-start gap-2">'
+                            + '<div class="flex-grow-1" style="min-width: 0;">'
+                            + '<div class="d-flex flex-wrap align-items-center gap-1 mb-1">'
+                            + '<span class="badge bg-success">Chặng ' + st.stageNo + ' · ' + escapeRoadmapHtml(st.level) + '</span>'
+                            + (st.completed ? '<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check-circle-fill me-1"></i>Đã hoàn thành</span>' : '')
+                            + (st.matchScore ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle"><i class="bi bi-cpu me-1"></i>AI khớp ' + st.matchScore + '%</span>' : '')
+                            + (st.enrolled && !st.completed ? '<span class="badge bg-info-subtle text-info-emphasis">Đã đăng ký</span>' : '')
+                            + '</div>'
+                            + '<div class="fw-bold text-dark">' + escapeRoadmapHtml(st.title) + '</div>'
+                            + '<div class="text-muted mt-1" style="font-size: 11px;">' + st.lessonCount + ' bài học · '
+                            + (st.completed ? 'Đã hoàn thành (0 tuần còn lại)' : 'Ước tính ~' + st.estimatedWeeks + ' tuần') + '</div>'
+                            + '</div>'
+                            + '<a class="btn btn-sm btn-outline-success rounded-pill px-3 flex-shrink-0 text-nowrap" href="' + (st.enrolled ? '/learning-schedule?courseId=' + st.courseId : '/learning/courses/' + st.courseId) + '">'
+                            + (st.enrolled ? 'Mở lịch học &rarr;' : 'Xem khóa học &rarr;') + '</a>'
+                            + '</div>'
+                            + (st.reason ? '<div class="text-secondary mt-2 small"><i class="bi bi-stars text-primary me-1"></i><strong>Lý do AI chọn:</strong> ' + escapeRoadmapHtml(st.reason) + '</div>' : '')
+                            + (st.focusTip ? '<div class="text-success-emphasis mt-1 small"><i class="bi bi-lightbulb-fill text-warning me-1"></i><strong>Chiến lược học:</strong> ' + escapeRoadmapHtml(st.focusTip) + '</div>' : '');
+
+                        if (Array.isArray(st.focusLessons) && st.focusLessons.length > 0) {
+                            html += '<div class="mt-2 pt-2 border-top d-flex flex-wrap align-items-center gap-1">'
+                                + '<span class="small fw-semibold text-muted me-1" style="font-size: 11px;"><i class="bi bi-bookmark-star me-1 text-primary"></i>Bài trọng tâm AI chọn:</span>';
+                            st.focusLessons.forEach(fl => {
+                                if (st.enrolled && fl.id) {
+                                    html += '<a href="/learning/lessons/' + fl.id + '" class="badge bg-white text-primary border border-primary-subtle text-decoration-none rounded-pill">'
+                                        + escapeRoadmapHtml(fl.title) + '</a>';
+                                } else {
+                                    html += '<span class="badge bg-white text-dark border rounded-pill">'
+                                        + escapeRoadmapHtml(fl.title) + '</span>';
+                                }
+                            });
+                            html += '</div>';
+                        }
+
+                        html += '</div>';
+                    });
+                    html += '</div>';
+                } else {
+                    html += '<div class="text-muted">Chưa tìm thấy khóa học PUBLISHED phù hợp trong lộ trình.</div>';
+                }
+                html += '</div>';
+                out.innerHTML = html;
+
+                renderRecommendedCoursesFromRoadmap(data.alternativeCourses);
+
+                const btn = document.getElementById('aiRoadmapBtn');
+                if (btn) {
+                    const span = btn.querySelector('span');
+                    if (span) span.textContent = 'Cập nhật lại Roadmap JLPT';
+                }
+            }
+
+            function formatVndPrice(val) {
+                const n = Number(val || 0);
+                if (!n || n <= 0) return 'Miễn phí';
+                return n.toLocaleString('vi-VN') + ' đ';
+            }
+
+            function renderRecommendedCoursesFromRoadmap(stages) {
+                const sec = document.getElementById('recommendedCoursesSection');
+                const grid = document.getElementById('recommendedCoursesGrid');
+                if (!sec || !grid) return;
+                if (!Array.isArray(stages) || stages.length === 0) {
+                    sec.classList.add('d-none');
+                    grid.innerHTML = '';
+                    return;
+                }
+                sec.classList.remove('d-none');
+                const fallbackThumb = 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=800&auto=format&fit=crop';
+                let cardsHtml = '';
+                stages.forEach(st => {
+                    const thumb = st.thumbnailUrl && String(st.thumbnailUrl).trim() ? st.thumbnailUrl : fallbackThumb;
+                    const matchPct = st.matchScore || 88;
+                    const tagText = st.tag || ('Chặng ' + st.stageNo + ' · ' + (st.level || ''));
+                    const priceText = (st.discountPrice && Number(st.discountPrice) > 0)
+                        ? formatVndPrice(st.discountPrice)
+                        : formatVndPrice(st.price);
+                    const reasonText = st.reason || 'Khóa học phù hợp với lộ trình và năng lực đầu vào của bạn.';
+                    const durationHours = st.durationHours || Math.max(1, Math.round((st.lessonCount || 10) * 0.75));
+                    cardsHtml += '<div class="col-lg-6 mb-4">'
+                        + '<div class="card h-100 kotoba-card p-4 border-2 shadow-sm d-flex flex-column" style="border-color: rgba(49, 92, 120, 0.25);">'
+                        + '<div class="d-flex justify-content-between align-items-center mb-3">'
+                        + '<span class="badge px-3 py-1 rounded-pill bg-danger-subtle text-danger fw-semibold">' + escapeRoadmapHtml(tagText) + '</span>'
+                        + '<span class="badge bg-success-subtle text-success px-3 py-1 rounded-pill fw-bold">'
+                        + '<i class="bi bi-patch-check-fill me-1"></i> Phù hợp ' + matchPct + '%</span>'
+                        + '</div>'
+                        + '<div class="d-flex align-items-start gap-3 mb-3">'
+                        + '<img src="' + escapeRoadmapHtml(thumb) + '" onerror="this.onerror=null;this.src=\'' + fallbackThumb + '\';" class="rounded-3" style="width: 100px; height: 75px; object-fit: cover;" alt="">'
+                        + '<div class="flex-grow-1">'
+                        + '<span class="badge px-2 py-1 rounded-pill mb-1" style="background-color: var(--navy-dark); color: white;">' + escapeRoadmapHtml(st.level) + '</span>'
+                        + '<h5 class="fw-bold text-dark mb-1" style="line-height: 1.4;">'
+                        + '<a href="/learning/courses/' + st.courseId + '" class="text-decoration-none text-dark hover-primary">' + escapeRoadmapHtml(st.title) + '</a>'
+                        + '</h5>'
+                        + (st.code ? '<small class="text-muted">Mã khóa: ' + escapeRoadmapHtml(st.code) + '</small>' : '')
+                        + '</div></div>'
+                        + '<div class="p-3 rounded-3 mb-3 small" style="background-color: #F8FAFC; border-left: 3px solid var(--steel-blue);">'
+                        + '<strong class="text-dark d-block mb-1"><i class="bi bi-lightbulb text-warning me-1"></i> Lý do AI đề xuất:</strong>'
+                        + '<span class="text-muted">' + escapeRoadmapHtml(reasonText) + '</span>'
+                        + (st.focusTip ? '<div class="text-success-emphasis mt-1"><i class="bi bi-stars text-primary me-1"></i>' + escapeRoadmapHtml(st.focusTip) + '</div>' : '')
+                        + '</div>'
+                        + '<div class="row g-2 mb-3 small text-muted">'
+                        + '<div class="col-6"><i class="bi bi-journal-bookmark me-1 text-primary"></i> ' + (st.lessonCount || 0) + ' bài học</div>'
+                        + '<div class="col-6"><i class="bi bi-clock me-1 text-primary"></i> ' + durationHours + ' giờ đào tạo</div>'
+                        + (st.coveredSkills ? '<div class="col-12"><i class="bi bi-check2-circle me-1 text-success"></i> ' + escapeRoadmapHtml(st.coveredSkills) + '</div>' : '')
+                        + '</div>'
+                        + '<div class="d-flex justify-content-between align-items-center mt-auto pt-3 border-top border-light">'
+                        + '<div><span class="text-muted small d-block">Học phí:</span><h4 class="fw-bold mb-0" style="color: var(--navy-dark);">' + escapeRoadmapHtml(priceText) + '</h4></div>'
+                        + '<div class="d-flex gap-2">'
+                        + '<a href="/learning/courses/' + st.courseId + '" class="btn btn-steel-outline btn-sm px-3"><i class="bi bi-eye me-1"></i> Chi tiết</a>'
+                        + (st.enrolled
+                            ? '<a href="/learning-schedule?courseId=' + st.courseId + '" class="btn btn-success btn-sm px-3"><i class="bi bi-calendar-check me-1"></i> Mở lịch học</a>'
+                            : '<a href="/learning/courses/' + st.courseId + '/register" class="btn btn-sakura btn-sm px-3"><i class="bi bi-pencil-square me-1"></i> Đăng ký</a>')
+                        + '</div></div></div></div>';
+                });
+                grid.innerHTML = cardsHtml;
+            }
+
+            function autoLoadSavedRoadmap() {
+                const out = document.getElementById('aiRoadmapResult');
+                if (!out || out.dataset.hasPlacement !== 'true') return;
+                const params = new URLSearchParams(window.location.search);
+                if (params.get('autoGenerateRoadmap') === 'true') {
+                    params.delete('autoGenerateRoadmap');
+                    const cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
+                    window.history.replaceState({}, '', cleanUrl);
+                    const btn = document.getElementById('aiRoadmapBtn');
+                    if (btn) {
+                        requestAiRoadmap(btn);
+                        return;
+                    }
+                }
+                if (!out.dataset.savedRoadmap) return;
+                try {
+                    const parsed = JSON.parse(out.dataset.savedRoadmap);
+                    if (parsed && parsed.ok) {
+                        renderAiRoadmapResult(parsed);
+                    }
+                } catch (e) {
+                }
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', autoLoadSavedRoadmap);
+            } else {
+                autoLoadSavedRoadmap();
+            }
+
+            async function requestAiRoadmap(btn) {
+                const out = document.getElementById('aiRoadmapResult');
+                if (!out) return;
+                btn.disabled = true;
+                const origHtml = btn.innerHTML;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tạo Roadmap...';
+                out.classList.remove('d-none');
+                out.innerHTML = '<span class="text-muted">AI đang tổng hợp chuỗi khóa học từ trình độ hiện tại đến mục tiêu JLPT...</span>';
+
+                try {
+                    const headers = { 'Content-Type': 'application/json' };
+                    if (btn.dataset.csrfHeader && btn.dataset.csrfToken) {
+                        headers[btn.dataset.csrfHeader] = btn.dataset.csrfToken;
+                    }
+                    const targetSelect = document.getElementById('aiTargetLevelSelect');
+                    const chosenTarget = (targetSelect && targetSelect.value) ? targetSelect.value : (btn.dataset.targetLevel || null);
+                    const resp = await fetch('/learning-schedule/ai-roadmap', {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({ targetLevel: chosenTarget })
+                    });
+                    const data = await resp.json();
+                    if (!data.ok) {
+                        const placementBtn = data.requirePlacement
+                            ? '<div class="mt-2"><a href="/exams/placement" class="btn btn-sm btn-warning text-dark fw-semibold rounded-pill px-3"><i class="bi bi-card-checklist me-1"></i>Làm bài đánh giá đầu vào ngay &rarr;</a></div>'
+                            : '';
+                        out.innerHTML = '<div class="alert alert-warning mb-0">' + escapeRoadmapHtml(data.message || 'Không thể tạo Roadmap.') + placementBtn + '</div>';
+                        return;
+                    }
+                    renderAiRoadmapResult(data);
+                } catch (e) {
+                    out.innerHTML = '<div class="alert alert-danger mb-0">Lỗi kết nối khi tạo AI Roadmap.</div>';
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="bi bi-signpost-split me-1"></i><span>Cập nhật lại Roadmap JLPT</span>';
+                }
+            }
+        </script>
     </div>
 </div>

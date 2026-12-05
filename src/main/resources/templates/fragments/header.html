@@ -201,7 +201,7 @@
                         <a class="nav-link px-2 px-xl-3 fw-medium text-dark text-nowrap" 
                            th:classappend="${curActive == 'recommended'} ? 'active fw-bold text-primary' : ''" 
                            th:href="@{/learning/courses/recommended}">
-                            <i class="bi bi-stars text-warning me-1"></i>Gợi ý khóa học
+                            <i class="bi bi-signpost-split text-success me-1"></i>AI Roadmap &amp; Gợi ý
                         </a>
                     </li>
                 </ul>
@@ -256,6 +256,7 @@
                                     <!-- Items -->
                                     <div th:if="${recentNotifications != null and !recentNotifications.isEmpty()}" class="list-group list-group-flush">
                                         <a th:each="n : ${recentNotifications}" 
+                                           th:id="'notif-item-' + ${n.id}"
                                            th:href="${n.targetUrl != null ? n.targetUrl : '#'}" 
                                            th:onclick="'markSingleNotificationRead(' + ${n.id} + ', event)'"
                                            class="list-group-item list-group-item-action p-3 border-bottom d-flex gap-3 align-items-start transition-all"
@@ -391,7 +392,13 @@
                 e.preventDefault();
                 e.stopPropagation();
             }
-            fetch('/api/notifications/read-all', { method: 'POST' })
+            const csrfMeta = document.querySelector('meta[name="_csrf"]');
+            const csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
+            const notifHeaders = {};
+            if (csrfMeta && csrfHeaderMeta) {
+                notifHeaders[csrfHeaderMeta.getAttribute('content')] = csrfMeta.getAttribute('content');
+            }
+            fetch('/api/notifications/read-all', { method: 'POST', headers: notifHeaders })
                 .then(res => res.json())
                 .then(data => {
                     const badge = document.getElementById('unreadBadgeCount');
@@ -409,7 +416,13 @@
         }
 
         function markSingleNotificationRead(id, e) {
-            fetch('/api/notifications/' + id + '/read', { method: 'POST' })
+            const csrfMeta = document.querySelector('meta[name="_csrf"]');
+            const csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
+            const notifHeaders = {};
+            if (csrfMeta && csrfHeaderMeta) {
+                notifHeaders[csrfHeaderMeta.getAttribute('content')] = csrfMeta.getAttribute('content');
+            }
+            fetch('/api/notifications/' + id + '/read', { method: 'POST', headers: notifHeaders })
                 .then(res => res.json())
                 .then(data => {
                     const item = document.getElementById('notif-item-' + id);

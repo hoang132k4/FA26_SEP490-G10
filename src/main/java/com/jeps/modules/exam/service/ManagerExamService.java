@@ -1,6 +1,10 @@
 package com.jeps.modules.exam.service;
 
 import com.jeps.common.constants.*;
+import com.jeps.common.util.QuestionOptionsCodec;
+import com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphrasePreview;
+import com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphraseResult;
+import com.jeps.modules.exam.dto.AiParaphraseDtos.GeneratedVariant;
 import com.jeps.modules.exam.dto.ExamQuestionForm;
 import com.jeps.modules.exam.dto.ExamQuestionRow;
 import com.jeps.modules.exam.dto.GeneratePreview;
@@ -20,6 +24,7 @@ import com.jeps.modules.question.service.QuestionPicker;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.hibernate.Session;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -62,6 +67,7 @@ public class ManagerExamService {
     private final QuestionRepository questionRepository;
     private final QuestionImportService questionImportService;
     private final QuestionAudioDatabaseService audioDatabaseService;
+    private final AiQuestionGeneratorClient aiQuestionGeneratorClient;
     private final Random random = new Random();
 
     public ManagerExamService(ExamRepository examRepository,
@@ -70,12 +76,25 @@ public class ManagerExamService {
                               EntityManager entityManager,
                               QuestionImportService questionImportService,
                               QuestionAudioDatabaseService audioDatabaseService) {
+        this(examRepository, examQuestionRepository, questionRepository, entityManager,
+                questionImportService, audioDatabaseService, null);
+    }
+
+    @Autowired
+    public ManagerExamService(ExamRepository examRepository,
+                              ExamQuestionRepository examQuestionRepository,
+                              QuestionRepository questionRepository,
+                              EntityManager entityManager,
+                              QuestionImportService questionImportService,
+                              QuestionAudioDatabaseService audioDatabaseService,
+                              @Autowired(required = false) AiQuestionGeneratorClient aiQuestionGeneratorClient) {
         this.examRepository = examRepository;
         this.examQuestionRepository = examQuestionRepository;
         this.questionRepository = questionRepository;
         this.entityManager = entityManager;
         this.questionImportService = questionImportService;
         this.audioDatabaseService = audioDatabaseService;
+        this.aiQuestionGeneratorClient = aiQuestionGeneratorClient;
     }
 
     // ── Exam CRUD ──
@@ -279,6 +298,14 @@ public class ManagerExamService {
                 PageRequest.of(Math.max(page, 0), PAGE_SIZE));
     }
 
+    /** Lấy danh sách câu hỏi gốc MULTI_CHOICE (tối đa 100 câu) cùng cấp JLPT để AI Paraphrase. */
+    public List<Question> findAiSourceQuestions(String jlptLevel, String skillType) {
+        return questionRepository.findAvailableForExam(0L, norm(jlptLevel), norm(skillType)).stream()
+                .filter(q -> "MULTI_CHOICE".equalsIgnoreCase(q.getQuestionType()))
+                .limit(100)
+                .toList();
+    }
+
     /** Gắn câu hỏi vào đề; mỗi phần không được vượt số câu đã cấu hình. */
     @Transactional
     @CacheEvict(value = "exams", allEntries = true)
@@ -410,6 +437,122 @@ public class ManagerExamService {
         Map<String, List<GeneratePreview.PreviewQuestion>> sections = new LinkedHashMap<>(current.sections());
         sections.put(section, ids.stream().map(id -> toPreviewQuestion(bank.get(id))).toList());
         return new GeneratePreview(examId, exam.getJlptLevel(), sections);
+    }
+
+    /** Sinh biến thể câu hỏi bằng Gemini AI & Semantic để Manager xem trước trước khi lưu DB. */
+    @Transactional(readOnly = true)
+    public AiParaphrasePreview previewAiParaphrase(long examId, long sourceQuestionId, int numVariants) {
+        if (aiQuestionGeneratorClient == null) {
+            throw new IllegalArgumentException("AI Question Generator chưa được cấu hình.");
+        }
+        Exam exam = findById(examId);
+        requireDraft(exam);
+        Question source = questionRepository.findById(sourceQuestionId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy câu hỏi gốc #" + sourceQuestionId + "."));
+        if (!"MULTI_CHOICE".equalsIgnoreCase(source.getQuestionType())) {
+            throw new IllegalArgumentException("Chỉ hỗ trợ AI Paraphrase cho câu hỏi trắc nghiệm (MULTI_CHOICE).");
+        }
+
+        List<String> existingContents = questionRepository.findAvailableForExam(examId, norm(exam.getJlptLevel()), "")
+                .stream()
+                .map(Question::getContent)
+                .filter(c -> c != null && !c.isBlank())
+                .limit(100)
+                .toList();
+
+        AiParaphraseResult result = aiQuestionGeneratorClient.paraphraseQuestion(source, numVariants, existingContents);
+        if (!result.aiReachable()) {
+            throw new IllegalArgumentException(result.errorMessage());
+        }
+        if (result.errorMessage() != null && result.acceptedVariants().isEmpty() && result.rejectedVariants().isEmpty()) {
+            throw new IllegalArgumentException(result.errorMessage());
+        }
+
+        return new AiParaphrasePreview(
+                examId,
+                source.getId(),
+                source.getContent(),
+                source.getJlptLevel() != null ? source.getJlptLevel() : exam.getJlptLevel(),
+                source.getSkillType(),
+                sectionOf(source.getSkillType()),
+                result.acceptedVariants(),
+                result.rejectedVariants()
+        );
+    }
+
+    /** Lưu các biến thể AI đã được Manager duyệt vào bảng questions và gắn vào đề thi. */
+    @Transactional
+    @CacheEvict(value = "exams", allEntries = true)
+    public int confirmAiParaphrase(long examId, AiParaphrasePreview preview, List<Integer> selectedIndices) {
+        if (preview == null || selectedIndices == null || selectedIndices.isEmpty()) {
+            throw new IllegalArgumentException("Hãy chọn ít nhất 1 biến thể câu hỏi để thêm vào đề.");
+        }
+        Exam exam = findById(examId);
+        requireDraft(exam);
+
+        String targetSection = preview.targetSection() != null ? preview.targetSection() : JlptExamStructure.LANGUAGE;
+        long linked = examQuestionRepository.countByExamIdAndSection(examId, targetSection);
+        int required = requiredQuestions(exam, targetSection);
+        if (linked + selectedIndices.size() > required) {
+            throw new IllegalArgumentException("Số câu được chọn vượt quá giới hạn phần "
+                    + JlptExamStructure.SECTION_LABELS.getOrDefault(targetSection, targetSection)
+                    + " (" + linked + "/" + required + ").");
+        }
+
+        int order = examQuestionRepository.maxOrderIndex(examId, targetSection);
+        List<ExamQuestion> links = new ArrayList<>();
+        int savedCount = 0;
+
+        for (Integer idx : selectedIndices) {
+            if (idx == null || idx < 0 || idx >= preview.acceptedVariants().size()) {
+                continue;
+            }
+            GeneratedVariant v = preview.acceptedVariants().get(idx);
+            if (v.content() == null || v.content().isBlank() || v.options() == null || v.options().size() < 2) {
+                continue;
+            }
+
+            List<QuestionOptionsCodec.OptionInput> optionInputs = new ArrayList<>();
+            String correctKey = "A";
+            for (int i = 0; i < v.options().size(); i++) {
+                String key = String.valueOf((char) ('A' + i));
+                String text = v.options().get(i);
+                optionInputs.add(new QuestionOptionsCodec.OptionInput(key, text));
+                if (v.correctAnswer() != null && v.correctAnswer().trim().equalsIgnoreCase(text.trim())) {
+                    correctKey = key;
+                }
+            }
+
+            Question newQ = Question.builder()
+                    .content(v.content().trim())
+                    .questionType("MULTI_CHOICE")
+                    .jlptLevel(preview.jlptLevel())
+                    .skillType(preview.skillType())
+                    .category(preview.skillType())
+                    .explanation(v.explanation() != null && !v.explanation().isBlank()
+                            ? v.explanation().trim()
+                            : "Sinh từ câu #" + preview.sourceQuestionId() + " (Độ tương đồng AI=" + v.semanticSimilarity() + ")")
+                    .options(QuestionOptionsCodec.toOptionsJson(optionInputs))
+                    .answerKey(QuestionOptionsCodec.toAnswerKeyJson(List.of(correctKey)))
+                    .status("ACTIVE")
+                    .build();
+
+            Question saved = questionRepository.save(newQ);
+            links.add(ExamQuestion.builder()
+                    .id(new ExamQuestionId(examId, saved.getId()))
+                    .exam(exam)
+                    .question(saved)
+                    .section(targetSection)
+                    .orderIndex(++order)
+                    .points(1)
+                    .build());
+            savedCount++;
+        }
+
+        if (!links.isEmpty()) {
+            saveLinks(links);
+        }
+        return savedCount;
     }
 
     /** Lưu kết quả preview đã xác nhận. */

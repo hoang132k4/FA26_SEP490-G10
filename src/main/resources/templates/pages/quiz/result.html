@@ -81,7 +81,7 @@
 
         <!-- Question Review Cards -->
         <div th:each="q, qStat : ${result.questions}" 
-             class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white"
+             class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white quiz-review-card"
              th:style="${q.isUserCorrect} ? 'border-left: 5px solid #10b981 !important;' : 'border-left: 5px solid #ef4444 !important;'">
             
             <div class="d-flex justify-content-between align-items-start mb-3">
@@ -103,7 +103,7 @@
 
             <!-- Question Content -->
             <div class="mb-3">
-                <h5 class="fw-semibold text-dark lh-base" 
+                <h5 class="fw-semibold text-dark lh-base quiz-question-content" 
                     style="font-family: 'Noto Sans JP', sans-serif;" 
                     th:utext="${q.content}">
                     わたしは 毎朝 パンと 卵を ____。
@@ -111,17 +111,19 @@
             </div>
 
             <!-- Options Review List -->
-            <div class="row g-2 mb-3">
+            <div class="row g-2 mb-3 quiz-options-list">
                 <div class="col-12" th:each="opt : ${q.options}">
-                    <div class="p-3 rounded-3 border d-flex align-items-center gap-3"
-                         th:classappend="${opt.isCorrect} ? 'bg-success bg-opacity-10 border-success' : (${opt.label == q.userSelectedLabel} ? 'bg-danger bg-opacity-10 border-danger' : 'bg-light')">
+                    <div class="p-3 rounded-3 border d-flex align-items-center gap-3 quiz-option-row"
+                         th:classappend="${opt.isCorrect} ? 'bg-success bg-opacity-10 border-success' : (${opt.label == q.userSelectedLabel} ? 'bg-danger bg-opacity-10 border-danger' : 'bg-light')"
+                         th:data-correct="${opt.isCorrect}"
+                         th:data-user-selected="${opt.label == q.userSelectedLabel}">
                         
                         <span class="badge rounded-circle d-inline-flex align-items-center justify-content-center"
                               th:classappend="${opt.isCorrect} ? 'bg-success text-white' : (${opt.label == q.userSelectedLabel} ? 'bg-danger text-white' : 'bg-secondary text-white')"
                               style="width: 28px; height: 28px; font-weight: 700;"
                               th:text="${opt.label}">A</span>
                         
-                        <span class="fw-medium text-dark flex-grow-1"
+                        <span class="fw-medium text-dark flex-grow-1 quiz-option-text"
                               style="font-family: 'Noto Sans JP', sans-serif;"
                               th:text="${opt.optionText}">たべます</span>
 
@@ -138,9 +140,106 @@
                 </div>
             </div>
 
-
+            <!-- Explanation & Auto AI Local Detailed Explanation -->
+            <div class="p-3 rounded-3 mt-1 quiz-explain-box"
+                 style="background-color: #ECFDF5; border: 1px solid #A7F3D0;"
+                 th:data-needs-ai="${q.explanation == null or q.explanation.isBlank()}"
+                 th:data-question-id="${q.questionId}"
+                 th:data-skill-type="${q.category}"
+                 th:data-csrf-header="${_csrf != null ? _csrf.headerName : ''}"
+                 th:data-csrf-token="${_csrf != null ? _csrf.token : ''}">
+                <div class="d-flex align-items-center gap-1 text-success fw-bold small mb-1">
+                    <i class="bi bi-stars"></i> Lời giải AI:
+                </div>
+                <p th:if="${q.explanation != null and !q.explanation.isBlank()}"
+                   class="mb-0 text-dark small"
+                   style="line-height: 1.65; white-space: pre-line;"
+                   th:text="${q.explanation}"></p>
+                <div th:if="${q.explanation == null or q.explanation.isBlank()}"
+                     class="ai-quiz-explain-output small text-dark"
+                     style="line-height: 1.65;">
+                    <span class="text-muted"><span class="spinner-border spinner-border-sm me-1"></span>AI đang tự động phân tích và tạo lời giải tiếng Việt...</span>
+                </div>
+            </div>
 
         </div>
 
+        <script>
+            async function fetchAutoQuizAiExplanation(box) {
+                const card = box.closest('.quiz-review-card');
+                const out = box.querySelector('.ai-quiz-explain-output');
+                if (!card || !out) return;
+
+                const content = (card.querySelector('.quiz-question-content')?.innerText || '').trim();
+                const options = [];
+                let correctAnswer = '';
+                let userAnswer = null;
+
+                card.querySelectorAll('.quiz-option-row').forEach(row => {
+                    const text = (row.querySelector('.quiz-option-text')?.innerText || '').trim();
+                    if (text) options.push(text);
+                    if (row.dataset.correct === 'true') correctAnswer = text;
+                    if (row.dataset.userSelected === 'true') userAnswer = text;
+                });
+
+                try {
+                    const headers = { 'Content-Type': 'application/json' };
+                    if (box.dataset.csrfHeader && box.dataset.csrfToken) {
+                        headers[box.dataset.csrfHeader] = box.dataset.csrfToken;
+                    }
+                    const resp = await fetch('/exams/ai-explain', {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({
+                            questionId: box.dataset.questionId ? Number(box.dataset.questionId) : null,
+                            content,
+                            options,
+                            correctAnswer,
+                            userAnswer,
+                            jlptLevel: 'N4',
+                            skillType: box.dataset.skillType || 'VOCABULARY'
+                        })
+                    });
+                    const data = await resp.json();
+                    if (data.ok && data.explanation) {
+                        out.innerHTML = '<div style="white-space: pre-line;">' + escapeQuizHtml(data.explanation) + '</div>';
+                    } else {
+                        out.innerHTML = '<span class="text-danger">' + escapeQuizHtml(data.message || 'Không thể tạo lời giải AI.') + '</span>';
+                    }
+                } catch (e) {
+                    out.innerHTML = '<span class="text-danger">Lỗi kết nối tới AI Service khi tự động tạo lời giải.</span>';
+                }
+            }
+
+            async function autoRunQuizAiExplanations() {
+                const pendingBoxes = Array.from(document.querySelectorAll('.quiz-explain-box[data-needs-ai="true"]'));
+                if (pendingBoxes.length === 0) return;
+
+                // Chạy tối đa 2 câu song song để lời giải hiện lần lượt mà không làm quá tải Ollama cục bộ
+                const concurrency = 2;
+                let cursor = 0;
+                async function worker() {
+                    while (cursor < pendingBoxes.length) {
+                        const idx = cursor++;
+                        await fetchAutoQuizAiExplanation(pendingBoxes[idx]);
+                    }
+                }
+                await Promise.all(Array.from({ length: Math.min(concurrency, pendingBoxes.length) }, worker));
+            }
+
+            function escapeQuizHtml(str) {
+                return String(str || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', autoRunQuizAiExplanations);
+            } else {
+                autoRunQuizAiExplanations();
+            }
+        </script>
     </div>
 </div>

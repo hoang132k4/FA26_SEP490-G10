@@ -143,11 +143,7 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
         CourseRegistration saved = registrationRepository.save(registration);
         incrementEnrollmentCount(registration.getCourse());
         onRegistrationActivated(registration.getUser(), registration.getCourse());
-<<<<<<< HEAD
         orderService.createForRegistration(saved);
-=======
-        createOrderForRegistration(registration.getUser(), registration.getCourse(), paidAmount.doubleValue(), paymentMethod);
->>>>>>> 7b884a64481046fa67412256f13235e1fc01b927
         return saved;
     }
 
@@ -222,11 +218,7 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
         if (CourseRegistration.STATUS_ACTIVE.equals(status)) {
             incrementEnrollmentCount(course);
             onRegistrationActivated(user, course);
-<<<<<<< HEAD
             orderService.createForRegistration(saved);
-=======
-            createOrderForRegistration(user, course, paidAmount, paymentMethod);
->>>>>>> 7b884a64481046fa67412256f13235e1fc01b927
         }
         return saved;
     }
@@ -263,7 +255,9 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
         } catch (Exception ex) {
             log.warn("Could not auto-generate LearningSchedule on course registration: {}", ex.getMessage());
         }
-        if (course.getLevel() != null && !course.getLevel().isBlank()) {
+        // Chỉ gán targetJlptLevel nếu học viên chưa từng đặt mục tiêu (tránh việc đăng ký khóa nền N5 ghi đè mục tiêu N3)
+        if (course.getLevel() != null && !course.getLevel().isBlank()
+                && (user.getTargetJlptLevel() == null || user.getTargetJlptLevel().isBlank())) {
             user.setTargetJlptLevel(course.getLevel());
             userRepository.save(user);
         }

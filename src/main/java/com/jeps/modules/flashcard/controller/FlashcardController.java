@@ -32,6 +32,12 @@ public class FlashcardController {
     private final LessonRepository lessonRepository;
     private final ObjectMapper objectMapper;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.user.repository.UserRepository userRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.flashcard.repository.FlashcardRepository flashcardRepository;
+
     /**
      * 1. View Flashcard List (System Decks vs Learner Decks)
      */
@@ -218,11 +224,22 @@ public class FlashcardController {
             @RequestParam(required = false) String level,
             @RequestParam(required = false) Long lessonId,
             @RequestParam(required = false) String deckName,
+            @RequestParam(required = false) Long courseId,
+            @RequestParam(defaultValue = "false") boolean reviewOnly,
             @RequestParam(defaultValue = "flashcard") String mode,
             @RequestParam(defaultValue = "24") Integer limit,
             Model model
     ) {
-        List<Flashcard> cards = flashcardService.getPracticeFlashcards(level, lessonId, deckName, limit);
+        List<Flashcard> cards;
+        if (courseId != null && reviewOnly && flashcardRepository != null) {
+            List<Flashcard> reviewing = flashcardRepository.findReviewingByCourseId(courseId);
+            cards = !reviewing.isEmpty() ? reviewing : flashcardRepository.findUnmasteredByCourseId(courseId);
+            if (limit != null && limit > 0 && cards.size() > limit) {
+                cards = cards.subList(0, limit);
+            }
+        } else {
+            cards = flashcardService.getPracticeFlashcards(level, lessonId, deckName, limit);
+        }
         List<Lesson> lessons = lessonRepository.findAll();
 
         String cardsJson = "[]";
@@ -254,7 +271,7 @@ public class FlashcardController {
             @RequestParam(defaultValue = "16") Integer limit,
             Model model
     ) {
-        return practice(level, lessonId, deckName, "match", limit, model);
+        return practice(level, lessonId, deckName, null, false, "match", limit, model);
     }
 
     /**
@@ -262,7 +279,12 @@ public class FlashcardController {
      */
     @PostMapping("/practice/review")
     @ResponseBody
-    public ResponseEntity<?> updateReviewStatus(@RequestBody FlashcardReviewRequest request) {
+    public ResponseEntity<?> updateReviewStatus(
+            @RequestBody FlashcardReviewRequest request,
+            org.springframework.security.core.Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated() || getCurrentUserId(authentication) == null) {
+            return ResponseEntity.status(401).body(Map.of("error", "Vui lòng đăng nhập để lưu tiến độ ôn tập."));
+        }
         if (request == null || request.getFlashcardId() == null) {
             return ResponseEntity.badRequest().body(Map.of("error", "Thiếu flashcardId"));
         }
@@ -397,6 +419,10 @@ public class FlashcardController {
             RedirectAttributes redirectAttributes
     ) {
         Long creatorId = getCurrentUserId(authentication);
+        if (creatorId == null) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Vui lòng đăng nhập để chỉnh sửa gói flashcard.");
+            return "redirect:/auth/login?continue=/flashcards";
+        }
 
         List<FlashcardRequest> cardsList = new ArrayList<>();
         if (cardsPayload != null && !cardsPayload.isBlank()) {
@@ -446,6 +472,10 @@ public class FlashcardController {
             RedirectAttributes redirectAttributes
     ) {
         Long creatorId = getCurrentUserId(authentication);
+        if (creatorId == null) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Vui lòng đăng nhập để xóa gói flashcard.");
+            return "redirect:/auth/login?continue=/flashcards";
+        }
         int deleted = flashcardService.deleteDeck(deckName, creatorId);
         redirectAttributes.addFlashAttribute("successMessage",
                 "Đã xóa gói flashcard \"" + deckName + "\" (" + deleted + " thẻ) thành công!");
@@ -453,7 +483,7 @@ public class FlashcardController {
     }
 
     private Long getCurrentUserId(org.springframework.security.core.Authentication authentication) {
-        return CurrentUserSession.resolveAuthenticatedUserId(authentication);
+        return CurrentUserSession.resolveUserId(null, authentication, null, userRepository);
     }
 }
 

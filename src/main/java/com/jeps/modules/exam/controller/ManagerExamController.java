@@ -2,6 +2,7 @@ package com.jeps.modules.exam.controller;
 
 import com.jeps.common.constants.JlptLevelEnum;
 import com.jeps.common.constants.SkillTypeEnum;
+import com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphrasePreview;
 import com.jeps.modules.exam.dto.ExamQuestionForm;
 import com.jeps.modules.exam.dto.GeneratePreview;
 import com.jeps.modules.exam.dto.ManagerExamForm;
@@ -133,6 +134,7 @@ public class ManagerExamController {
             model.addAttribute("exam", exam);
             model.addAttribute("examQuestions", managerExamService.getExamQuestions(examId));
             model.addAttribute("availableQuestions", managerExamService.findAvailableQuestions(examId, exam.getJlptLevel(), skillType, page));
+            model.addAttribute("aiSourceQuestions", managerExamService.findAiSourceQuestions(exam.getJlptLevel(), skillType));
             model.addAttribute("pageUrl", PageLinks.of("/manager/exams/" + examId + "/questions",
                     "skillType", skillType));
             model.addAttribute("addForm", new ExamQuestionForm());
@@ -216,6 +218,45 @@ public class ManagerExamController {
             session.removeAttribute("generatePreview_" + examId);
             redirectAttributes.addFlashAttribute("examSuccess",
                     "Đã xác nhận và gắn " + count + " câu hỏi vào đề thi. Hãy xem lại trước khi đăng đề.");
+        } catch (IllegalArgumentException | DataAccessException exception) {
+            redirectAttributes.addFlashAttribute("examError", UserMessages.of(exception));
+        }
+        return "redirect:/manager/exams/" + examId + "/questions";
+    }
+
+    @PostMapping("/{examId}/questions/ai-paraphrase")
+    public String previewAiParaphrase(@PathVariable long examId,
+                                      @RequestParam long sourceQuestionId,
+                                      @RequestParam(defaultValue = "2") int numVariants,
+                                      HttpSession session, Model model, RedirectAttributes redirectAttributes) {
+        try {
+            AiParaphrasePreview preview = managerExamService.previewAiParaphrase(examId, sourceQuestionId, numVariants);
+            session.setAttribute("aiParaphrasePreview_" + examId, preview);
+            var exam = managerExamService.findById(examId);
+            model.addAttribute("exam", exam);
+            model.addAttribute("preview", preview);
+            model.addAttribute("sectionLabels", JlptExamStructure.SECTION_LABELS);
+            return "pages/manager/exam/ai-paraphrase-preview";
+        } catch (IllegalArgumentException | DataAccessException exception) {
+            redirectAttributes.addFlashAttribute("examError", UserMessages.of(exception));
+            return "redirect:/manager/exams/" + examId + "/questions";
+        }
+    }
+
+    @PostMapping("/{examId}/questions/ai-paraphrase/confirm")
+    public String confirmAiParaphrase(@PathVariable long examId,
+                                      @RequestParam(value = "selectedIndices", required = false) java.util.List<Integer> selectedIndices,
+                                      HttpSession session, RedirectAttributes redirectAttributes) {
+        try {
+            AiParaphrasePreview preview = (AiParaphrasePreview) session.getAttribute("aiParaphrasePreview_" + examId);
+            if (preview == null) {
+                redirectAttributes.addFlashAttribute("examError", "Phiên xem trước AI Paraphrase đã hết hạn. Hãy thử lại.");
+                return "redirect:/manager/exams/" + examId + "/questions";
+            }
+            int count = managerExamService.confirmAiParaphrase(examId, preview, selectedIndices);
+            session.removeAttribute("aiParaphrasePreview_" + examId);
+            redirectAttributes.addFlashAttribute("examSuccess",
+                    "Đã lưu " + count + " câu hỏi mới từ AI Paraphrase (đã kiểm định ngữ nghĩa AI) vào đề thi.");
         } catch (IllegalArgumentException | DataAccessException exception) {
             redirectAttributes.addFlashAttribute("examError", UserMessages.of(exception));
         }

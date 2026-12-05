@@ -38,6 +38,12 @@ public class ExamController {
     private final com.jeps.modules.course.service.CourseRecommendationService courseRecommendationService;
     private final ExamRepository examRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.exam.service.AiQuestionGeneratorClient aiQuestionGeneratorClient;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.question.repository.QuestionRepository questionRepository;
+
     private boolean isAuthenticated(HttpSession session, Principal principal) {
         return principal != null || (session != null && currentUserSession.isAuthenticated(session));
     }
@@ -340,11 +346,11 @@ public class ExamController {
             HttpSession session,
             Principal principal) {
         if (!isAuthenticated(session, principal)) {
-            return "redirect:/auth/register?continue=/exams/result/" + id;
+            return "redirect:/auth/login?continue=/exams/result/" + id;
         }
 
         Long userId = getAuthenticatedUserId(session, principal);
-        ExamResultResponse result = (ExamResultResponse) session.getAttribute("EXAM_RESULT_" + id);
+        ExamResultResponse result = (session != null) ? (ExamResultResponse) session.getAttribute("EXAM_RESULT_" + id) : null;
         if (result == null) {
             if (resultId != null && userId != null) {
                 result = examService.getHistoricalResult(resultId, userId);
@@ -488,7 +494,7 @@ public class ExamController {
                             u.setTargetJlptLevel(finalTarget);
                             modified = true;
                         }
-                        if (finalAssigned != null && (u.getCurrentJlptLevel() == null || u.getCurrentJlptLevel().isBlank() || "UNKNOWN".equalsIgnoreCase(u.getCurrentJlptLevel()))) {
+                        if (finalAssigned != null && !finalAssigned.isBlank() && !finalAssigned.equals(u.getCurrentJlptLevel())) {
                             u.setCurrentJlptLevel(finalAssigned);
                             modified = true;
                         }
@@ -571,5 +577,63 @@ public class ExamController {
     @GetMapping("/admin/exams")
     public String adminExamList() {
         return "pages/admin/exam/list";
+    }
+
+    @PostMapping("/exams/ai-explain")
+    @ResponseBody
+    public Map<String, Object> explainQuestionWithAi(@RequestBody Map<String, Object> req,
+                                                     HttpSession session,
+                                                     Principal principal) {
+        if (!isAuthenticated(session, principal)) {
+            return Map.of("ok", false, "message", "Vui lòng đăng nhập để sử dụng AI giải thích.");
+        }
+        if (aiQuestionGeneratorClient == null) {
+            return Map.of("ok", false, "message", "Dịch vụ AI chưa được cấu hình.");
+        }
+
+        String content = req.get("content") != null ? String.valueOf(req.get("content")) : "";
+        String correctAnswer = req.get("correctAnswer") != null ? String.valueOf(req.get("correctAnswer")) : "";
+        String userAnswer = req.get("userAnswer") != null ? String.valueOf(req.get("userAnswer")) : null;
+        String jlptLevel = req.get("jlptLevel") != null ? String.valueOf(req.get("jlptLevel")) : "N5";
+        String skillType = req.get("skillType") != null ? String.valueOf(req.get("skillType")) : "VOCABULARY";
+        @SuppressWarnings("unchecked")
+        List<String> options = req.get("options") instanceof List<?> rawList
+                ? rawList.stream().map(String::valueOf).toList()
+                : List.of();
+
+        var result = aiQuestionGeneratorClient.explainAnswer(
+                content, options, correctAnswer, userAnswer, jlptLevel, skillType);
+
+        if (!result.aiReachable() || result.explanation() == null || result.explanation().isBlank()) {
+            return Map.of(
+                    "ok", false,
+                    "message", result.errorMessage() != null ? result.errorMessage() : "AI chưa tạo được lời giải."
+            );
+        }
+
+        // Cache lại vào questions.explanation nếu câu hỏi chưa có lời giải hoặc lời giải cũ chưa phải tiếng Việt
+        Object qIdObj = req.get("questionId");
+        if (qIdObj != null && questionRepository != null) {
+            try {
+                Long qId = Long.valueOf(String.valueOf(qIdObj));
+                questionRepository.findById(qId).ifPresent(q -> {
+                    String existing = q.getExplanation();
+                    if (existing == null || existing.isBlank() || !isLikelyVietnamese(existing)) {
+                        q.setExplanation(result.explanation());
+                        questionRepository.save(q);
+                    }
+                });
+            } catch (Exception ignored) {
+            }
+        }
+
+        return Map.of("ok", true, "explanation", result.explanation());
+    }
+
+    private boolean isLikelyVietnamese(String text) {
+        if (text == null || text.isBlank()) {
+            return false;
+        }
+        return text.matches(".*[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ].*");
     }
 }

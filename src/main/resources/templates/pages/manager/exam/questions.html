@@ -104,6 +104,46 @@
         </form>
     </div>
 
+    <!-- Sinh biến thể câu hỏi bằng AI -->
+    <div class="kotoba-card p-4 mb-4" th:if="${exam.status == 'DRAFT'}">
+        <h5 class="fw-bold mb-2" style="color:var(--navy-dark);">
+            <i class="bi bi-cpu me-1 text-primary"></i>Sinh biến thể câu hỏi bằng AI (Gemini API &amp; Semantic)
+        </h5>
+        <p class="small text-muted mb-3">
+            Chọn 1 câu trắc nghiệm gốc trong ngân hàng để AI viết lại thành nhiều biến thể mới và kiểm định độ tương đồng ngữ nghĩa trước khi lưu vào đề.
+        </p>
+        <div th:if="${#lists.isEmpty(aiSourceQuestions)}" class="alert alert-warning small mb-0">
+            <i class="bi bi-info-circle me-1"></i>Chưa có câu hỏi trắc nghiệm độc lập (<code>MULTI_CHOICE</code>) trạng thái <code>ACTIVE</code> cho cấp <strong th:text="${exam.jlptLevel}"></strong> trong ngân hàng để làm câu gốc.
+        </div>
+        <form th:if="${!#lists.isEmpty(aiSourceQuestions)}" class="row g-2 align-items-end" method="post"
+              th:action="@{/manager/exams/{id}/questions/ai-paraphrase(id=${exam.examId})}">
+            <div class="col-md-7">
+                <label class="form-label small fw-semibold" for="aiSourceQuestionId">Câu hỏi gốc (MULTI_CHOICE)</label>
+                <select class="form-select" id="aiSourceQuestionId" name="sourceQuestionId" required>
+                    <option th:each="q : ${aiSourceQuestions}"
+                            th:value="${q.id}"
+                            th:text="'#' + ${q.id} + ' [' + (${q.skillType} ?: 'GENERAL') + '] ' + ${#strings.abbreviate(q.content, 90)}">
+                    </option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold" for="aiNumVariants">Số biến thể</label>
+                <select class="form-select" id="aiNumVariants" name="numVariants">
+                    <option value="1">1 câu</option>
+                    <option value="2" selected>2 câu</option>
+                    <option value="3">3 câu</option>
+                    <option value="4">4 câu</option>
+                    <option value="5">5 câu</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <button class="btn btn-outline-primary w-100" type="submit">
+                    <i class="bi bi-stars me-1"></i>AI Paraphrase
+                </button>
+            </div>
+        </form>
+    </div>
+
     <!-- Import câu hỏi và audio -->
     <div class="kotoba-card p-4 mb-4">
         <h5 class="fw-bold mb-3" style="color:var(--navy-dark);">Import đề thi</h5>

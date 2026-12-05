@@ -1,0 +1,81 @@
+<div th:replace="~{layouts/manager-layout :: html(pageTitle='AI Paraphrase Preview - Manager', activeMenu='manager-exams', content=~{::#mainContent})}">
+<div id="mainContent">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1" style="color:var(--navy-dark);">Xem trước câu hỏi AI Paraphrase</h2>
+            <p class="mb-0 text-muted">
+                <span th:text="${exam.examTitle}"></span>
+                <span class="badge bg-info ms-2" th:text="${preview.jlptLevel()}"></span>
+                <span class="badge bg-secondary ms-1" th:text="${sectionLabels.get(preview.targetSection())}"></span>
+            </p>
+        </div>
+        <a class="btn btn-outline-secondary" th:href="@{/manager/exams/{id}/questions(id=${exam.examId})}">Quay lại</a>
+    </div>
+
+    <div class="kotoba-card p-4 mb-4">
+        <div class="small text-muted fw-semibold mb-1">CÂU HỎI GỐC (#<span th:text="${preview.sourceQuestionId()}"></span>)</div>
+        <div class="fw-semibold" th:text="${preview.sourceContent()}"></div>
+    </div>
+
+    <form method="post" th:action="@{/manager/exams/{id}/questions/ai-paraphrase/confirm(id=${exam.examId})}">
+        <div class="kotoba-card overflow-hidden mb-4">
+            <div class="px-4 py-3 border-bottom d-flex justify-content-between align-items-center">
+                <span class="fw-bold text-success">
+                    <i class="bi bi-check-circle me-1"></i>Biến thể đạt kiểm định ngữ nghĩa AI (ngưỡng 0.72 – 0.98)
+                </span>
+                <span class="badge bg-success-subtle text-success"
+                      th:text="${#lists.size(preview.acceptedVariants())} + ' câu đạt'"></span>
+            </div>
+            <div class="p-4" th:if="${#lists.isEmpty(preview.acceptedVariants())}">
+                <p class="text-muted mb-0">Chưa có biến thể nào đạt ngưỡng kiểm định ngữ nghĩa AI. Bạn hãy quay lại và thử bấm AI Paraphrase lại.</p>
+            </div>
+            <div class="list-group list-group-flush" th:if="${!#lists.isEmpty(preview.acceptedVariants())}">
+                <label class="list-group-item p-4" th:each="v, stat : ${preview.acceptedVariants()}">
+                    <div class="d-flex align-items-start gap-3">
+                        <input class="form-check-input mt-1" type="checkbox" name="selectedIndices"
+                               th:value="${stat.index}" checked>
+                        <div class="flex-grow-1">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="fw-bold" th:text="'Biến thể #' + (${stat.index} + 1)"></span>
+                                <span class="badge bg-primary-subtle text-primary"
+                                      th:text="'Độ tương đồng ngữ nghĩa: ' + ${v.semanticSimilarity()}"></span>
+                            </div>
+                            <p class="mb-2 fw-semibold" th:text="${v.content()}"></p>
+                            <ul class="small mb-2">
+                                <li th:each="opt : ${v.options()}"
+                                    th:classappend="${opt == v.correctAnswer()} ? 'fw-bold text-success' : ''"
+                                    th:text="${opt} + (${opt == v.correctAnswer()} ? ' (Đáp án đúng)' : '')"></li>
+                            </ul>
+                            <div class="small text-muted" th:if="${v.explanation()}" th:text="'Giải thích: ' + ${v.explanation()}"></div>
+                        </div>
+                    </div>
+                </label>
+            </div>
+        </div>
+
+        <div class="kotoba-card overflow-hidden mb-4" th:if="${!#lists.isEmpty(preview.rejectedVariants())}">
+            <div class="px-4 py-3 border-bottom">
+                <span class="fw-bold text-danger">
+                    <i class="bi bi-x-circle me-1"></i>Biến thể bị AI loại bỏ
+                </span>
+            </div>
+            <div class="list-group list-group-flush">
+                <div class="list-group-item p-3 bg-light" th:each="r : ${preview.rejectedVariants()}">
+                    <div class="d-flex justify-content-between">
+                        <span class="fw-semibold" th:text="${r.content()}"></span>
+                        <span class="badge bg-danger-subtle text-danger" th:text="${r.rejectReason()}"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <a class="btn btn-outline-secondary" th:href="@{/manager/exams/{id}/questions(id=${exam.examId})}">Huỷ bỏ</a>
+            <button class="btn btn-primary btn-lg" type="submit"
+                    th:disabled="${#lists.isEmpty(preview.acceptedVariants())}">
+                <i class="bi bi-check-lg me-1"></i>Lưu các câu đã chọn vào đề
+            </button>
+        </div>
+    </form>
+</div>
+</div>
