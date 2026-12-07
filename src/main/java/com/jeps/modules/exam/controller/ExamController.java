@@ -45,6 +45,9 @@ public class ExamController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.jeps.modules.question.repository.QuestionRepository questionRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.course.repository.LessonRepository lessonRepository;
+
     private boolean isAuthenticated(HttpSession session, Principal principal) {
         return principal != null || (session != null && currentUserSession.isAuthenticated(session));
     }
@@ -386,10 +389,17 @@ public class ExamController {
         boolean isPlacement = result != null && ("PLACEMENT_TEST".equalsIgnoreCase(result.getExamType())
                 || (result.getExamTitle() != null && result.getExamTitle().toLowerCase().contains("đầu vào"))
                 || (result.getExamTitle() != null && result.getExamTitle().toLowerCase().contains("placement")));
+        boolean isMilestoneExam = !isPlacement && isCourseMilestoneExam(result);
 
         model.addAttribute("activeMenu", isPlacement ? "placement" : "exams");
+        model.addAttribute("isMilestoneExam", isMilestoneExam);
 
-        if (isPlacement) {
+        if (isMilestoneExam) {
+            if (result != null) {
+                result.setRecommendation(null);
+            }
+            populateNextLessonForMilestone(id, session, model);
+        } else if (isPlacement) {
             String targetLevel = (session != null) ? (String) session.getAttribute("placement_target_level") : null;
             String hasStudied = (session != null) ? (String) session.getAttribute("placement_has_studied") : null;
             String assignedLevel = (session != null) ? (String) session.getAttribute("placement_assigned_level") : null;
@@ -591,10 +601,71 @@ public class ExamController {
         ExamResultResponse result = examService.getHistoricalResult(resultId, userId);
         sanitizeExamResult(result);
 
+        boolean isMilestoneExam = isCourseMilestoneExam(result);
+        if (isMilestoneExam && result != null) {
+            result.setRecommendation(null);
+            populateNextLessonForMilestone(result.getExamId(), session, model);
+        }
         model.addAttribute("result", result);
+        model.addAttribute("isMilestoneExam", isMilestoneExam);
         model.addAttribute("isHistoricalView", true);
         model.addAttribute("activeMenu", "history");
         return "pages/exam/result";
+    }
+
+    private boolean isCourseMilestoneExam(ExamResultResponse result) {
+        if (result == null || result.getExamType() == null) {
+            return false;
+        }
+        String t = result.getExamType().trim().toUpperCase();
+        return "MIDTERM".equals(t) || "FINAL".equals(t) || "MILESTONE".equals(t);
+    }
+
+    private void populateNextLessonForMilestone(Long examId, HttpSession session, Model model) {
+        Long courseId = null;
+        Long activeLessonId = null;
+        if (session != null) {
+            Object cid = session.getAttribute("ACTIVE_MILESTONE_COURSE_ID");
+            if (cid != null) {
+                try { courseId = Long.valueOf(String.valueOf(cid)); } catch (NumberFormatException ignored) {}
+            }
+            Object lid = session.getAttribute("ACTIVE_MILESTONE_LESSON_ID");
+            if (lid != null) {
+                try { activeLessonId = Long.valueOf(String.valueOf(lid)); } catch (NumberFormatException ignored) {}
+            }
+        }
+        if (courseId == null && examId != null && examRepository != null) {
+            courseId = examRepository.findById(examId)
+                    .map(com.jeps.modules.exam.entity.Exam::getCourseId)
+                    .orElse(null);
+        }
+
+        String nextUrl = "/learning/courses";
+        String nextLabel = "Tiếp tục bài học tiếp theo";
+        if (courseId != null) {
+            nextUrl = "/learning/courses/" + courseId + "/lessons";
+            if (lessonRepository != null) {
+                var lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
+                if (lessons != null && !lessons.isEmpty()) {
+                    int currentIdx = -1;
+                    if (activeLessonId != null) {
+                        for (int i = 0; i < lessons.size(); i++) {
+                            if (activeLessonId.equals(lessons.get(i).getId())) {
+                                currentIdx = i;
+                                break;
+                            }
+                        }
+                    }
+                    if (currentIdx >= 0 && currentIdx + 1 < lessons.size()) {
+                        nextUrl = "/learning/lessons/" + lessons.get(currentIdx + 1).getId();
+                    } else if (currentIdx == lessons.size() - 1) {
+                        nextLabel = "Quay lại danh sách bài học";
+                    }
+                }
+            }
+        }
+        model.addAttribute("nextLessonUrl", nextUrl);
+        model.addAttribute("nextLessonLabel", nextLabel);
     }
 
     @GetMapping("/admin/exams")

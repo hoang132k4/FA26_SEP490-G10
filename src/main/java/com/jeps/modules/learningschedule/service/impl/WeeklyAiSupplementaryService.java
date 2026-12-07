@@ -79,6 +79,9 @@ public class WeeklyAiSupplementaryService {
 
         for (LearningSchedule lp : activePaths) {
             try {
+                if (lp.getAiPlanWeekEnd() != null && lp.getAiPlanWeekEnd().isAfter(LocalDate.now())) {
+                    continue;
+                }
                 Optional<User> userOpt = userRepository.findById(lp.getUserId());
                 if (userOpt.isEmpty()) {
                     continue;

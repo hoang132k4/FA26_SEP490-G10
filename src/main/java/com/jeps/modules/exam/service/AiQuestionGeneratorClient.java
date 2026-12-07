@@ -49,7 +49,7 @@ public class AiQuestionGeneratorClient {
     }
 
     public AiQuestionGeneratorClient(String ignoredBaseUrl, int readTimeoutMs) {
-        this.aiEngine = new JavaAiEngineService("", "gemini-3.5-flash-lite", readTimeoutMs);
+        this.aiEngine = new JavaAiEngineService("", "gemini-3.5-flash-lite", readTimeoutMs, false);
     }
 
     @Autowired

@@ -872,11 +872,22 @@ public class ExamServiceImpl implements ExamService {
                 result.setDetailsAvailable(true); // Active in current session
 
                 if (activeAttempt != null && attemptRepository != null) {
+                    int safeMaxScore = result.getTotalPossibleScore() != null ? Math.max(0, result.getTotalPossibleScore()) : 100;
+                    int safeScore = result.getScore() != null ? Math.max(0, Math.min(result.getScore(), safeMaxScore)) : 0;
                     activeAttempt.setStatus("SUBMITTED");
                     activeAttempt.setSubmittedAt(java.time.OffsetDateTime.now());
-                    activeAttempt.setScore(result.getScore());
-                    activeAttempt.setMaxScore(result.getTotalPossibleScore());
-                    activeAttempt.setPassed(isPassed);
+                    activeAttempt.setScore(safeScore);
+                    activeAttempt.setMaxScore(safeMaxScore);
+                    activeAttempt.setPassed(Boolean.valueOf(isPassed));
+                    if (activeAttempt.getGradingSnapshot() == null || activeAttempt.getGradingSnapshot().isBlank()) {
+                        activeAttempt.setGradingSnapshot(String.format(
+                                "{\"score\":%d,\"maxScore\":%d,\"passed\":%s,\"correctCount\":%d,\"totalQuestions\":%d}",
+                                safeScore,
+                                safeMaxScore,
+                                isPassed,
+                                result.getCorrectCount(),
+                                result.getTotalQuestions()));
+                    }
                     attemptRepository.save(activeAttempt);
                 }
 

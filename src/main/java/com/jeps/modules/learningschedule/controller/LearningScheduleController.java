@@ -489,6 +489,7 @@ public class LearningScheduleController {
     @org.springframework.web.bind.annotation.ResponseBody
     public java.util.Map<String, Object> adviseLearningPathWithAi(
             Principal principal,
+            jakarta.servlet.http.HttpSession session,
             @org.springframework.web.bind.annotation.RequestBody(required = false) java.util.Map<String, Object> req) {
         if (principal == null) {
             return java.util.Map.of("ok", false, "message", "Vui lòng đăng nhập để sử dụng cố vấn AI.");
@@ -507,7 +508,15 @@ public class LearningScheduleController {
 
         if (weeklyAiSupplementaryService != null) {
             try {
-                return weeklyAiSupplementaryService.buildAiAdviceForUser(principal.getName(), courseId);
+                java.util.Map<String, Object> advice = new java.util.LinkedHashMap<>(
+                        weeklyAiSupplementaryService.buildAiAdviceForUser(principal.getName(), courseId));
+                if (Boolean.TRUE.equals(advice.get("ok")) && session != null) {
+                    String planToken = java.util.UUID.randomUUID().toString();
+                    advice.put("planToken", planToken);
+                    session.setAttribute("AI_ADV_PLAN_" + principal.getName() + "_" + planToken,
+                            new java.util.LinkedHashMap<>(advice));
+                }
+                return advice;
             } catch (Exception ex) {
                 log.error("Failed to build supplementary plan for user={}, courseId={}", principal.getName(), courseId, ex);
                 return java.util.Map.of("ok", false, "message", "Không thể tạo gói ôn bổ trợ lúc này: " + ex.getMessage());
@@ -979,6 +988,7 @@ public class LearningScheduleController {
     @org.springframework.web.bind.annotation.ResponseBody
     public java.util.Map<String, Object> acceptAiLearningPlan(
             Principal principal,
+            jakarta.servlet.http.HttpSession session,
             @org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> req) {
         if (principal == null) {
             return java.util.Map.of("ok", false, "message", "Vui lòng đăng nhập để lưu gói ôn bổ trợ.");
@@ -990,25 +1000,89 @@ public class LearningScheduleController {
             } catch (NumberFormatException ignored) {
             }
         }
-        Object planObj = req.get("plan");
+
+        Object planObj = null;
+        if (session != null && req.get("planToken") != null && !String.valueOf(req.get("planToken")).isBlank()) {
+            String key = "AI_ADV_PLAN_" + principal.getName() + "_" + String.valueOf(req.get("planToken")).trim();
+            Object cached = session.getAttribute(key);
+            if (cached != null) {
+                planObj = cached;
+                session.removeAttribute(key);
+            }
+        }
+        if (planObj == null) {
+            planObj = req.get("plan");
+        }
         if (planObj == null) {
             return java.util.Map.of("ok", false, "message", "Không có dữ liệu gói ôn bổ trợ để lưu.");
         }
         try {
-            String planJson = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(planObj);
+            String planJson = validateAndSerializeSupplementaryPlan(planObj, courseId);
             String weekEndFormatted = learningScheduleService.saveAcceptedAiPlan(principal.getName(), courseId, planJson);
             var history = learningScheduleService.getRecommendationHistory(principal.getName(), courseId);
-            triggerQuizPrewarm(principal.getName(), courseId);
             java.util.Map<String, Object> body = new java.util.HashMap<>();
             body.put("ok", true);
             body.put("weekEndFormatted", weekEndFormatted);
-            body.put("prewarmingQuiz", true);
             body.put("history", history);
             return body;
+        } catch (IllegalArgumentException ex) {
+            return java.util.Map.of("ok", false, "message", ex.getMessage());
         } catch (Exception ex) {
             log.error("Failed to save accepted AI plan for user={}", principal.getName(), ex);
             return java.util.Map.of("ok", false, "message", "Không thể lưu gói ôn bổ trợ: " + ex.getMessage());
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private String validateAndSerializeSupplementaryPlan(Object planObj, Long courseId) throws Exception {
+        if (!(planObj instanceof java.util.Map<?, ?> rawMap)) {
+            throw new IllegalArgumentException("Định dạng gói ôn bổ trợ không hợp lệ.");
+        }
+        Object summaryObj = rawMap.get("summary");
+        String summary = summaryObj != null ? String.valueOf(summaryObj).trim() : "";
+        if (summary.isBlank() || summary.length() > 2000) {
+            throw new IllegalArgumentException("Tóm tắt gói ôn không hợp lệ.");
+        }
+
+        if (rawMap.get("weeklyPlan") instanceof java.util.List<?> wpList) {
+            if (wpList.size() > 7) {
+                throw new IllegalArgumentException("Kế hoạch tuần vượt quá 7 ngày.");
+            }
+            for (Object item : wpList) {
+                if (item instanceof java.util.Map<?, ?> pm && pm.get("durationMinutes") instanceof Number n) {
+                    int mins = n.intValue();
+                    if (mins < 5 || mins > 120) {
+                        throw new IllegalArgumentException("Thời lượng ôn tập mỗi ngày không hợp lệ (5–120 phút).");
+                    }
+                }
+            }
+        }
+
+        if (rawMap.get("recommendedLessons") instanceof java.util.List<?> recList) {
+            if (recList.size() > 10) {
+                throw new IllegalArgumentException("Số lượng bài học gợi ý vượt quá giới hạn.");
+            }
+            if (courseId != null && lessonRepository != null && !recList.isEmpty()) {
+                java.util.Set<Long> validLessonIds = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId)
+                        .stream()
+                        .map(com.jeps.modules.course.entity.Lesson::getId)
+                        .collect(java.util.stream.Collectors.toSet());
+                for (Object item : recList) {
+                    if (item instanceof java.util.Map<?, ?> lm && lm.get("id") != null) {
+                        Long lid = Long.valueOf(String.valueOf(lm.get("id")));
+                        if (!validLessonIds.contains(lid)) {
+                            throw new IllegalArgumentException("Bài học gợi ý #" + lid + " không thuộc khóa học này.");
+                        }
+                    }
+                }
+            }
+        }
+
+        String planJson = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(rawMap);
+        if (planJson.length() > 32_768) {
+            throw new IllegalArgumentException("Kích thước gói ôn bổ trợ vượt quá giới hạn cho phép.");
+        }
+        return planJson;
     }
 
     /**
@@ -1100,12 +1174,17 @@ public class LearningScheduleController {
         java.util.List<Long> wrongSeedIds = new java.util.ArrayList<>();
         java.util.Map<String, Integer> wrongBySkill = new java.util.LinkedHashMap<>();
 
-        if (userRepository != null && exerciseResultRepository != null) {
+        Long ownerUserId = null;
+        if (userRepository != null) {
+            ownerUserId = userRepository.findByUsername(username)
+                    .or(() -> userRepository.findByEmailIgnoreCase(username))
+                    .map(com.jeps.modules.user.entity.User::getId)
+                    .orElse(null);
+        }
+
+        if (ownerUserId != null && exerciseResultRepository != null) {
             try {
-                Long userId = userRepository.findByUsername(username)
-                        .or(() -> userRepository.findByEmailIgnoreCase(username))
-                        .map(com.jeps.modules.user.entity.User::getId)
-                        .orElse(null);
+                Long userId = ownerUserId;
                 if (userId != null) {
                     var rows = exerciseResultRepository.findWeeklyWrongQuizQuestions(
                             userId, schedule.getCourseId(), java.time.ZonedDateTime.now().minusDays(7));
@@ -1299,7 +1378,7 @@ public class LearningScheduleController {
                                         : null)
                                 .options(com.jeps.common.util.QuestionOptionsCodec.toOptionsJson(optInputs))
                                 .answerKey(com.jeps.common.util.QuestionOptionsCodec.toAnswerKeyJson(java.util.List.of(correctKey)))
-                                .status("ACTIVE")
+                                .status("AI_PRIVATE")
                                 .build();
                         var savedQ = questionRepository.save(newQ);
                         finalQuestionIds.add(savedQ.getId());
@@ -1341,8 +1420,9 @@ public class LearningScheduleController {
         var newExercise = com.jeps.modules.quiz.entity.Exercise.builder()
                 .exerciseTitle("Quiz Ôn Bổ Trợ AI (" + lvl + " · " + skillLabel + ")")
                 .lessonId(null)
+                .ownerUserId(ownerUserId)
                 .passingScore(60)
-                .status("PUBLISHED")
+                .status("AI_PRIVATE")
                 .totalQuestions(finalQuestionIds.size())
                 .build();
         var savedEx = exerciseRepository.save(newExercise);
