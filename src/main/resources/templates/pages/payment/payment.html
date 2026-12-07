@@ -9,7 +9,7 @@
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb mb-1">
                         <li class="breadcrumb-item"><a th:href="@{/learning/dashboard}" class="text-decoration-none" style="color: var(--fuji-blue)">Dashboard</a></li>
-                        <li class="breadcrumb-item"><a th:href="@{/orders}" class="text-decoration-none" style="color: var(--fuji-blue)">Đơn hàng</a></li>
+                        <li class="breadcrumb-item"><a th:href="@{/courses}" class="text-decoration-none" style="color: var(--fuji-blue)">Khóa học</a></li>
                         <li class="breadcrumb-item active" aria-current="page">Thanh toán</li>
                     </ol>
                 </nav>
@@ -28,11 +28,12 @@
                              class="alert alert-info mb-4"
                              th:data-status-url="@{/api/payments/{paymentId}/status(paymentId=${payment.id})}"
                              th:data-invoice-url="@{/invoice/{paymentId}(paymentId=${payment.id})}"
+                             th:data-cancel-url="@{/api/payments/{paymentId}/cancel(paymentId=${payment.id})}"
                              th:data-initial-status="${payment.status}"
                              th:data-polling-deadline="${paymentPollingDeadlineEpochMillis}">
                             <strong id="payment-status-text"
-                                     th:text="${payment.status == 'PAID' ? 'Thanh toán thành công. Đăng ký khóa học thành công, quyền học đã được kích hoạt.' : (payment.status == 'PENDING' ? 'Đang chờ xác nhận thanh toán.' : (payment.status == 'SUPERSEDED' ? 'Đơn thanh toán này đã được thay thế.' : (payment.status == 'RECONCILIATION_REQUIRED' ? 'Đã nhận giao dịch; JEPS đang đối soát với khoản thanh toán đã xác nhận trước đó.' : payment.status)))}">
-                                Đang chờ xác nhận thanh toán.
+                                      th:text="${payment.status}">
+                                 PENDING
                             </strong>
                             <span id="payment-status-detail" class="d-block small mt-1"></span>
                         </div>
@@ -43,6 +44,18 @@
                             <div class="text-muted small">Tổng tiền</div>
                             <div class="fw-bold fs-3" style="color: var(--navy-dark)" th:text="${#numbers.formatDecimal(payment.amount, 0, 'COMMA', 0, 'POINT') + ' VND'}">0 VND</div>
                         </div>
+                        <div th:if="${payment.coinAmountUsed != null and payment.coinAmountUsed > 0}"
+                             class="alert alert-info small">
+                            Đã áp dụng <strong th:text="${payment.coinAmountUsed}">0</strong> Coin
+                            (giảm <strong th:text="${#numbers.formatDecimal(payment.discountAmount, 0, 'COMMA', 0, 'POINT') + ' VND'}">0 VND</strong>).
+                            <span th:if="${payment.status == 'PENDING'}">
+                                Coin đang được giữ, chưa bị trừ khỏi số dư cuối cùng. Nếu hủy thanh toán, Coin sẽ được hoàn lại vào ví.
+                            </span>
+                            <span th:if="${payment.status == 'PAID'}">
+                                Coin chỉ được trừ sau khi thanh toán được xác nhận.
+                            </span>
+                        </div>
+                        <div id="coin-cancel-notice" class="alert alert-success small d-none" role="status" aria-live="polite"></div>
                         <div class="mb-3">
                             <div class="text-muted small">Nội dung chuyển khoản</div>
                             <div class="fw-semibold" th:text="${payment.transferContent}">JLPP...</div>
@@ -84,20 +97,29 @@
                         </div>
 
                         <div class="d-flex gap-2 flex-wrap">
-                            <a id="payment-course-link"
-                               th:href="@{/learning/courses/{courseId}/lessons(courseId=${payment.courseId})}"
-                               th:classappend="${payment.status == 'PAID' ? '' : ' d-none'}"
-                               class="btn btn-success rounded-pill px-4">
-                                Vào học ngay
-                            </a>
-                            <a id="payment-invoice-link"
-                               th:href="@{/invoice/{paymentId}(paymentId=${payment.id})}"
-                               th:classappend="${payment.status == 'PAID' ? '' : ' d-none'}"
+                            <form id="cancel-payment-form"
+                                  th:if="${payment.status == 'PENDING' or (payment.status == 'CANCELLED' and payment.coinReservationStatus == 'RESERVED' and payment.coinAmountUsed > 0)}"
+                                  th:attr="data-release-retry=${payment.status == 'CANCELLED'}"
+                                  th:action="@{/api/payments/{paymentId}/cancel(paymentId=${payment.id})}"
+                                  method="post" class="m-0">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                                <button id="cancel-payment-button" type="submit"
+                                        class="btn btn-outline-danger rounded-pill px-4">
+                                    <i class="bi bi-x-circle me-1"></i>
+                                    <span th:text="${payment.status == 'CANCELLED' ? 'Hoàn Coin về ví' : 'Hủy thanh toán'}">
+                                        Hủy thanh toán
+                                    </span>
+                                </button>
+                            </form>
+                            <a id="payment-retry-link"
+                               th:href="@{/checkout/{courseId}(courseId=${payment.courseId}, registrationId=${payment.registrationId})}"
+                               th:classappend="${payment.status == 'CANCELLED' or payment.status == 'EXPIRED' or payment.status == 'FAILED' or payment.status == 'SUPERSEDED' ? '' : ' d-none'}"
                                class="btn btn-primary rounded-pill px-4">
-                                Xem hóa đơn
+                                Thanh toán lại
                             </a>
-                            <a th:href="@{/orders}" class="btn btn-outline-secondary rounded-pill px-4">
-                                Quay lại đơn hàng
+                            <a id="payment-catalog-link" th:href="@{/courses}"
+                               class="btn btn-outline-secondary rounded-pill px-4">
+                                Quay lại mua khóa học
                             </a>
                         </div>
                     </div>
@@ -111,11 +133,15 @@
 
                             const statusText = document.getElementById("payment-status-text");
                             const statusDetail = document.getElementById("payment-status-detail");
-                            const courseLink = document.getElementById("payment-course-link");
-                            const invoiceLink = document.getElementById("payment-invoice-link");
+                            const retryLink = document.getElementById("payment-retry-link");
+                            const catalogLink = document.getElementById("payment-catalog-link");
+                            const cancelForm = document.getElementById("cancel-payment-form");
+                            const cancelButton = document.getElementById("cancel-payment-button");
+                            const coinCancelNotice = document.getElementById("coin-cancel-notice");
                             const terminalStatuses = new Set([
                                 "PAID", "FAILED", "CANCELLED", "SUPERSEDED", "RECONCILIATION_REQUIRED"
                             ]);
+                            const retryableStatuses = new Set(["CANCELLED", "EXPIRED", "FAILED", "SUPERSEDED"]);
                             const configuredPollingDeadline = Number(panel.dataset.pollingDeadline);
                             const pollingDeadline = Number.isFinite(configuredPollingDeadline)
                                 && configuredPollingDeadline > 0
@@ -133,7 +159,10 @@
                             let failures = 0;
                             let timer = null;
                             let activeRequest = null;
-                            let stopped = terminalStatuses.has(panel.dataset.initialStatus);
+                            let stopped = terminalStatuses.has(
+                                String(panel.dataset.initialStatus || "").toUpperCase()
+                            );
+                            let navigatingToInvoice = false;
 
                             function stopPolling() {
                                 stopped = true;
@@ -145,14 +174,32 @@
                                 }
                             }
 
+                            function navigateToInvoice() {
+                                if (navigatingToInvoice) {
+                                    return;
+                                }
+                                navigatingToInvoice = true;
+                                stopPolling();
+                                window.location.replace(panel.dataset.invoiceUrl);
+                            }
+
                             function showStatus(status) {
                                 statusText.textContent = statusMessages[status] || "Trạng thái thanh toán: " + status;
                                 panel.classList.remove("alert-info", "alert-success", "alert-warning", "alert-danger");
                                 panel.classList.add(status === "PAID" ? "alert-success"
                                     : status === "PENDING" ? "alert-info" : "alert-warning");
-                                if (status === "PAID") {
-                                    invoiceLink.classList.remove("d-none");
-                                    courseLink.classList.remove("d-none");
+                                if (cancelForm) {
+                                    const canRetryCoinRelease = status === "CANCELLED"
+                                        && cancelForm.dataset.releaseRetry === "true";
+                                    cancelForm.classList.toggle(
+                                        "d-none", status !== "PENDING" && !canRetryCoinRelease
+                                    );
+                                }
+                                if (retryLink) {
+                                    retryLink.classList.toggle("d-none", !retryableStatuses.has(status));
+                                }
+                                if (catalogLink) {
+                                    catalogLink.classList.toggle("d-none", status === "PAID");
                                 }
                             }
 
@@ -194,6 +241,10 @@
                                     showStatus(status);
                                     panel.dataset.latestStatus = status;
                                     statusDetail.textContent = "";
+                                    if (status === "PAID") {
+                                        navigateToInvoice();
+                                        return;
+                                    }
                                     if (terminalStatuses.has(status)) {
                                         stopPolling();
                                         return;
@@ -221,7 +272,85 @@
                                 }
                             }
 
+                            if (cancelForm) {
+                                cancelForm.addEventListener("submit", async (event) => {
+                                    event.preventDefault();
+                                    const retryingCoinRelease = cancelForm.dataset.releaseRetry === "true";
+                                    if (!window.confirm(
+                                        retryingCoinRelease
+                                            ? "Coin của đơn này vẫn đang được giữ. Hoàn Coin về ví?"
+                                            : "Hủy đơn thanh toán này? Chỉ hủy nếu bạn chưa chuyển tiền. " +
+                                                "Nếu đã chuyển khoản, giao dịch có thể cần được đối soát thủ công."
+                                    )) {
+                                        return;
+                                    }
+
+                                    cancelButton.disabled = true;
+                                    statusDetail.textContent = "Đang hủy thanh toán...";
+                                    try {
+                                        const response = await fetch(panel.dataset.cancelUrl, {
+                                            method: "POST",
+                                            headers: {
+                                                "Accept": "application/json",
+                                                "X-CSRF-TOKEN": cancelForm.querySelector('input[name="_csrf"]').value
+                                            },
+                                            credentials: "same-origin",
+                                            cache: "no-store"
+                                        });
+                                        const contentType = response.headers.get("content-type") || "";
+                                        if (!contentType.includes("application/json")) {
+                                            throw new Error(response.status === 401 || response.status === 403
+                                                ? "Phiên làm việc đã hết hạn hoặc không được phép. Vui lòng đăng nhập lại."
+                                                : "Không nhận được phản hồi hợp lệ từ máy chủ.");
+                                        }
+                                        const data = await response.json();
+                                        if (!response.ok) {
+                                            throw new Error(data.error || "Không thể hủy thanh toán.");
+                                        }
+                                        const payment = data.payment;
+                                        const status = String(payment && payment.status || "").toUpperCase();
+                                        if (!status) {
+                                            throw new Error("Phản hồi hủy thanh toán không hợp lệ.");
+                                        }
+
+                                        panel.dataset.latestStatus = status;
+                                        showStatus(status);
+                                        if (terminalStatuses.has(status)) {
+                                            stopPolling();
+                                        }
+                                        if (status === "CANCELLED") {
+                                            statusDetail.textContent =
+                                                "Đơn đăng ký khóa học vẫn được giữ; bạn có thể thanh toán lại khi sẵn sàng.";
+                                            const coinAmount = Number(payment.coinAmountUsed || 0);
+                                            if (coinAmount > 0 && payment.coinReservationStatus === "RELEASED") {
+                                                coinCancelNotice.textContent =
+                                                    coinAmount + " Coin đã được hoàn lại vào số dư khả dụng trong ví của bạn.";
+                                                coinCancelNotice.classList.remove("d-none");
+                                                cancelForm.dataset.releaseRetry = "false";
+                                                cancelForm.classList.add("d-none");
+                                            }
+                                        } else if (status === "PAID") {
+                                            statusDetail.textContent =
+                                                "Thanh toán đã được xác nhận trước khi yêu cầu hủy được xử lý.";
+                                        } else {
+                                            statusDetail.textContent =
+                                                "Đơn hiện không còn ở trạng thái chờ thanh toán nên không thể hủy.";
+                                        }
+                                    } catch (error) {
+                                        statusDetail.textContent = error.message || "Không thể hủy thanh toán.";
+                                    } finally {
+                                        cancelButton.disabled = false;
+                                    }
+                                });
+                            }
+
                             window.addEventListener("pagehide", stopPolling, { once: true });
+                            const initialStatus = String(panel.dataset.initialStatus || "PENDING").toUpperCase();
+                            showStatus(initialStatus);
+                            if (initialStatus === "PAID") {
+                                navigateToInvoice();
+                                return;
+                            }
                             if (!stopped) {
                                 pollStatus();
                             }

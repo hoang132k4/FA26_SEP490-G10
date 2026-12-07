@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Slf4j
 @Service
@@ -37,6 +38,9 @@ public class QuizServiceImpl implements QuizService {
     private final ExerciseResultDetailRepository exerciseResultDetailRepository;
     private final LessonRepository lessonRepository;
     private final QuestionBankRepository questionBankRepository;
+
+    @Autowired(required = false)
+    private com.jeps.modules.coin.service.CoinService coinService;
 
     @Override
     @Transactional
@@ -215,6 +219,16 @@ public class QuizServiceImpl implements QuizService {
             detailsToSave.add(detail);
         }
         exerciseResultDetailRepository.saveAll(detailsToSave);
+
+        if (coinService != null) {
+            try {
+                coinService.processVerifiedRewardByActivity(
+                        userId, "QUIZ", "QUIZ_RESULT",
+                        String.valueOf(savedResult.getExerciseResultId()), percentage);
+            } catch (Exception ex) {
+                log.warn("Could not process quiz Coin reward: {}", ex.getMessage());
+            }
+        }
 
         Lesson lesson = exercise.getLessonId() != null ? lessonRepository.findById(exercise.getLessonId()).orElse(null) : null;
 

@@ -49,6 +49,9 @@ public class ExamServiceImpl implements ExamService {
     @Autowired(required = false)
     private LessonProgressService lessonProgressService;
 
+    @Autowired(required = false)
+    private com.jeps.modules.coin.service.CoinService coinService;
+
     public ExamServiceImpl(ExamRepository examRepository,
                            LearnerQuestionReader questionReader,
                            LearnerExamResultWriter resultWriter,
@@ -760,6 +763,21 @@ public class ExamServiceImpl implements ExamService {
                 // Persist question-level attempt details into Supabase exam_result_details
                 resultWriter.saveExamResultDetails(resultId, result.getQuestions());
                 result.setStatusNotice("Kết quả bài thi và chi tiết từng câu hỏi đã được lưu trữ vĩnh viễn vào hệ thống Supabase (Mã kết quả: #" + resultId + ").");
+
+                if (coinService != null) {
+                    try {
+                        coinService.processVerifiedRewardByActivity(
+                                userId,
+                                "EXAM",
+                                "EXAM_RESULT",
+                                String.valueOf(resultId),
+                                result.getPercentage() != null
+                                        ? BigDecimal.valueOf(result.getPercentage().doubleValue())
+                                        : BigDecimal.ZERO);
+                    } catch (Exception ex) {
+                        log.warn("Could not process exam Coin reward: {}", ex.getMessage());
+                    }
+                }
 
                 // D2 (UC Take Milestone Exam): Khi đạt (PASSED), tự động đánh dấu bài học milestone là hoàn thành và mở khóa bài tiếp theo
                 if (isPassed && isMilestoneOrCourseExamType(result.getExamType())) {

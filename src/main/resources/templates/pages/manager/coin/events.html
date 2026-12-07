@@ -1,0 +1,70 @@
+<div th:replace="~{layouts/manager-layout :: html(
+    pageTitle='Lịch sử thưởng Coin',
+    activeMenu='manager-coins',
+    content=~{::#mainContent}
+)}">
+    <div id="mainContent">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h3 class="fw-bold mb-1" style="color: var(--navy-dark)">Lịch sử thưởng Coin</h3>
+                <p class="text-muted mb-0">Toàn hệ thống. Chỉ MANAGER có quyền xem.</p>
+            </div>
+            <a th:href="@{/manager/coins/rules}" class="btn btn-outline-secondary">Quy tắc thưởng</a>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4">
+            <div th:if="${events.empty}" class="text-center text-muted py-5">
+                Chưa có sự kiện thưởng Coin.
+            </div>
+            <div th:unless="${events.empty}" class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                    <tr>
+                        <th>Người dùng</th><th>Hoạt động</th><th>Nguồn</th><th>Coin</th>
+                        <th>Trạng thái</th><th>Ngày diễn ra</th><th>Ngày tạo</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="event : ${events.content}">
+                        <td>
+                            <strong th:text="${event.userName}"></strong>
+                            <div class="text-muted small" th:text="${'User ID: ' + event.userId}"></div>
+                        </td>
+                        <td th:text="${event.activityType == 'LESSON' ? 'Bài học' :
+                            (event.activityType == 'QUIZ' ? 'Quiz' :
+                            (event.activityType == 'EXAM' ? 'Bài thi' :
+                            (event.activityType == 'BATTLE' ? 'Battle' :
+                            (event.activityType == 'FLASHCARD' ? 'Flashcard' : 'Bài luyện tập'))))}"></td>
+                        <td>
+                            <code th:text="${event.sourceType}"></code>
+                            <div class="text-muted small" th:text="${event.sourceId}"></div>
+                        </td>
+                        <td th:text="${event.rewardAmount}"></td>
+                        <td>
+                            <span class="badge"
+                                  th:classappend="${event.eventStatus == 'GRANTED'} ? 'text-bg-success' :
+                                                 (${event.eventStatus == 'REJECTED'} ? 'text-bg-danger' :
+                                                 (${event.eventStatus == 'CANCELLED'} ? 'text-bg-secondary' : 'text-bg-warning'))"
+                                  th:text="${event.eventStatus == 'GRANTED' ? 'Đã cấp' :
+                                    (event.eventStatus == 'REJECTED' ? 'Không đủ điều kiện' :
+                                    (event.eventStatus == 'CANCELLED' ? 'Đã hủy' : 'Đang chờ'))}"></span>
+                        </td>
+                        <td th:text="${event.occurredAt != null ? #temporals.format(event.occurredAt, 'dd/MM/yyyy HH:mm') : '-'}"></td>
+                        <td th:text="${event.createdAt != null ? #temporals.format(event.createdAt, 'dd/MM/yyyy HH:mm') : '-'}"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <nav th:if="${events.totalPages > 1}" class="mt-3">
+                <ul class="pagination mb-0">
+                    <li class="page-item" th:classappend="${events.first} ? 'disabled'">
+                        <a class="page-link" th:href="@{/manager/coins/events(page=${events.number - 1})}">Trước</a>
+                    </li>
+                    <li class="page-item" th:classappend="${events.last} ? 'disabled'">
+                        <a class="page-link" th:href="@{/manager/coins/events(page=${events.number + 1})}">Sau</a>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,175 @@
+<div th:replace="~{layouts/learner-layout :: html(
+    pageTitle='Bảng xếp hạng Battle',
+    activeMenu='battle',
+    content=~{::#mainContent}
+)}">
+    <div id="mainContent">
+        <link rel="stylesheet" th:href="@{/css/battle-arena.css(v='20261207-1715')}">
+        <div class="battle-leaderboard-page">
+            <section class="leaderboard-hero p-4 p-lg-5 mb-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div>
+                        <span class="badge rounded-pill text-bg-light text-dark mb-2"><i class="bi bi-award me-1"></i> JEPS ARENA</span>
+                        <h1 class="display-6 fw-bold mb-2">Bảng xếp hạng</h1>
+                        <p class="mb-0 text-white-50">Thành tích được cập nhật từ các trận PvP đã hoàn tất.</p>
+                    </div>
+                    <a th:href="@{/battle}" class="btn btn-light"><i class="bi bi-arrow-left me-1"></i> Quay lại Arena</a>
+                </div>
+            </section>
+            <section id="podium" class="row g-3 mb-4" aria-label="Top 3"></section>
+            <section class="arena-panel p-3 p-lg-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                    <div>
+                        <h2 class="h4 arena-section-title mb-1">Xếp hạng người chơi</h2>
+                        <p class="text-muted mb-0">Chọn chế độ và kỳ thống kê cần xem.</p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <label class="visually-hidden" for="mode">Chế độ thi đấu</label>
+                        <select id="mode" class="form-select">
+                            <option value="1V1">1 VS 1</option>
+                            <option value="TEAM">Team Battle</option>
+                        </select>
+                        <label class="visually-hidden" for="period">Kỳ thống kê</label>
+                        <select id="period" class="form-select">
+                            <option value="ALL_TIME">Tất cả thời gian</option>
+                            <option value="DAILY">Hôm nay</option>
+                            <option value="WEEKLY">Tuần này</option>
+                            <option value="MONTHLY">Tháng này</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="btn-group flex-wrap mb-3" role="group" aria-label="Chọn kỳ xếp hạng">
+                    <button type="button" class="btn btn-outline-primary period-tab" data-period="DAILY" aria-pressed="false">Ngày</button>
+                    <button type="button" class="btn btn-outline-primary period-tab" data-period="WEEKLY" aria-pressed="false">Tuần</button>
+                    <button type="button" class="btn btn-outline-primary period-tab" data-period="MONTHLY" aria-pressed="false">Tháng</button>
+                    <button type="button" class="btn btn-primary period-tab active" data-period="ALL_TIME" aria-pressed="true">Tất cả</button>
+                </div>
+                <div id="leaderboardState" class="text-center text-muted py-4 d-none" role="status" aria-live="polite"></div>
+                <div class="table-responsive">
+                    <table class="table leaderboard-table align-middle mb-0">
+                        <thead><tr>
+                            <th scope="col">Hạng</th><th scope="col">Người chơi</th><th scope="col">Trận</th>
+                            <th scope="col">Thắng</th><th scope="col">Thua</th><th scope="col">Hòa</th>
+                            <th scope="col">Tỉ lệ thắng</th><th scope="col">Tổng điểm</th>
+                        </tr></thead>
+                        <tbody id="ranking"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </div>
+    <script th:inline="javascript">
+        const currentUserId=/*[[${currentUserId}]]*/ null;
+        const rankIcons=['bi-trophy-fill','bi-award-fill','bi-award'];
+
+        function createLeaderboardPlayer(row,rank) {
+            const wrapper=document.createElement('div');
+            wrapper.className='d-flex align-items-center justify-content-center gap-2';
+            const avatar=document.createElement('span');
+            avatar.className='leaderboard-avatar';
+            avatar.textContent=(row.displayName||'J').trim().charAt(0).toUpperCase();
+            const name=document.createElement('span');
+            name.className='fw-semibold';
+            name.textContent=row.displayName||row.username||('Người chơi #'+row.userId);
+            wrapper.append(avatar,name);
+            return wrapper;
+        }
+
+        function renderPodium(rows) {
+            const podium=document.getElementById('podium');
+            podium.replaceChildren();
+            rows.slice(0,3).forEach((row,index)=>{
+                const column=document.createElement('div');
+                column.className='col-md-4';
+                const card=document.createElement('div');
+                card.className='podium-card'+(index===0?' first':'');
+                const icon=document.createElement('i');
+                icon.className='bi '+rankIcons[index]+' fs-2 '+(index===0?'text-warning':'text-primary');
+                const rank=document.createElement('div');
+                rank.className='small text-muted mt-2';
+                rank.textContent='HẠNG '+(row.rank||index+1);
+                const player=createLeaderboardPlayer(row,index+1);
+                player.classList.add('mt-2');
+                const score=document.createElement('div');
+                score.className='h4 fw-bold mt-3 mb-1';
+                score.textContent=Number(row.totalScore||0).toLocaleString()+' điểm';
+                card.append(icon,rank,player,score);
+                column.appendChild(card);
+                podium.appendChild(column);
+            });
+        }
+
+        function renderRanking(rows) {
+            const body=document.getElementById('ranking');
+            body.replaceChildren();
+            rows.forEach((row,index)=>{
+                const tr=document.createElement('tr');
+                if(Number(row.userId)===Number(currentUserId)) tr.classList.add('current-user-row');
+                const rank=document.createElement('td');
+                rank.textContent='#'+(row.rank||index+1);
+                const playerCell=document.createElement('td');
+                playerCell.appendChild(createLeaderboardPlayer(row,index+1));
+                const values=[
+                    row.matchesPlayed,row.wins,row.losses,row.draws,
+                    (Number(row.winRate||0).toFixed(1))+'%',
+                    Number(row.totalScore||0).toLocaleString()
+                ];
+                tr.append(rank,playerCell);
+                values.forEach(value=>{
+                    const td=document.createElement('td');
+                    td.textContent=String(value??0);
+                    tr.appendChild(td);
+                });
+                body.appendChild(tr);
+            });
+        }
+
+        async function loadRanking() {
+            const mode=document.getElementById('mode').value;
+            const period=document.getElementById('period').value;
+            const state=document.getElementById('leaderboardState');
+            state.classList.remove('d-none');
+            state.textContent='Đang tải bảng xếp hạng...';
+            document.getElementById('ranking').replaceChildren();
+            document.getElementById('podium').replaceChildren();
+            try {
+                const response=await fetch('/api/battle/leaderboard?mode='+encodeURIComponent(mode)+'&period='+encodeURIComponent(period),{
+                    headers:{'X-Requested-With':'XMLHttpRequest'}
+                });
+                if(!response.ok) throw new Error('Không thể tải leaderboard');
+                const rows=await response.json();
+                renderPodium(rows||[]);
+                renderRanking(rows||[]);
+                state.classList.toggle('d-none',(rows||[]).length>0);
+                state.textContent=(rows||[]).length?'':'Chưa có dữ liệu xếp hạng cho bộ lọc này.';
+            } catch(error) {
+                state.classList.remove('d-none');
+                state.textContent='Không thể tải dữ liệu xếp hạng. Hãy thử lại.';
+            }
+        }
+        document.getElementById('mode').addEventListener('change',loadRanking);
+        document.getElementById('period').addEventListener('change',()=>{
+            syncPeriodTabs();
+            loadRanking();
+        });
+        function syncPeriodTabs() {
+            const period=document.getElementById('period').value;
+            document.querySelectorAll('.period-tab').forEach(button=>{
+                const active=button.dataset.period===period;
+                button.classList.toggle('active',active);
+                button.classList.toggle('btn-primary',active);
+                button.classList.toggle('btn-outline-primary',!active);
+                button.setAttribute('aria-pressed',String(active));
+            });
+        }
+        document.querySelectorAll('.period-tab').forEach(button=>{
+            button.addEventListener('click',()=>{
+                document.getElementById('period').value=button.dataset.period;
+                syncPeriodTabs();
+                loadRanking();
+            });
+        });
+        syncPeriodTabs();
+        loadRanking();
+    </script>
+</div>

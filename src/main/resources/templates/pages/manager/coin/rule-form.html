@@ -1,0 +1,87 @@
+<div th:replace="~{layouts/manager-layout :: html(
+    pageTitle=${ruleId != null ? 'Cập nhật quy tắc thưởng' : 'Tạo quy tắc thưởng'},
+    activeMenu='manager-coins',
+    content=~{::#mainContent}
+)}">
+    <div id="mainContent">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3 class="fw-bold mb-0" th:text="${ruleId != null ? 'Cập nhật quy tắc thưởng' : 'Tạo quy tắc thưởng'}"></h3>
+            <a th:href="@{/manager/coins/rules}" class="btn btn-outline-secondary">Quay lại</a>
+        </div>
+
+
+        <div class="alert alert-info">
+            Mỗi quy tắc xác định Coin nhận được khi người học hoàn thành hoạt động hợp lệ.
+            Mỗi sự kiện có mã quy tắc riêng; dùng “Áp dụng mức thưởng đơn giản” để cài nhanh các mức JEPS.
+        </div>
+        <div class="card border-0 shadow-sm rounded-4 p-4">
+            <form th:action="${ruleId != null ? '/manager/coins/rules/' + ruleId : '/manager/coins/rules'}"
+                  th:object="${form}" method="post">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger">
+                    <p th:each="error : ${#fields.globalErrors()}" th:text="${error}"></p>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Mã quy tắc (dùng nội bộ)</label>
+                        <input class="form-control" th:field="*{ruleCode}" maxlength="100" required>
+                        <div class="form-text">Mã duy nhất, ví dụ: QUIZ_COMPLETION. Không hiển thị cho học viên.</div>
+                        <div class="text-danger small" th:errors="*{ruleCode}"></div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Hoạt động được thưởng</label>
+                        <select class="form-select" th:field="*{activityType}" required>
+                            <option th:each="type : ${activityTypes}" th:value="${type}"
+                            th:text="${type == 'LESSON' ? 'Hoạt động học bài/khóa học' :
+                                        (type == 'QUIZ' ? 'Hoàn thành quiz' :
+                                        (type == 'EXAM' ? 'Hoàn thành bài thi' :
+                                        (type == 'BATTLE' ? 'Trận Battle hợp lệ' :
+                                        (type == 'FLASHCARD' ? 'Ôn Flashcard' : 'Bài luyện tập'))))}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Tên hiển thị cho người học</label>
+                        <input class="form-control" th:field="*{displayName}" maxlength="255" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Coin nhận được mỗi lần</label>
+                        <input type="number" min="1" class="form-control" th:field="*{rewardAmount}" required>
+                        <div class="form-text">Nhập số Coin, không phải số tiền VND.</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Điểm tối thiểu (%) — nếu áp dụng</label>
+                        <input type="number" min="0" max="100" step="0.01" class="form-control" th:field="*{minimumScore}">
+                        <div class="form-text">Để trống nếu hoạt động không có điểm số.</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Số lần tối đa mỗi ngày</label>
+                        <input type="number" min="1" class="form-control" th:field="*{dailyLimit}">
+                        <div class="form-text">Để trống nếu không giới hạn.</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label d-block">Chỉ thưởng lần đầu</label>
+                        <div class="form-check form-switch mt-2">
+                            <input class="form-check-input" type="checkbox" th:field="*{firstCompletionOnly}">
+                            <label class="form-check-label" for="firstCompletionOnly">Mỗi học viên chỉ nhận một lần</label>
+                        </div>
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label">Mô tả</label>
+                        <textarea class="form-control" rows="3" th:field="*{description}" maxlength="2000"></textarea>
+                    </div>
+                    <div class="col-md-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" th:field="*{isActive}">
+                            <label class="form-check-label">Đang áp dụng — người học đủ điều kiện sẽ nhận thưởng</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-end gap-2 mt-4">
+                    <a th:href="@{/manager/coins/rules}" class="btn btn-outline-secondary">Hủy</a>
+                    <button type="submit" class="btn btn-primary"
+                            th:text="${ruleId != null ? 'Cập nhật' : 'Tạo quy tắc'}"></button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

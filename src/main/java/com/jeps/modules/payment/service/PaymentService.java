@@ -14,4 +14,5 @@ public interface PaymentService {
     PaymentStatusDTO getPaymentStatus(Long userId, Long paymentId);
     InvoiceResponseDTO getInvoice(Long userId, Long paymentId);
     SePayWebhookResult processSePayWebhook(Map<String, Object> payload);
+    PaymentResponseDTO cancelPayment(Long userId, Long paymentId);
 }

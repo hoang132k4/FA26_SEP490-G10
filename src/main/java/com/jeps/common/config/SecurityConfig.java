@@ -65,6 +65,7 @@ public class SecurityConfig {
                 .authenticationProvider(authenticationProvider())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/webhooks/sepay").permitAll()
+                        .requestMatchers("/ws/battle/**").authenticated()
                         // Public / Guest static & page resources
                         .requestMatchers(
                                 "/",
@@ -112,6 +113,7 @@ public class SecurityConfig {
                         .requestMatchers("/admin/**").hasRole("ADMIN")
 
                         // Manager routes
+                        .requestMatchers("/manager/coins/**", "/api/manager/coins/**").hasRole("MANAGER")
                         .requestMatchers("/manager/**").hasAnyRole("MANAGER", "ADMIN")
 
                         // Learner routes

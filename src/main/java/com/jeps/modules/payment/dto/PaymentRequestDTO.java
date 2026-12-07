@@ -14,4 +14,5 @@ public class PaymentRequestDTO {
     private Long registrationId;
     private String paymentMethod;
     private String description;
+    private Long coinAmountUsed;
 }

@@ -29,4 +29,8 @@ public class PaymentResponseDTO {
     private String bankCode;
     private String bankAccountNumber;
     private String bankAccountName;
+    private BigDecimal originalAmount;
+    private Long coinAmountUsed;
+    private BigDecimal discountAmount;
+    private String coinReservationStatus;
 }

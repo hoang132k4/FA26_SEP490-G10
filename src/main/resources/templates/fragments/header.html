@@ -177,6 +177,13 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link px-2 px-xl-3 fw-medium text-dark text-nowrap"
+                           th:classappend="${curActive == 'battle'} ? 'active fw-bold text-primary' : ''"
+                           th:href="@{/battle}">
+                            <i class="bi bi-trophy me-1"></i>Battle Arena
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link px-2 px-xl-3 fw-medium text-dark text-nowrap" 
                            th:classappend="${curActive == 'mock-exam' or curActive == 'exams'} ? 'active fw-bold text-primary' : ''" 
                            th:href="@{/mock-exam}">
@@ -348,6 +355,12 @@
                                     <a class="dropdown-item py-2 px-3 d-flex align-items-center gap-2 fw-medium text-dark" th:href="@{/learning/my-courses}">
                                         <i class="bi bi-bookmark-check text-success fs-6" style="width: 20px;"></i>
                                         <span>Khóa học của tôi</span>
+                                    </a>
+                                </li>
+                                <li th:if="${currentUser != null and currentUser.role != null and currentUser.role.name() == 'LEARNER'}">
+                                    <a class="dropdown-item py-2 px-3 d-flex align-items-center gap-2 fw-medium text-dark" th:href="@{/coins}">
+                                        <i class="bi bi-coin text-warning fs-6" style="width: 20px;"></i>
+                                        <span>Ví JEPS Coin</span>
                                     </a>
                                 </li>
                                 <li>

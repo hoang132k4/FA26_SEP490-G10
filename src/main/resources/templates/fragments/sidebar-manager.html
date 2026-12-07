@@ -72,6 +72,12 @@
                     <span>Báo cáo</span>
                 </a>
             </li>
+            <li>
+                <a class="nav-link" th:classappend="${activeMenu == 'manager-coins'} ? 'active' : ''" th:href="@{/manager/coins/rules}">
+                    <i class="bi bi-coin"></i>
+                    <span>Quản lý JEPS Coin</span>
+                </a>
+            </li>
         </ul>
 
         <!-- Divider -->

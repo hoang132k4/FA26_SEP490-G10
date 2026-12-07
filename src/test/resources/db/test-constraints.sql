@@ -47,3 +47,23 @@ ALTER TABLE IF EXISTS exercises ALTER COLUMN status SET NOT NULL;
 -- exercise_questions
 ALTER TABLE IF EXISTS exercise_questions ALTER COLUMN question_order SET DEFAULT 1;
 ALTER TABLE IF EXISTS exercise_questions ALTER COLUMN question_order SET NOT NULL;
+
+MERGE INTO coin_system_config (
+    config_id,
+    coin_to_vnd_rate,
+    max_discount_percent,
+    learning_reward_budget_percent,
+    battle_reward_budget_percent,
+    is_enabled,
+    created_at,
+    updated_at
+) KEY (config_id) VALUES (
+    1,
+    100,
+    20,
+    50,
+    50,
+    TRUE,
+    CURRENT_TIMESTAMP,
+    CURRENT_TIMESTAMP
+);
