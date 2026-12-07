@@ -398,7 +398,8 @@ public class ExamController {
             if (result != null) {
                 result.setRecommendation(null);
             }
-            populateNextLessonForMilestone(id, session, model);
+            Long milestoneExamId = (result != null && result.getExamId() != null) ? result.getExamId() : id;
+            populateNextLessonForMilestone(milestoneExamId, session, model);
         } else if (isPlacement) {
             String targetLevel = (session != null) ? (String) session.getAttribute("placement_target_level") : null;
             String hasStudied = (session != null) ? (String) session.getAttribute("placement_has_studied") : null;
@@ -622,22 +623,38 @@ public class ExamController {
     }
 
     private void populateNextLessonForMilestone(Long examId, HttpSession session, Model model) {
-        Long courseId = null;
-        Long activeLessonId = null;
+        com.jeps.modules.exam.entity.Exam exam = (examId != null && examRepository != null)
+                ? examRepository.findById(examId).orElse(null)
+                : null;
+        Long examCourseId = (exam != null) ? exam.getCourseId() : null;
+
+        Long sessionCourseId = null;
+        Long sessionLessonId = null;
         if (session != null) {
             Object cid = session.getAttribute("ACTIVE_MILESTONE_COURSE_ID");
             if (cid != null) {
-                try { courseId = Long.valueOf(String.valueOf(cid)); } catch (NumberFormatException ignored) {}
+                try { sessionCourseId = Long.valueOf(String.valueOf(cid)); } catch (NumberFormatException ignored) {}
             }
             Object lid = session.getAttribute("ACTIVE_MILESTONE_LESSON_ID");
             if (lid != null) {
-                try { activeLessonId = Long.valueOf(String.valueOf(lid)); } catch (NumberFormatException ignored) {}
+                try { sessionLessonId = Long.valueOf(String.valueOf(lid)); } catch (NumberFormatException ignored) {}
             }
         }
-        if (courseId == null && examId != null && examRepository != null) {
-            courseId = examRepository.findById(examId)
-                    .map(com.jeps.modules.exam.entity.Exam::getCourseId)
-                    .orElse(null);
+
+        // Only trust session milestone tracking when it matches the exam's course (or exam has no courseId)
+        Long courseId = (examCourseId != null) ? examCourseId : sessionCourseId;
+        Long activeLessonId = (courseId != null && courseId.equals(sessionCourseId)) ? sessionLessonId : null;
+
+        if (courseId == null && examId != null && lessonRepository != null) {
+            for (var l : lessonRepository.findAll()) {
+                if (!"INACTIVE".equalsIgnoreCase(l.getStatus())
+                        && examId.equals(l.getExamId())
+                        && l.getCourse() != null) {
+                    courseId = l.getCourse().getId();
+                    activeLessonId = l.getId();
+                    break;
+                }
+            }
         }
 
         String nextUrl = "/learning/courses";
@@ -645,14 +662,42 @@ public class ExamController {
         if (courseId != null) {
             nextUrl = "/learning/courses/" + courseId + "/lessons";
             if (lessonRepository != null) {
-                var lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
-                if (lessons != null && !lessons.isEmpty()) {
+                var lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId).stream()
+                        .filter(l -> !"INACTIVE".equalsIgnoreCase(l.getStatus()))
+                        .toList();
+                if (!lessons.isEmpty()) {
                     int currentIdx = -1;
                     if (activeLessonId != null) {
                         for (int i = 0; i < lessons.size(); i++) {
                             if (activeLessonId.equals(lessons.get(i).getId())) {
                                 currentIdx = i;
                                 break;
+                            }
+                        }
+                    }
+                    if (currentIdx < 0 && examId != null) {
+                        for (int i = 0; i < lessons.size(); i++) {
+                            if (examId.equals(lessons.get(i).getExamId())) {
+                                currentIdx = i;
+                                break;
+                            }
+                        }
+                    }
+                    if (currentIdx < 0 && exam != null && exam.getExamType() != null) {
+                        String type = exam.getExamType().trim().toUpperCase();
+                        if ("MIDTERM".equals(type) || "MILESTONE".equals(type)) {
+                            for (int i = 0; i < lessons.size(); i++) {
+                                if (lessons.get(i).isMilestoneExam() || lessons.get(i).isExam()) {
+                                    currentIdx = i;
+                                    break;
+                                }
+                            }
+                        } else if ("FINAL".equals(type)) {
+                            for (int i = lessons.size() - 1; i >= 0; i--) {
+                                if (lessons.get(i).isMilestoneExam() || lessons.get(i).isExam()) {
+                                    currentIdx = i;
+                                    break;
+                                }
                             }
                         }
                     }

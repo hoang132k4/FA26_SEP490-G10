@@ -611,6 +611,8 @@ public class LearnerCourseController {
                     redirectAttributes.addFlashAttribute("errorMessage", prereq.getMessage());
                     return "redirect:/learning/courses/" + course.getId() + "/lessons";
                 }
+                session.setAttribute("ACTIVE_MILESTONE_COURSE_ID", course.getId());
+                session.setAttribute("ACTIVE_MILESTONE_LESSON_ID", lesson.getId());
                 return "redirect:/exams/" + targetExamId + "/start";
             }
             session.setAttribute("ACTIVE_MILESTONE_COURSE_ID", course.getId());
