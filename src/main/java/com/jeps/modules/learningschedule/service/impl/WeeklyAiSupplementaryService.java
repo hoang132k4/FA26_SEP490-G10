@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.modules.exam.dto.ExamResultResponse;
 import com.jeps.modules.exam.service.AiQuestionGeneratorClient;
 import com.jeps.modules.exam.service.ExamService;
-import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.LearningScheduleResponse;
 import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.LearningScheduleTimelineItemDto;
 import com.jeps.modules.learningschedule.entity.LearningRecommendation;
@@ -47,9 +46,6 @@ public class WeeklyAiSupplementaryService {
 
     @Autowired(required = false)
     private ExerciseResultRepository exerciseResultRepository;
-
-    @Autowired(required = false)
-    private FlashcardRepository flashcardRepository;
 
     @Autowired(required = false)
     private LearningRecommendationRepository learningRecommendationRepository;
@@ -202,7 +198,6 @@ public class WeeklyAiSupplementaryService {
         List<Map<String, Object>> wrongQuestions = new ArrayList<>();
         List<String> wrongQuestionTexts = new ArrayList<>();
         Set<Long> wrongLessonIds = new HashSet<>();
-        long unmasteredFlashcards = 0L;
 
         Long userId = null;
         if (userRepository != null) {
@@ -256,7 +251,7 @@ public class WeeklyAiSupplementaryService {
                 || (schedule.getCompletedLessons() != null && schedule.getCompletedLessons() > 0);
 
         String studyMode = "ACTIVE_WEEK";
-        String dataSourceLabel = "Nguồn phân tích: Dữ liệu Quiz & Flashcard tuần qua";
+        String dataSourceLabel = "Nguồn phân tích: Dữ liệu Quiz tuần qua";
         List<Map<String, Object>> candidateLessons;
 
         if (!hasCourseStudyData) {
@@ -371,7 +366,7 @@ public class WeeklyAiSupplementaryService {
 
         var advice = aiQuestionGeneratorClient.adviseLearningPath(
                 jlptLevel, dailyHours, studyDays, skillScores, weakSkills, strongSkills,
-                candidateLessons, wrongQuestionTexts, unmasteredFlashcards, goalBuilder.toString().trim(), studyMode);
+                candidateLessons, wrongQuestionTexts, 0L, goalBuilder.toString().trim(), studyMode);
 
         if (!advice.aiReachable()) {
             return Map.of("ok", false, "message", advice.errorMessage());
@@ -388,7 +383,6 @@ public class WeeklyAiSupplementaryService {
         out.put("recommendedLessons", advice.recommendedLessons());
         out.put("weakSkills", weakSkills);
         out.put("wrongQuestions", wrongQuestions);
-        out.put("unmasteredFlashcards", unmasteredFlashcards);
         return out;
     }
 }
