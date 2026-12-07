@@ -32,6 +32,9 @@ public class Exercise {
     @Column(name = "status")
     private String status;
 
+    @Column(name = "owner_user_id")
+    private Long ownerUserId;
+
     public Long getId() {
         return exerciseId;
     }

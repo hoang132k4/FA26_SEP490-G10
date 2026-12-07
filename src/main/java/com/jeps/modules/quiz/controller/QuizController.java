@@ -53,11 +53,17 @@ public class QuizController {
         return userId != null && courseRegistrationRepository.existsEligibleByUserIdAndCourseId(userId, lesson.getCourse().getId());
     }
 
-    private boolean isPublishedExercise(Exercise exercise) {
+    private boolean isAccessibleExercise(Exercise exercise, Long userId) {
         if (exercise == null) {
             return false;
         }
+        if (exercise.getOwnerUserId() != null) {
+            return userId != null && exercise.getOwnerUserId().equals(userId);
+        }
         String status = exercise.getStatus();
+        if ("AI_PRIVATE".equalsIgnoreCase(status)) {
+            return false;
+        }
         return status == null || status.isBlank()
                 || "PUBLISHED".equalsIgnoreCase(status)
                 || "ACTIVE".equalsIgnoreCase(status);
@@ -98,9 +104,9 @@ public class QuizController {
             exercise = quizService.getOrCreateExerciseForLesson(lessonId);
         }
 
-        if (!isPublishedExercise(exercise)) {
+        if (!isAccessibleExercise(exercise, userId)) {
             throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.FORBIDDEN, "Bài tập này chưa được xuất bản.");
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền truy cập bài tập này.");
         }
 
         Lesson lesson = (exercise.getLessonId() != null) ? lessonRepository.findById(exercise.getLessonId()).orElse(null) : null;
@@ -147,18 +153,16 @@ public class QuizController {
             return "redirect:/auth/login?continue=/quiz/do?exerciseId=" + exerciseId;
         }
 
-        if (courseRegistrationRepository != null) {
-            Exercise ex = quizService.getExercise(exerciseId);
-            if (!isPublishedExercise(ex)) {
+        Exercise ex = quizService.getExercise(exerciseId);
+        if (!isAccessibleExercise(ex, userId)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền nộp bài tập này.");
+        }
+        if (courseRegistrationRepository != null && ex != null && ex.getLessonId() != null) {
+            Lesson lesson = lessonRepository.findById(ex.getLessonId()).orElse(null);
+            if (lesson != null && !canAccessLessonQuiz(userId, lesson)) {
                 throw new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.FORBIDDEN, "Bài tập này chưa được xuất bản.");
-            }
-            if (ex != null && ex.getLessonId() != null) {
-                Lesson lesson = lessonRepository.findById(ex.getLessonId()).orElse(null);
-                if (lesson != null && !canAccessLessonQuiz(userId, lesson)) {
-                    throw new org.springframework.web.server.ResponseStatusException(
-                            org.springframework.http.HttpStatus.FORBIDDEN, "Bạn cần đăng ký và thanh toán hoàn tất khóa học để nộp bài tập này.");
-                }
+                        org.springframework.http.HttpStatus.FORBIDDEN, "Bạn cần đăng ký và thanh toán hoàn tất khóa học để nộp bài tập này.");
             }
         }
 

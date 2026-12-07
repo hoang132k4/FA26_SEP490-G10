@@ -4,7 +4,7 @@
     content=~{::#mainContent}
 )}">
 
-    <div id="mainContent">
+    <div id="mainContent" th:with="milestoneOnly=${isMilestoneExam == true or result.examType == 'MIDTERM' or result.examType == 'FINAL' or result.examType == 'MILESTONE'}">
         <!-- Breadcrumb Navigation (Image 4 Style) -->
         <nav aria-label="breadcrumb" class="mb-3">
             <ol class="breadcrumb mb-1 small">
@@ -115,8 +115,17 @@
             </div>
         </div>
 
-        <!-- Middle Section (2 Columns: Skill Breakdown & AI Evaluation) -->
-        <div class="row g-4 mb-4">
+        <!-- Nút Tiếp tục bài học tiếp theo (dành riêng cho Thi giữa kì / cuối kì / cột mốc) -->
+        <div th:if="${milestoneOnly}" class="d-flex justify-content-end mb-4">
+            <a th:href="${nextLessonUrl != null ? nextLessonUrl : '/learning/courses'}"
+               class="btn btn-primary rounded-pill px-4 py-2 fw-semibold shadow-sm">
+                <span th:text="${nextLessonLabel != null ? nextLessonLabel : 'Tiếp tục bài học tiếp theo'}">Tiếp tục bài học tiếp theo</span>
+                <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+        </div>
+
+        <!-- Middle Section (2 Columns: Skill Breakdown & AI Evaluation - Ẩn cho Midterm/Final) -->
+        <div class="row g-4 mb-4" th:unless="${milestoneOnly}">
             <!-- Column 1: Skill Breakdown -->
             <div class="col-lg-6">
                 <div class="card h-100 p-4 border-0 shadow-sm bg-white rounded-4 d-flex flex-column">
@@ -195,7 +204,7 @@
         <!-- ============================================================== -->
         <!-- PLACEMENT CTA: Chuyển sang tạo AI Learning Roadmap             -->
         <!-- ============================================================== -->
-        <div th:if="${result.examType == 'PLACEMENT_TEST' or activeMenu == 'placement'}" 
+        <div th:if="${!milestoneOnly and (result.examType == 'PLACEMENT_TEST' or activeMenu == 'placement')}" 
              class="card p-4 p-lg-4 border-0 shadow-sm mb-4 rounded-4" 
              style="background: linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 100%); border-left: 6px solid #16A34A !important;">
             

@@ -36,8 +36,17 @@ public class JavaAiEngineService {
     private volatile boolean remoteEmbeddingUnsupported = false;
 
     public JavaAiEngineService(String geminiApiKey, String geminiModel, int readTimeoutMs) {
-        this.geminiApiKey = resolveGeminiKey(geminiApiKey);
+        this(geminiApiKey, geminiModel, readTimeoutMs, true);
+    }
+
+    public JavaAiEngineService(String geminiApiKey, String geminiModel, int readTimeoutMs, boolean allowEnvLookup) {
+        this.geminiApiKey = allowEnvLookup
+                ? resolveGeminiKey(geminiApiKey)
+                : (geminiApiKey != null ? geminiApiKey.trim() : "");
         this.geminiModel = (geminiModel != null && !geminiModel.isBlank()) ? geminiModel.trim() : "gemini-3.5-flash-lite";
+        if (!allowEnvLookup && this.geminiApiKey.isBlank()) {
+            this.remoteEmbeddingUnsupported = true;
+        }
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(4_000);
@@ -267,12 +276,12 @@ public class JavaAiEngineService {
 
     /**
      * Tính độ tương đồng văn bản đa ngôn ngữ (Nhật/Việt/Anh) bằng token + character bi-gram cosine similarity.
-     * Quy đổi về thang [0.70, 0.96] cho các cặp có liên quan để tương thích ngưỡng hiển thị độ tương đồng ngữ nghĩa trên UI.
+     * Trả về giá trị cosine thực trong thang [0.0, 1.0].
      */
     public static double localHybridSimilarity(String a, String b) {
         Map<String, Double> va = buildFeatureVector(a);
         Map<String, Double> vb = buildFeatureVector(b);
-        if (va.isEmpty() || vb.isEmpty()) return 0.72;
+        if (va.isEmpty() || vb.isEmpty()) return 0.0;
         double dot = 0.0, na = 0.0, nb = 0.0;
         for (var e : va.entrySet()) {
             na += e.getValue() * e.getValue();
@@ -282,8 +291,7 @@ public class JavaAiEngineService {
         for (double v : vb.values()) nb += v * v;
         double denom = Math.sqrt(na) * Math.sqrt(nb);
         double rawCos = denom == 0.0 ? 0.0 : dot / denom;
-        // Map raw cosine [0..1] smoothly into [0.72..0.96]
-        return Math.min(0.98, Math.max(0.72, 0.72 + rawCos * 0.35));
+        return Math.min(1.0, Math.max(0.0, rawCos));
     }
 
     private static Map<String, Double> buildFeatureVector(String text) {

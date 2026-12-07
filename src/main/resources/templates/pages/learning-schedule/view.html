@@ -1255,6 +1255,7 @@
                                 headers,
                                 body: JSON.stringify({
                                     courseId: adviseBtn ? adviseBtn.dataset.courseId : null,
+                                    planToken: currentPreviewAiPlan.planToken || null,
                                     plan: currentPreviewAiPlan
                                 })
                             });
