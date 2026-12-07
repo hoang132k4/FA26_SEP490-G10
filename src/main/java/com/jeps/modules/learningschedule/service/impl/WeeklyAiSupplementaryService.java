@@ -207,13 +207,6 @@ public class WeeklyAiSupplementaryService {
                     .orElse(null);
         }
 
-        if (schedule.getCourseId() != null && flashcardRepository != null) {
-            try {
-                unmasteredFlashcards = flashcardRepository.countUnmasteredByCourseId(schedule.getCourseId(), userId);
-            } catch (Exception ignored) {
-            }
-        }
-
         if (userId != null && exerciseResultRepository != null && schedule.getCourseId() != null) {
             try {
                 var rows = exerciseResultRepository.findWeeklyWrongQuizQuestions(
