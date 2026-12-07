@@ -924,7 +924,7 @@
                               class="badge rounded-pill"
                               th:classappend="${path.thresholdEvaluation.badgeClass}"
                               th:text="${path.thresholdEvaluation.badgeLabel}">Đạt yêu cầu</span>
-                        <span class="text-secondary">Gói ôn 15–30p/ngày, Quiz Bổ Trợ 15–20 câu &amp; Flashcard được tách riêng sang tab Ôn tập bổ trợ.</span>
+                        <span class="text-secondary">Gói ôn 15–30p/ngày &amp; Quiz Bổ Trợ 15–20 câu được tách riêng sang tab Ôn tập bổ trợ.</span>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
                         <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold"
@@ -1078,23 +1078,13 @@
                         }
 
                         const hasWrong = Array.isArray(data.wrongQuestions) && data.wrongQuestions.length > 0;
-                        const flashCount = Number(data.unmasteredFlashcards || 0);
                         html += '<div class="p-3 rounded-3 bg-white border">';
-                        const adviseBtnForLinks = document.getElementById('aiAdviseBtn');
-                        const currentCourseId = adviseBtnForLinks ? (adviseBtnForLinks.dataset.courseId || '') : '';
                         const quizBtnLabel = isColdStart ? 'Làm Quiz Khởi Động AI (15–20 câu)' : 'Làm Quiz Bổ Trợ AI (15–20 câu)';
-                        const flashHref = isColdStart
-                            ? '/flashcards/practice?courseId=' + encodeURIComponent(currentCourseId)
-                            : '/flashcards/practice?courseId=' + encodeURIComponent(currentCourseId) + '&amp;reviewOnly=true';
-                        const flashLabel = isColdStart
-                            ? 'Làm quen Flashcard nền tảng (' + flashCount + ') &rarr;'
-                            : 'Ôn Bộ Flashcard Sai / Quên (' + flashCount + ') &rarr;';
                         html += '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">'
                             + '<span class="fw-bold text-dark"><i class="bi bi-arrow-repeat text-danger me-1"></i>'
-                            + (isColdStart ? 'Luyện tập khởi động theo lỗ hổng đầu vào:' : 'Luyện tập bổ trợ từ dữ liệu thật của khóa:') + '</span>'
+                            + (isColdStart ? 'Luyện tập khởi động theo lỗ hổng đầu vào:' : 'Luyện tập bổ trợ từ dữ liệu Quiz của khóa:') + '</span>'
                             + '<div class="d-flex flex-wrap gap-2">'
                             + '<button type="button" id="aiSuppQuizBtn" class="btn btn-sm btn-primary rounded-pill px-3" onclick="openAiSupplementaryQuiz(this)"><i class="bi bi-stars me-1"></i>' + quizBtnLabel + '</button>'
-                            + '<a class="btn btn-sm btn-outline-warning rounded-pill px-3 fw-semibold" href="' + flashHref + '"><i class="bi bi-card-text me-1"></i>' + flashLabel + '</a>'
                             + '</div>'
                             + '</div>';
                         if (hasWrong) {
@@ -1594,7 +1584,7 @@
             </div>
 
             <!-- =============================================================== -->
-            <!-- TAB 4: ÔN TẬP AI (ĐÁNH GIÁ NGƯỠNG + GÓI ÔN + QUIZ & FLASHCARD)  -->
+            <!-- TAB 4: ÔN TẬP AI (ĐÁNH GIÁ NGƯỠNG + GÓI ÔN + QUIZ BỔ TRỢ)      -->
             <!-- =============================================================== -->
             <div id="tabContentAiReview" class="tab-pane-content" style="display: none;">
                 <div class="p-3 p-md-4 rounded-4 mb-4 border" style="background: linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 100%); border-color: #BFDBFE !important;">
@@ -1610,7 +1600,7 @@
                                       th:text="'Đã lưu · Đến Thứ 7 (' + (${path.aiPlanWeekEndFormatted} ?: '') + ')'"></span>
                             </div>
                             <p class="small text-secondary mb-0 mt-1">
-                                Giữ nguyên tiến độ bài học chính của khóa. Hệ thống phân tích <strong>100% học liệu thật trong chính khóa học này</strong> (câu Quiz làm sai tuần qua, Flashcard chưa thuộc &amp; các bài học khớp lỗ hổng kỹ năng) để chọn bài cần ôn, tạo Quiz Bổ Trợ 15–20 câu và gợi ý 15–30 phút ôn thêm mỗi ngày.
+                                Giữ nguyên tiến độ bài học chính của khóa. Hệ thống phân tích <strong>100% dữ liệu Quiz thật trong chính khóa học này</strong> (câu Quiz làm sai tuần qua &amp; các bài học khớp lỗ hổng kỹ năng) để chọn bài cần ôn, tạo Quiz Bổ Trợ 15–20 câu và gợi ý 15–30 phút ôn thêm mỗi ngày.
                             </p>
                         </div>
                         <button type="button" id="aiAdviseBtn"
