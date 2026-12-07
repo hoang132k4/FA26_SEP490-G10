@@ -224,3 +224,24 @@ window.sanitizeSafeHtml = function (dirtyHtml) {
     return '';
 };
 
+/**
+ * Phát âm tiếng Nhật bằng giọng đọc của trình duyệt (Web Speech API). Dùng chung cho trang học bài,
+ * các trang Flashcard và trang chi tiết bài học của manager.
+ * @param {string} text  chữ cần đọc
+ * @param {number} [rate] tốc độ đọc (mặc định 0.85)
+ * @returns {boolean} false nếu trình duyệt không hỗ trợ hoặc không có chữ để đọc
+ */
+window.speakJapanese = function (text, rate) {
+    if (!text || !('speechSynthesis' in window)) return false;
+    try {
+        window.speechSynthesis.cancel();
+        var utterance = new SpeechSynthesisUtterance(String(text));
+        utterance.lang = 'ja-JP';
+        utterance.rate = typeof rate === 'number' ? rate : 0.85;
+        window.speechSynthesis.speak(utterance);
+        return true;
+    } catch (e) {
+        console.warn('Speech synthesis error:', e);
+        return false;
+    }
+};

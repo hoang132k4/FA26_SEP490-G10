@@ -56,16 +56,7 @@ public class LessonProgressServiceImpl implements LessonProgressService {
             return new LearningScheduleProgressDto();
         }
 
-        Optional<LearningSchedule> lpOpt = learningScheduleRepository
-                .findFirstByUserIdAndCourseIdOrderByScheduledDateDescIdDesc(userId, courseId)
-                .or(() -> learningScheduleRepository.findFirstByUserIdOrderByScheduledDateDescIdDesc(userId));
-
-        LearningScheduleProgressDto dto = new LearningScheduleProgressDto();
-        if (lpOpt.isPresent() && courseId.equals(lpOpt.get().getCourseId())) {
-            String json = lpOpt.get().getLessonProgress();
-            log.info("getLessonProgress raw json from lpId={}: {}", lpOpt.get().getId(), json);
-            dto = parseProgressDto(json);
-        }
+        LearningScheduleProgressDto dto = readScheduleProgress(userId, courseId);
 
         Optional<CourseRegistration> regOpt = courseRegistrationRepository.findByUserIdAndCourseId(userId, courseId);
         if (regOpt.isPresent()) {
@@ -74,6 +65,57 @@ public class LessonProgressServiceImpl implements LessonProgressService {
             applyLegacyInferredCount(dto, currentPercent, totalLessons);
         }
         return dto;
+    }
+
+    /**
+     * Đọc JSON tiến độ từng bài trong lịch trình học gần nhất của học viên cho khóa học (chưa áp dụng dữ liệu cũ).
+     */
+    private LearningScheduleProgressDto readScheduleProgress(Long userId, Long courseId) {
+        Optional<LearningSchedule> lpOpt = learningScheduleRepository
+                .findFirstByUserIdAndCourseIdOrderByScheduledDateDescIdDesc(userId, courseId)
+                .or(() -> learningScheduleRepository.findFirstByUserIdOrderByScheduledDateDescIdDesc(userId));
+
+        if (lpOpt.isPresent() && courseId.equals(lpOpt.get().getCourseId())) {
+            String json = lpOpt.get().getLessonProgress();
+            log.debug("getLessonProgress raw json from lpId={}: {}", lpOpt.get().getId(), json);
+            return parseProgressDto(json);
+        }
+        return new LearningScheduleProgressDto();
+    }
+
+    /**
+     * Bản dùng dữ liệu đã tải sẵn của {@link #getCompletedLessonIds(Long, Long)}: cùng kết quả nhưng chỉ còn
+     * truy vấn lịch trình học (không tải lại bài học, đăng ký, không đếm lại số bài).
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> getCompletedLessonIds(Long userId, Long courseId,
+            List<Lesson> allCourseLessons, CourseRegistration registration) {
+        Set<Long> completedIds = new HashSet<>();
+        if (userId == null || courseId == null || registration == null || registration.getStatus() == null
+                || !isAccessEligible(registration.getStatus().trim())) {
+            return completedIds;
+        }
+        List<Lesson> courseLessons = LearnerVisibleLessons.filter(allCourseLessons);
+        if (courseLessons.isEmpty()) {
+            return completedIds;
+        }
+
+        int progressPercent = registration.getProgressPercent() != null ? registration.getProgressPercent() : 0;
+        LearningScheduleProgressDto progressDto = readScheduleProgress(userId, courseId);
+        // Giống getLessonProgress: tổng số bài để suy ra dữ liệu cũ là toàn bộ bài của khóa (countByCourseId).
+        applyLegacyInferredCount(progressDto, progressPercent, allCourseLessons.size());
+
+        int legacyCount = resolveLegacyCompletedCount(progressDto, progressPercent, courseLessons.size());
+        for (int i = 0; i < courseLessons.size(); i++) {
+            Lesson l = courseLessons.get(i);
+            boolean isCompleted = progressDto.isLessonCompleted(l.getId())
+                    || (legacyCount > 0 && (i + 1) <= legacyCount);
+            if (isCompleted) {
+                completedIds.add(l.getId());
+            }
+        }
+        return completedIds;
     }
 
     /**

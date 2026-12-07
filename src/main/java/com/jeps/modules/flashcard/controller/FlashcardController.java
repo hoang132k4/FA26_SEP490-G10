@@ -49,7 +49,7 @@ public class FlashcardController {
             Model model
     ) {
         Long currentUserId = getCurrentUserId(authentication);
-        List<FlashcardDeckDto> systemDecks = flashcardService.getSystemFlashcardDecks(keyword, level);
+        List<FlashcardDeckDto> systemDecks = flashcardService.getSystemFlashcardDecks(keyword, level, currentUserId);
         List<FlashcardDeckDto> userDecks = flashcardService.getUserFlashcardDecks(keyword, level, currentUserId);
         Map<String, Long> stats = flashcardService.getStatistics(currentUserId);
 
@@ -74,10 +74,11 @@ public class FlashcardController {
                          Model model) {
         Flashcard flashcard = flashcardService.getFlashcardById(id);
         Long currentUserId = getCurrentUserId(authentication);
-        if (flashcard.getCreatorId() != null && (currentUserId == null || !currentUserId.equals(flashcard.getCreatorId()))) {
+        if (!flashcard.isVisibleTo(currentUserId)) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền xem thẻ Flashcard riêng tư này.");
         }
+        flashcardService.applyUserReviewStatuses(List.of(flashcard), currentUserId);
         Lesson lesson = null;
         if (flashcard.getLessonId() != null) {
             lesson = lessonRepository.findById(flashcard.getLessonId()).orElse(null);
@@ -159,6 +160,7 @@ public class FlashcardController {
                            org.springframework.security.core.Authentication authentication,
                            Model model) {
         Flashcard flashcard = requireOwnedCustomFlashcard(id, authentication);
+        flashcardService.applyUserReviewStatuses(List.of(flashcard), flashcard.getCreatorId());
         FlashcardRequest request = FlashcardRequest.builder()
                 .flashcardId(flashcard.getFlashcardId())
                 .lessonId(flashcard.getLessonId())
@@ -201,7 +203,7 @@ public class FlashcardController {
             return "pages/flashcard/form";
         }
 
-        Flashcard updated = flashcardService.updateFlashcard(id, request);
+        Flashcard updated = flashcardService.updateFlashcard(id, request, getCurrentUserId(authentication));
         redirectAttributes.addFlashAttribute("successMessage",
                 "Cập nhật thẻ Flashcard '" + updated.getVocabulary() + "' thành công!");
         return "redirect:/flashcards/" + id;
@@ -240,11 +242,12 @@ public class FlashcardController {
         Long currentUserId = getCurrentUserId(authentication);
         List<Flashcard> cards;
         if (courseId != null && reviewOnly && flashcardRepository != null) {
-            List<Flashcard> reviewing = flashcardRepository.findReviewingByCourseId(courseId);
-            cards = !reviewing.isEmpty() ? reviewing : flashcardRepository.findUnmasteredByCourseId(courseId);
+            List<Flashcard> reviewing = flashcardRepository.findReviewingByCourseId(courseId, currentUserId);
+            cards = !reviewing.isEmpty() ? reviewing : flashcardRepository.findUnmasteredByCourseId(courseId, currentUserId);
             if (limit != null && limit > 0 && cards.size() > limit) {
                 cards = cards.subList(0, limit);
             }
+            flashcardService.applyUserReviewStatuses(cards, currentUserId);
         } else {
             cards = flashcardService.getPracticeFlashcards(level, lessonId, deckName, limit, currentUserId);
         }
@@ -301,11 +304,12 @@ public class FlashcardController {
         }
         Flashcard existing = flashcardService.getFlashcardById(request.getFlashcardId());
         Long currentUserId = getCurrentUserId(authentication);
-        if (existing.getCreatorId() != null && (currentUserId == null || !currentUserId.equals(existing.getCreatorId()))) {
+        // Thẻ chính thức (kể cả bộ thẻ Manager tạo) ai cũng ôn được; chỉ chặn thẻ cá nhân của học viên khác.
+        if (!existing.isVisibleTo(currentUserId)) {
             return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
                     .body(Map.of("error", "Bạn không có quyền cập nhật thẻ Flashcard của người khác."));
         }
-        Flashcard updated = flashcardService.updateReviewStatus(request.getFlashcardId(), request.getStatus());
+        Flashcard updated = flashcardService.updateReviewStatus(request.getFlashcardId(), request.getStatus(), currentUserId);
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "flashcardId", updated.getFlashcardId(),

@@ -4,6 +4,7 @@ import com.jeps.modules.flashcard.dto.FlashcardDeckDto;
 import com.jeps.modules.flashcard.dto.FlashcardRequest;
 import com.jeps.modules.flashcard.entity.Flashcard;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -17,6 +18,11 @@ public interface FlashcardService {
 
     Flashcard updateFlashcard(Long id, FlashcardRequest request);
 
+    /**
+     * Cập nhật thẻ; nếu request có reviewStatus thì ghi trạng thái đó cho học viên userId.
+     */
+    Flashcard updateFlashcard(Long id, FlashcardRequest request, Long userId);
+
     void deleteFlashcard(Long id);
 
     List<Flashcard> getPracticeFlashcards(String level, Long lessonId, String deckName, Integer limit);
@@ -25,7 +31,17 @@ public interface FlashcardService {
         return getPracticeFlashcards(level, lessonId, deckName, limit);
     }
 
-    Flashcard updateReviewStatus(Long id, String status);
+    /**
+     * Ghi trạng thái ghi nhớ của học viên userId cho thẻ id vào bảng user_flashcard_progress.
+     */
+    Flashcard updateReviewStatus(Long id, String status, Long userId);
+
+    /**
+     * Gán trạng thái ghi nhớ và thời điểm chấm gần nhất của học viên userId (các trường @Transient reviewStatus,
+     * lastReviewedAt) cho các thẻ; thẻ chưa ôn là NEW.
+     * Không thay đổi dữ liệu trong bảng flashcards.
+     */
+    void applyUserReviewStatuses(Collection<Flashcard> cards, Long userId);
 
     Map<String, Long> getStatistics();
 
@@ -34,6 +50,8 @@ public interface FlashcardService {
     }
 
     List<FlashcardDeckDto> getSystemFlashcardDecks(String keyword, String level);
+
+    List<FlashcardDeckDto> getSystemFlashcardDecks(String keyword, String level, Long currentUserId);
 
     List<FlashcardDeckDto> getUserFlashcardDecks(String keyword, String level, Long currentUserId);
 

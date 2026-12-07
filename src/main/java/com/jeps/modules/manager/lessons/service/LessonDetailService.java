@@ -92,7 +92,10 @@ public class LessonDetailService {
             log.warn("Could not read study materials for lesson {}", lesson.id(), exception);
         }
         try {
-            flashcards = flashcardRepository.findByLessonId(lesson.id());
+            // Thẻ chính thức của bài; bỏ thẻ cá nhân học viên tự gắn vào bài (không thuộc nội dung bài học).
+            flashcards = flashcardRepository.findByLessonId(lesson.id()).stream()
+                    .filter(card -> !card.isPersonalCard())
+                    .toList();
         } catch (Exception exception) {
             log.warn("Could not read flashcards for lesson {}", lesson.id(), exception);
         }
@@ -221,7 +224,6 @@ public class LessonDetailService {
      */
     public Map<String, Object> findKanjiDetail(LessonRow lesson) {
         if (lesson == null) return Map.of();
-        Map<String, Object> result = new LinkedHashMap<>();
         LessonDetail detail = detailRepository.findByLessonId(lesson.id()).orElse(null);
 
         Map<String, Object> payloadMap = new LinkedHashMap<>();
@@ -231,138 +233,203 @@ public class LessonDetailService {
             } catch (Exception ignored) { }
         }
 
-        String character = string(payloadMap, "character");
-        if (character.isBlank()) {
-            String title = lesson.title() == null ? "" : lesson.title().trim();
-            if (title.startsWith("Hán tự:")) {
-                String sub = title.substring(7).trim();
-                int dash = sub.indexOf('-');
-                int paren = sub.indexOf('(');
-                int cut = dash > 0 ? (paren > 0 ? Math.min(dash, paren) : dash) : paren;
-                character = (cut > 0 ? sub.substring(0, cut) : sub).trim();
-            } else if (!title.isBlank()) {
-                character = title.length() <= 2 ? title : title.substring(0, 1);
+        List<Map<String, Object>> rows = kanjiRows(payloadMap);
+        Map<String, Object> legacyEntry = null;
+        if (rows.isEmpty()) {
+            // Bài cũ không có payload: đoán chữ từ tiêu đề, hoặc lấy theo mục thư viện đã liên kết.
+            String character = legacyKanjiFromTitle(lesson.title());
+            if (character.isBlank() && detail != null && detail.sourceEntryId() != null) {
+                legacyEntry = libraryRepository.findKanjiEntry(detail.sourceEntryId()).orElse(null);
+                if (legacyEntry != null) character = string(legacyEntry, "character");
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("character", character);
+            rows.add(row);
+        }
+
+        List<Map<String, Object>> cards = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            String character = string(row, "character");
+            Map<String, Object> kanjiEntry = legacyEntry;
+            if (kanjiEntry == null && !character.isBlank()) {
+                kanjiEntry = libraryRepository.findKanjiByCharacter(character).orElse(null);
+            }
+            cards.add(buildKanjiCard(row, character, kanjiEntry));
+        }
+
+        // Payload mới: mỗi chữ có danh sách từ ghép riêng.
+        boolean perKanjiCompounds = rows.stream().anyMatch(row -> row.get("compounds") instanceof List<?>);
+        if (perKanjiCompounds) {
+            for (int i = 0; i < rows.size(); i++) {
+                cardCompounds(cards.get(i)).addAll(readCompounds(rows.get(i).get("compounds")));
             }
         }
-        result.put("character", character);
-
-        Map<String, Object> kanjiEntry = null;
-        if (!character.isBlank()) {
-            kanjiEntry = libraryRepository.findKanjiByCharacter(character).orElse(null);
-        } else if (detail != null && detail.sourceEntryId() != null) {
-            kanjiEntry = libraryRepository.findKanjiEntry(detail.sourceEntryId()).orElse(null);
-            if (kanjiEntry != null && character.isBlank()) {
-                character = string(kanjiEntry, "character");
-                result.put("character", character);
-            }
-        }
-
-        String hanviet = string(payloadMap, "hanviet");
-        if (hanviet.isBlank() && kanjiEntry != null) {
-            hanviet = string(kanjiEntry, "hanviet");
-            if (hanviet.contains(",")) {
-                hanviet = hanviet.split(",")[0].trim();
-            }
-        }
-        result.put("hanviet", hanviet);
-
-        String onReading = string(payloadMap, "onReading");
-        if (onReading.isBlank() && kanjiEntry != null) {
-            onReading = string(kanjiEntry, "on_reading");
-        }
-        if (!onReading.isBlank()) {
-            onReading = onReading.replace(";", "、").replace("；", "、");
-        }
-        result.put("onReading", onReading);
-
-        String kunReading = string(payloadMap, "kunReading");
-        if (kunReading.isBlank() && kanjiEntry != null) {
-            kunReading = string(kanjiEntry, "kun_reading");
-        }
-        if (!kunReading.isBlank()) {
-            kunReading = kunReading.replace(".", "・").replace(";", "、").replace("；", "、");
-        }
-        result.put("kunReading", kunReading);
-
-        Object strokeCount = payloadMap.get("strokeCount");
-        if (strokeCount == null && kanjiEntry != null) {
-            strokeCount = kanjiEntry.get("stroke_count");
-        }
-        result.put("strokeCount", strokeCount);
-
-        String radical = string(payloadMap, "radical");
-        if (radical.isBlank() && kanjiEntry != null) {
-            radical = string(kanjiEntry, "radical");
-        }
-        result.put("radical", radical);
-
-        String meaning = string(payloadMap, "kanjiMeaning");
-        if (meaning.isBlank() && kanjiEntry != null) {
-            meaning = string(kanjiEntry, "meaning");
-        }
-        result.put("meaning", meaning);
-
-        List<Map<String, String>> compounds = new ArrayList<>();
-        Object rawCompounds = payloadMap.get("compounds");
-        if (rawCompounds instanceof List<?> list && !list.isEmpty()) {
-            for (Object item : list) {
-                if (item instanceof Map<?, ?> map) {
-                    String word = map.get("compoundWord") != null ? map.get("compoundWord").toString().trim()
-                            : (map.get("word") != null ? map.get("word").toString().trim() : "");
-                    String reading = map.get("compoundReading") != null ? map.get("compoundReading").toString().trim()
-                            : (map.get("reading") != null ? map.get("reading").toString().trim() : "");
-                    String compMeaning = map.get("compoundMeaning") != null ? map.get("compoundMeaning").toString().trim()
-                            : (map.get("meaning") != null ? map.get("meaning").toString().trim() : "");
-
-                    if (!word.isBlank()) {
-                        if (reading.isBlank() || compMeaning.isBlank()) {
-                            Map<String, String> vocabInfo = libraryRepository.findVocabularyInfo(word);
-                            if (reading.isBlank() && vocabInfo.containsKey("reading")) {
-                                reading = vocabInfo.get("reading");
-                            }
-                            if (compMeaning.isBlank() && vocabInfo.containsKey("meaning")) {
-                                compMeaning = vocabInfo.get("meaning");
-                            }
-                        }
-                        Map<String, String> c = new LinkedHashMap<>();
-                        c.put("compoundWord", word);
-                        c.put("compoundReading", reading);
-                        c.put("compoundMeaning", compMeaning);
-                        compounds.add(c);
-                    }
+        // Payload cũ: từ ghép lưu chung cho cả bài, gắn vào từng chữ có xuất hiện trong từ; không khớp chữ nào thì gắn vào chữ đầu.
+        List<Map<String, String>> compounds = perKanjiCompounds ? List.of() : readCompounds(payloadMap.get("compounds"));
+        for (Map<String, String> compound : compounds) {
+            boolean placed = false;
+            for (Map<String, Object> card : cards) {
+                String character = string(card, "character");
+                if (!character.isBlank() && compound.get("compoundWord").contains(character)) {
+                    cardCompounds(card).add(compound);
+                    placed = true;
                 }
             }
+            if (!placed && !cards.isEmpty()) cardCompounds(cards.get(0)).add(compound);
         }
-
-        if (compounds.isEmpty() && kanjiEntry != null) {
-            String wordsStr = string(kanjiEntry, "words");
-            if (!wordsStr.isBlank()) {
-                String[] words = wordsStr.split(";");
-                for (String w : words) {
-                    String cleanW = w.trim();
-                    if (!cleanW.isEmpty()) {
-                        Map<String, String> vocabInfo = libraryRepository.findVocabularyInfo(cleanW);
-                        Map<String, String> c = new LinkedHashMap<>();
-                        c.put("compoundWord", cleanW);
-                        c.put("compoundReading", vocabInfo.getOrDefault("reading", ""));
-                        c.put("compoundMeaning", vocabInfo.getOrDefault("meaning", ""));
-                        compounds.add(c);
-                    }
-                }
+        for (Map<String, Object> card : cards) {
+            if (cardCompounds(card).isEmpty()) {
+                cardCompounds(card).addAll(libraryCompounds(string(card, "libraryWords")));
             }
+            card.remove("libraryWords");
         }
 
-        result.put("compounds", compounds);
+        Map<String, Object> result = new LinkedHashMap<>(cards.isEmpty() ? Map.of() : cards.get(0));
+        result.put("kanjis", cards);
         return result;
     }
 
     /**
-     * Dựng chi tiết Ngữ pháp để hiển thị: mẫu câu, nghĩa, cấu trúc, giải thích, lưu ý và câu ví dụ;
-     * thiếu thì bổ sung từ thư viện ngữ pháp.
+     * Đoán chữ Kanji từ tiêu đề bài cũ dạng "Hán tự: 回 (Hồi) - xoay".
+     * Chỉ nhận kết quả là chữ Hán thật: bài Flashcard / Luyện tập Hán tự ("Flashcard: ...", "Luyện tập: ...")
+     * không có dữ liệu chữ Hán nên trả về rỗng, tránh hiện thẻ chữ Hán sai như "F", "L".
+     */
+    private String legacyKanjiFromTitle(String rawTitle) {
+        String title = rawTitle == null ? "" : rawTitle.trim();
+        String guess;
+        if (title.startsWith("Hán tự:")) {
+            String sub = title.substring(7).trim();
+            int dash = sub.indexOf('-');
+            int paren = sub.indexOf('(');
+            int cut = dash > 0 ? (paren > 0 ? Math.min(dash, paren) : dash) : paren;
+            guess = (cut > 0 ? sub.substring(0, cut) : sub).trim();
+            // Tiêu đề "Hán tự: ..." đúng định dạng cũ: giữ nguyên như trước nếu có chữ Hán.
+            return guess.codePoints().anyMatch(cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN)
+                    ? guess : "";
+        } else if (title.isBlank()) {
+            return "";
+        } else {
+            guess = title.codePointCount(0, title.length()) <= 2
+                    ? title
+                    : title.substring(0, title.offsetByCodePoints(0, 1));
+        }
+        return isAllHan(guess) ? guess : "";
+    }
+
+    /**
+     * Chuỗi khác rỗng và chỉ gồm chữ Hán (kể cả 々).
+     */
+    private static boolean isAllHan(String text) {
+        if (text == null || text.isBlank()) return false;
+        return text.codePoints().allMatch(cp -> cp == '々'
+                || Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN);
+    }
+
+    /**
+     * Dựng thông tin hiển thị một chữ Hán: lấy từ payload, thiếu thì bổ sung từ thư viện Kanji.
+     */
+    private Map<String, Object> buildKanjiCard(Map<String, Object> row, String character, Map<String, Object> kanjiEntry) {
+        Map<String, Object> card = new LinkedHashMap<>();
+        card.put("character", character);
+
+        String hanviet = string(row, "hanviet");
+        if (hanviet.isBlank() && kanjiEntry != null) {
+            hanviet = string(kanjiEntry, "hanviet");
+            if (hanviet.contains(",")) hanviet = hanviet.split(",")[0].trim();
+        }
+        card.put("hanviet", hanviet);
+
+        String onReading = string(row, "onReading");
+        if (onReading.isBlank() && kanjiEntry != null) onReading = string(kanjiEntry, "on_reading");
+        card.put("onReading", onReading.replace(";", "、").replace("；", "、"));
+
+        String kunReading = string(row, "kunReading");
+        if (kunReading.isBlank() && kanjiEntry != null) kunReading = string(kanjiEntry, "kun_reading");
+        card.put("kunReading", kunReading.replace(".", "・").replace(";", "、").replace("；", "、"));
+
+        Object strokeCount = row.get("strokeCount");
+        if ((strokeCount == null || strokeCount.toString().isBlank()) && kanjiEntry != null) {
+            strokeCount = kanjiEntry.get("stroke_count");
+        }
+        card.put("strokeCount", strokeCount == null || strokeCount.toString().isBlank() ? null : strokeCount);
+
+        String radical = string(row, "radical");
+        if (radical.isBlank() && kanjiEntry != null) radical = string(kanjiEntry, "radical");
+        card.put("radical", radical);
+
+        String meaning = string(row, "kanjiMeaning");
+        if (meaning.isBlank()) meaning = string(row, "meaning");
+        if (meaning.isBlank() && kanjiEntry != null) meaning = string(kanjiEntry, "meaning");
+        card.put("meaning", meaning);
+
+        card.put("compounds", new ArrayList<Map<String, String>>());
+        card.put("libraryWords", kanjiEntry == null ? "" : string(kanjiEntry, "words"));
+        return card;
+    }
+
+    /**
+     * Danh sách từ ghép (có thể sửa) của một thẻ chữ Hán.
+     */
+    @SuppressWarnings("unchecked")
+    private List<Map<String, String>> cardCompounds(Map<String, Object> card) {
+        return (List<Map<String, String>>) card.get("compounds");
+    }
+
+    /**
+     * Đọc từ ghép đã lưu trong payload; thiếu cách đọc hoặc nghĩa thì bổ sung từ thư viện từ vựng.
+     */
+    private List<Map<String, String>> readCompounds(Object rawCompounds) {
+        List<Map<String, String>> compounds = new ArrayList<>();
+        if (!(rawCompounds instanceof List<?> list)) return compounds;
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> map)) continue;
+            String word = string(map, "compoundWord");
+            if (word.isBlank()) word = string(map, "word");
+            if (word.isBlank()) continue;
+            String reading = string(map, "compoundReading");
+            if (reading.isBlank()) reading = string(map, "reading");
+            String meaning = string(map, "compoundMeaning");
+            if (meaning.isBlank()) meaning = string(map, "meaning");
+            if (reading.isBlank() || meaning.isBlank()) {
+                Map<String, String> vocabInfo = libraryRepository.findVocabularyInfo(word);
+                if (reading.isBlank()) reading = vocabInfo.getOrDefault("reading", "");
+                if (meaning.isBlank()) meaning = vocabInfo.getOrDefault("meaning", "");
+            }
+            Map<String, String> compound = new LinkedHashMap<>();
+            compound.put("compoundWord", word);
+            compound.put("compoundReading", reading);
+            compound.put("compoundMeaning", meaning);
+            compounds.add(compound);
+        }
+        return compounds;
+    }
+
+    /**
+     * Từ ghép lấy từ cột words ("từ1;từ2") của thư viện Kanji, kèm cách đọc và nghĩa từ thư viện từ vựng.
+     */
+    private List<Map<String, String>> libraryCompounds(String wordsStr) {
+        List<Map<String, String>> compounds = new ArrayList<>();
+        if (wordsStr == null || wordsStr.isBlank()) return compounds;
+        for (String raw : wordsStr.split(";")) {
+            String word = raw.trim();
+            if (word.isEmpty()) continue;
+            Map<String, String> vocabInfo = libraryRepository.findVocabularyInfo(word);
+            Map<String, String> compound = new LinkedHashMap<>();
+            compound.put("compoundWord", word);
+            compound.put("compoundReading", vocabInfo.getOrDefault("reading", ""));
+            compound.put("compoundMeaning", vocabInfo.getOrDefault("meaning", ""));
+            compounds.add(compound);
+        }
+        return compounds;
+    }
+
+    /**
+     * Dựng chi tiết Ngữ pháp để hiển thị. Một bài có thể có nhiều mẫu ngữ pháp: mỗi mẫu gồm mẫu câu, nghĩa,
+     * cấu trúc, giải thích và câu ví dụ, thiếu thì bổ sung từ thư viện ngữ pháp.
+     * Kết quả giữ các trường của mẫu đầu tiên ở cấp gốc (cho code cũ) và danh sách đầy đủ trong "grammars".
      */
     public Map<String, Object> findGrammarDetail(LessonRow lesson) {
         if (lesson == null) return Map.of();
-        Map<String, Object> result = new LinkedHashMap<>();
         LessonDetail detail = detailRepository.findByLessonId(lesson.id()).orElse(null);
 
         Map<String, Object> payloadMap = new LinkedHashMap<>();
@@ -372,8 +439,28 @@ public class LessonDetailService {
             } catch (Exception ignored) { }
         }
 
-        String pattern = string(payloadMap, "pattern");
-        if (pattern.isBlank()) {
+        List<Map<String, Object>> rows = grammarRows(payloadMap);
+        // Bài cũ chưa có dữ liệu mẫu câu: dựng một mẫu từ tiêu đề/mục thư viện đã liên kết.
+        boolean single = rows.size() <= 1;
+        if (rows.isEmpty()) rows.add(new LinkedHashMap<>());
+
+        List<Map<String, Object>> cards = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            cards.add(buildGrammarCard(row, lesson, single ? detail : null, single));
+        }
+        Map<String, Object> result = new LinkedHashMap<>(cards.get(0));
+        result.put("grammars", cards);
+        return result;
+    }
+
+    /**
+     * Dựng thông tin hiển thị một mẫu ngữ pháp. Bài chỉ có một mẫu thì được dùng thêm tiêu đề, mô tả bài học
+     * và mục thư viện đã liên kết để bù phần còn thiếu.
+     */
+    private Map<String, Object> buildGrammarCard(Map<String, Object> row, LessonRow lesson, LessonDetail detail, boolean single) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        String pattern = string(row, "pattern");
+        if (pattern.isBlank() && single) {
             String title = lesson.title() == null ? "" : lesson.title().trim();
             if (title.startsWith("Ngữ pháp:")) {
                 String sub = title.substring(9).trim();
@@ -391,18 +478,18 @@ public class LessonDetailService {
             grammarEntry = libraryRepository.findGrammarByPattern(pattern).orElse(null);
         } else if (detail != null && detail.sourceEntryId() != null) {
             grammarEntry = libraryRepository.findGrammarPoint(detail.sourceEntryId()).orElse(null);
-            if (grammarEntry != null && pattern.isBlank()) {
+            if (grammarEntry != null) {
                 pattern = string(grammarEntry, "pattern");
             }
         }
         result.put("pattern", pattern);
 
-        String meaning = string(payloadMap, "meaning");
+        String meaning = string(row, "meaning");
         if (meaning.isBlank() && grammarEntry != null) {
             meaning = string(grammarEntry, "meaning");
         }
         // Nghĩa ngữ pháp không được trùng tên bài học hoặc chứa "Bài ", "Ngữ pháp", "Mẫu câu"
-        if (meaning != null && !meaning.isBlank()) {
+        if (!meaning.isBlank()) {
             String lower = meaning.trim().toLowerCase();
             String titleLower = lesson.title() != null ? lesson.title().trim().toLowerCase() : "";
             if (lower.startsWith("bài ") || lower.contains("ngữ pháp") || lower.contains("mẫu câu")
@@ -412,7 +499,7 @@ public class LessonDetailService {
         }
         result.put("meaning", meaning);
 
-        String formation = string(payloadMap, "formation");
+        String formation = string(row, "formation");
         if (formation.isBlank() && grammarEntry != null) {
             formation = string(grammarEntry, "formation");
         }
@@ -442,12 +529,12 @@ public class LessonDetailService {
         }
         result.put("formationRows", formationRows);
 
-        String description = string(payloadMap, "description");
+        String description = string(row, "description");
         if (description.isBlank() && grammarEntry != null) {
             String notesVi = string(grammarEntry, "notes_vi");
             description = !notesVi.isBlank() ? notesVi : string(grammarEntry, "usage_note");
         }
-        if (description.isBlank() && lesson.description() != null) {
+        if (description.isBlank() && single && lesson.description() != null) {
             description = lesson.description().trim();
         }
         result.put("description", description);
@@ -465,22 +552,13 @@ public class LessonDetailService {
         result.put("usageNotes", usageNotes);
 
         List<Map<String, String>> examples = new ArrayList<>();
-        Object rawExamples = payloadMap.get("examples");
-        if (rawExamples instanceof List<?> list) {
-            for (Object obj : list) {
-                if (obj instanceof Map<?, ?> m) {
-                    String jp = m.get("exampleJp") != null ? m.get("exampleJp").toString().trim()
-                            : (m.get("jp") != null ? m.get("jp").toString().trim() : "");
-                    String vi = m.get("exampleVi") != null ? m.get("exampleVi").toString().trim()
-                            : (m.get("vi") != null ? m.get("vi").toString().trim() : "");
-                    if (vi.isEmpty() && grammarEntry != null) {
-                        vi = string(grammarEntry, "example_vi");
-                    }
-                    if (!jp.isEmpty() || !vi.isEmpty()) {
-                        examples.add(Map.of("jp", jp, "vi", vi));
-                    }
-                }
+        for (Map<String, String> example : readGrammarExamples(row.get("examples"))) {
+            String jp = example.get("exampleJp");
+            String vi = example.get("exampleVi");
+            if (vi.isEmpty() && grammarEntry != null) {
+                vi = string(grammarEntry, "example_vi");
             }
+            examples.add(Map.of("jp", jp, "vi", vi));
         }
         if (examples.isEmpty() && grammarEntry != null) {
             String ejp = string(grammarEntry, "example_jp");
@@ -490,8 +568,28 @@ public class LessonDetailService {
             }
         }
         result.put("examples", examples);
-
         return result;
+    }
+
+    /**
+     * Đọc danh sách câu ví dụ đã lưu (khóa exampleJp/exampleVi hoặc jp/vi), bỏ qua dòng trống.
+     */
+    private List<Map<String, String>> readGrammarExamples(Object rawExamples) {
+        List<Map<String, String>> examples = new ArrayList<>();
+        if (!(rawExamples instanceof List<?> list)) return examples;
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> map)) continue;
+            String jp = string(map, "exampleJp");
+            if (jp.isBlank()) jp = string(map, "jp");
+            String vi = string(map, "exampleVi");
+            if (vi.isBlank()) vi = string(map, "vi");
+            if (jp.isBlank() && vi.isBlank()) continue;
+            Map<String, String> example = new LinkedHashMap<>();
+            example.put("exampleJp", jp);
+            example.put("exampleVi", vi);
+            examples.add(example);
+        }
+        return examples;
     }
 
     /**
@@ -760,58 +858,52 @@ public class LessonDetailService {
         }
 
         if (skill == SkillTypeEnum.GRAMMAR) {
-            Object exObj = form.get("examples");
-            List<Map<String, String>> normalizedExamples = new ArrayList<>();
-            if (exObj instanceof List<?> list && !list.isEmpty()) {
-                for (Object item : list) {
-                    if (item instanceof Map<?, ?> m) {
-                        String jp = string(m, "exampleJp");
-                        if (jp.isBlank()) jp = string(m, "jp");
-                        String vi = string(m, "exampleVi");
-                        if (vi.isBlank()) vi = string(m, "vi");
-                        if (!jp.isBlank() || !vi.isBlank()) {
-                            Map<String, String> row = new LinkedHashMap<>();
-                            row.put("exampleJp", jp);
-                            row.put("exampleVi", vi);
-                            row.put("jp", jp);
-                            row.put("vi", vi);
-                            normalizedExamples.add(row);
+            // Mỗi thẻ ngữ pháp trong form có danh sách ví dụ riêng; thẻ chưa có ví dụ thì lấy ví dụ từ thư viện.
+            List<Map<String, Object>> grammars = grammarRows(form);
+            boolean single = grammars.size() <= 1;
+            if (grammars.isEmpty()) {
+                Map<String, Object> emptyRow = new LinkedHashMap<>();
+                for (String field : GRAMMAR_FIELDS) emptyRow.put(field, "");
+                grammars.add(emptyRow);
+            }
+            for (Map<String, Object> row : grammars) {
+                List<Map<String, String>> examples = readGrammarExamples(row.get("examples"));
+                if (examples.isEmpty()) {
+                    Map<String, Object> gEntry = null;
+                    if (single && entryId != null) {
+                        gEntry = findEntry(skill, entryId).orElse(null);
+                    } else if (single && detail != null && detail.sourceEntryId() != null) {
+                        gEntry = libraryRepository.findGrammarPoint(detail.sourceEntryId()).orElse(null);
+                    }
+                    if (gEntry == null) {
+                        String pat = string(row, "pattern");
+                        if (pat.isBlank() && single && lesson != null && lesson.title() != null) {
+                            pat = lesson.title().trim();
+                        }
+                        if (!pat.isBlank()) {
+                            gEntry = libraryRepository.findGrammarByPattern(pat).orElse(null);
+                        }
+                    }
+                    if (gEntry != null) {
+                        String ejp = string(gEntry, "example_jp");
+                        String evi = string(gEntry, "example_vi");
+                        if (!ejp.isBlank() || !evi.isBlank()) {
+                            Map<String, String> example = new LinkedHashMap<>();
+                            example.put("exampleJp", ejp);
+                            example.put("exampleVi", evi);
+                            examples.add(example);
                         }
                     }
                 }
-            }
-            if (normalizedExamples.isEmpty()) {
-                Map<String, Object> gEntry = null;
-                if (entryId != null) {
-                    gEntry = findEntry(skill, entryId).orElse(null);
-                } else if (detail != null && detail.sourceEntryId() != null) {
-                    gEntry = libraryRepository.findGrammarPoint(detail.sourceEntryId()).orElse(null);
+                if (examples.isEmpty()) {
+                    Map<String, String> example = new LinkedHashMap<>();
+                    example.put("exampleJp", "");
+                    example.put("exampleVi", "");
+                    examples.add(example);
                 }
-                if (gEntry == null) {
-                    String pat = string(form, "pattern");
-                    if (pat.isBlank() && lesson != null && lesson.title() != null) {
-                        pat = lesson.title().trim();
-                    }
-                    if (!pat.isBlank()) {
-                        gEntry = libraryRepository.findGrammarByPattern(pat).orElse(null);
-                    }
-                }
-                if (gEntry != null) {
-                    String ejp = string(gEntry, "example_jp");
-                    String evi = string(gEntry, "example_vi");
-                    if (!ejp.isBlank() || !evi.isBlank()) {
-                        Map<String, String> row = new LinkedHashMap<>();
-                        row.put("exampleJp", ejp);
-                        row.put("exampleVi", evi);
-                        row.put("jp", ejp);
-                        row.put("vi", evi);
-                        normalizedExamples.add(row);
-                    }
-                }
+                row.put("examples", examples);
             }
-            if (!normalizedExamples.isEmpty()) {
-                form.put("examples", normalizedExamples);
-            }
+            form.put("grammars", grammars);
         } else if (skill == SkillTypeEnum.VOCABULARY) {
             Object wordsObj = form.get("words");
             List<Map<String, String>> enrichedWords = new ArrayList<>();
@@ -908,6 +1000,26 @@ public class LessonDetailService {
             if (!enrichedWords.isEmpty()) {
                 form.put("words", enrichedWords);
             }
+        } else if (skill == SkillTypeEnum.KANJI) {
+            List<Map<String, Object>> kanjis = kanjiRows(form);
+            if (kanjis.isEmpty()) {
+                Map<String, Object> emptyRow = new LinkedHashMap<>();
+                for (String field : KANJI_FIELDS) emptyRow.put(field, "");
+                kanjis.add(emptyRow);
+            }
+            // Mỗi thẻ chữ trong form có danh sách từ ghép riêng. Payload cũ chỉ có danh sách chung:
+            // chia mỗi từ ghép vào chữ đầu tiên xuất hiện trong từ (không khớp thì vào chữ đầu).
+            boolean perKanjiCompounds = kanjis.stream().anyMatch(row -> row.get("compounds") instanceof List<?>);
+            for (Map<String, Object> row : kanjis) {
+                List<Map<String, String>> own = new ArrayList<>(readCompounds(row.get("compounds")));
+                row.put("compounds", own);
+            }
+            if (!perKanjiCompounds) {
+                for (Map<String, String> compound : readCompounds(form.get("compounds"))) {
+                    cardCompounds(kanjiContaining(kanjis, compound.get("compoundWord"))).add(compound);
+                }
+            }
+            form.put("kanjis", kanjis);
         }
         if (skill == SkillTypeEnum.READING) {
             Object curPassage = form.get("passage");
@@ -930,7 +1042,14 @@ public class LessonDetailService {
                      MultiValueMap<String, String> params, boolean saveToLibrary, String level) {
         validateDetail(skill, params);
         Long entryId = sourceEntryId;
-        if (saveToLibrary && supportsLibrary(skill)) entryId = createLibraryEntry(skill, params, level);
+        if (skill == SkillTypeEnum.KANJI) {
+            entryId = saveKanjiLibraryEntries(params, saveToLibrary, level);
+        } else if (skill == SkillTypeEnum.GRAMMAR) {
+            Long firstGrammarId = saveGrammarLibraryEntries(params, saveToLibrary, level);
+            if (firstGrammarId != null) entryId = firstGrammarId;
+        } else if (saveToLibrary && supportsLibrary(skill)) {
+            entryId = createLibraryEntry(skill, params, level);
+        }
         entryId = existingEntryOrNull(skill, entryId);
         Map<String, Object> payload = payload(params, skill);
         String json;
@@ -960,14 +1079,222 @@ public class LessonDetailService {
     }
 
     /**
+     * Bài Kanji có thể chứa nhiều chữ: khi Manager chọn lưu vào thư viện thì thêm những chữ thư viện chưa có.
+     * lesson_details chỉ có một cột kanji_entry_id nên bài được liên kết với chữ đầu tiên (nếu có trong thư viện).
+     */
+    private Long saveKanjiLibraryEntries(MultiValueMap<String, String> params, boolean saveToLibrary, String level) {
+        Long firstEntryId = null;
+        for (Map<String, String> row : rows(params, KANJI_FIELDS)) {
+            String character = row.getOrDefault("character", "");
+            if (character.isBlank()) continue;
+            Long id = libraryRepository.findKanjiByCharacter(character)
+                    .map(entry -> entry.get("entry_id"))
+                    .map(value -> ((Number) value).longValue())
+                    .orElse(null);
+            if (id == null && saveToLibrary) {
+                id = libraryRepository.insertKanjiEntry(character, row.get("onReading"), row.get("kunReading"),
+                        row.get("kanjiMeaning"), integer(row.getOrDefault("strokeCount", "")), row.get("radical"), level);
+            }
+            if (firstEntryId == null) firstEntryId = id;
+        }
+        return firstEntryId;
+    }
+
+    /**
+     * Dữ liệu một chữ Hán trong thư viện, dạng các trường của form (dùng khi Manager chọn chữ từ thư viện).
+     */
+    public Optional<Map<String, Object>> findKanjiLibraryCard(long entryId) {
+        return libraryRepository.findKanjiEntry(entryId).map(row -> {
+            Map<String, Object> card = new LinkedHashMap<>();
+            card.put("title", "-");
+            applyEntry(card, SkillTypeEnum.KANJI, row);
+            card.remove("title");
+            card.remove("nanori");
+            card.putIfAbsent("compounds", List.of());
+            card.put("entryId", entryId);
+            return card;
+        });
+    }
+
+    /**
+     * Bài Ngữ pháp có thể chứa nhiều mẫu: khi Manager chọn lưu vào thư viện thì thêm những mẫu thư viện chưa có.
+     * lesson_details chỉ có một cột grammar_id nên bài được liên kết với mẫu đầu tiên; không lưu thư viện thì trả về null
+     * để giữ liên kết cũ.
+     */
+    private Long saveGrammarLibraryEntries(MultiValueMap<String, String> params, boolean saveToLibrary, String level) {
+        if (!saveToLibrary) return null;
+        Long firstEntryId = null;
+        for (Map<String, Object> grammar : grammarRowsFromParams(params)) {
+            String pattern = string(grammar, "pattern");
+            if (pattern.isBlank()) continue;
+            Long id = libraryRepository.findGrammarByPattern(pattern)
+                    .filter(entry -> normalizeGrammarPattern(string(entry, "pattern")).equals(normalizeGrammarPattern(pattern)))
+                    .map(entry -> entry.get("grammar_id"))
+                    .map(value -> ((Number) value).longValue())
+                    .orElse(null);
+            if (id == null) {
+                List<Map<String, String>> examples = readGrammarExamples(grammar.get("examples"));
+                Map<String, String> example = examples.isEmpty() ? Map.of() : examples.get(0);
+                id = libraryRepository.insertGrammarPoint(pattern, string(grammar, "meaning"),
+                        string(grammar, "description"), string(grammar, "formation"),
+                        example.getOrDefault("exampleJp", ""), example.getOrDefault("exampleVi", ""), level);
+            }
+            if (firstEntryId == null) firstEntryId = id;
+        }
+        return firstEntryId;
+    }
+
+    /**
+     * Dữ liệu một mẫu ngữ pháp trong thư viện, dạng các trường của form (dùng khi Manager chọn mẫu từ thư viện).
+     */
+    public Optional<Map<String, Object>> findGrammarLibraryCard(long entryId) {
+        return libraryRepository.findGrammarPoint(entryId).map(row -> {
+            Map<String, Object> card = new LinkedHashMap<>();
+            card.put("title", "-");
+            applyEntry(card, SkillTypeEnum.GRAMMAR, row);
+            card.remove("title");
+            card.put("examples", readGrammarExamples(card.get("examples")));
+            card.put("entryId", entryId);
+            return card;
+        });
+    }
+
+    /**
+     * Danh sách mẫu ngữ pháp của bài: payload mới có mảng "grammars"; payload cũ chỉ có các trường của một mẫu
+     * ở cấp gốc cùng danh sách "examples".
+     */
+    private List<Map<String, Object>> grammarRows(Map<String, Object> payload) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        if (payload == null) return result;
+        if (payload.get("grammars") instanceof List<?> list) {
+            for (Object item : list) {
+                if (!(item instanceof Map<?, ?> map)) continue;
+                boolean hasValue = false;
+                for (String field : GRAMMAR_FIELDS) hasValue |= !string(map, field).isBlank();
+                if (!hasValue) continue;
+                Map<String, Object> row = new LinkedHashMap<>();
+                map.forEach((key, value) -> row.put(String.valueOf(key), value));
+                result.add(row);
+            }
+        }
+        if (result.isEmpty()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            boolean hasValue = false;
+            for (String field : GRAMMAR_FIELDS) {
+                Object value = payload.get(field);
+                if (value instanceof List<?> values) value = values.isEmpty() ? null : values.get(0);
+                String text = value == null ? "" : value(String.valueOf(value));
+                row.put(field, text);
+                // Mô tả của bài học (cũng tên "description") không đủ để coi là có một mẫu ngữ pháp.
+                if (!"description".equals(field)) hasValue |= !text.isBlank();
+            }
+            if (hasValue) {
+                row.put("examples", payload.get("examples"));
+                result.add(row);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Đọc các thẻ ngữ pháp từ form, mỗi thẻ kèm danh sách ví dụ của riêng nó.
+     * Mỗi dòng ví dụ có exampleOwner là số thứ tự thẻ (tính từ 0) chứa dòng đó; form cũ không gửi trường này
+     * thì ví dụ được gắn vào mẫu đầu tiên.
+     */
+    public List<Map<String, Object>> grammarRowsFromParams(MultiValueMap<String, String> params) {
+        List<Map<String, Object>> grammars = new ArrayList<>();
+        Map<Integer, Map<String, Object>> byCardIndex = new LinkedHashMap<>();
+        int cardCount = 0;
+        for (String field : GRAMMAR_FIELDS) {
+            cardCount = Math.max(cardCount, params.getOrDefault(field, List.of()).size());
+        }
+        for (int i = 0; i < cardCount; i++) {
+            Map<String, Object> grammar = new LinkedHashMap<>();
+            boolean hasValue = false;
+            for (String field : GRAMMAR_FIELDS) {
+                String fieldValue = paramAt(params, field, i);
+                grammar.put(field, fieldValue);
+                hasValue |= !fieldValue.isBlank();
+            }
+            if (!hasValue) continue;
+            grammar.put("examples", new ArrayList<Map<String, String>>());
+            grammars.add(grammar);
+            byCardIndex.put(i, grammar);
+        }
+        if (grammars.isEmpty()) return grammars;
+
+        int exampleCount = Math.max(params.getOrDefault("exampleJp", List.of()).size(),
+                params.getOrDefault("exampleVi", List.of()).size());
+        for (int i = 0; i < exampleCount; i++) {
+            String jp = paramAt(params, "exampleJp", i);
+            String vi = paramAt(params, "exampleVi", i);
+            if (jp.isBlank() && vi.isBlank()) continue;
+            Map<String, Object> owner = byCardIndex.get(integer(paramAt(params, "exampleOwner", i)));
+            if (owner == null) owner = grammars.get(0);
+            Map<String, String> example = new LinkedHashMap<>();
+            example.put("exampleJp", jp);
+            example.put("exampleVi", vi);
+            grammarExamples(owner).add(example);
+        }
+        return grammars;
+    }
+
+    /**
+     * Danh sách ví dụ (có thể sửa) của một thẻ ngữ pháp.
+     */
+    @SuppressWarnings("unchecked")
+    private List<Map<String, String>> grammarExamples(Map<String, Object> grammar) {
+        return (List<Map<String, String>>) grammar.get("examples");
+    }
+
+    /**
+     * Các trường của một mẫu ngữ pháp; form gửi lên mỗi trường dạng mảng, mỗi phần tử là một mẫu.
+     */
+    private static final String[] GRAMMAR_FIELDS = {"pattern", "meaning", "formation", "description"};
+
+    /** Số mẫu ngữ pháp tối đa trong một bài học. */
+    public static final int MAX_GRAMMAR_PER_LESSON = 10;
+
+    /**
+     * Danh sách chữ Hán của bài Kanji: payload mới có mảng "kanjis"; payload cũ chỉ có các trường của một chữ ở cấp gốc.
+     */
+    private List<Map<String, Object>> kanjiRows(Map<String, Object> payload) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        if (payload == null) return result;
+        if (payload.get("kanjis") instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map && !string(map, "character").isBlank()) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    map.forEach((key, value) -> row.put(String.valueOf(key), value));
+                    result.add(row);
+                }
+            }
+        }
+        if (result.isEmpty()) {
+            Object character = payload.get("character");
+            if (character instanceof List<?> values) character = values.isEmpty() ? null : values.get(0);
+            if (character != null && !character.toString().isBlank()) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                for (String field : KANJI_FIELDS) {
+                    Object value = payload.get(field);
+                    if (value instanceof List<?> values) value = values.isEmpty() ? null : values.get(0);
+                    row.put(field, value == null ? "" : value);
+                }
+                result.add(row);
+            }
+        }
+        return result;
+    }
+
+    /**
      * Tạo payload JSON từ dữ liệu form theo các trường của từng kỹ năng, kèm các danh sách dòng (ví dụ, câu hỏi...).
      */
     private Map<String, Object> payload(MultiValueMap<String, String> params, SkillTypeEnum skill) {
         Map<String, Object> result = new LinkedHashMap<>();
         String[] fields = switch (skill) {
-            case GRAMMAR -> new String[]{"pattern", "meaning", "description", "formation", "notes", "exampleJp", "exampleVi"};
+            case GRAMMAR -> new String[]{};
             case VOCABULARY -> new String[]{"description", "word", "wordReading", "wordMeaning", "partOfSpeech", "hanviet", "wordExample", "wordExampleVi"};
-            case KANJI -> new String[]{"character", "hanviet", "onReading", "kunReading", "kanjiMeaning", "strokeCount", "radical", "nanori", "compoundWord", "compoundReading", "compoundMeaning"};
+            case KANJI -> new String[]{};
             case LISTENING -> new String[]{"description"};
             case READING -> new String[]{"passage"};
         };
@@ -985,14 +1312,103 @@ public class LessonDetailService {
         } else if (skill == SkillTypeEnum.LISTENING) {
             result.put("questions", rows(params, "questionAudioUrl", "questionText", "optionA", "optionB", "optionC", "optionD", "correct"));
         } else if (skill == SkillTypeEnum.GRAMMAR) {
-            result.put("examples", rows(params, "exampleJp", "exampleVi"));
+            List<Map<String, Object>> grammars = grammarRowsFromParams(params);
+            // Các trường cấp gốc giữ mẫu đầu tiên để dữ liệu và code cũ (chỉ đọc một mẫu) vẫn hoạt động.
+            if (!grammars.isEmpty()) {
+                for (String field : GRAMMAR_FIELDS) result.put(field, grammars.get(0).get(field));
+                result.put("examples", grammars.get(0).get("examples"));
+            } else {
+                result.put("examples", List.of());
+            }
+            result.put("grammars", grammars);
         } else if (skill == SkillTypeEnum.VOCABULARY) {
             result.put("words", rows(params, "word", "wordReading", "wordMeaning", "partOfSpeech", "hanviet", "wordExample", "wordExampleVi"));
         } else if (skill == SkillTypeEnum.KANJI) {
-            result.put("compounds", rows(params, "compoundWord", "compoundReading", "compoundMeaning"));
+            List<Map<String, Object>> kanjis = kanjiRowsFromParams(params);
+            // Các trường cấp gốc giữ chữ đầu tiên để dữ liệu và code cũ (chỉ đọc một chữ) vẫn hoạt động.
+            if (!kanjis.isEmpty()) {
+                for (String field : KANJI_FIELDS) result.put(field, kanjis.get(0).get(field));
+            }
+            result.put("kanjis", kanjis);
+            // Bản gộp toàn bộ từ ghép, giữ cho code cũ chỉ đọc "compounds" ở cấp gốc.
+            List<Object> allCompounds = new ArrayList<>();
+            for (Map<String, Object> kanji : kanjis) {
+                if (kanji.get("compounds") instanceof List<?> list) allCompounds.addAll(list);
+            }
+            result.put("compounds", allCompounds);
         }
         return result;
     }
+
+    /**
+     * Đọc các thẻ chữ Hán từ form, mỗi thẻ kèm danh sách từ ghép của riêng nó.
+     * Mỗi dòng từ ghép có compoundOwner là số thứ tự thẻ (tính từ 0) chứa dòng đó; form cũ không gửi trường này
+     * thì từ ghép được gắn vào chữ đầu tiên xuất hiện trong từ, không có thì gắn vào chữ đầu của bài.
+     */
+    public List<Map<String, Object>> kanjiRowsFromParams(MultiValueMap<String, String> params) {
+        List<Map<String, Object>> kanjis = new ArrayList<>();
+        Map<Integer, Map<String, Object>> byCardIndex = new LinkedHashMap<>();
+        int cardCount = params.getOrDefault("character", List.of()).size();
+        for (int i = 0; i < cardCount; i++) {
+            Map<String, Object> kanji = new LinkedHashMap<>();
+            boolean hasValue = false;
+            for (String field : KANJI_FIELDS) {
+                String fieldValue = paramAt(params, field, i);
+                kanji.put(field, fieldValue);
+                hasValue |= !fieldValue.isBlank();
+            }
+            if (!hasValue) continue;
+            kanji.put("compounds", new ArrayList<Map<String, String>>());
+            kanjis.add(kanji);
+            byCardIndex.put(i, kanji);
+        }
+        if (kanjis.isEmpty()) return kanjis;
+
+        int compoundCount = params.getOrDefault("compoundWord", List.of()).size();
+        for (int i = 0; i < compoundCount; i++) {
+            String word = paramAt(params, "compoundWord", i);
+            String reading = paramAt(params, "compoundReading", i);
+            String meaning = paramAt(params, "compoundMeaning", i);
+            if (word.isBlank() && reading.isBlank() && meaning.isBlank()) continue;
+            Map<String, Object> owner = byCardIndex.get(integer(paramAt(params, "compoundOwner", i)));
+            if (owner == null) owner = kanjiContaining(kanjis, word);
+            Map<String, String> compound = new LinkedHashMap<>();
+            compound.put("compoundWord", word);
+            compound.put("compoundReading", reading);
+            compound.put("compoundMeaning", meaning);
+            cardCompounds(owner).add(compound);
+        }
+        return kanjis;
+    }
+
+    /**
+     * Chữ Hán đầu tiên có mặt trong từ ghép; không chữ nào khớp thì trả về chữ đầu của bài.
+     */
+    private Map<String, Object> kanjiContaining(List<Map<String, Object>> kanjis, String word) {
+        for (Map<String, Object> kanji : kanjis) {
+            String character = string(kanji, "character");
+            if (!character.isBlank() && word != null && word.contains(character)) return kanji;
+        }
+        return kanjis.get(0);
+    }
+
+    /**
+     * Lấy phần tử thứ index của một tham số dạng mảng, đã cắt khoảng trắng; không có thì trả về chuỗi rỗng.
+     */
+    private String paramAt(MultiValueMap<String, String> params, String key, int index) {
+        List<String> values = params.get(key);
+        if (values == null || index >= values.size()) return "";
+        return value(values.get(index));
+    }
+
+    /**
+     * Các trường của một chữ Hán trong bài Kanji; form gửi lên mỗi trường dạng mảng, mỗi phần tử là một chữ.
+     */
+    private static final String[] KANJI_FIELDS =
+            {"character", "hanviet", "onReading", "kunReading", "kanjiMeaning", "strokeCount", "radical"};
+
+    /** Số chữ Hán tối đa trong một bài học. */
+    public static final int MAX_KANJI_PER_LESSON = 20;
 
     /**
      * Gom các tham số dạng mảng thành danh sách dòng, bỏ qua dòng trống hoàn toàn.
@@ -1115,8 +1531,6 @@ public class LessonDetailService {
      */
     private Long createLibraryEntry(SkillTypeEnum skill, MultiValueMap<String, String> params, String level) {
         return switch (skill) {
-            case GRAMMAR -> libraryRepository.insertGrammarPoint(first(params, "pattern"), first(params, "meaning"),
-                    first(params, "description"), first(params, "formation"), first(params, "exampleJp"), first(params, "exampleVi"), level);
             case VOCABULARY -> libraryRepository.insertVocabularyEntry(first(params, "word"), first(params, "wordReading"),
                     first(params, "partOfSpeech"), first(params, "wordMeaning"), first(params, "wordExample"), first(params, "wordExampleVi"), level);
             case KANJI -> libraryRepository.insertKanjiEntry(first(params, "character"), first(params, "onReading"),
@@ -1158,8 +1572,22 @@ public class LessonDetailService {
             java.util.regex.Pattern.compile("^[\\u3040-\\u309Fー\\s]+$");
     private static final java.util.regex.Pattern KANJI_PATTERN =
             java.util.regex.Pattern.compile("^[\\u4E00-\\u9FAF\\u3400-\\u4DBF]+$");
+    /**
+     * Âm On/Kun: chữ Hiragana/Katakana kèm các dấu thường gặp trong từ điển — dấu tách okurigana (. ・),
+     * dấu ngăn cách các âm (, 、 ; ／), gạch nối tiền/hậu tố (- －), ngoặc và khoảng trắng; cả dạng ASCII lẫn toàn khổ.
+     */
     private static final java.util.regex.Pattern ON_KUN_PATTERN =
-            java.util.regex.Pattern.compile("^[\\u3040-\\u309F\\u30A0-\\u30FFー・\\s]+$");
+            java.util.regex.Pattern.compile("^[\\u3040-\\u309F\\u30A0-\\u30FFー・、。.,;:/()\\-－‐〜~，．；：／（）\\s]+$");
+    /** Âm On/Kun phải có ít nhất một chữ kana, không được chỉ toàn dấu. */
+    private static final java.util.regex.Pattern KANA_PATTERN =
+            java.util.regex.Pattern.compile("[\\u3041-\\u3096\\u30A1-\\u30FA]");
+
+    /**
+     * Kiểm tra một âm On hoặc Kun: chỉ gồm kana và dấu cho phép, có ít nhất một chữ kana.
+     */
+    private static boolean isValidReading(String reading) {
+        return ON_KUN_PATTERN.matcher(reading).matches() && KANA_PATTERN.matcher(reading).find();
+    }
 
     /**
      * Kiểm tra dữ liệu bài Từ vựng: cần ít nhất một từ, kiểm tra cách đọc, nghĩa, từ loại và câu ví dụ.
@@ -1230,61 +1658,86 @@ public class LessonDetailService {
      * Kiểm tra dữ liệu bài Kanji: đúng một chữ Hán hợp lệ, âm On/Kun, nghĩa, số nét và các trường liên quan.
      */
     private void validateKanji(MultiValueMap<String, String> params) {
-        String character = first(params, "character").trim();
-        if (character.isBlank()) {
+        List<Map<String, String>> kanjis = rows(params, KANJI_FIELDS);
+        if (kanjis.isEmpty()) {
             throw new IllegalArgumentException("Vui lòng nhập chữ Hán (Kanji).");
         }
+        if (kanjis.size() > MAX_KANJI_PER_LESSON) {
+            throw new IllegalArgumentException("Một bài Hán tự tối đa " + MAX_KANJI_PER_LESSON + " chữ.");
+        }
+        boolean many = kanjis.size() > 1;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < kanjis.size(); i++) {
+            Map<String, String> row = kanjis.get(i);
+            String character = row.getOrDefault("character", "").trim();
+            // Bài nhiều chữ: ghi rõ chữ nào sai để Manager tìm đúng thẻ.
+            String which = !many ? "" : " (chữ thứ " + (i + 1) + (character.isBlank() ? "" : " “" + character + "”") + ")";
+            validateOneKanji(row, character, which);
+            if (!seen.add(character)) {
+                throw new IllegalArgumentException("Chữ Hán “" + character + "” bị trùng lặp trong bài học.");
+            }
+        }
+    }
+
+    /**
+     * Kiểm tra một chữ Hán: đúng một ký tự Kanji, âm Hán Việt, số nét, nghĩa và âm On/Kun.
+     */
+    private void validateOneKanji(Map<String, String> row, String character, String which) {
+        if (character.isBlank()) {
+            throw new IllegalArgumentException("Vui lòng nhập chữ Hán (Kanji)" + which + ".");
+        }
         if (character.codePointCount(0, character.length()) != 1) {
-            throw new IllegalArgumentException("Chữ Hán chỉ được nhập đúng 1 ký tự.");
+            throw new IllegalArgumentException("Mỗi ô chữ Hán chỉ được nhập đúng 1 ký tự" + which + ".");
         }
         if (!KANJI_PATTERN.matcher(character).matches()) {
-            throw new IllegalArgumentException("Chữ Hán phải là một ký tự Kanji hợp lệ.");
+            throw new IllegalArgumentException("Chữ Hán phải là một ký tự Kanji hợp lệ" + which + ".");
         }
 
-        String radical = first(params, "radical").trim();
+        String radical = row.getOrDefault("radical", "").trim();
         if (!radical.isBlank() && !KANJI_PATTERN.matcher(radical).matches()) {
-            throw new IllegalArgumentException("Bộ thủ phải là chữ Kanji hợp lệ.");
+            throw new IllegalArgumentException("Bộ thủ phải là chữ Kanji hợp lệ" + which + ".");
         }
 
-        String hanviet = first(params, "hanviet").trim();
+        String hanviet = row.getOrDefault("hanviet", "").trim();
         if (hanviet.isBlank()) {
-            throw new IllegalArgumentException("Vui lòng nhập âm Hán Việt cho chữ Hán.");
+            throw new IllegalArgumentException("Vui lòng nhập âm Hán Việt cho chữ Hán" + which + ".");
         }
         if (hanviet.length() > 50) {
-            throw new IllegalArgumentException("Âm Hán Việt tối đa 50 ký tự.");
+            throw new IllegalArgumentException("Âm Hán Việt tối đa 50 ký tự" + which + ".");
         }
 
-        String strokeStr = first(params, "strokeCount").trim();
+        String strokeStr = row.getOrDefault("strokeCount", "").trim();
         if (strokeStr.isBlank()) {
-            throw new IllegalArgumentException("Vui lòng nhập số nét của chữ Hán.");
+            throw new IllegalArgumentException("Vui lòng nhập số nét của chữ Hán" + which + ".");
         }
+        int strokes;
         try {
-            int strokes = Integer.parseInt(strokeStr);
-            if (strokes < 1 || strokes > 40) {
-                throw new IllegalArgumentException("Số nét chữ Hán phải là số nguyên dương từ 1 đến 40 nét.");
-            }
+            strokes = Integer.parseInt(strokeStr);
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Số nét chữ Hán không hợp lệ.");
+            throw new IllegalArgumentException("Số nét chữ Hán không hợp lệ" + which + ".");
+        }
+        if (strokes < 1 || strokes > 40) {
+            throw new IllegalArgumentException("Số nét chữ Hán phải là số nguyên dương từ 1 đến 40 nét" + which + ".");
         }
 
-        String meaning = first(params, "kanjiMeaning").trim();
+        String meaning = row.getOrDefault("kanjiMeaning", "").trim();
         if (meaning.isBlank()) {
-            throw new IllegalArgumentException("Vui lòng nhập nghĩa của chữ Hán.");
+            throw new IllegalArgumentException("Vui lòng nhập nghĩa của chữ Hán" + which + ".");
         }
         if (meaning.length() > 200) {
-            throw new IllegalArgumentException("Nghĩa chữ Hán tối đa 200 ký tự.");
+            throw new IllegalArgumentException("Nghĩa chữ Hán tối đa 200 ký tự" + which + ".");
         }
 
-        String on = first(params, "onReading").trim();
-        String kun = first(params, "kunReading").trim();
+        String on = row.getOrDefault("onReading", "").trim();
+        String kun = row.getOrDefault("kunReading", "").trim();
         if (on.isBlank() && kun.isBlank()) {
-            throw new IllegalArgumentException("Vui lòng nhập ít nhất một âm On hoặc âm Kun cho chữ Hán.");
+            throw new IllegalArgumentException("Vui lòng nhập ít nhất một âm On hoặc âm Kun cho chữ Hán" + which + ".");
         }
-        if (!on.isBlank() && !ON_KUN_PATTERN.matcher(on).matches()) {
-            throw new IllegalArgumentException("Âm On phải được viết bằng tiếng Nhật (Hiragana hoặc Katakana).");
+        if (!on.isBlank() && !isValidReading(on)) {
+            throw new IllegalArgumentException("Âm On chỉ được gồm chữ Hiragana/Katakana và các dấu . , ・ 、 -" + which + ".");
         }
-        if (!kun.isBlank() && !ON_KUN_PATTERN.matcher(kun).matches()) {
-            throw new IllegalArgumentException("Âm Kun phải được viết bằng tiếng Nhật (Hiragana hoặc Katakana).");
+        if (!kun.isBlank() && !isValidReading(kun)) {
+            throw new IllegalArgumentException("Âm Kun chỉ được gồm chữ Hiragana/Katakana và các dấu . , ・ 、 -" + which + ".");
         }
     }
 
@@ -1292,44 +1745,65 @@ public class LessonDetailService {
      * Kiểm tra dữ liệu bài Ngữ pháp: mẫu câu, nghĩa, cấu trúc và câu ví dụ.
      */
     private void validateGrammar(MultiValueMap<String, String> params) {
-        String pattern = first(params, "pattern").trim();
-        if (pattern.isBlank()) {
+        List<Map<String, Object>> grammars = grammarRowsFromParams(params);
+        if (grammars.isEmpty()) {
             throw new IllegalArgumentException("Vui lòng nhập mẫu ngữ pháp (ví dụ: 〜てはいけない).");
         }
+        if (grammars.size() > MAX_GRAMMAR_PER_LESSON) {
+            throw new IllegalArgumentException("Một bài Ngữ pháp tối đa " + MAX_GRAMMAR_PER_LESSON + " mẫu.");
+        }
+        java.util.Set<String> seenPatterns = new java.util.HashSet<>();
+        for (int index = 0; index < grammars.size(); index++) {
+            Map<String, Object> grammar = grammars.get(index);
+            String pattern = string(grammar, "pattern");
+            String which = grammars.size() > 1
+                    ? " (ngữ pháp thứ " + (index + 1) + (pattern.isBlank() ? "" : " “" + pattern + "”") + ")"
+                    : "";
+            validateOneGrammar(grammar, which);
+            if (!seenPatterns.add(normalizeGrammarPattern(pattern))) {
+                throw new IllegalArgumentException("Mẫu ngữ pháp “" + pattern + "” bị trùng lặp trong bài học.");
+            }
+        }
+    }
+
+    /**
+     * Kiểm tra một mẫu ngữ pháp của bài; which là phần chỉ rõ mẫu thứ mấy khi bài có nhiều mẫu.
+     */
+    private void validateOneGrammar(Map<String, Object> grammar, String which) {
+        String pattern = string(grammar, "pattern");
+        if (pattern.isBlank()) {
+            throw new IllegalArgumentException("Vui lòng nhập mẫu ngữ pháp (ví dụ: 〜てはいけない)" + which + ".");
+        }
         if (pattern.length() > 100) {
-            throw new IllegalArgumentException("Mẫu ngữ pháp tối đa 100 ký tự.");
+            throw new IllegalArgumentException("Mẫu ngữ pháp tối đa 100 ký tự" + which + ".");
         }
 
-        String meaning = first(params, "meaning").trim();
+        String meaning = string(grammar, "meaning");
         if (meaning.isBlank()) {
-            throw new IllegalArgumentException("Vui lòng nhập ý nghĩa của mẫu ngữ pháp.");
+            throw new IllegalArgumentException("Vui lòng nhập ý nghĩa của mẫu ngữ pháp" + which + ".");
         }
         if (meaning.length() > 255) {
-            throw new IllegalArgumentException("Ý nghĩa mẫu ngữ pháp tối đa 255 ký tự.");
+            throw new IllegalArgumentException("Ý nghĩa mẫu ngữ pháp tối đa 255 ký tự" + which + ".");
         }
 
-        String formation = first(params, "formation").trim();
+        String formation = string(grammar, "formation");
         if (formation.isBlank()) {
-            throw new IllegalArgumentException("Vui lòng nhập cấu trúc kết hợp ngữ pháp.");
+            throw new IllegalArgumentException("Vui lòng nhập cấu trúc kết hợp ngữ pháp" + which + ".");
         }
         if (formation.length() > 500) {
-            throw new IllegalArgumentException("Cấu trúc kết hợp tối đa 500 ký tự.");
+            throw new IllegalArgumentException("Cấu trúc kết hợp tối đa 500 ký tự" + which + ".");
         }
 
-        String description = first(params, "description").trim();
-        if (description.length() > 1000) {
-            throw new IllegalArgumentException("Giải thích cách dùng tối đa 1000 ký tự.");
+        if (string(grammar, "description").length() > 1000) {
+            throw new IllegalArgumentException("Giải thích cách dùng tối đa 1000 ký tự" + which + ".");
         }
 
-        List<String> exJpList = params.get("exampleJp");
-        List<String> exViList = params.get("exampleVi");
-        if (exJpList != null) {
-            for (int i = 0; i < exJpList.size(); i++) {
-                String jp = exJpList.get(i) == null ? "" : exJpList.get(i).trim();
-                String vi = exViList != null && i < exViList.size() && exViList.get(i) != null ? exViList.get(i).trim() : "";
-                if (!jp.isBlank() && vi.isBlank()) {
-                    throw new IllegalArgumentException("Vui lòng nhập bản dịch tiếng Việt cho câu ví dụ " + (i + 1) + ": “" + jp + "”.");
-                }
+        List<Map<String, String>> examples = grammarExamples(grammar);
+        for (int i = 0; i < examples.size(); i++) {
+            String jp = examples.get(i).getOrDefault("exampleJp", "");
+            String vi = examples.get(i).getOrDefault("exampleVi", "");
+            if (!jp.isBlank() && vi.isBlank()) {
+                throw new IllegalArgumentException("Vui lòng nhập bản dịch tiếng Việt cho câu ví dụ " + (i + 1) + ": “" + jp + "”" + which + ".");
             }
         }
     }
@@ -1453,11 +1927,15 @@ public class LessonDetailService {
         }
 
         if (skill == SkillTypeEnum.KANJI) {
-            String targetChar = first(params, "character").trim();
-            if (!targetChar.isBlank()) {
-                for (Map<String, Object> existing : existingLessons) {
-                    String existingChar = extractKanjiCharacter(existing);
-                    if (!existingChar.isBlank() && targetChar.equals(existingChar)) {
+            List<String> targetChars = new ArrayList<>();
+            for (Map<String, String> row : rows(params, KANJI_FIELDS)) {
+                String character = row.getOrDefault("character", "").trim();
+                if (!character.isBlank()) targetChars.add(character);
+            }
+            for (Map<String, Object> existing : existingLessons) {
+                java.util.Set<String> existingChars = extractKanjiCharacters(existing);
+                for (String targetChar : targetChars) {
+                    if (existingChars.contains(targetChar)) {
                         String title = (String) existing.get("title");
                         String titleDisplay = (title != null && !title.isBlank()) ? " “" + title.trim() + "”" : "";
                         throw new IllegalArgumentException("Chữ Hán “" + targetChar + "” đã tồn tại trong bài học" + titleDisplay + " của khóa học này. Vui lòng không tạo bài học trùng nội dung.");
@@ -1465,12 +1943,18 @@ public class LessonDetailService {
                 }
             }
         } else if (skill == SkillTypeEnum.GRAMMAR) {
-            String targetPattern = first(params, "pattern").trim();
-            if (!targetPattern.isBlank()) {
-                String normalizedTarget = normalizeGrammarPattern(targetPattern);
-                for (Map<String, Object> existing : existingLessons) {
-                    String existingPattern = extractGrammarPattern(existing);
-                    if (!existingPattern.isBlank() && normalizedTarget.equals(normalizeGrammarPattern(existingPattern))) {
+            List<String> targetPatterns = new ArrayList<>();
+            for (Map<String, Object> grammar : grammarRowsFromParams(params)) {
+                String pattern = string(grammar, "pattern");
+                if (!pattern.isBlank()) targetPatterns.add(pattern);
+            }
+            for (Map<String, Object> existing : existingLessons) {
+                java.util.Set<String> existingPatterns = new java.util.HashSet<>();
+                for (String existingPattern : extractGrammarPatterns(existing)) {
+                    existingPatterns.add(normalizeGrammarPattern(existingPattern));
+                }
+                for (String targetPattern : targetPatterns) {
+                    if (existingPatterns.contains(normalizeGrammarPattern(targetPattern))) {
                         String title = (String) existing.get("title");
                         String titleDisplay = (title != null && !title.isBlank()) ? " “" + title.trim() + "”" : "";
                         throw new IllegalArgumentException("Mẫu ngữ pháp “" + targetPattern + "” đã tồn tại trong bài học" + titleDisplay + " của khóa học này. Vui lòng không tạo bài học trùng nội dung.");
@@ -1481,17 +1965,48 @@ public class LessonDetailService {
     }
 
     /**
-     * Lấy chữ Kanji của một bài đã có: ưu tiên payload, nếu không có thì tìm trong nội dung bài học.
+     * Lấy các mẫu ngữ pháp của một bài đã có: ưu tiên payload (một hoặc nhiều mẫu), nếu không có thì tìm trong nội dung bài học.
      */
-    private String extractKanjiCharacter(Map<String, Object> existing) {
+    private List<String> extractGrammarPatterns(Map<String, Object> existing) {
         String payloadJson = (String) existing.get("payload");
         if (payloadJson != null && !payloadJson.isBlank()) {
             try {
                 Map<String, Object> map = objectMapper.readValue(payloadJson, MAP_TYPE);
-                String ch = string(map, "character").trim();
-                if (!ch.isBlank()) return ch;
+                List<String> patterns = new ArrayList<>();
+                for (Map<String, Object> row : grammarRows(map)) {
+                    String pattern = string(row, "pattern");
+                    if (!pattern.isBlank()) patterns.add(pattern);
+                }
+                if (!patterns.isEmpty()) return patterns;
             } catch (Exception ignored) {}
         }
+        String legacy = extractGrammarPattern(existing);
+        return legacy.isBlank() ? List.of() : List.of(legacy);
+    }
+
+    /**
+     * Lấy các chữ Kanji của một bài đã có: ưu tiên payload (một hoặc nhiều chữ), nếu không có thì tìm trong nội dung bài học.
+     */
+    private java.util.Set<String> extractKanjiCharacters(Map<String, Object> existing) {
+        String payloadJson = (String) existing.get("payload");
+        if (payloadJson != null && !payloadJson.isBlank()) {
+            try {
+                Map<String, Object> map = objectMapper.readValue(payloadJson, MAP_TYPE);
+                java.util.Set<String> characters = new java.util.LinkedHashSet<>();
+                for (Map<String, Object> row : kanjiRows(map)) {
+                    characters.add(string(row, "character"));
+                }
+                if (!characters.isEmpty()) return characters;
+            } catch (Exception ignored) {}
+        }
+        String legacy = extractLegacyKanjiCharacter(existing);
+        return legacy.isBlank() ? java.util.Set.of() : java.util.Set.of(legacy);
+    }
+
+    /**
+     * Lấy chữ Kanji của bài cũ chưa có payload, từ dòng đầu nội dung hoặc tiêu đề bài học.
+     */
+    private String extractLegacyKanjiCharacter(Map<String, Object> existing) {
         String content = (String) existing.get("content");
         if (content != null && content.startsWith("# ")) {
             String firstLine = content.lines().findFirst().orElse("");

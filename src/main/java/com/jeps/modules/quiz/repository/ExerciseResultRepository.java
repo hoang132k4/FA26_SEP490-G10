@@ -12,6 +12,10 @@ import java.util.List;
 @Repository
 public interface ExerciseResultRepository extends JpaRepository<ExerciseResult, Long> {
     List<ExerciseResult> findByUserIdAndExerciseIdOrderBySubmittedDateDesc(Long userId, Long exerciseId);
+
+    /** Lần nộp gần nhất của học viên cho một bài tập (chỉ lấy 1 dòng). */
+    java.util.Optional<ExerciseResult> findFirstByUserIdAndExerciseIdOrderBySubmittedDateDescExerciseResultIdDesc(
+            Long userId, Long exerciseId);
     long countByExerciseIdAndUserId(Long exerciseId, Long userId);
 
     /**
@@ -62,4 +66,6 @@ public interface ExerciseResultRepository extends JpaRepository<ExerciseResult, 
               AND erd.questionId IS NOT NULL
             """)
     java.util.Set<Long> findAttemptedQuestionIdsByUser(@Param("userId") Long userId);
+
+    boolean existsByUserIdAndExerciseIdAndResultStatus(Long userId, Long exerciseId, String resultStatus);
 }

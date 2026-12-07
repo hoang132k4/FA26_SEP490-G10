@@ -308,6 +308,40 @@ public class LessonRepository {
         return new HashSet<>(ids);
     }
 
+    /** Bài có flashcard và bài có bài luyện tập do manager tạo trong một khóa học. */
+    public record LessonKindIds(Set<Long> flashcardLessonIds, Set<Long> practiceLessonIds) {
+    }
+
+    /**
+     * Một truy vấn duy nhất theo khóa học: bài nào có flashcard, bài nào có bài luyện tập do manager tạo
+     * (bỏ qua bài tập hệ thống tự sinh khi learner bấm "Làm bài trắc nghiệm":
+     * tiêu đề "Bài tập trắc nghiệm: ..." / "Bài tập trắc nghiệm bài #...").
+     */
+    public LessonKindIds findLessonKindIds(long courseId) {
+        Set<Long> flashcardIds = new HashSet<>();
+        Set<Long> practiceIds = new HashSet<>();
+        jdbcTemplate.query("""
+                SELECT l.lesson_id,
+                       EXISTS (SELECT 1 FROM flashcards f
+                               WHERE f.lesson_id = l.lesson_id
+                                 -- bỏ thẻ cá nhân học viên tự gắn vào bài (chỉ tính thẻ chính thức)
+                                 AND NOT EXISTS (SELECT 1 FROM users u
+                                                 WHERE u.user_id = f.creator_id
+                                                   AND u.role NOT IN ('MANAGER', 'ADMIN'))) AS has_flashcard,
+                       EXISTS (SELECT 1 FROM exercises e
+                               WHERE e.lesson_id = l.lesson_id
+                                 AND COALESCE(e.exercise_title, '') NOT LIKE 'Bài tập trắc nghiệm: %'
+                                 AND COALESCE(e.exercise_title, '') NOT LIKE 'Bài tập trắc nghiệm bài #%') AS has_practice
+                FROM lessons l
+                WHERE l.course_id = ?
+                """, rs -> {
+            long lessonId = rs.getLong("lesson_id");
+            if (rs.getBoolean("has_flashcard")) flashcardIds.add(lessonId);
+            if (rs.getBoolean("has_practice")) practiceIds.add(lessonId);
+        }, courseId);
+        return new LessonKindIds(flashcardIds, practiceIds);
+    }
+
     private static final Logger log = LoggerFactory.getLogger(LessonRepository.class);
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 

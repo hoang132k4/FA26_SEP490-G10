@@ -23,43 +23,66 @@ public interface FlashcardRepository extends JpaRepository<Flashcard, Long> {
            " LOWER(f.reading) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
            " LOWER(f.meaning) LIKE LOWER(CONCAT('%', :keyword, '%'))) AND " +
            "(:level IS NULL OR :level = '' OR f.jlptLevel = :level) AND " +
-           "(:lessonId IS NULL OR f.lessonId = :lessonId) AND " +
-           "(:reviewStatus IS NULL OR :reviewStatus = '' OR f.reviewStatus = :reviewStatus) " +
+           "(:lessonId IS NULL OR f.lessonId = :lessonId) " +
            "ORDER BY f.flashcardId DESC")
     List<Flashcard> searchFlashcards(@Param("keyword") String keyword,
                                      @Param("level") String level,
-                                     @Param("lessonId") Long lessonId,
-                                     @Param("reviewStatus") String reviewStatus);
+                                     @Param("lessonId") Long lessonId);
 
-    @Query("SELECT f.reviewStatus, COUNT(f) FROM Flashcard f GROUP BY f.reviewStatus")
-    List<Object[]> countGroupedByReviewStatus();
+    /*
+     * Các truy vấn theo khóa học dưới đây lấy trạng thái ghi nhớ của đúng học viên (:userId) từ bảng
+     * user_flashcard_progress; thẻ học viên chưa ôn lần nào được tính là NEW. Chỉ lấy thẻ chính thức
+     * (không người tạo hoặc do Manager/Admin tạo) hoặc thẻ do chính học viên đó tạo.
+     */
 
     @Query("""
             SELECT COUNT(f)
             FROM Flashcard f
             JOIN com.jeps.modules.course.entity.Lesson l ON f.lessonId = l.id
+            LEFT JOIN com.jeps.modules.flashcard.entity.UserFlashcardProgress p
+                   ON p.flashcardId = f.flashcardId AND p.userId = :userId
             WHERE l.course.id = :courseId
-              AND (f.reviewStatus IS NULL OR UPPER(f.reviewStatus) <> 'MASTERED')
+              AND (f.creatorId IS NULL OR f.creatorId = :userId
+                   OR EXISTS (SELECT 1 FROM com.jeps.modules.user.entity.User u
+                              WHERE u.id = f.creatorId
+                                AND u.role IN (com.jeps.common.constants.RoleEnum.MANAGER,
+                                               com.jeps.common.constants.RoleEnum.ADMIN)))
+              AND UPPER(COALESCE(p.reviewStatus, 'NEW')) <> 'MASTERED'
             """)
-    long countUnmasteredByCourseId(@Param("courseId") Long courseId);
+    long countUnmasteredByCourseId(@Param("courseId") Long courseId, @Param("userId") Long userId);
 
     @Query("""
             SELECT f
             FROM Flashcard f
             JOIN com.jeps.modules.course.entity.Lesson l ON f.lessonId = l.id
+            JOIN com.jeps.modules.flashcard.entity.UserFlashcardProgress p
+                   ON p.flashcardId = f.flashcardId AND p.userId = :userId
             WHERE l.course.id = :courseId
-              AND UPPER(f.reviewStatus) = 'REVIEWING'
+              AND (f.creatorId IS NULL OR f.creatorId = :userId
+                   OR EXISTS (SELECT 1 FROM com.jeps.modules.user.entity.User u
+                              WHERE u.id = f.creatorId
+                                AND u.role IN (com.jeps.common.constants.RoleEnum.MANAGER,
+                                               com.jeps.common.constants.RoleEnum.ADMIN)))
+              AND UPPER(p.reviewStatus) = 'REVIEWING'
             ORDER BY f.flashcardId DESC
             """)
-    List<Flashcard> findReviewingByCourseId(@Param("courseId") Long courseId);
+    List<Flashcard> findReviewingByCourseId(@Param("courseId") Long courseId, @Param("userId") Long userId);
 
     @Query("""
             SELECT f
             FROM Flashcard f
             JOIN com.jeps.modules.course.entity.Lesson l ON f.lessonId = l.id
+            LEFT JOIN com.jeps.modules.flashcard.entity.UserFlashcardProgress p
+                   ON p.flashcardId = f.flashcardId AND p.userId = :userId
             WHERE l.course.id = :courseId
-              AND (f.reviewStatus IS NULL OR UPPER(f.reviewStatus) <> 'MASTERED')
-            ORDER BY CASE WHEN UPPER(f.reviewStatus) = 'REVIEWING' THEN 0 ELSE 1 END, f.flashcardId DESC
+              AND (f.creatorId IS NULL OR f.creatorId = :userId
+                   OR EXISTS (SELECT 1 FROM com.jeps.modules.user.entity.User u
+                              WHERE u.id = f.creatorId
+                                AND u.role IN (com.jeps.common.constants.RoleEnum.MANAGER,
+                                               com.jeps.common.constants.RoleEnum.ADMIN)))
+              AND UPPER(COALESCE(p.reviewStatus, 'NEW')) <> 'MASTERED'
+            ORDER BY CASE WHEN UPPER(COALESCE(p.reviewStatus, 'NEW')) = 'REVIEWING' THEN 0 ELSE 1 END,
+                     f.flashcardId DESC
             """)
-    List<Flashcard> findUnmasteredByCourseId(@Param("courseId") Long courseId);
+    List<Flashcard> findUnmasteredByCourseId(@Param("courseId") Long courseId, @Param("userId") Long userId);
 }

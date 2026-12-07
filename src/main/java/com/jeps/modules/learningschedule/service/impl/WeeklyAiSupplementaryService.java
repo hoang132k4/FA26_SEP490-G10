@@ -201,19 +201,19 @@ public class WeeklyAiSupplementaryService {
         Set<Long> wrongLessonIds = new HashSet<>();
         long unmasteredFlashcards = 0L;
 
-        if (schedule.getCourseId() != null && flashcardRepository != null) {
-            try {
-                unmasteredFlashcards = flashcardRepository.countUnmasteredByCourseId(schedule.getCourseId());
-            } catch (Exception ignored) {
-            }
-        }
-
         Long userId = null;
         if (userRepository != null) {
             userId = userRepository.findByUsername(username)
                     .or(() -> userRepository.findByEmailIgnoreCase(username))
                     .map(User::getId)
                     .orElse(null);
+        }
+
+        if (schedule.getCourseId() != null && flashcardRepository != null) {
+            try {
+                unmasteredFlashcards = flashcardRepository.countUnmasteredByCourseId(schedule.getCourseId(), userId);
+            } catch (Exception ignored) {
+            }
         }
 
         if (userId != null && exerciseResultRepository != null && schedule.getCourseId() != null) {

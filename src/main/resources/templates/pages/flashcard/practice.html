@@ -232,8 +232,8 @@
                                 </div>
                                 <div class="col-md-3 text-md-end">
                                     <span class="badge rounded-pill px-3 py-1.5" 
-                                          th:classappend="${c.reviewStatus == 'MASTERED' ? 'bg-success text-white' : 'bg-light text-muted border'}"
-                                          th:text="${c.reviewStatus == 'MASTERED' ? 'Đã thuộc' : 'Cần ôn'}">
+                                          th:classappend="${c.reviewStatus == 'MASTERED' ? 'bg-success text-white' : (c.reviewStatus == 'REVIEWING' ? 'bg-danger text-white' : 'bg-light text-muted border')}"
+                                          th:text="${c.reviewStatus == 'MASTERED' ? 'Đã nhớ' : (c.reviewStatus == 'REVIEWING' ? 'Chưa nhớ' : 'Chưa ôn')}">
                                         Mới
                                     </span>
                                 </div>
@@ -616,7 +616,8 @@ function renderCard(index) {
 
     const statusBadge = document.getElementById('cardStatusBadge');
     if (statusBadge) {
-        statusBadge.innerText = (card.reviewStatus === 'MASTERED') ? 'Đã thuộc' : 'Đang học';
+        statusBadge.innerText = card.reviewStatus === 'MASTERED' ? 'Đã nhớ'
+            : (card.reviewStatus === 'REVIEWING' ? 'Chưa nhớ' : 'Chưa ôn');
     }
 }
 
@@ -652,6 +653,9 @@ function submitReview(status) {
         unlearnedCards = unlearnedCards.filter(c => c.flashcardId !== currentCard.flashcardId);
     }
 
+    // Ghi nhớ trạng thái mới trên thẻ để khi quay lại thẻ trước nhãn hiển thị đúng.
+    currentCard.reviewStatus = (status === 'NEW') ? 'REVIEWING' : status;
+
     // Update session stat badges
     document.getElementById('statNewCount').innerText = unlearnedCards.length;
     document.getElementById('statMasteredCount').innerText = sessionStats.MASTERED;
@@ -667,10 +671,13 @@ function submitReview(status) {
     fetch('/flashcards/practice/review', {
         method: 'POST',
         headers: headers,
+        // "Chưa nhớ" lưu là REVIEWING để phân biệt với thẻ chưa ôn lần nào (NEW).
         body: JSON.stringify({
             flashcardId: currentCard.flashcardId,
-            status: status
+            status: status === 'NEW' ? 'REVIEWING' : status
         })
+    }).then(res => {
+        if (!res.ok) console.warn('Sync review status failed: HTTP', res.status);
     }).catch(err => console.warn('Sync review status failed:', err));
 
     // Move to next card without altering total cards count
@@ -733,15 +740,9 @@ function playCurrentTTS() {
     }
 }
 
+// Phát âm dùng window.speakJapanese trong main.js.
 function playWordTTS(word) {
-    if (!word) return;
-    if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(word);
-        utterance.lang = 'ja-JP';
-        utterance.rate = 0.85;
-        window.speechSynthesis.speak(utterance);
-    }
+    if (word && window.speakJapanese) window.speakJapanese(word);
 }
 
 function showFlashcardFinishedScreen() {

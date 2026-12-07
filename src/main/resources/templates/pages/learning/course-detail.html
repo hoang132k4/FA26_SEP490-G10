@@ -95,11 +95,11 @@
                             <span class="text-muted small text-uppercase fw-semibold">Học phí</span>
                             <div class="mt-1 mb-3">
                                 <h3 class="fw-bold mb-0"
-                                    th:classappend="${!isFreeCourse and course.discountPrice != null and course.discountPrice > 0 ? ' text-danger' : ''}"
+                                    th:classappend="${isFreeCourse ? ' text-success' : (course.discountPrice != null ? ' text-danger' : '')}"
                                     th:text="${isFreeCourse ? 'Miễn phí' : #numbers.formatDecimal(finalCoursePrice, 0, 'COMMA', 0, 'POINT') + ' đ'}">
                                     199,000 đ</h3>
                                 <small class="text-muted text-decoration-line-through"
-                                    th:if="${!isFreeCourse and course.discountPrice != null and course.discountPrice > 0}"
+                                    th:if="${course.discountPrice != null and course.price != null and course.price > 0}"
                                     th:text="${#numbers.formatDecimal(course.price, 0, 'COMMA', 0, 'POINT') + ' đ'}">299,000 đ</small>
                             </div>
 

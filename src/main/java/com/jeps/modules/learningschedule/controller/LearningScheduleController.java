@@ -39,6 +39,9 @@ public class LearningScheduleController {
     private com.jeps.modules.flashcard.repository.FlashcardRepository flashcardRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.flashcard.service.FlashcardService flashcardService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.jeps.modules.question.repository.QuestionRepository questionRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -1394,9 +1397,24 @@ public class LearningScheduleController {
             return java.util.Map.of("ok", false, "message", "Không tìm thấy khóa học để lấy bộ Flashcard.");
         }
 
-        var reviewing = flashcardRepository.findReviewingByCourseId(schedule.getCourseId());
+        Long flashcardUserId = null;
+        if (userRepository != null) {
+            flashcardUserId = userRepository.findByUsername(principal.getName())
+                    .or(() -> userRepository.findByEmailIgnoreCase(principal.getName()))
+                    .map(com.jeps.modules.user.entity.User::getId)
+                    .orElse(null);
+        }
+        var reviewing = flashcardRepository.findReviewingByCourseId(schedule.getCourseId(), flashcardUserId);
         boolean onlyWrongDeck = !reviewing.isEmpty();
-        var cards = onlyWrongDeck ? reviewing : flashcardRepository.findUnmasteredByCourseId(schedule.getCourseId());
+        var cards = onlyWrongDeck ? reviewing
+                : flashcardRepository.findUnmasteredByCourseId(schedule.getCourseId(), flashcardUserId);
+        if (flashcardService != null) {
+            flashcardService.applyUserReviewStatuses(cards, flashcardUserId);
+        } else {
+            for (var f : cards) {
+                f.setReviewStatus(onlyWrongDeck ? "REVIEWING" : "NEW");
+            }
+        }
 
         java.util.List<java.util.Map<String, Object>> items = new java.util.ArrayList<>();
         for (var f : cards) {

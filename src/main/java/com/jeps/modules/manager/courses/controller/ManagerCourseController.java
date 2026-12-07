@@ -314,12 +314,10 @@ public class ManagerCourseController {
 
         Double basePrice = parsePriceField(price, "price", true, errors);
         Double promotionalPrice = parsePriceField(discountPrice, "discountPrice", false, errors);
-        if (promotionalPrice != null) {
-            if (promotionalPrice <= 0) {
-                errors.put("discountPrice", "Giá ưu đãi phải lớn hơn 0 nếu có.");
-            } else if (basePrice != null && promotionalPrice >= basePrice) {
-                errors.put("discountPrice", "Giá ưu đãi không được cao hơn hoặc bằng giá gốc.");
-            }
+        // Bỏ trống = không có giá ưu đãi; nhập 0 = khóa học miễn phí.
+        if (promotionalPrice != null && promotionalPrice > 0
+                && basePrice != null && promotionalPrice >= basePrice) {
+            errors.put("discountPrice", "Giá ưu đãi phải thấp hơn giá gốc (nhập 0 nếu muốn miễn phí, bỏ trống nếu không có ưu đãi).");
         }
 
         String cleanShortDesc = shortDescription == null ? "" : shortDescription.trim();
