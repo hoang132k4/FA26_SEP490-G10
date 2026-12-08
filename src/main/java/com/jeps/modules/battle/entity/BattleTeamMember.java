@@ -1,15 +1,15 @@
 package com.jeps.modules.battle.entity;
 
-import jakarta.persistence.*;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import lombok.*;
 import java.time.OffsetDateTime;
 
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
-@Entity @Table(name="battle_team_members")
-@IdClass(BattleTeamMemberId.class)
+@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 public class BattleTeamMember {
-    @Id @Column(name="match_id") private Long matchId;
-    @Id @Column(name="team_id") private Long teamId;
-    @Id @Column(name="user_id") private Long userId;
-    @Column(name="joined_at",nullable=false) private OffsetDateTime joinedAt;
+    private Long matchId;
+    private Long teamId;
+    private Long userId;
+    private OffsetDateTime joinedAt;
 }

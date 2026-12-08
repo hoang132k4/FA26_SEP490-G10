@@ -64,7 +64,7 @@ class BattleServiceImplMatchmakingTest {
         BattleRoom room = battleService.findMatch(10L, "1V1", 2);
 
         assertFalse(room.getIsPrivate());
-        assertTrue(room.getSettings().contains("\"matchmaking\":true"));
+        assertTrue(Boolean.TRUE.equals(room.getSettings().get("matchmaking")));
         assertEquals(BattleStatus.Room.WAITING, room.getRoomStatus());
         ArgumentCaptor<BattleRoomPlayer> playerCaptor = ArgumentCaptor.forClass(BattleRoomPlayer.class);
         verify(roomPlayerRepository).save(playerCaptor.capture());
@@ -96,7 +96,7 @@ class BattleServiceImplMatchmakingTest {
                 .roomStatus(BattleStatus.Room.WAITING)
                 .maxPlayers(2)
                 .isPrivate(false)
-                .settings("{\"matchmaking\":true}")
+                .settings(java.util.Map.of("matchmaking", true))
                 .build();
         BattleRoomPlayer firstPlayer = BattleRoomPlayer.builder()
                 .roomId(51L).userId(12L).playerStatus(BattleStatus.RoomPlayer.READY).build();
