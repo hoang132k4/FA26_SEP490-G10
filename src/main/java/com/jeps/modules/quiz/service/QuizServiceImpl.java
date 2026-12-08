@@ -37,7 +37,6 @@ public class QuizServiceImpl implements QuizService {
         private final ExerciseResultRepository exerciseResultRepository;
         private final ExerciseResultDetailRepository exerciseResultDetailRepository;
         private final LessonRepository lessonRepository;
-        private final QuestionBankRepository questionBankRepository;
 
     @Autowired(required = false)
     private com.jeps.modules.coin.service.CoinService coinService;
@@ -99,18 +98,16 @@ public class QuizServiceImpl implements QuizService {
                 List<Long> qIds = eqs.stream().map(ExerciseQuestion::getQuestionId).collect(Collectors.toList());
                 Map<Long, Question> questionMap = questionRepository.findByIdIn(qIds).stream()
                                 .collect(Collectors.toMap(Question::getId, q -> q));
-                Map<Long, QuestionBank> qbMap = loadQuestionBankMap(qIds);
 
                 List<QuizQuestionDto> result = new ArrayList<>();
                 int order = 1;
                 for (ExerciseQuestion eq : eqs) {
                         Long qId = eq.getQuestionId();
                         Question q = questionMap.get(qId);
-                        QuestionBank qb = qbMap.get(qId);
-                        if (q == null && qb == null)
+                        if (q == null)
                                 continue;
 
-                        ResolvedQuestionMeta meta = resolveQuestionMeta(q, qb);
+                        ResolvedQuestionMeta meta = resolveQuestionMeta(q);
                         List<QuestionOptionDto> optDtos = resolveOptionDtos(qId, q, "exercise " + exerciseId);
 
                         result.add(QuizQuestionDto.builder()
@@ -141,7 +138,6 @@ public class QuizServiceImpl implements QuizService {
 
                 Map<Long, Question> questionMap = questionRepository.findByIdIn(qIds).stream()
                                 .collect(Collectors.toMap(Question::getId, q -> q));
-                Map<Long, QuestionBank> qbMap = loadQuestionBankMap(qIds);
 
                 int totalQuestions = eqs.size();
                 int correctCount = 0;
@@ -152,11 +148,10 @@ public class QuizServiceImpl implements QuizService {
                 for (ExerciseQuestion eq : eqs) {
                         Long qId = eq.getQuestionId();
                         Question q = questionMap.get(qId);
-                        QuestionBank qb = qbMap.get(qId);
-                        if (q == null && qb == null)
+                        if (q == null)
                                 continue;
 
-                        ResolvedQuestionMeta meta = resolveQuestionMeta(q, qb);
+                        ResolvedQuestionMeta meta = resolveQuestionMeta(q);
                         List<QuestionOptionDto> optDtos = resolveOptionDtos(qId, q, "submit exercise " + exerciseId);
                         String selected = answers != null ? answers.get(qId) : null;
                         if (selected != null)
@@ -283,7 +278,6 @@ public class QuizServiceImpl implements QuizService {
 
                 Map<Long, Question> qMap = questionRepository.findByIdIn(qIds).stream()
                                 .collect(Collectors.toMap(Question::getId, q -> q));
-                Map<Long, QuestionBank> qbMap = loadQuestionBankMap(qIds);
 
                 List<QuizQuestionReviewDto> reviews = new ArrayList<>();
                 int order = 1;
@@ -291,14 +285,13 @@ public class QuizServiceImpl implements QuizService {
                 for (ExerciseResultDetail d : details) {
                         Long qId = d.getQuestionId();
                         Question q = qMap.get(qId);
-                        QuestionBank qb = qbMap.get(qId);
-                        if (q == null && qb == null)
+                        if (q == null)
                                 continue;
 
                         if (Boolean.TRUE.equals(d.getIsCorrect()))
                                 correctCount++;
 
-                        ResolvedQuestionMeta meta = resolveQuestionMeta(q, qb);
+                        ResolvedQuestionMeta meta = resolveQuestionMeta(q);
 
                         List<QuestionOptionDto> optDtos = resolveOptionDtos(qId, q, "result " + resultId);
                         List<QuestionOptionDto> correctOpts = optDtos.stream()
@@ -435,23 +428,9 @@ public class QuizServiceImpl implements QuizService {
                 return true;
         }
 
-        private Map<Long, QuestionBank> loadQuestionBankMap(List<Long> qIds) {
-                return questionBankRepository.findByQuestionIdIn(qIds).stream()
-                                .collect(Collectors.toMap(QuestionBank::getQuestionId, q -> q));
-        }
-
-        private ResolvedQuestionMeta resolveQuestionMeta(Question q, QuestionBank qb) {
-                String content = (q != null && q.getContent() != null) ? q.getContent()
-                                : (qb != null ? qb.getQuestionText() : "");
-                String explanation = (q != null && q.getExplanation() != null) ? q.getExplanation()
-                                : (qb != null ? qb.getExplanation() : "");
-                String category = (q != null && q.getCategory() != null) ? q.getCategory()
-                                : (qb != null ? qb.getCategory() : "");
-                String jlptLevel = (q != null && q.getJlptLevel() != null) ? q.getJlptLevel()
-                                : (qb != null ? qb.getJlptLevel() : "");
-                String audioUrl = (q != null && q.getAudioUrl() != null) ? q.getAudioUrl()
-                                : (qb != null ? qb.getAudioUrl() : null);
-                return new ResolvedQuestionMeta(content, explanation, category, jlptLevel, audioUrl);
+        private ResolvedQuestionMeta resolveQuestionMeta(Question q) {
+                return new ResolvedQuestionMeta(q.getContent(), q.getExplanation(), q.getCategory(),
+                                q.getJlptLevel(), q.getAudioUrl());
         }
 
         private record ResolvedQuestionMeta(
@@ -560,19 +539,6 @@ public class QuizServiceImpl implements QuizService {
                                         .updatedAt(LocalDateTime.now())
                                         .build();
                         Question savedQ = questionRepository.save(q);
-
-                        QuestionBank qb = QuestionBank.builder()
-                                        .questionId(savedQ.getId())
-                                        .questionText(seed.content)
-                                        .questionType("MULTI_CHOICE")
-                                        .category(seed.category)
-                                        .jlptLevel(level)
-                                        .difficultyLevel("MEDIUM")
-                                        .correctAnswer(correctKeys.get(0))
-                                        .explanation(seed.explanation)
-                                        .status("ACTIVE")
-                                        .build();
-                        questionBankRepository.save(qb);
 
                         exerciseQuestionRepository
                                         .save(new ExerciseQuestion(exercise.getExerciseId(), savedQ.getId(), order++));
