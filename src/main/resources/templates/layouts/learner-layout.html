@@ -16,6 +16,20 @@
     <!-- Unified Footer -->
     <div th:replace="~{fragments/footer :: footer}"></div>
 
+    <div class="jlpt-chat" id="jlptChat" th:if="${currentRole == 'LEARNER'}" th:attr="data-csrf-token=${_csrf.token},data-csrf-header=${_csrf.headerName}">
+        <button class="jlpt-chat-toggle" type="button" aria-expanded="false" aria-controls="jlptChatPanel">Tra cứu bài học</button>
+        <section class="jlpt-chat-panel" id="jlptChatPanel" aria-label="Trợ lý học JLPT" hidden>
+            <div class="jlpt-chat-heading"><strong>Tra cứu kiến thức JLPT</strong><button type="button" class="jlpt-chat-close" aria-label="Đóng">×</button></div>
+            <div class="jlpt-chat-tools"><select aria-label="Chọn hội thoại" class="jlpt-chat-history"></select><button type="button" class="jlpt-chat-more-chats" hidden>Thêm</button><button type="button" class="jlpt-chat-new">Chat mới</button><button type="button" class="jlpt-chat-delete">Xóa</button></div>
+            <p class="jlpt-chat-quota" aria-live="polite"></p>
+            <button type="button" class="jlpt-chat-more-messages" hidden>Xem tin nhắn cũ</button>
+            <div class="jlpt-chat-messages" role="log" aria-live="polite"><p class="jlpt-chat-message ai">Hỏi về nội dung bài học trong khóa bạn đã đăng ký. Câu trả lời chỉ trích từ dữ liệu khóa học.</p></div>
+            <form class="jlpt-chat-form"><label for="jlptChatQuestion" class="visually-hidden">Câu hỏi JLPT</label><input id="jlptChatQuestion" maxlength="1000" required placeholder="Nhập câu hỏi JLPT..." autocomplete="off"><button type="submit">Gửi</button></form>
+        </section>
+    </div>
+    <link rel="stylesheet" th:href="@{/css/jlpt-chat.css}">
+    <script defer th:src="@{/js/jlpt-chat.js}"></script>
+
     <!-- Bootstrap JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script th:src="@{/js/main.js}"></script>
