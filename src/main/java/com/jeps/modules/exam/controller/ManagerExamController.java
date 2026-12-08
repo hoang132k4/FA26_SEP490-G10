@@ -2,11 +2,14 @@ package com.jeps.modules.exam.controller;
 
 import com.jeps.common.constants.JlptLevelEnum;
 import com.jeps.common.constants.SkillTypeEnum;
+import com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphraseBatchPreview;
+import com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphrasePreview;
 import com.jeps.modules.exam.dto.ExamQuestionForm;
 import com.jeps.modules.exam.dto.GeneratePreview;
 import com.jeps.modules.exam.dto.ManagerExamForm;
 import com.jeps.modules.exam.service.JlptExamStructure;
 import com.jeps.modules.exam.service.ManagerExamService;
+import com.jeps.modules.exam.service.ExamImportArchive;
 import com.jeps.modules.question.controller.ManagerQuestionController;
 import com.jeps.modules.question.dto.QuestionImportException;
 import jakarta.validation.Valid;
@@ -24,6 +27,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import jakarta.servlet.http.HttpSession;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 @Controller
 @RequestMapping("/manager/exams")
@@ -67,7 +71,9 @@ public class ManagerExamController {
     @GetMapping("/{examId}/edit")
     public String editPage(@PathVariable long examId, Model model, RedirectAttributes redirectAttributes) {
         try {
-            return formPage(managerExamService.toForm(managerExamService.findById(examId)), model, examId);
+            var exam = managerExamService.findById(examId);
+            model.addAttribute("storedDurationMinutes", exam.getDurationMinutes());
+            return formPage(managerExamService.toForm(exam), model, examId);
         } catch (IllegalArgumentException exception) {
             redirectAttributes.addFlashAttribute("examError", exception.getMessage());
             return "redirect:/manager/exams";
@@ -129,6 +135,7 @@ public class ManagerExamController {
             model.addAttribute("exam", exam);
             model.addAttribute("examQuestions", managerExamService.getExamQuestions(examId));
             model.addAttribute("availableQuestions", managerExamService.findAvailableQuestions(examId, exam.getJlptLevel(), skillType, page));
+            model.addAttribute("aiSourceQuestions", managerExamService.findAiSourceQuestions(exam.getJlptLevel(), skillType));
             model.addAttribute("pageUrl", PageLinks.of("/manager/exams/" + examId + "/questions",
                     "skillType", skillType));
             model.addAttribute("addForm", new ExamQuestionForm());
@@ -218,6 +225,91 @@ public class ManagerExamController {
         return "redirect:/manager/exams/" + examId + "/questions";
     }
 
+    @PostMapping("/{examId}/questions/ai-paraphrase")
+    public String previewAiParaphrase(@PathVariable long examId,
+                                      @RequestParam long sourceQuestionId,
+                                      @RequestParam(defaultValue = "2") int numVariants,
+                                      HttpSession session, Model model, RedirectAttributes redirectAttributes) {
+        try {
+            AiParaphrasePreview preview = managerExamService.previewAiParaphrase(examId, sourceQuestionId, numVariants);
+            session.setAttribute("aiParaphrasePreview_" + examId, preview);
+            var exam = managerExamService.findById(examId);
+            model.addAttribute("exam", exam);
+            model.addAttribute("preview", preview);
+            model.addAttribute("sourceInExam", managerExamService.isQuestionInExam(examId, sourceQuestionId));
+            model.addAttribute("sectionLabels", JlptExamStructure.SECTION_LABELS);
+            return "pages/manager/exam/ai-paraphrase-preview";
+        } catch (IllegalArgumentException | DataAccessException exception) {
+            redirectAttributes.addFlashAttribute("examError", UserMessages.of(exception));
+            return "redirect:/manager/exams/" + examId + "/questions";
+        }
+    }
+
+    @PostMapping("/{examId}/questions/ai-paraphrase/confirm")
+    public String confirmAiParaphrase(@PathVariable long examId,
+                                      @RequestParam(value = "selectedIndices", required = false) java.util.List<Integer> selectedIndices,
+                                      @RequestParam(defaultValue = "false") boolean replaceSource,
+                                      HttpSession session, RedirectAttributes redirectAttributes) {
+        try {
+            AiParaphrasePreview preview = (AiParaphrasePreview) session.getAttribute("aiParaphrasePreview_" + examId);
+            if (preview == null) {
+                redirectAttributes.addFlashAttribute("examError", "Phiên xem trước AI Paraphrase đã hết hạn. Hãy thử lại.");
+                return "redirect:/manager/exams/" + examId + "/questions";
+            }
+            int count = managerExamService.confirmAiParaphrase(examId, preview, selectedIndices, replaceSource);
+            session.removeAttribute("aiParaphrasePreview_" + examId);
+            redirectAttributes.addFlashAttribute("examSuccess",
+                    (replaceSource ? "Đã thay thế câu gốc bằng " : "Đã lưu ") + count
+                            + " câu hỏi mới từ AI Paraphrase (đã kiểm định ngữ nghĩa AI) vào đề thi.");
+        } catch (IllegalArgumentException | DataAccessException exception) {
+            redirectAttributes.addFlashAttribute("examError", UserMessages.of(exception));
+        }
+        return "redirect:/manager/exams/" + examId + "/questions";
+    }
+
+    @PostMapping("/{examId}/questions/ai-paraphrase/batch")
+    public String previewBatchAiParaphrase(@PathVariable long examId,
+                                           @RequestParam(value = "sourceQuestionIds", required = false) List<Long> sourceQuestionIds,
+                                           @RequestParam(value = "newExamTitle", required = false) String newExamTitle,
+                                           @RequestParam(defaultValue = "true") boolean cloneToNewExam,
+                                           HttpSession session, Model model, RedirectAttributes redirectAttributes) {
+        try {
+            AiParaphraseBatchPreview preview = managerExamService.previewBatchAiParaphrase(
+                    examId, sourceQuestionIds, newExamTitle, cloneToNewExam);
+            session.setAttribute("aiParaphraseBatchPreview_" + examId, preview);
+            model.addAttribute("exam", managerExamService.findById(examId));
+            model.addAttribute("preview", preview);
+            model.addAttribute("sectionLabels", JlptExamStructure.SECTION_LABELS);
+            return "pages/manager/exam/ai-paraphrase-batch-preview";
+        } catch (IllegalArgumentException | DataAccessException exception) {
+            redirectAttributes.addFlashAttribute("examError", UserMessages.of(exception));
+            return "redirect:/manager/exams/" + examId + "/questions";
+        }
+    }
+
+    @PostMapping("/{examId}/questions/ai-paraphrase/batch/confirm")
+    public String confirmBatchAiParaphrase(@PathVariable long examId,
+                                           @RequestParam(value = "approvedSourceIds", required = false) List<Long> approvedSourceIds,
+                                           HttpSession session, RedirectAttributes redirectAttributes) {
+        try {
+            AiParaphraseBatchPreview preview = (AiParaphraseBatchPreview) session.getAttribute("aiParaphraseBatchPreview_" + examId);
+            if (preview == null) {
+                redirectAttributes.addFlashAttribute("examError", "Phiên xem trước Paraphrase hàng loạt đã hết hạn. Hãy thử lại.");
+                return "redirect:/manager/exams/" + examId + "/questions";
+            }
+            long targetExamId = managerExamService.confirmBatchAiParaphrase(examId, preview, approvedSourceIds);
+            session.removeAttribute("aiParaphraseBatchPreview_" + examId);
+            redirectAttributes.addFlashAttribute("examSuccess",
+                    preview.cloneToNewExam()
+                            ? "Đã nhân bản thành công đề thi mới với các câu hỏi AI Paraphrase đã duyệt!"
+                            : "Đã cập nhật các câu hỏi được duyệt trong đề thi!");
+            return "redirect:/manager/exams/" + targetExamId + "/questions";
+        } catch (IllegalArgumentException | DataAccessException exception) {
+            redirectAttributes.addFlashAttribute("examError", UserMessages.of(exception));
+            return "redirect:/manager/exams/" + examId + "/questions";
+        }
+    }
+
     @PostMapping("/{examId}/questions/reorder")
     @ResponseBody
     public ResponseEntity<String> reorderQuestions(@PathVariable long examId,
@@ -250,9 +342,19 @@ public class ManagerExamController {
 
     @PostMapping("/{examId}/import")
     public String importQuestions(@PathVariable long examId, @RequestParam("file") MultipartFile file,
+                                  @RequestParam(value = "audioFiles", required = false) List<MultipartFile> audioFiles,
                                   RedirectAttributes redirectAttributes) {
         try {
-            int count = managerExamService.importQuestions(examId, file);
+            String filename = file.getOriginalFilename();
+            int count;
+            if (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+                var archive = ExamImportArchive.read(file);
+                count = managerExamService.importQuestions(examId, archive.workbook(), archive.audioFiles());
+            } else if (audioFiles == null || audioFiles.stream().allMatch(audio -> audio == null || audio.isEmpty())) {
+                count = managerExamService.importQuestions(examId, file);
+            } else {
+                count = managerExamService.importQuestions(examId, file, audioFiles);
+            }
             redirectAttributes.addFlashAttribute("examSuccess", "Đã import và gắn " + count + " câu hỏi vào đề thi.");
         } catch (QuestionImportException exception) {
             redirectAttributes.addFlashAttribute("examError", "Import thất bại, chưa có dữ liệu nào được lưu. Sửa các lỗi sau rồi thử lại:");
@@ -271,6 +373,14 @@ public class ManagerExamController {
         model.addAttribute("jlptStructures", JlptExamStructure.all());
         model.addAttribute("isEdit", examId != null);
         if (examId != null) {
+            var exam = managerExamService.findById(examId);
+            if (!model.containsAttribute("storedDurationMinutes")) {
+                model.addAttribute("storedDurationMinutes", exam == null ? null : exam.getDurationMinutes());
+            }
+            boolean examLocked = exam != null
+                    && ("PUBLISHED".equals(exam.getStatus()) || "ACTIVE".equals(exam.getStatus()));
+            model.addAttribute("examLocked", examLocked);
+            if (examLocked) model.addAttribute("examLockedMessage", ManagerExamService.lockedEditMessage(exam.getStatus()));
             model.addAttribute("sectionProgress", managerExamService.sectionProgress(examId));
         }
         return "pages/manager/exam/form";

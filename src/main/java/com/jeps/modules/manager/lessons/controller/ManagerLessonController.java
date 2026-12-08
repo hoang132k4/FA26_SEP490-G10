@@ -2,6 +2,7 @@ package com.jeps.modules.manager.lessons.controller;
 
 import com.jeps.common.constants.LessonStatusEnum;
 import com.jeps.common.constants.SkillTypeEnum;
+import com.jeps.common.util.HtmlSanitizer;
 import com.jeps.modules.course.entity.StudyMaterial;
 import com.jeps.modules.course.service.StudyMaterialService;
 import com.jeps.modules.flashcard.entity.Flashcard;
@@ -581,7 +582,7 @@ public class ManagerLessonController {
                             .findFirst().orElse(null);
                 }
                 LessonInput input = new LessonInput(title, sectionName, null,
-                        params.getFirst("content"), null, LessonStatusEnum.INACTIVE.name(), null,
+                        HtmlSanitizer.sanitize(params.getFirst("content")), null, LessonStatusEnum.INACTIVE.name(), null,
                         integerValue(params, "durationMinutes"), booleanValue(params, "freePreview"));
                 createdLessonId = lessonService.createOther(courseId, input);
                 redirectAttributes.addFlashAttribute("lessonSuccess", "Đã lưu bài học “" + trimmed(title) + "” vào cột Khác.");
@@ -676,7 +677,7 @@ public class ManagerLessonController {
                 String sectionName = (rawSectionName == null || rawSectionName.isBlank())
                         ? existing.sectionName() : rawSectionName;
                 LessonInput otherInput = new LessonInput(title, sectionName, existing.description(),
-                        params.getFirst("content"), null, existing.status().name(), null,
+                        HtmlSanitizer.sanitize(params.getFirst("content")), null, existing.status().name(), null,
                         integerValue(params, "durationMinutes"), booleanValue(params, "freePreview"));
                 lessonService.updateOther(lessonId, otherInput);
                 redirectAttributes.addFlashAttribute("lessonSuccess", "Đã lưu bài học “" + trimmed(title) + "”.");
@@ -786,6 +787,36 @@ public class ManagerLessonController {
         String destination = redirectToWorkspace(courseId, skill, redirectAttributes);
         if (detailId != null) redirectAttributes.addAttribute("detailId", detailId);
         return destination;
+    }
+
+    /**
+     * Trả về JSON một chữ Hán trong thư viện (dạng trường của form) để popup thêm thẻ chữ mới mà không tải lại trang.
+     */
+    @GetMapping("/library/kanji/{entryId}")
+    public ResponseEntity<Map<String, Object>> kanjiLibraryCard(@PathVariable(name = "entryId") long entryId) {
+        try {
+            return lessonDetailService.findKanjiLibraryCard(entryId)
+                    .map(ResponseEntity::ok)
+                    .orElseGet(() -> ResponseEntity.notFound().build());
+        } catch (DataAccessException exception) {
+            log.error("Could not read kanji library entry {}", entryId, exception);
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    /**
+     * Trả về JSON một mẫu ngữ pháp trong thư viện (dạng trường của form) để popup thêm thẻ ngữ pháp mà không tải lại trang.
+     */
+    @GetMapping("/library/grammar/{entryId}")
+    public ResponseEntity<Map<String, Object>> grammarLibraryCard(@PathVariable(name = "entryId") long entryId) {
+        try {
+            return lessonDetailService.findGrammarLibraryCard(entryId)
+                    .map(ResponseEntity::ok)
+                    .orElseGet(() -> ResponseEntity.notFound().build());
+        } catch (DataAccessException exception) {
+            log.error("Could not read grammar library entry {}", entryId, exception);
+            return ResponseEntity.internalServerError().build();
+        }
     }
 
     /**
@@ -935,34 +966,36 @@ public class ManagerLessonController {
      * Tạo nội dung dạng chữ cho bài Ngữ pháp từ dữ liệu form.
      */
     private String buildGrammarLessonContent(MultiValueMap<String, String> params) {
-        String pattern = params.getFirst("pattern");
-        if (pattern == null || pattern.isBlank()) return "";
         StringBuilder sb = new StringBuilder();
-        sb.append("# ").append(pattern.trim());
-        String meaning = params.getFirst("meaning");
-        if (meaning != null && !meaning.isBlank()) {
-            sb.append(" : ").append(meaning.trim());
-        }
-        sb.append("\n\n");
-        String formation = params.getFirst("formation");
-        if (formation != null && !formation.isBlank()) {
-            sb.append("### Cấu trúc kết hợp\n\n```\n").append(formation.trim()).append("\n```\n\n");
-        }
-        String desc = params.getFirst("description");
-        if (desc != null && !desc.isBlank()) {
-            sb.append("### Cách dùng & Giải thích\n\n").append(desc.trim()).append("\n\n");
-        }
-        List<String> jps = params.get("exampleJp");
-        List<String> vis = params.get("exampleVi");
-        if (jps != null && !jps.isEmpty()) {
-            sb.append("### Ví dụ\n\n");
-            for (int i = 0; i < jps.size(); i++) {
-                String jp = jps.get(i) == null ? "" : jps.get(i).trim();
-                if (jp.isEmpty()) continue;
-                String vi = vis != null && i < vis.size() && vis.get(i) != null ? vis.get(i).trim() : "";
-                sb.append("- **").append(jp).append("**");
-                if (!vi.isEmpty()) sb.append(" (").append(vi).append(")");
-                sb.append("\n");
+        for (Map<String, Object> grammar : lessonDetailService.grammarRowsFromParams(params)) {
+            String pattern = stringValue(grammar.get("pattern"));
+            if (pattern.isEmpty()) continue;
+            if (sb.length() > 0) sb.append("\n---\n\n");
+
+            sb.append("# ").append(pattern);
+            String meaning = stringValue(grammar.get("meaning"));
+            if (!meaning.isEmpty()) sb.append(" : ").append(meaning);
+            sb.append("\n\n");
+            String formation = stringValue(grammar.get("formation"));
+            if (!formation.isEmpty()) {
+                sb.append("### Cấu trúc kết hợp\n\n```\n").append(formation).append("\n```\n\n");
+            }
+            String desc = stringValue(grammar.get("description"));
+            if (!desc.isEmpty()) {
+                sb.append("### Cách dùng & Giải thích\n\n").append(desc).append("\n\n");
+            }
+            if (grammar.get("examples") instanceof List<?> examples && !examples.isEmpty()) {
+                StringBuilder exampleLines = new StringBuilder();
+                for (Object item : examples) {
+                    if (!(item instanceof Map<?, ?> example)) continue;
+                    String jp = stringValue(example.get("exampleJp"));
+                    if (jp.isEmpty()) continue;
+                    String vi = stringValue(example.get("exampleVi"));
+                    exampleLines.append("- **").append(jp).append("**");
+                    if (!vi.isEmpty()) exampleLines.append(" (").append(vi).append(")");
+                    exampleLines.append("\n");
+                }
+                if (exampleLines.length() > 0) sb.append("### Ví dụ\n\n").append(exampleLines);
             }
         }
         return sb.toString();
@@ -1004,61 +1037,39 @@ public class ManagerLessonController {
      * Tạo nội dung dạng chữ cho bài Kanji từ dữ liệu form.
      */
     private String buildKanjiLessonContent(MultiValueMap<String, String> params) {
-        String character = params.getFirst("character");
-        if (character == null || character.isBlank()) return "";
-
         StringBuilder sb = new StringBuilder();
-        sb.append("# ").append(character.trim());
-        String hanviet = params.getFirst("hanviet");
-        if (hanviet != null && !hanviet.isBlank()) {
-            sb.append(" (").append(hanviet.trim()).append(")");
-        }
-        String meaning = params.getFirst("kanjiMeaning");
-        if (meaning != null && !meaning.isBlank()) {
-            sb.append(" : ").append(meaning.trim());
-        }
-        sb.append("\n\n");
+        for (Map<String, Object> kanji : lessonDetailService.kanjiRowsFromParams(params)) {
+            String character = stringValue(kanji.get("character"));
+            if (character.isEmpty()) continue;
+            if (sb.length() > 0) sb.append("\n---\n\n");
 
-        sb.append("### Thông tin Hán tự\n\n");
-        String onReading = params.getFirst("onReading");
-        if (onReading != null && !onReading.isBlank()) {
-            sb.append("- **Âm On (Onyomi)**: `").append(onReading.trim()).append("`\n");
-        }
-        String kunReading = params.getFirst("kunReading");
-        if (kunReading != null && !kunReading.isBlank()) {
-            sb.append("- **Âm Kun (Kunyomi)**: `").append(kunReading.trim()).append("`\n");
-        }
-        String strokeCount = params.getFirst("strokeCount");
-        if (strokeCount != null && !strokeCount.isBlank()) {
-            sb.append("- **Số nét**: ").append(strokeCount.trim()).append(" nét\n");
-        }
-        String radical = params.getFirst("radical");
-        if (radical != null && !radical.isBlank()) {
-            sb.append("- **Bộ thủ**: ").append(radical.trim()).append("\n");
-        }
+            sb.append("# ").append(character);
+            String hanviet = stringValue(kanji.get("hanviet"));
+            if (!hanviet.isEmpty()) sb.append(" (").append(hanviet).append(")");
+            String meaning = stringValue(kanji.get("kanjiMeaning"));
+            if (!meaning.isEmpty()) sb.append(" : ").append(meaning);
+            sb.append("\n\n");
 
-        List<String> compoundWords = params.get("compoundWord");
-        List<String> compoundReadings = params.get("compoundReading");
-        List<String> compoundMeanings = params.get("compoundMeaning");
-        if (compoundWords != null && !compoundWords.isEmpty()) {
-            boolean hasAny = false;
-            for (String cw : compoundWords) {
-                if (cw != null && !cw.isBlank()) {
-                    hasAny = true;
-                    break;
-                }
-            }
-            if (hasAny) {
+            sb.append("### Thông tin Hán tự\n\n");
+            String onReading = stringValue(kanji.get("onReading"));
+            if (!onReading.isEmpty()) sb.append("- **Âm On (Onyomi)**: `").append(onReading).append("`\n");
+            String kunReading = stringValue(kanji.get("kunReading"));
+            if (!kunReading.isEmpty()) sb.append("- **Âm Kun (Kunyomi)**: `").append(kunReading).append("`\n");
+            String strokeCount = stringValue(kanji.get("strokeCount"));
+            if (!strokeCount.isEmpty()) sb.append("- **Số nét**: ").append(strokeCount).append(" nét\n");
+            String radical = stringValue(kanji.get("radical"));
+            if (!radical.isEmpty()) sb.append("- **Bộ thủ**: ").append(radical).append("\n");
+
+            if (kanji.get("compounds") instanceof List<?> compounds && !compounds.isEmpty()) {
                 sb.append("\n### Từ ghép thường gặp\n\n");
                 sb.append("| Từ ghép | Cách đọc | Ý nghĩa |\n");
                 sb.append("| :--- | :--- | :--- |\n");
-                for (int i = 0; i < compoundWords.size(); i++) {
-                    String cw = compoundWords.get(i) == null ? "" : compoundWords.get(i).trim();
+                for (Object item : compounds) {
+                    if (!(item instanceof Map<?, ?> compound)) continue;
+                    String cw = stringValue(compound.get("compoundWord"));
                     if (cw.isEmpty()) continue;
-                    String cr = compoundReadings != null && i < compoundReadings.size() && compoundReadings.get(i) != null
-                            ? compoundReadings.get(i).trim() : "";
-                    String cm = compoundMeanings != null && i < compoundMeanings.size() && compoundMeanings.get(i) != null
-                            ? compoundMeanings.get(i).trim() : "";
+                    String cr = stringValue(compound.get("compoundReading"));
+                    String cm = stringValue(compound.get("compoundMeaning"));
                     sb.append("| **").append(cw).append("** | ").append(cr.isEmpty() ? "-" : "`" + cr + "`")
                             .append(" | ").append(cm.isEmpty() ? "-" : cm).append(" |\n");
                 }
@@ -1300,50 +1311,16 @@ public class ManagerLessonController {
                 form.put("words", wordList);
             }
         } else if (skill == SkillTypeEnum.GRAMMAR) {
-            if (params.getFirst("pattern") != null) form.put("pattern", params.getFirst("pattern"));
-            if (params.getFirst("meaning") != null) form.put("meaning", params.getFirst("meaning"));
-            if (params.getFirst("formation") != null) form.put("formation", params.getFirst("formation"));
-            if (params.getFirst("notes") != null) form.put("notes", params.getFirst("notes"));
-            List<String> jps = params.get("exampleJp");
-            List<String> vis = params.get("exampleVi");
-            int count = jps != null ? jps.size() : 0;
-            List<Map<String, String>> exampleList = new java.util.ArrayList<>();
-            for (int i = 0; i < count; i++) {
-                Map<String, String> row = new java.util.LinkedHashMap<>();
-                String jp = jps.get(i) != null ? jps.get(i) : "";
-                String vi = (vis != null && i < vis.size() && vis.get(i) != null) ? vis.get(i) : "";
-                row.put("exampleJp", jp);
-                row.put("exampleVi", vi);
-                row.put("jp", jp);
-                row.put("vi", vi);
-                exampleList.add(row);
-            }
-            if (!exampleList.isEmpty()) {
-                form.put("examples", exampleList);
+            // Giữ lại các thẻ ngữ pháp Manager đã nhập, mỗi thẻ kèm ví dụ của nó, khi form báo lỗi.
+            List<Map<String, Object>> grammarList = lessonDetailService.grammarRowsFromParams(params);
+            if (!grammarList.isEmpty()) {
+                form.put("grammars", grammarList);
             }
         } else if (skill == SkillTypeEnum.KANJI) {
-            if (params.getFirst("character") != null) form.put("character", params.getFirst("character"));
-            if (params.getFirst("hanviet") != null) form.put("hanviet", params.getFirst("hanviet"));
-            if (params.getFirst("onReading") != null) form.put("onReading", params.getFirst("onReading"));
-            if (params.getFirst("kunReading") != null) form.put("kunReading", params.getFirst("kunReading"));
-            if (params.getFirst("kanjiMeaning") != null) form.put("kanjiMeaning", params.getFirst("kanjiMeaning"));
-            if (params.getFirst("strokeCount") != null) form.put("strokeCount", params.getFirst("strokeCount"));
-            if (params.getFirst("radical") != null) form.put("radical", params.getFirst("radical"));
-            if (params.getFirst("nanori") != null) form.put("nanori", params.getFirst("nanori"));
-            List<String> cpWords = params.get("compoundWord");
-            List<String> cpReadings = params.get("compoundReading");
-            List<String> cpMeanings = params.get("compoundMeaning");
-            int count = cpWords != null ? cpWords.size() : 0;
-            List<Map<String, String>> compList = new java.util.ArrayList<>();
-            for (int i = 0; i < count; i++) {
-                Map<String, String> row = new java.util.LinkedHashMap<>();
-                row.put("compoundWord", cpWords.get(i) != null ? cpWords.get(i) : "");
-                row.put("compoundReading", (cpReadings != null && i < cpReadings.size() && cpReadings.get(i) != null) ? cpReadings.get(i) : "");
-                row.put("compoundMeaning", (cpMeanings != null && i < cpMeanings.size() && cpMeanings.get(i) != null) ? cpMeanings.get(i) : "");
-                compList.add(row);
-            }
-            if (!compList.isEmpty()) {
-                form.put("compounds", compList);
+            // Giữ lại các thẻ chữ Hán Manager đã nhập, mỗi thẻ kèm từ ghép của nó, khi form báo lỗi.
+            List<Map<String, Object>> kanjiList = lessonDetailService.kanjiRowsFromParams(params);
+            if (!kanjiList.isEmpty()) {
+                form.put("kanjis", kanjiList);
             }
         } else if (skill == SkillTypeEnum.READING) {
             if (params.getFirst("passage") != null) form.put("passage", params.getFirst("passage"));
@@ -1727,19 +1704,28 @@ public class ManagerLessonController {
      * Tạo thẻ flashcard từ dữ liệu Kanji của bài học.
      */
     private void extractKanjiCards(List<ManagerFlashcardSetCardForm> cards, Map<String, Object> form, LessonRow lesson) {
-        String character = stringValue(form.get("character"));
-        String onReading = stringValue(form.get("onReading"));
-        if (onReading.isBlank()) onReading = stringValue(form.get("on_reading"));
-        String kunReading = stringValue(form.get("kunReading"));
-        if (kunReading.isBlank()) kunReading = stringValue(form.get("kun_reading"));
-        String kanjiMeaning = stringValue(form.get("kanjiMeaning"));
-        if (kanjiMeaning.isBlank()) kanjiMeaning = stringValue(form.get("meaning"));
-        Object strokeCount = form.get("strokeCount");
-        if (strokeCount == null) strokeCount = form.get("stroke_count");
+        // buildForm luôn trả về "kanjis" (bài cũ một chữ được chuyển thành danh sách một phần tử).
+        List<Map<?, ?>> kanjiRows = new ArrayList<>();
+        if (form.get("kanjis") instanceof List<?> kanjiList) {
+            for (Object item : kanjiList) {
+                if (item instanceof Map<?, ?> map) kanjiRows.add(map);
+            }
+        }
+        if (kanjiRows.isEmpty()) kanjiRows.add(form);
 
-        String radical = stringValue(form.get("radical"));
+        for (Map<?, ?> kanji : kanjiRows) {
+            String character = stringValue(kanji.get("character"));
+            if (character.isBlank()) continue;
+            String onReading = stringValue(kanji.get("onReading"));
+            if (onReading.isBlank()) onReading = stringValue(kanji.get("on_reading"));
+            String kunReading = stringValue(kanji.get("kunReading"));
+            if (kunReading.isBlank()) kunReading = stringValue(kanji.get("kun_reading"));
+            String kanjiMeaning = stringValue(kanji.get("kanjiMeaning"));
+            if (kanjiMeaning.isBlank()) kanjiMeaning = stringValue(kanji.get("meaning"));
+            Object strokeCount = kanji.get("strokeCount");
+            if (strokeCount == null) strokeCount = kanji.get("stroke_count");
+            String radical = stringValue(kanji.get("radical"));
 
-        if (!character.isBlank()) {
             ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
             card.setVocabulary(character);
             List<String> readings = new ArrayList<>();
@@ -1807,39 +1793,52 @@ public class ManagerLessonController {
      * Tạo thẻ flashcard từ dữ liệu Ngữ pháp của bài học.
      */
     private void extractGrammarCards(List<ManagerFlashcardSetCardForm> cards, Map<String, Object> form, LessonRow lesson) {
-        String pattern = stringValue(form.get("pattern"));
-        String grammarMeaning = stringValue(form.get("meaning"));
-        String usageNote = stringValue(form.get("description"));
-        if (usageNote.isBlank()) usageNote = stringValue(form.get("usage_note"));
+        // buildForm luôn trả về "grammars" (bài cũ một mẫu được chuyển thành danh sách một phần tử): mỗi mẫu một thẻ.
+        List<Map<?, ?>> grammarRows = new ArrayList<>();
+        if (form.get("grammars") instanceof List<?> grammarList) {
+            for (Object item : grammarList) {
+                if (item instanceof Map<?, ?> map) grammarRows.add(map);
+            }
+        }
+        if (grammarRows.isEmpty()) grammarRows.add(form);
+        boolean single = grammarRows.size() == 1;
 
-        StringBuilder exampleText = new StringBuilder();
-        Object examplesObj = form.get("examples");
-        if (examplesObj instanceof List<?> exList) {
-            for (Object obj : exList) {
-                if (obj instanceof Map<?, ?> exMap) {
-                    String jp = stringValue(exMap.get("exampleJp"));
-                    if (jp.isBlank()) jp = stringValue(exMap.get("example_jp"));
-                    String vi = stringValue(exMap.get("exampleVi"));
-                    if (vi.isBlank()) vi = stringValue(exMap.get("example_vi"));
-                    if (!jp.isBlank()) {
-                        if (exampleText.length() > 0) exampleText.append("\n");
-                        exampleText.append(jp);
-                        if (!vi.isBlank()) exampleText.append(" (").append(vi).append(")");
+        for (Map<?, ?> grammar : grammarRows) {
+            String pattern = stringValue(grammar.get("pattern"));
+            String grammarMeaning = stringValue(grammar.get("meaning"));
+            String usageNote = stringValue(grammar.get("description"));
+            if (usageNote.isBlank()) usageNote = stringValue(grammar.get("usage_note"));
+
+            StringBuilder exampleText = new StringBuilder();
+            if (grammar.get("examples") instanceof List<?> exList) {
+                for (Object obj : exList) {
+                    if (obj instanceof Map<?, ?> exMap) {
+                        String jp = stringValue(exMap.get("exampleJp"));
+                        if (jp.isBlank()) jp = stringValue(exMap.get("example_jp"));
+                        String vi = stringValue(exMap.get("exampleVi"));
+                        if (vi.isBlank()) vi = stringValue(exMap.get("example_vi"));
+                        if (!jp.isBlank()) {
+                            if (exampleText.length() > 0) exampleText.append("\n");
+                            exampleText.append(jp);
+                            if (!vi.isBlank()) exampleText.append(" (").append(vi).append(")");
+                        }
                     }
                 }
             }
-        }
 
-        if (!pattern.isBlank() || (lesson.title() != null && !lesson.title().isBlank())) {
-            ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
-            card.setVocabulary(!pattern.isBlank() ? pattern : lesson.title());
-            card.setReading(usageNote);
-            card.setMeaning(!grammarMeaning.isBlank() ? grammarMeaning
-                    : (lesson.description() != null && !lesson.description().isBlank() ? lesson.description() : card.getVocabulary()));
-            if (exampleText.length() > 0) {
-                card.setExampleSentence(exampleText.toString());
+            // Tên bài học chỉ dùng thay mẫu câu khi bài có đúng một mẫu.
+            boolean hasTitle = single && lesson.title() != null && !lesson.title().isBlank();
+            if (!pattern.isBlank() || hasTitle) {
+                ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
+                card.setVocabulary(!pattern.isBlank() ? pattern : lesson.title());
+                card.setReading(usageNote);
+                card.setMeaning(!grammarMeaning.isBlank() ? grammarMeaning
+                        : (single && lesson.description() != null && !lesson.description().isBlank() ? lesson.description() : card.getVocabulary()));
+                if (exampleText.length() > 0) {
+                    card.setExampleSentence(exampleText.toString());
+                }
+                cards.add(card);
             }
-            cards.add(card);
         }
 
         if (cards.isEmpty() && lesson.content() != null && !lesson.content().isBlank()) {

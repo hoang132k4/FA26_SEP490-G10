@@ -123,6 +123,7 @@
                                         <input class="form-control" id="courseDiscountPrice" name="discountPrice" type="number" min="0" step="1000" th:value="${courseForm['discountPrice']}"
                                                th:classappend="${courseErrors != null and courseErrors['discountPrice'] != null ? ' is-invalid' : ''}">
                                         <div class="invalid-feedback" th:if="${courseErrors != null and courseErrors['discountPrice'] != null}" th:text="${courseErrors['discountPrice']}"></div>
+                                        <div class="form-text">Bỏ trống nếu không có ưu đãi. Nhập 0 để khóa học miễn phí.</div>
                                     </div>
                                     <div class="col-12">
                                         <label class="form-label" for="courseShortDescription">Mô tả ngắn <span class="text-danger">*</span></label>
@@ -359,10 +360,10 @@
                         </div>
                         <div th:unless="${course['priceInvalid']}">
                             <span class="fw-bold fs-5"
-                                  th:classappend="${course['finalPrice'] > 0 and course['discountPrice'] != null and course['discountPrice'] > 0 ? ' text-danger' : ''}"
+                                  th:classappend="${course['finalPrice'] == 0 ? ' text-success' : (course['discountPrice'] != null ? ' text-danger' : '')}"
                                   th:text="${course['finalPrice'] == 0 ? 'Miễn phí' : #numbers.formatDecimal(course['finalPrice'], 0, 'COMMA', 0, 'POINT') + ' đ'}">Miễn phí</span>
                             <small class="text-muted text-decoration-line-through ms-1"
-                                   th:if="${course['discountPrice'] != null and course['discountPrice'] > 0}"
+                                   th:if="${course['discountPrice'] != null and course['price'] != null and course['price'] > 0}"
                                    th:text="${#numbers.formatDecimal(course['price'], 0, 'COMMA', 0, 'POINT') + ' đ'}">0 đ</small>
                         </div>
                     </div>

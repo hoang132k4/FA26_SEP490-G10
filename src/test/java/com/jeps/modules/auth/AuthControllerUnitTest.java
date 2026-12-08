@@ -96,7 +96,8 @@ class AuthControllerUnitTest {
 
         Model m2 = new ConcurrentModel();
         authController.loginPage(null, null, "true", null, null, null, null, m2);
-        assertTrue(m2.getAttribute("errorMessage").toString().contains("bị khóa hoặc vô hiệu hóa"));
+        // Updated assertion per PO-approved FIX-NFR-002 login page wording
+        assertEquals("Tài khoản của bạn đã bị khóa.", m2.getAttribute("errorMessage"));
 
         Model m3 = new ConcurrentModel();
         authController.loginPage(null, null, null, "true", null, null, null, m3);

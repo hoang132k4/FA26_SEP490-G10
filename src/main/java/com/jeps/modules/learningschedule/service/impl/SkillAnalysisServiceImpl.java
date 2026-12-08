@@ -15,6 +15,8 @@ import com.jeps.modules.exam.service.ExamService;
 import com.jeps.modules.learningschedule.service.SkillAnalysisService;
 import com.jeps.modules.exam.service.AssessmentScoringService;
 import com.jeps.modules.exam.service.impl.AssessmentScoringServiceImpl;
+import com.jeps.modules.quiz.entity.ExerciseResult;
+import com.jeps.modules.quiz.repository.ExerciseResultRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.ZonedDateTime;
 import java.util.*;
 
 @Slf4j
@@ -33,6 +36,9 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
     private final ExamRepository examRepository;
     private final CourseRepository courseRepository;
     private final LessonRepository lessonRepository;
+
+    @Autowired(required = false)
+    private ExerciseResultRepository exerciseResultRepository;
 
     /**
      * Constructor rút gọn cho unit test: dùng bộ chấm điểm mặc định, không truy vấn repository.
@@ -194,15 +200,148 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
 
                     log.info("Successfully recalibrated skills from Milestone Exam resultId={} for userId={}, courseId={}, level={}",
                             latestMilestoneResultId, userId, courseId, standardLevel);
-                    return recalibratedProfile;
+                    return applyWeeklyQuizRecalibration(recalibratedProfile, userId, courseId);
                 }
             } catch (Exception ex) {
                 log.warn("Failed to load milestone exam resultId={} for recalibration: {}", latestMilestoneResultId, ex.getMessage());
             }
         }
 
-        // Chưa có bài thi cột mốc: dùng kết quả bài kiểm tra đầu vào đúng cấp độ
-        return analyzeLearnerSkills(userId, fallbackResultId, courseId, standardLevel);
+        // Chưa có bài thi cột mốc: dùng kết quả bài kiểm tra đầu vào đúng cấp độ, kết hợp quiz 7 ngày qua
+        SkillProfileDto placementProfile = analyzeLearnerSkills(userId, fallbackResultId, courseId, standardLevel);
+        return applyWeeklyQuizRecalibration(placementProfile, userId, courseId);
+    }
+
+    /**
+     * Cập nhật lại năng lực 5 kỹ năng dựa trên các bài quiz học viên đã làm trong 7 ngày gần nhất.
+     * Nếu đã có điểm đánh giá đầu vào/cột mốc: pha trộn 40% nền tảng + 60% kết quả quiz tuần qua.
+     */
+    private SkillProfileDto applyWeeklyQuizRecalibration(SkillProfileDto profile, Long userId, Long courseId) {
+        if (profile == null || userId == null || exerciseResultRepository == null) {
+            return profile;
+        }
+        try {
+            ZonedDateTime since = ZonedDateTime.now().minusDays(7);
+            List<Object[]> rows = exerciseResultRepository.findWeeklyQuizResultsWithSkill(userId, courseId, since);
+            if ((rows == null || rows.isEmpty()) && courseId != null) {
+                rows = exerciseResultRepository.findWeeklyQuizResultsWithSkill(userId, null, since);
+            }
+            if (rows == null || rows.isEmpty()) {
+                return profile;
+            }
+
+            Map<String, List<Double>> quizScoresBySkill = new LinkedHashMap<>();
+            for (Object[] row : rows) {
+                if (row == null || row.length < 2 || !(row[0] instanceof ExerciseResult er)) continue;
+                if (er.getPercentage() == null) continue;
+                String rawSkill = row[1] != null ? String.valueOf(row[1]) : "";
+                String skillKey = normalizeSkillForQuiz(rawSkill);
+                if (skillKey == null) continue;
+                quizScoresBySkill.computeIfAbsent(skillKey, k -> new ArrayList<>())
+                        .add(er.getPercentage().doubleValue());
+            }
+
+            if (quizScoresBySkill.isEmpty()) {
+                return profile;
+            }
+
+            Map<String, SkillMetricDto> skills = profile.getSkills();
+            if (skills == null) {
+                skills = new LinkedHashMap<>();
+                profile.setSkills(skills);
+            }
+
+            List<String> summaryParts = new ArrayList<>();
+            for (Map.Entry<String, List<Double>> entry : quizScoresBySkill.entrySet()) {
+                String skillKey = entry.getKey();
+                double quizAvg = entry.getValue().stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
+
+                SkillMetricDto metric = skills.get(skillKey);
+                BigDecimal baselinePct = (metric != null && metric.isEvidenceAvailable() && metric.getAccuracyPercentage() != null)
+                        ? metric.getAccuracyPercentage()
+                        : null;
+
+                double blended = (baselinePct != null)
+                        ? (0.4 * baselinePct.doubleValue() + 0.6 * quizAvg)
+                        : quizAvg;
+                BigDecimal newPct = BigDecimal.valueOf(blended).setScale(1, RoundingMode.HALF_UP);
+
+                SkillProficiency newProf = newPct.doubleValue() < WEAK_THRESHOLD
+                        ? SkillProficiency.WEAK
+                        : (newPct.doubleValue() >= STRONG_THRESHOLD ? SkillProficiency.STRONG : SkillProficiency.MEDIUM);
+
+                if (metric == null) {
+                    metric = SkillMetricDto.builder()
+                            .skillKey(skillKey)
+                            .skillName(getDisplayName(skillKey))
+                            .build();
+                    skills.put(skillKey, metric);
+                }
+
+                if (baselinePct != null) {
+                    metric.setPreviousAccuracy(baselinePct);
+                    BigDecimal delta = newPct.subtract(baselinePct);
+                    metric.setAccuracyDelta(delta);
+                    metric.setImproved(delta.compareTo(BigDecimal.ZERO) > 0);
+                }
+                metric.setAccuracyPercentage(newPct);
+                metric.setProficiency(newProf);
+                metric.setEvidenceAvailable(true);
+
+                summaryParts.add(getDisplayName(skillKey) + " (" + entry.getValue().size() + " quiz, TB "
+                        + BigDecimal.valueOf(quizAvg).setScale(0, RoundingMode.HALF_UP) + "%)");
+            }
+
+            // Cập nhật lại các danh sách weak/medium/strong và kỹ năng mạnh/yếu nhất
+            List<String> weakList = new ArrayList<>();
+            List<String> mediumList = new ArrayList<>();
+            List<String> strongList = new ArrayList<>();
+            String weakest = null;
+            String strongest = null;
+            BigDecimal low = BigDecimal.valueOf(101);
+            BigDecimal high = BigDecimal.valueOf(-1);
+
+            for (SkillMetricDto m : skills.values()) {
+                if (m == null || !m.isEvidenceAvailable() || m.getAccuracyPercentage() == null) continue;
+                String name = m.getSkillName() != null ? m.getSkillName() : getDisplayName(m.getSkillKey());
+                if (m.getProficiency() == SkillProficiency.WEAK) weakList.add(name);
+                else if (m.getProficiency() == SkillProficiency.STRONG) strongList.add(name);
+                else if (m.getProficiency() == SkillProficiency.MEDIUM) mediumList.add(name);
+
+                if (m.getAccuracyPercentage().compareTo(low) < 0) {
+                    low = m.getAccuracyPercentage();
+                    weakest = name;
+                }
+                if (m.getAccuracyPercentage().compareTo(high) > 0) {
+                    high = m.getAccuracyPercentage();
+                    strongest = name;
+                }
+            }
+
+            profile.setWeakSkills(weakList);
+            profile.setMediumSkills(mediumList);
+            profile.setStrongSkills(strongList);
+            if (weakest != null) profile.setWeakestSkillName(weakest);
+            if (strongest != null) profile.setStrongestSkillName(strongest);
+            profile.setWeeklyQuizUpdated(true);
+            profile.setWeeklyQuizCount(rows.size());
+            profile.setWeeklyQuizSummary("Đã tự động cập nhật lộ trình tuần này từ " + rows.size()
+                    + " bài quiz trong 7 ngày qua: " + String.join(", ", summaryParts) + ".");
+        } catch (Exception ex) {
+            log.warn("Could not apply weekly quiz recalibration for userId={}: {}", userId, ex.getMessage());
+        }
+        return profile;
+    }
+
+    private String normalizeSkillForQuiz(String rawSkill) {
+        if (rawSkill == null || rawSkill.isBlank()) return null;
+        String upper = rawSkill.trim().toUpperCase();
+        if (upper.contains("KANJI") || upper.contains("HÁN")) return "KANJI";
+        if (upper.contains("VOCAB") || upper.contains("TỪ VỰNG")) return "VOCABULARY";
+        if (upper.contains("GRAMMAR") || upper.contains("NGỮ PHÁP")) return "GRAMMAR";
+        if (upper.contains("READ") || upper.contains("ĐỌC")) return "READING";
+        if (upper.contains("LISTEN") || upper.contains("NGHE")) return "LISTENING";
+        return null;
     }
 
     /**

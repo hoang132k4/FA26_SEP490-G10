@@ -8,7 +8,7 @@
         <!-- Breadcrumb -->
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb mb-2 small">
-                <li class="breadcrumb-item"><a th:href="@{/learning/dashboard}" class="text-decoration-none">Học tập</a></li>
+                <li class="breadcrumb-item"><a th:href="@{/learning/courses}" class="text-decoration-none">Học tập</a></li>
                 <li class="breadcrumb-item" th:if="${course != null}">
                     <a th:href="@{/courses/{id}(id=${course.id})}" class="text-decoration-none" th:text="${course.title}">Khóa học</a>
                 </li>

@@ -104,9 +104,24 @@
                             </span>
                         </div>
                         <!-- If not enrolled: Show price -->
-                        <div th:unless="${isRegistered}">
-                            <div th:if="${course.discountPrice != null && course.discountPrice > 0}">
-                                <span class="fw-bold fs-5 text-danger" 
+                        <div th:unless="${isRegistered}"
+                             th:with="hasBasePrice=${course.price != null && course.price > 0},
+                                      freeCourse=${!(course.price != null && course.price > 0) || (course.discountPrice != null && course.discountPrice == 0)}">
+                            <!-- Giá ưu đãi = 0 hoặc giá gốc = 0: khóa học miễn phí -->
+                            <div th:if="${freeCourse}">
+                                <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill fw-bold"
+                                      style="font-size: 0.82rem;">
+                                    <i class="bi bi-gift-fill me-1"></i>Miễn phí
+                                </span>
+                                <small class="text-muted text-decoration-line-through ms-1" style="font-size: 0.78rem;"
+                                       th:if="${hasBasePrice}"
+                                       th:text="${#numbers.formatDecimal(course.price, 0, 'COMMA', 0, 'POINT') + ' đ'}">
+                                    299,000 đ
+                                </small>
+                            </div>
+                            <!-- Có giá ưu đãi -->
+                            <div th:if="${!freeCourse && course.discountPrice != null}">
+                                <span class="fw-bold fs-5 text-danger"
                                       th:text="${#numbers.formatDecimal(course.discountPrice, 0, 'COMMA', 0, 'POINT') + ' đ'}">
                                     199,000 đ
                                 </span>
@@ -115,16 +130,11 @@
                                     299,000 đ
                                 </small>
                             </div>
-                            <div th:if="${course.discountPrice == null || course.discountPrice == 0}">
-                                <span class="fw-bold fs-5" style="color: var(--navy-dark)" 
-                                      th:if="${course.price != null && course.price > 0}"
+                            <!-- Không có giá ưu đãi -->
+                            <div th:if="${!freeCourse && course.discountPrice == null}">
+                                <span class="fw-bold fs-5" style="color: var(--navy-dark)"
                                       th:text="${#numbers.formatDecimal(course.price, 0, 'COMMA', 0, 'POINT') + ' đ'}">
                                     299,000 đ
-                                </span>
-                                <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill fw-bold" 
-                                      style="font-size: 0.82rem;"
-                                      th:unless="${course.price != null && course.price > 0}">
-                                    <i class="bi bi-gift-fill me-1"></i>Miễn phí
                                 </span>
                             </div>
                         </div>

@@ -24,14 +24,11 @@ public class EmailServiceImpl implements EmailService {
 
     @Override
     public void sendPasswordResetEmail(String toEmail, String resetLink) {
-        log.info("================================================================================");
-        log.info("🔑 [PASSWORD RESET] Link generated for email: {}", toEmail);
-        log.info("👉 URL: {}", resetLink);
-        log.info("================================================================================");
+        log.info("Dispatching password reset email to: {}", toEmail);
 
         // If real SMTP credentials are not configured, run in simulation mode
         if (mailSender == null || configuredUsername == null || configuredUsername.trim().isEmpty()) {
-            log.warn("JavaMailSender / SMTP credentials not configured (SPRING_MAIL_USERNAME is empty). Running in local simulation mode. Password reset link is printed above.");
+            log.warn("JavaMailSender / SMTP credentials not configured (SPRING_MAIL_USERNAME is empty). Running in local simulation mode (reset URL omitted from logs for security).");
             return;
         }
 
@@ -77,14 +74,11 @@ public class EmailServiceImpl implements EmailService {
 
     @Override
     public void sendEmailChangeVerificationEmail(String newEmail, String fullName, String verificationLink) {
-        log.info("================================================================================");
-        log.info("📧 [EMAIL VERIFICATION] Link generated for new email: {}", newEmail);
-        log.info("👉 URL: {}", verificationLink);
-        log.info("================================================================================");
+        log.info("Dispatching email change verification email to: {}", newEmail);
 
         if (mailSender == null || configuredUsername == null || configuredUsername.trim().isEmpty()
                 || configuredPassword == null || configuredPassword.trim().isEmpty()) {
-            log.warn("JavaMailSender / SMTP credentials not configured (SPRING_MAIL_USERNAME or SPRING_MAIL_PASSWORD is empty). Running in local simulation mode. Email verification link is printed above.");
+            log.warn("JavaMailSender / SMTP credentials not configured (SPRING_MAIL_USERNAME or SPRING_MAIL_PASSWORD is empty). Running in local simulation mode (verification URL omitted from logs for security).");
             return;
         }
 
@@ -131,14 +125,11 @@ public class EmailServiceImpl implements EmailService {
 
     @Override
     public void sendRegistrationVerificationEmail(String toEmail, String fullName, String verificationLink) {
-        log.info("================================================================================");
-        log.info("📧 [REGISTER VERIFICATION] Link generated for new account: {}", toEmail);
-        log.info("👉 URL: {}", verificationLink);
-        log.info("================================================================================");
+        log.info("Dispatching registration verification email to: {}", toEmail);
 
         if (mailSender == null || configuredUsername == null || configuredUsername.trim().isEmpty()
                 || configuredPassword == null || configuredPassword.trim().isEmpty()) {
-            log.warn("JavaMailSender / SMTP credentials not configured (SPRING_MAIL_USERNAME or SPRING_MAIL_PASSWORD is empty). Running in local simulation mode. Registration verification link is printed above.");
+            log.warn("JavaMailSender / SMTP credentials not configured (SPRING_MAIL_USERNAME or SPRING_MAIL_PASSWORD is empty). Running in local simulation mode (verification URL omitted from logs for security).");
             return;
         }
 

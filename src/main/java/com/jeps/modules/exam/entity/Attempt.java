@@ -2,6 +2,8 @@ package com.jeps.modules.exam.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 
@@ -27,10 +29,12 @@ public class Attempt {
     @Column(name = "exercise_id")
     private Long exerciseId;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     @Builder.Default
     private String answers = "{}";
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "grading_snapshot", columnDefinition = "jsonb")
     private String gradingSnapshot;
 

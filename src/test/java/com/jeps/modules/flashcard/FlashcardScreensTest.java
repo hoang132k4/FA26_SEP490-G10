@@ -48,11 +48,25 @@ public class FlashcardScreensTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private com.jeps.modules.user.repository.UserRepository userRepository;
+
     private Long testLessonId;
+    private Long learnerId;
     private Flashcard testCard;
 
     @BeforeEach
     public void setup() {
+        var learner = userRepository.findByEmailIgnoreCase("learner@jeps.edu.vn")
+                .orElseGet(() -> userRepository.save(com.jeps.modules.user.entity.User.builder()
+                        .email("learner@jeps.edu.vn")
+                        .username("learner_flashcard_screens")
+                        .password("$2a$10$placeholder")
+                        .fullName("Learner Flashcard Screens")
+                        .role(com.jeps.common.constants.RoleEnum.LEARNER)
+                        .status("ACTIVE")
+                        .build()));
+        learnerId = learner.getId();
         // Setup course and lesson in test database
         Course course = courseRepository.findById(1L).orElseGet(() -> {
             Course c = Course.builder()
@@ -150,14 +164,26 @@ public class FlashcardScreensTest {
     @WithMockUser(username = "learner@jeps.edu.vn", roles = {"LEARNER"})
     @DisplayName("4. Update Flashcard - GET /flashcards/{id}/edit renders form, POST /flashcards/{id}/edit updates card")
     public void testUpdateFlashcard() throws Exception {
+        Flashcard editableCard = flashcardRepository.saveAndFlush(Flashcard.builder()
+                .lessonId(testLessonId)
+                .vocabulary("桜")
+                .reading("さくら (sakura)")
+                .meaning("Hoa anh đào")
+                .exampleSentence("日本の春は桜の花がとても美しいです。")
+                .jlptLevel("N4")
+                .reviewStatus("NEW")
+                .isCustom(true)
+                .creatorId(learnerId)
+                .build());
+
         // GET Edit Form
-        mockMvc.perform(get("/flashcards/" + testCard.getFlashcardId() + "/edit"))
+        mockMvc.perform(get("/flashcards/" + editableCard.getFlashcardId() + "/edit"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/flashcard/form"))
                 .andExpect(model().attributeExists("flashcardRequest", "flashcardId"));
 
         // POST Edit Submit
-        mockMvc.perform(post("/flashcards/" + testCard.getFlashcardId() + "/edit")
+        mockMvc.perform(post("/flashcards/" + editableCard.getFlashcardId() + "/edit")
                         .with(csrf())
                         .param("lessonId", testLessonId.toString())
                         .param("vocabulary", "桜 (Sakura)")
@@ -167,11 +193,11 @@ public class FlashcardScreensTest {
                         .param("jlptLevel", "N4")
                         .param("reviewStatus", "REVIEWING"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/flashcards/" + testCard.getFlashcardId()))
+                .andExpect(redirectedUrl("/flashcards/" + editableCard.getFlashcardId()))
                 .andExpect(flash().attributeExists("successMessage"));
 
         // Verify update in DB
-        Flashcard updated = flashcardRepository.findById(testCard.getFlashcardId()).orElseThrow();
+        Flashcard updated = flashcardRepository.findById(editableCard.getFlashcardId()).orElseThrow();
         assertEquals("桜 (Sakura)", updated.getVocabulary());
         assertEquals("Hoa anh đào Nhật Bản (Cập nhật)", updated.getMeaning());
         assertEquals("REVIEWING", updated.getReviewStatus());
@@ -250,6 +276,7 @@ public class FlashcardScreensTest {
                 .customDeckName("Gói ôn tập N5")
                 .jlptLevel("N5")
                 .isCustom(true)
+                .creatorId(learnerId)
                 .reviewStatus("NEW")
                 .build());
 
@@ -260,6 +287,7 @@ public class FlashcardScreensTest {
                 .customDeckName("Gói ôn tập N5")
                 .jlptLevel("N5")
                 .isCustom(true)
+                .creatorId(learnerId)
                 .reviewStatus("NEW")
                 .build());
 

@@ -8,7 +8,7 @@
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb mb-0">
-                    <li class="breadcrumb-item"><a th:href="@{/learning/dashboard}" class="text-decoration-none">Tổng
+                    <li class="breadcrumb-item"><a th:href="@{/learning/courses}" class="text-decoration-none">Tổng
                             quan</a></li>
                     <li class="breadcrumb-item"><a
                             th:href="@{/learning/courses/{id}/lessons(id=${course != null ? course.id : (lesson.course != null ? lesson.course.id : 1)})}"
@@ -27,8 +27,12 @@
 
         <div class="row g-4">
             <!-- Left Main Learning Area (8 Columns) -->
-            <div class="col-lg-8"
-                th:with="effectiveSkill=${(studyView != null and studyView.lesson != null and studyView.lesson.skillValue != null and !studyView.lesson.skillValue.isBlank()) ? studyView.lesson.skillValue : (lesson.skillType != null and !lesson.skillType.isBlank() ? lesson.skillType : '')}">
+            <div class="col-lg-8 lesson-main-col"
+                th:with="effectiveSkill=${(studyView != null and studyView.lesson != null and studyView.lesson.skillValue != null and !studyView.lesson.skillValue.isBlank()) ? studyView.lesson.skillValue : (lesson.skillType != null and !lesson.skillType.isBlank() ? lesson.skillType : '')},
+                         hasSkillBoard=${studyView != null and ((studyView.kanjiDetail != null and studyView.kanjiDetail['character'] != null and !#strings.isEmpty(studyView.kanjiDetail['character'])) or (studyView.vocabDetail != null and studyView.vocabDetail['words'] != null and !#lists.isEmpty(studyView.vocabDetail['words'])) or (studyView.grammarDetail != null and ((studyView.grammarDetail['meaning'] != null and !#strings.isEmpty(studyView.grammarDetail['meaning'])) or (studyView.grammarDetail['formation'] != null and !#strings.isEmpty(studyView.grammarDetail['formation'])))) or (studyView.practiceQuizzes != null and !studyView.practiceQuizzes.isEmpty()))},
+                         hasFlashcardDeck=${!lesson.isExam() and exam == null and lessonFlashcards != null and !lessonFlashcards.isEmpty() and !(studyView != null and studyView.vocabDetail != null and studyView.vocabDetail['words'] != null and !#lists.isEmpty(studyView.vocabDetail['words']))},
+                         hasReadingBoard=${studyView != null and studyView.readingQuestions != null and !studyView.readingQuestions.isEmpty()},
+                         hasListeningBoard=${studyView != null and studyView.listeningQuestions != null and !studyView.listeningQuestions.isEmpty()}">
                 <!-- Lesson Header Card -->
                 <div class="card p-4 kotoba-card mb-4 bg-white shadow-sm border">
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
@@ -416,44 +420,45 @@
 
                 <!-- 1. KANJI STUDY BOARD (Chỉ hiện khi có dữ liệu từ điển Hán tự thực) -->
                 <div th:if="${!lesson.isExam() and effectiveSkill != 'EXAM' and exam == null and studyView != null and studyView.kanjiDetail != null and studyView.kanjiDetail['character'] != null and !#strings.isEmpty(studyView.kanjiDetail['character'])}"
-                    class="kanji-study-board mb-4">
+                    class="kanji-study-board mb-4" th:classappend="${studyView.kanjiDetail != null and studyView.kanjiDetail['kanjis'] != null and #lists.size(studyView.kanjiDetail['kanjis']) > 1} ? ' is-multi' : ''">
+                    <th:block th:each="kd, kdStat : ${studyView.kanjiDetail != null ? studyView.kanjiDetail['kanjis'] : null}">
                     <div class="kanji-study-shell">
                         <!-- CỘT TRÁI: THÔNG TIN HÁN TỰ -->
                         <div class="kanji-overview-col">
                             <div class="kanji-stroke-box">
-                                <span class="kanji-main-char" th:text="${studyView.kanjiDetail['character']}">字</span>
-                                <span class="kanji-stroke-badge" th:if="${studyView.kanjiDetail['strokeCount'] != null}"
-                                    th:text="|${studyView.kanjiDetail['strokeCount']} nét|">6 nét</span>
+                                <span class="kanji-main-char" th:text="${kd['character']}">字</span>
+                                <span class="kanji-stroke-badge" th:if="${kd['strokeCount'] != null}"
+                                    th:text="|${kd['strokeCount']} nét|">6 nét</span>
                             </div>
 
                             <div class="kanji-hanviet-tag"
-                                th:if="${studyView.kanjiDetail['hanviet'] != null and !#strings.isEmpty(studyView.kanjiDetail['hanviet'])}"
-                                th:text="${studyView.kanjiDetail['hanviet']}">HÁN VIỆT</div>
+                                th:if="${kd['hanviet'] != null and !#strings.isEmpty(kd['hanviet'])}"
+                                th:text="${kd['hanviet']}">HÁN VIỆT</div>
 
                             <hr class="kanji-col-divider">
 
                             <div class="kanji-reading-item"
-                                th:if="${studyView.kanjiDetail['kunReading'] != null and !#strings.isEmpty(studyView.kanjiDetail['kunReading'])}">
+                                th:if="${kd['kunReading'] != null and !#strings.isEmpty(kd['kunReading'])}">
                                 <span class="kanji-badge-icon is-kun" title="Âm Kun">訓</span>
                                 <span class="kanji-reading-text"
-                                    th:text="${studyView.kanjiDetail['kunReading']}">まわ・る</span>
+                                    th:text="${kd['kunReading']}">まわ・る</span>
                             </div>
 
                             <div class="kanji-reading-item"
-                                th:if="${studyView.kanjiDetail['onReading'] != null and !#strings.isEmpty(studyView.kanjiDetail['onReading'])}">
+                                th:if="${kd['onReading'] != null and !#strings.isEmpty(kd['onReading'])}">
                                 <span class="kanji-badge-icon is-on" title="Âm On">音</span>
                                 <span class="kanji-reading-text"
-                                    th:text="${studyView.kanjiDetail['onReading']}">カイ</span>
+                                    th:text="${kd['onReading']}">カイ</span>
                             </div>
 
                             <div class="kanji-meta-row"
-                                th:if="${studyView.kanjiDetail['radical'] != null or studyView.kanjiDetail['meaning'] != null}">
+                                th:if="${kd['radical'] != null or kd['meaning'] != null}">
                                 <span class="badge bg-light text-dark border"
-                                    th:if="${studyView.kanjiDetail['radical'] != null and !#strings.isEmpty(studyView.kanjiDetail['radical'])}"
-                                    th:text="|Bộ: ${studyView.kanjiDetail['radical']}|">Bộ thủ</span>
+                                    th:if="${kd['radical'] != null and !#strings.isEmpty(kd['radical'])}"
+                                    th:text="|Bộ: ${kd['radical']}|">Bộ thủ</span>
                                 <span class="badge bg-light text-muted border"
-                                    th:if="${studyView.kanjiDetail['meaning'] != null and !#strings.isEmpty(studyView.kanjiDetail['meaning'])}"
-                                    th:text="${studyView.kanjiDetail['meaning']}">Ý nghĩa</span>
+                                    th:if="${kd['meaning'] != null and !#strings.isEmpty(kd['meaning'])}"
+                                    th:text="${kd['meaning']}">Ý nghĩa</span>
                             </div>
                         </div>
 
@@ -466,9 +471,9 @@
                                 <i class="bi bi-collection text-primary me-2"></i>Từ ghép thông dụng &amp; Cách dùng
                             </h5>
                             <div class="kanji-compounds-list"
-                                th:if="${studyView.kanjiDetail['compounds'] != null and !#lists.isEmpty(studyView.kanjiDetail['compounds'])}">
+                                th:if="${kd['compounds'] != null and !#lists.isEmpty(kd['compounds'])}">
                                 <div class="kanji-compound-entry"
-                                    th:each="comp : ${studyView.kanjiDetail['compounds']}">
+                                    th:each="comp : ${kd['compounds']}">
                                     <div class="kanji-compound-word-wrap">
                                         <span class="kanji-compound-furigana"
                                             th:text="${comp['compoundReading'] != null and !#strings.isEmpty(comp['compoundReading']) ? comp['compoundReading'] : comp['reading']}">ふりがな</span>
@@ -489,18 +494,22 @@
                             </div>
                         </div>
                     </div>
+                    </th:block>
                 </div>
 
                 <!-- 2. GRAMMAR STUDY BOARD (Chỉ hiện khi có từ điển mẫu câu thực sự, KHÔNG hiện tiêu đề bài học làm ý nghĩa giả) -->
                 <div th:if="${!lesson.isExam() and exam == null and studyView != null and studyView.grammarDetail != null and (((studyView.grammarDetail['meaning'] != null and !#strings.isEmpty(studyView.grammarDetail['meaning']) and !#strings.containsIgnoreCase(studyView.grammarDetail['meaning'], 'Bài ') and !#strings.containsIgnoreCase(studyView.grammarDetail['meaning'], 'Ngữ pháp & Mẫu câu') and !studyView.grammarDetail['meaning'].equalsIgnoreCase(lesson.title))) or (studyView.grammarDetail['formation'] != null and !#strings.isEmpty(studyView.grammarDetail['formation'])))}"
                     class="grammar-study-board mb-4">
-                    <div class="grammar-study-card">
+                    <!-- Mỗi mẫu ngữ pháp của bài một thẻ -->
+                    <div class="grammar-study-card" th:each="gd, gdStat : ${studyView.grammarDetail['grammars']}">
+                        <h5 class="grammar-pattern-heading" th:if="${gdStat.size > 1 and gd['pattern'] != null and !#strings.isEmpty(gd['pattern'])}"
+                            th:text="|${gdStat.count}. ${gd['pattern']}|">1. 〜ば〜ほど</h5>
                         <!-- CẤU TRÚC KẾT HỢP -->
                         <div class="grammar-formation-box"
-                            th:if="${studyView.grammarDetail['formationRows'] != null and !#lists.isEmpty(studyView.grammarDetail['formationRows'])}">
+                            th:if="${gd['formationRows'] != null and !#lists.isEmpty(gd['formationRows'])}">
                             <div class="grammar-formation-grid">
                                 <div class="grammar-formation-row"
-                                    th:each="fRow : ${studyView.grammarDetail['formationRows']}">
+                                    th:each="fRow : ${gd['formationRows']}">
                                     <span class="grammar-f-col grammar-f-col1" th:text="${fRow['col1']}">Vば</span>
                                     <span class="grammar-f-col grammar-f-col2"
                                         th:if="${fRow['col2'] != null and !#strings.isEmpty(fRow['col2'])}"
@@ -509,26 +518,26 @@
                             </div>
                         </div>
                         <div class="grammar-formation-box"
-                            th:if="${(studyView.grammarDetail['formationRows'] == null or #lists.isEmpty(studyView.grammarDetail['formationRows'])) and studyView.grammarDetail['formation'] != null and !#strings.isEmpty(studyView.grammarDetail['formation'])}">
-                            <div class="grammar-formation-single" th:text="${studyView.grammarDetail['formation']}">Cấu
+                            th:if="${(gd['formationRows'] == null or #lists.isEmpty(gd['formationRows'])) and gd['formation'] != null and !#strings.isEmpty(gd['formation'])}">
+                            <div class="grammar-formation-single" th:text="${gd['formation']}">Cấu
                                 trúc ngữ pháp</div>
                         </div>
 
                         <!-- Ý NGHĨA (CHỈ HIỂN THỊ KHI CÓ Ý NGHĨA THỰC SỰ TRONG TỪ ĐIỂN, TUYỆT ĐỐI KHÔNG HIỂN THỊ TIÊU ĐỀ BÀI HỌC) -->
                         <div
-                            th:if="${studyView.grammarDetail['meaning'] != null and !#strings.isEmpty(studyView.grammarDetail['meaning']) and !#strings.containsIgnoreCase(studyView.grammarDetail['meaning'], 'Bài ') and !#strings.containsIgnoreCase(studyView.grammarDetail['meaning'], 'Ngữ pháp & Mẫu câu') and !studyView.grammarDetail['meaning'].equalsIgnoreCase(lesson.title)}">
+                            th:if="${gd['meaning'] != null and !#strings.isEmpty(gd['meaning']) and !#strings.containsIgnoreCase(gd['meaning'], 'Bài ') and !#strings.containsIgnoreCase(gd['meaning'], 'Ngữ pháp & Mẫu câu') and !gd['meaning'].equalsIgnoreCase(lesson.title)}">
                             <hr class="grammar-dashed-line">
                             <div class="grammar-meaning-wrap">
                                 <span class="grammar-meaning-label">Ý nghĩa:</span>
-                                <span class="grammar-meaning-val" th:text="${studyView.grammarDetail['meaning']}">Ý
+                                <span class="grammar-meaning-val" th:text="${gd['meaning']}">Ý
                                     nghĩa mẫu ngữ pháp</span>
                             </div>
                         </div>
 
                         <!-- CÁCH DÙNG & GIẢI THÍCH (❖) -->
                         <div class="grammar-notes-box"
-                            th:if="${studyView.grammarDetail['usageNotes'] != null and !#lists.isEmpty(studyView.grammarDetail['usageNotes'])}">
-                            <div class="grammar-note-item" th:each="note : ${studyView.grammarDetail['usageNotes']}">
+                            th:if="${gd['usageNotes'] != null and !#lists.isEmpty(gd['usageNotes'])}">
+                            <div class="grammar-note-item" th:each="note : ${gd['usageNotes']}">
                                 <span class="grammar-note-bullet">❖</span>
                                 <span class="grammar-note-text" th:text="${note}">Giải thích cách dùng chi
                                     tiết...</span>
@@ -537,9 +546,9 @@
 
                         <!-- CÂU VÍ DỤ MINH HỌA -->
                         <div class="grammar-examples-box"
-                            th:if="${studyView.grammarDetail['examples'] != null and !#lists.isEmpty(studyView.grammarDetail['examples'])}">
+                            th:if="${gd['examples'] != null and !#lists.isEmpty(gd['examples'])}">
                             <h6 class="grammar-examples-title"><i class="bi bi-chat-quote me-1"></i>Ví dụ thực tế:</h6>
-                            <div class="grammar-ex-item" th:each="ex : ${studyView.grammarDetail['examples']}">
+                            <div class="grammar-ex-item" th:each="ex : ${gd['examples']}">
                                 <span class="grammar-ex-bullet">•</span>
                                 <div class="grammar-ex-content">
                                     <div class="d-flex align-items-center gap-1.5 flex-wrap">
@@ -752,8 +761,10 @@
                     </div>
                 </div>
 
-                <!-- 6. MAIN LESSON BODY / MARKDOWN CONTENT -->
-                <div th:if="${!lesson.isExam() and exam == null and lesson.content != null and !lesson.content.isBlank()}"
+                <!-- 6. MAIN LESSON BODY / MARKDOWN CONTENT
+                     Ẩn khi nội dung đã có ở thẻ khác: bài Từ vựng / Hán tự / Ngữ pháp / Luyện tập (thẻ chi tiết),
+                     bài Flashcard (bộ thẻ lật bên dưới), bài Đọc hiểu (đoạn văn đã nằm trong khung Luyện Đọc Hiểu). -->
+                <div th:if="${!lesson.isExam() and exam == null and !hasSkillBoard and !hasFlashcardDeck and !hasReadingBoard and lesson.content != null and !lesson.content.isBlank()}"
                     class="card p-4 p-md-5 kotoba-card mb-4 bg-white shadow-sm border">
                     <div class="lesson-content-body">
                         <div id="rawMarkdown" style="display:none;" th:text="${lesson.content}"></div>
@@ -762,7 +773,7 @@
                 </div>
 
                 <!-- Fallback khi bài học chưa có nội dung markdown chi tiết -->
-                <div th:if="${!lesson.isExam() and exam == null and (lesson.content == null or lesson.content.isBlank())}"
+                <div th:if="${!lesson.isExam() and exam == null and !hasSkillBoard and !hasFlashcardDeck and !hasReadingBoard and !hasListeningBoard and (lesson.content == null or lesson.content.isBlank())}"
                     class="card p-4 kotoba-card mb-4 bg-white shadow-sm border">
                     <div th:if="${lesson.description != null and !lesson.description.isBlank()}" class="mb-2">
                         <h5 class="fw-bold text-dark mb-2">
@@ -778,77 +789,361 @@
                     </div>
                 </div>
 
-                <!-- 7. PRACTICE QUIZZES ĐÍNH KÈM (PRACTICE QUIZ VIEWS) -->
+                <!-- 7. PRACTICE QUIZZES ĐÍNH KÈM: màn giới thiệu → làm bài → xác nhận nộp → kết quả → chi tiết bài làm
+                     (xử lý bởi /js/lesson-study.js, phần 3; kết quả lưu qua POST /quiz/api/submit) -->
                 <div th:if="${!lesson.isExam() and exam == null and studyView != null and studyView.practiceQuizzes != null and !studyView.practiceQuizzes.isEmpty()}"
-                    class="card p-4 kotoba-card mb-4 bg-white shadow-sm border">
-                    <h5 class="fw-bold text-dark mb-3">
-                        <i class="bi bi-check2-square text-success me-2"></i>Bài tập củng cố kiến thức
-                    </h5>
-                    <div class="manager-practice-quiz" th:each="pq : ${studyView.practiceQuizzes}">
-                        <div
-                            class="manager-practice-quiz-heading d-flex justify-content-between align-items-center mb-2">
-                            <h6 class="fw-bold text-dark mb-0"
-                                th:text="${pq.exercise.exerciseTitle != null ? pq.exercise.exerciseTitle : 'Trắc nghiệm luyện tập'}">
-                                Bài
-                                luyện tập</h6>
-                            <span class="badge bg-success-subtle text-success border border-success-subtle"
-                                th:text="|${pq.questions.size()} câu hỏi|">0 câu hỏi</span>
-                        </div>
-                        <div class="manager-practice-question" th:each="q, qStat : ${pq.questions}">
-                            <div class="manager-practice-question-title mb-2">
-                                <b th:text="|Câu ${qStat.count}:|">Câu 1:</b>
-                                <span th:text="${q.content}">Nội dung câu hỏi</span>
+                    class="lq-wrapper mb-4">
+                    <script th:inline="javascript">
+                        window.LQ_LAST_RESULTS = /*[[${practiceLastResults}]]*/ {};
+                    </script>
+                    <section class="lq-quiz" th:each="pq : ${studyView.practiceQuizzes}"
+                        th:with="passScore=${pq.exercise.passingScore != null ? pq.exercise.passingScore : 60},
+                                 totalQ=${pq.questions != null ? pq.questions.size() : 0},
+                                 passCount=${(totalQ * passScore + 99) / 100}"
+                        th:attr="data-exercise-id=${pq.exercise.exerciseId},data-passing-score=${passScore},data-submit-url=@{/quiz/api/submit},data-csrf-token=${_csrf != null ? _csrf.token : ''},data-csrf-header=${_csrf != null ? _csrf.headerName : ''}">
+
+                        <!-- (1) Màn giới thiệu -->
+                        <div class="lq-screen lq-intro">
+                            <div class="lq-intro-icon" aria-hidden="true"><i class="bi bi-pencil-square"></i></div>
+                            <h3 class="lq-intro-title">
+                                <span th:text="${pq.exercise.exerciseTitle != null ? pq.exercise.exerciseTitle : 'Bài luyện tập'}">Test từ vựng</span>
+                                <i class="bi bi-star-fill lq-intro-star" aria-hidden="true"></i>
+                            </h3>
+                            <div class="lq-intro-meta">
+                                <span th:if="${lesson.durationMinutes != null}"><i class="bi bi-stopwatch"></i><span
+                                        th:text="|${lesson.durationMinutes} phút|">15 phút</span></span>
+                                <span><i class="bi bi-list-check"></i><span th:text="|${totalQ} câu|">21 câu</span></span>
                             </div>
-                            <div class="manager-practice-options interactive-options">
-                                <div class="cursor-pointer" th:each="opt, oStat : ${q.options}"
-                                    th:data-correct="${opt.isCorrect != null and opt.isCorrect}"
-                                    onclick="selectQuizOption(this)">
-                                    <b
-                                        th:text="${opt.label != null ? opt.label : (oStat.index == 0 ? 'A' : (oStat.index == 1 ? 'B' : (oStat.index == 2 ? 'C' : 'D')))}">A</b>
-                                    <span th:text="${opt.optionText}">Lựa chọn</span>
-                                    <i class="bi bi-check-circle-fill d-none text-success" aria-label="Đáp án đúng"></i>
+                            <th:block th:if="${totalQ > 0}">
+                                <p class="lq-intro-pass" th:text="|Điểm đạt: ≥${passScore}% (${passCount} / ${totalQ} câu)|">Điểm đạt: ≥85% (18 / 21 câu)</p>
+                                <div class="lq-intro-actions">
+                                    <button type="button" class="lq-btn lq-btn-light lq-restart" hidden>Bắt đầu lại</button>
+                                    <button type="button" class="lq-btn lq-btn-primary lq-start">Bắt đầu</button>
+                                </div>
+                            </th:block>
+                            <p class="lq-intro-pass" th:if="${totalQ == 0}">Bài luyện tập này chưa có câu hỏi.</p>
+                            <a th:if="${nextLesson != null}" class="lq-next-link"
+                                th:href="@{/learning/lessons/{id}(id=${nextLesson.id})}">Bài tiếp theo <i class="bi bi-chevron-right"></i></a>
+                        </div>
+
+                        <!-- (2) Màn làm bài -->
+                        <div class="lq-screen lq-test" hidden th:if="${totalQ > 0}">
+                            <div class="lq-topbar">
+                                <span class="lq-topbar-pill"><i class="bi bi-list-ol"></i><span><b class="lq-current-num">1</b>/<span
+                                            th:text="${totalQ}">21</span></span></span>
+                                <div class="lq-progressbar" role="progressbar" aria-label="Tiến độ làm bài" aria-valuemin="0"
+                                    th:attr="aria-valuemax=${totalQ}" aria-valuenow="0">
+                                    <div class="lq-progressbar-fill"></div>
+                                </div>
+                                <button type="button" class="lq-btn lq-btn-accent lq-submit">Nộp bài</button>
+                            </div>
+
+                            <div class="lq-layout">
+                                <aside class="lq-sidebar">
+                                    <div class="lq-progress">Đã làm <b class="lq-answered-count">0</b>/<span
+                                            th:text="${totalQ}">21</span> câu</div>
+                                    <div class="lq-nav">
+                                        <button type="button" class="lq-nav-btn" th:each="q, qStat : ${pq.questions}"
+                                            th:attr="data-goto=${qStat.index},aria-label=|Câu ${qStat.count}|"
+                                            th:text="${qStat.count}">1</button>
+                                    </div>
+                                </aside>
+
+                                <div class="lq-main">
+                                    <div class="lq-question" th:each="q, qStat : ${pq.questions}"
+                                        th:attr="data-index=${qStat.index},data-question-id=${q.questionId}"
+                                        th:hidden="${qStat.index != 0}">
+                                        <div class="lq-question-box">
+                                            <span class="lq-question-num" th:text="|${qStat.count}.|">1.</span>
+                                            <span class="lq-question-text" th:text="${q.content}">彼女は年齢より10歳くらい（　）見える。</span>
+                                        </div>
+                                        <audio th:if="${q.audioUrl != null and !#strings.isEmpty(q.audioUrl)}" controls
+                                            preload="none" class="w-100 mb-3" th:src="${q.audioUrl}"></audio>
+                                        <div class="lq-options">
+                                            <button type="button" class="lq-option" th:each="opt, oStat : ${q.options}"
+                                                th:attr="data-correct=${opt.isCorrect != null and opt.isCorrect},data-label=${opt.label != null and !#strings.isEmpty(opt.label) ? opt.label : opt.optionText}">
+                                                <span class="lq-option-num" th:text="${oStat.count}">1</span>
+                                                <span class="lq-option-text" th:text="${opt.optionText}">若く</span>
+                                            </button>
+                                        </div>
+                                        <div class="lq-explanation-src" hidden
+                                            th:if="${q.explanation != null and !#strings.isEmpty(q.explanation)}"
+                                            th:text="${q.explanation}"></div>
+                                    </div>
+
+                                    <div class="lq-pager">
+                                        <button type="button" class="lq-pager-btn lq-prev" aria-label="Câu trước">
+                                            <i class="bi bi-chevron-left"></i>
+                                        </button>
+                                        <span class="lq-pager-label">Câu <b class="lq-current-num">1</b>/<span
+                                                th:text="${totalQ}">21</span></span>
+                                        <button type="button" class="lq-pager-btn lq-next" aria-label="Câu tiếp theo">
+                                            <i class="bi bi-chevron-right"></i>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
-                </div>
 
-                <!-- 8. LESSON FLASHCARDS TỪ VỰNG TRỌNG TÂM (NẾU CÓ TRONG HỆ THỐNG VÀ CHƯA HIỆN VOCAB BOARD) -->
-                <div th:if="${!lesson.isExam() and exam == null and effectiveSkill != 'VOCABULARY' and lessonFlashcards != null and !lessonFlashcards.isEmpty()}"
-                    class="card p-4 kotoba-card mb-4 bg-white shadow-sm border">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <!-- (4) Màn kết quả -->
+                        <div class="lq-screen lq-result" hidden th:if="${totalQ > 0}">
+                            <h4 class="lq-result-title">Cố gắng lên nhé!</h4>
+                            <div class="lq-donut" style="--lq-percent: 0;">
+                                <div class="lq-donut-inner">
+                                    <span class="lq-donut-value">0%</span>
+                                    <small>câu đúng</small>
+                                </div>
+                            </div>
+                            <div class="lq-result-count"><b class="lq-result-correct">0</b>/<span
+                                    class="lq-result-total" th:text="${totalQ}">21</span> câu đúng</div>
+                            <span class="lq-status-badge lq-result-badge">Chưa đạt</span>
+                            <p class="lq-save-warning" hidden>Không lưu được kết quả lên hệ thống. Kết quả chỉ hiển thị trên trình duyệt này.</p>
+                            <div class="lq-result-actions">
+                                <button type="button" class="lq-btn lq-btn-outline lq-open-review">Xem chi tiết kết quả</button>
+                                <div class="lq-result-actions-row">
+                                    <button type="button" class="lq-btn lq-btn-light lq-retry">Làm lại</button>
+                                    <a th:if="${nextLesson != null}" class="lq-btn lq-btn-primary"
+                                        th:href="@{/learning/lessons/{id}(id=${nextLesson.id})}">Học tiếp</a>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- (3) Pop up xác nhận nộp bài -->
+                        <div class="lq-modal lq-confirm-modal" hidden role="dialog" aria-modal="true" aria-label="Nộp bài?">
+                            <div class="lq-modal-dialog lq-confirm-dialog">
+                                <div class="lq-confirm-head">
+                                    <i class="bi bi-exclamation-octagon" aria-hidden="true"></i>
+                                    <span>Nộp bài?</span>
+                                    <button type="button" class="lq-modal-close" data-lq-close aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
+                                </div>
+                                <div class="lq-confirm-body">Bạn đã làm <b class="lq-confirm-count">0/0</b> câu.</div>
+                                <div class="lq-confirm-foot">
+                                    <button type="button" class="lq-btn lq-btn-light lq-confirm-submit">Nộp bài</button>
+                                    <button type="button" class="lq-btn lq-btn-primary" data-lq-close>Ở lại</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- (5) Pop up chi tiết bài làm -->
+                        <div class="lq-modal lq-review-modal" hidden role="dialog" aria-modal="true" aria-label="Chi tiết bài làm">
+                            <div class="lq-modal-dialog lq-review-dialog">
+                                <div class="lq-review-head">
+                                    <h5>Chi tiết bài làm</h5>
+                                    <button type="button" class="lq-modal-close" data-lq-close aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
+                                </div>
+                                <div class="lq-review-body">
+                                    <aside class="lq-review-side">
+                                        <div class="lq-review-card">
+                                            <div class="lq-review-row"><span>Kết quả</span><span class="lq-status-badge lq-review-badge">Chưa đạt</span></div>
+                                            <div class="lq-review-row"><b>Điểm của bạn</b><b class="lq-review-score">0/0</b></div>
+                                            <div class="lq-review-pass" th:text="|Điểm đạt: >= ${passScore}% (${passCount}/${totalQ} câu)|">Điểm đạt: >= 85% (18/21 câu)</div>
+                                        </div>
+                                        <div class="lq-progress">Đúng <b class="lq-review-correct">0</b>/<span th:text="${totalQ}">21</span> câu</div>
+                                        <div class="lq-nav lq-review-nav"></div>
+                                    </aside>
+                                    <div class="lq-review-main"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+                <!-- Toàn bộ JS của trang học bài (bài luyện tập, panel nội dung khóa học, audio, markdown): 1 file, trình duyệt cache được -->
+                <script th:src="@{/js/lesson-study.js}" defer></script>
+
+                <!-- 8. LESSON FLASHCARDS: thẻ lật kiểu Quizlet (dùng chung giao diện với trang Ôn tập Flashcard) -->
+                <div th:if="${hasFlashcardDeck}" class="lesson-fc mb-4" id="lessonFlashcardDeck"
+                     th:data-user-id="${learner != null ? learner.id : ''}"
+                     th:data-lesson-id="${lesson.id}"
+                     th:data-review-url="@{/flashcards/practice/review}"
+                     th:data-csrf-header="${_csrf != null ? _csrf.headerName : ''}"
+                     th:data-csrf-token="${_csrf != null ? _csrf.token : ''}">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <h5 class="fw-bold text-dark mb-0">
                             <i class="bi bi-card-text text-primary me-2"></i>Thẻ ghi nhớ Flashcard (<span
                                 th:text="${lessonFlashcards.size()}">0</span> từ)
                         </h5>
                         <a th:href="@{/flashcards/practice(lessonId=${lesson.id})}"
                             class="btn btn-sm btn-outline-primary rounded-pill px-3">
-                            <i class="bi bi-play-circle me-1"></i>Ôn tập Flashcard
+                            <i class="bi bi-box-arrow-up-right me-1"></i>Ghép thẻ &amp; Kiểm tra
                         </a>
                     </div>
 
-                    <div class="table-responsive rounded-3 border">
-                        <table class="table table-hover align-middle mb-0">
-                            <thead class="table-light">
-                                <tr class="small text-muted">
-                                    <th style="width: 20%;">Từ vựng (Hán tự)</th>
-                                    <th style="width: 25%;">Cách đọc</th>
-                                    <th style="width: 25%;">Ý nghĩa tiếng Việt</th>
-                                    <th style="width: 30%;">Ví dụ</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr th:each="card : ${lessonFlashcards}">
-                                    <td class="fw-bold fs-6 text-primary" th:text="${card.vocabulary}">克服</td>
-                                    <td class="small text-muted" th:text="${card.reading}">こくふく</td>
-                                    <td class="small text-dark" th:text="${card.meaning}">Khắc phục</td>
-                                    <td class="small text-muted font-monospace" style="font-size: 0.8rem;"
-                                        th:text="${card.exampleSentence}">どんな困難でも克服できる。</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    <!-- Dữ liệu thẻ (JS đọc qua data-*) -->
+                    <div class="lesson-fc-data" hidden>
+                        <div th:each="card : ${lessonFlashcards}" class="lesson-fc-item"
+                             th:data-id="${card.flashcardId}"
+                             th:data-vocab="${card.vocabulary}"
+                             th:data-reading="${card.reading}"
+                             th:data-meaning="${card.meaning}"
+                             th:data-example="${card.exampleSentence}"
+                             th:data-front="${card.frontContent}"
+                             th:data-back="${card.backContent}"
+                             th:data-level="${card.jlptLevel}"
+                             th:data-status="${card.reviewStatus}"
+                             th:data-reviewed-at="${card.lastReviewedAt != null ? card.lastReviewedAt.toInstant().toEpochMilli() : ''}"></div>
+                    </div>
+
+                    <div class="lesson-fc-study">
+                        <!-- Thống kê & tiến trình -->
+                        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                                <div class="d-flex align-items-center gap-3">
+                                    <span class="badge bg-danger bg-opacity-10 text-danger rounded-pill px-3 py-2 fw-semibold">
+                                        <i class="bi bi-x-circle me-1"></i>Chưa nhớ: <span data-fc="statNew">0</span>
+                                    </span>
+                                    <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-3 py-2 fw-semibold">
+                                        <i class="bi bi-check-circle me-1"></i>Đã nhớ: <span data-fc="statMastered">0</span>
+                                    </span>
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill px-3 py-2 fw-semibold">
+                                        <i class="bi bi-circle me-1"></i>Chưa ôn: <span data-fc="statUnseen">0</span>
+                                    </span>
+                                </div>
+                                <div class="text-muted small fw-medium">
+                                    Thẻ <span data-fc="index" class="fw-bold text-dark">1</span> / <span data-fc="total" class="fw-bold text-dark" th:text="${lessonFlashcards.size()}">10</span>
+                                </div>
+                            </div>
+                            <div class="progress" style="height: 6px; border-radius: 9999px;">
+                                <div data-fc="progress" class="progress-bar bg-primary" role="progressbar" style="width: 0%; transition: width 0.3s ease;"></div>
+                            </div>
+                            <div data-fc="resumeNote" class="d-flex align-items-center justify-content-between flex-wrap gap-2 small text-muted mt-2" hidden>
+                                <span><i class="bi bi-bookmark-check me-1 text-primary"></i>Tiếp tục từ thẻ <span data-fc="resumeIndex" class="fw-bold text-dark">1</span>, nơi bạn dừng lần trước.</span>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" data-fc-action="restart">
+                                    <i class="bi bi-arrow-counterclockwise me-1"></i>Học lại từ thẻ đầu
+                                </button>
+                            </div>
+                            <div data-fc="saveError" class="alert alert-warning small py-2 px-3 mt-2 mb-0" role="alert" hidden>
+                                <i class="bi bi-exclamation-triangle me-1"></i>Không lưu được trạng thái thẻ. Vui lòng kiểm tra kết nối hoặc đăng nhập lại.
+                            </div>
+                        </div>
+
+                        <!-- Thẻ lật 3D -->
+                        <div class="quizlet-card-wrapper" data-fc="card" tabindex="0" role="button"
+                             aria-label="Thẻ ghi nhớ, bấm để lật">
+                            <div class="quizlet-card-inner" data-fc="inner">
+                                <!-- Mặt trước -->
+                                <div class="quizlet-card-face quizlet-card-front">
+                                    <div class="w-100 d-flex justify-content-between align-items-center mb-auto">
+                                        <span class="badge bg-light text-muted border px-2 py-1 small rounded-pill">
+                                            <i class="bi bi-eye me-1"></i>Mặt trước (Tiếng Nhật)
+                                        </span>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <button type="button" class="btn btn-sm btn-light border-0 rounded-circle text-muted p-2"
+                                                    data-fc-action="speak" title="Phát âm tiếng Nhật (R)">
+                                                <i class="bi bi-volume-up-fill fs-5 text-primary"></i>
+                                            </button>
+                                            <span data-fc="statusFront" class="badge rounded-pill px-3 py-2 bg-secondary bg-opacity-10 text-secondary">Chưa ôn</span>
+                                            <span data-fc="level" class="badge rounded-pill px-3 py-2 bg-primary text-white">N4</span>
+                                        </div>
+                                    </div>
+                                    <div class="my-auto py-3 text-center">
+                                        <h1 data-fc="vocab" class="quizlet-vocab display-3 fw-bold mb-3">桜</h1>
+                                        <p data-fc="reading" class="fs-4 text-muted fw-normal mb-2">さくら</p>
+                                        <p data-fc="frontHint" class="text-secondary small fst-italic mb-0" hidden></p>
+                                    </div>
+                                    <div class="w-100 mt-auto text-center text-muted small d-flex justify-content-center align-items-center gap-1 opacity-75">
+                                        <i class="bi bi-arrow-repeat text-danger"></i>
+                                        <span>Bấm chuột vào thẻ hoặc nhấn <kbd class="bg-light text-dark border">Space</kbd> để lật</span>
+                                    </div>
+                                </div>
+
+                                <!-- Mặt sau -->
+                                <div class="quizlet-card-face quizlet-card-back">
+                                    <div class="w-100 d-flex justify-content-between align-items-center mb-auto">
+                                        <span class="badge bg-white bg-opacity-25 text-white border-0 px-2 py-1 small rounded-pill">
+                                            <i class="bi bi-check2-circle me-1"></i>Mặt sau (Giải nghĩa)
+                                        </span>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <button type="button" class="btn btn-sm btn-light bg-opacity-25 border-0 rounded-circle text-white p-2"
+                                                    data-fc-action="speak" title="Phát âm tiếng Nhật (R)">
+                                                <i class="bi bi-volume-up-fill fs-5"></i>
+                                            </button>
+                                            <span data-fc="status" class="badge bg-white text-dark rounded-pill px-3 py-2 small fw-semibold">Chưa ôn</span>
+                                        </div>
+                                    </div>
+                                    <div class="my-auto py-2 text-center w-100 px-3">
+                                        <h2 data-fc="meaning" class="display-6 fw-bold mb-3 text-white">Hoa anh đào</h2>
+                                        <div data-fc="exampleBox" class="quizlet-example-box p-3 rounded-3 text-start w-100 my-2">
+                                            <span class="text-white-50 small d-block mb-1"><i class="bi bi-chat-quote me-1"></i>Ví dụ thực tế:</span>
+                                            <p data-fc="example" class="quizlet-example mb-0 fw-semibold text-white small"></p>
+                                        </div>
+                                        <p data-fc="backHint" class="text-white-50 small mt-2 mb-0" hidden></p>
+                                    </div>
+                                    <div class="w-100 mt-auto text-center text-white-50 small d-flex justify-content-center align-items-center gap-1">
+                                        <i class="bi bi-arrow-repeat me-1"></i>
+                                        <span>Bấm thẻ hoặc nhấn <kbd class="bg-white text-dark border-0">Space</kbd> để lật lại</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Thanh điều khiển -->
+                        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mt-3">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3"
+                                            data-fc-action="shuffle" title="Xáo trộn thứ tự các thẻ">
+                                        <i class="bi bi-shuffle me-1"></i>Trộn thẻ
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3"
+                                            data-fc-action="autoplay" title="Tự động lật và chuyển thẻ">
+                                        <i class="bi bi-play-circle me-1" data-fc="autoIcon"></i><span data-fc="autoText">Tự chạy</span>
+                                    </button>
+                                </div>
+                                <div class="d-flex align-items-center gap-2 gap-md-3 flex-wrap">
+                                    <button type="button" class="btn btn-light border rounded-circle p-2"
+                                            data-fc-action="prev" title="Thẻ trước" aria-label="Thẻ trước">
+                                        <i class="bi bi-chevron-left fs-5"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-quizlet-unlearned rounded-pill px-3 px-md-4 py-2 fw-bold d-flex align-items-center gap-2 shadow-sm"
+                                            data-fc-action="unlearned" title="Chưa nhớ (Phím 1 hoặc Mũi tên Trái)">
+                                        <i class="bi bi-x-circle-fill fs-5 text-danger"></i>
+                                        <span>Chưa nhớ <span class="badge bg-danger text-white rounded-pill ms-1 px-2" style="font-size: 0.72rem;">1 / ←</span></span>
+                                    </button>
+                                    <button type="button" class="btn btn-quizlet-mastered rounded-pill px-3 px-md-4 py-2 fw-bold d-flex align-items-center gap-2 shadow-sm"
+                                            data-fc-action="mastered" title="Đã nhớ (Phím 2 hoặc Mũi tên Phải)">
+                                        <i class="bi bi-check-circle-fill fs-5 text-success"></i>
+                                        <span>Đã nhớ <span class="badge bg-success text-white rounded-pill ms-1 px-2" style="font-size: 0.72rem;">2 / →</span></span>
+                                    </button>
+                                    <button type="button" class="btn btn-light border rounded-circle p-2"
+                                            data-fc-action="next" title="Thẻ tiếp theo" aria-label="Thẻ tiếp theo">
+                                        <i class="bi bi-chevron-right fs-5"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Màn hình khi đã xem hết thẻ -->
+                    <div class="lesson-fc-finished card border-0 shadow-sm rounded-4 p-4 p-md-5 text-center bg-white" hidden>
+                        <div class="mb-3"><i class="bi bi-trophy-fill display-3 text-warning"></i></div>
+                        <h4 class="fw-bold mb-2" style="color: var(--navy-dark)">Tuyệt vời! Bạn đã xem hết tất cả các thẻ</h4>
+                        <p class="text-muted mb-4">Kết quả ghi nhớ được lưu theo tài khoản của bạn, lần sau vào lại bài vẫn còn.</p>
+                        <div class="row g-3 justify-content-center mb-4">
+                            <div class="col-6 col-sm-4">
+                                <div class="p-3 bg-success bg-opacity-10 border border-success-subtle rounded-4">
+                                    <span class="small text-muted d-block">Đã thuộc</span>
+                                    <h3 data-fc="finishedMastered" class="fw-bold text-success mb-0">0</h3>
+                                </div>
+                            </div>
+                            <div class="col-6 col-sm-4">
+                                <div class="p-3 bg-danger bg-opacity-10 border border-danger-subtle rounded-4">
+                                    <span class="small text-muted d-block">Cần ôn lại</span>
+                                    <h3 data-fc="finishedNew" class="fw-bold text-danger mb-0">0</h3>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-center flex-wrap gap-3">
+                            <button type="button" class="btn btn-danger rounded-pill px-4 shadow-sm fw-semibold"
+                                    data-fc-action="practiceUnlearned" hidden>
+                                <i class="bi bi-arrow-repeat me-1"></i>Ôn riêng <span data-fc="unlearnedCount">0</span> từ chưa nhớ
+                            </button>
+                            <button type="button" class="btn btn-sakura rounded-pill px-4" data-fc-action="restart">
+                                <i class="bi bi-arrow-clockwise me-1"></i>Ôn lại toàn bộ
+                            </button>
+                        </div>
                     </div>
                 </div>
+                <script th:if="${hasFlashcardDeck}" th:src="@{/js/lesson-flashcards.js}" defer></script>
 
                 <!-- Navigation Action Buttons Card (Coursera-style: Next button integrates lesson completion) -->
                 <div class="card p-3 kotoba-card bg-white shadow-sm border mb-4">
@@ -898,10 +1193,30 @@
                 </div>
             </div>
 
-            <!-- Right Column: Course Curriculum & Lessons (4 Columns) -->
-            <div class="col-lg-4">
+            <!-- Right Column: Nội dung khóa học — panel bám mép phải màn hình, có thể ẩn/hiện
+                 (xử lý bởi /js/lesson-study.js, phần 2) -->
+            <button type="button" class="lesson-curriculum-tab" id="lessonCurriculumShow"
+                aria-controls="lessonCurriculumPanel" aria-label="Hiện nội dung khóa học" title="Hiện nội dung khóa học">
+                <i class="bi bi-chevron-left" aria-hidden="true"></i>
+            </button>
+            <div class="col-lg-4 lesson-curriculum-col" id="lessonCurriculumPanel">
                 <div class="card border-0 shadow-sm rounded-4 p-3 p-xl-4 bg-white sticky-top lesson-curriculum-card"
                     style="top: 85px; z-index: 10;">
+
+                    <!-- Thanh trên cùng: nút Ẩn + ô tìm kiếm bài học -->
+                    <div class="lesson-curriculum-toolbar">
+                        <button type="button" class="lesson-curriculum-hide" id="lessonCurriculumHide"
+                            aria-controls="lessonCurriculumPanel">
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i><span>Ẩn</span>
+                        </button>
+                        <label class="lesson-curriculum-search">
+                            <span class="visually-hidden">Tìm kiếm bài học</span>
+                            <input type="search" id="lessonCurriculumSearch" autocomplete="off"
+                                placeholder="Tìm kiếm bài học với từ khoá bất kì">
+                            <i class="bi bi-search" aria-hidden="true"></i>
+                        </label>
+                    </div>
+                    <p class="lesson-curriculum-empty" id="lessonCurriculumEmpty" hidden>Không tìm thấy bài học phù hợp.</p>
 
                     <!-- Top Meta: Level & Label -->
                     <div class="d-flex justify-content-between align-items-center mb-2">
@@ -952,7 +1267,7 @@
                         <div class="accordion accordion-flush d-flex flex-column gap-2" id="curriculumAccordion">
 
                             <div th:each="entry, sStat : ${groupedLessons}"
-                                class="border rounded-3 overflow-hidden shadow-none"
+                                class="border rounded-3 overflow-hidden shadow-none lesson-curriculum-chapter"
                                 style="border-color: #E2E8F0 !important;">
 
                                 <!-- Chapter Header Accordion Button -->
@@ -979,57 +1294,64 @@
                                     <div class="p-2 d-flex flex-column gap-1.5"
                                         style="background-color: #F8FAFC; border-top: 1px solid #EDF2F7;">
 
-                                        <a th:each="sLesson : ${entry.value}"
-                                            th:href="@{/learning/lessons/{id}(id=${sLesson.id})}"
-                                            class="p-2.5 rounded-3 d-flex align-items-start gap-2.5 text-decoration-none transition-all"
-                                            th:style="${sLesson.id == lesson.id ? 'background: #EFF6FF; border: 1.5px solid #3B82F6;' : (sLesson.isExam() ? 'background: #FEF2F2; border: 1px solid #FECACA;' : 'background: #FFFFFF; border: 1px solid #E2E8F0;')}">
-
-                                            <!-- Status Icon -->
-                                            <div class="mt-0.5 flex-shrink-0">
-                                                <i th:if="${sLesson.isExam()}"
-                                                    class="bi bi-clipboard2-check-fill text-danger fs-5"
-                                                    title="Bài thi đánh giá"></i>
-                                                <i th:if="${!sLesson.isExam() && sLesson.id == lesson.id}"
-                                                    class="bi bi-play-circle-fill text-primary fs-5"
-                                                    title="Đang học"></i>
-                                                <i th:if="${!sLesson.isExam() && sLesson.id != lesson.id && completedLessonIds != null && completedLessonIds.contains(sLesson.id)}"
-                                                    class="bi bi-check-circle-fill text-success fs-5"
-                                                    title="Đã hoàn thành"></i>
-                                                <i th:if="${!sLesson.isExam() && sLesson.id != lesson.id && (completedLessonIds == null || !completedLessonIds.contains(sLesson.id))}"
-                                                    class="bi bi-circle text-secondary opacity-50"
-                                                    style="font-size: 0.95rem;"></i>
-                                            </div>
-
-                                            <!-- Lesson Info -->
-                                            <div class="flex-grow-1 min-w-0">
-                                                <div class="small fw-semibold mb-1"
-                                                    th:classappend="${sLesson.isExam()} ? 'text-danger fw-bold' : (${sLesson.id == lesson.id} ? 'text-primary' : 'text-dark')"
-                                                    style="font-size: 0.82rem; line-height: 1.35;"
-                                                    th:text="${sLesson.title}">
-                                                    Tên bài học
+                                        <th:block th:with="sectionView=${sectionSkillGroups != null ? sectionSkillGroups.get(entry.key) : null}">
+                                            <!-- Nhóm kỹ năng (chỉ những nhóm chương này có bài) -->
+                                            <th:block th:if="${sectionView != null}">
+                                                <div th:each="group : ${sectionView['skills']}" class="lesson-curriculum-skill"
+                                                    th:with="groupId=${'curriculumSkill-' + sStat.index + '-' + group['key']}">
+                                                    <button type="button" class="lesson-curriculum-skill-toggle"
+                                                        th:classappend="${group['open'] ? '' : ' collapsed'}"
+                                                        data-bs-toggle="collapse"
+                                                        th:attr="data-bs-target=${'#' + groupId},aria-controls=${groupId},aria-expanded=${group['open']}">
+                                                        <span class="lesson-curriculum-skill-glyph" th:text="${group['glyph']}">語</span>
+                                                        <span class="lesson-curriculum-skill-name" th:text="${group['label']}">Từ vựng</span>
+                                                        <span class="lesson-curriculum-skill-count"
+                                                            th:text="${group['completed'] + '/' + group['count']}">0/3</span>
+                                                        <i class="bi bi-chevron-down lesson-curriculum-skill-chevron" aria-hidden="true"></i>
+                                                    </button>
+                                                    <div class="collapse lesson-curriculum-skill-collapse"
+                                                        th:classappend="${group['open'] ? ' show' : ''}" th:id="${groupId}">
+                                                        <div class="d-flex flex-column gap-1.5">
+                                                            <th:block th:each="row : ${group['rows']}">
+                                                                <a th:replace="~{fragments/components/curriculum-item :: curriculumItem(${row['lesson']})}"></a>
+                                                            </th:block>
+                                                            <!-- Dropdown con Flashcard / Luyện tập (chỉ hiện khi chương có bài tương ứng) -->
+                                                            <div th:each="sub : ${group['subgroups']}" class="lesson-curriculum-subgroup"
+                                                                th:with="subId=${groupId + '-' + sub['key']}">
+                                                                <button type="button" class="lesson-curriculum-subgroup-toggle"
+                                                                    th:classappend="${sub['open'] ? '' : ' collapsed'}"
+                                                                    data-bs-toggle="collapse"
+                                                                    th:attr="data-bs-target=${'#' + subId},aria-controls=${subId},aria-expanded=${sub['open']}">
+                                                                    <i class="bi" th:classappend="${sub['icon']}" aria-hidden="true"></i>
+                                                                    <span class="lesson-curriculum-skill-name" th:text="${sub['label']}">Flashcard</span>
+                                                                    <span class="lesson-curriculum-skill-count"
+                                                                        th:text="${sub['completed'] + '/' + sub['count']}">0/2</span>
+                                                                    <i class="bi bi-chevron-down lesson-curriculum-skill-chevron" aria-hidden="true"></i>
+                                                                </button>
+                                                                <div class="collapse lesson-curriculum-subgroup-collapse"
+                                                                    th:classappend="${sub['open'] ? ' show' : ''}" th:id="${subId}">
+                                                                    <div class="d-flex flex-column gap-1.5">
+                                                                        <th:block th:each="row : ${sub['rows']}">
+                                                                            <a th:replace="~{fragments/components/curriculum-item :: curriculumItem(${row['lesson']})}"></a>
+                                                                        </th:block>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
                                                 </div>
-                                                <div class="d-flex align-items-center justify-content-end gap-2 mt-1">
-                                                    <span
-                                                        th:if="${completedLessonIds != null && completedLessonIds.contains(sLesson.id)}"
-                                                        class="badge bg-success-subtle text-success border border-success-subtle rounded-pill"
-                                                        style="font-size: 0.65rem; font-weight: 600;">
-                                                        <i class="bi bi-check2 me-0.5"></i>Đã học
-                                                    </span>
-                                                    <span class="badge rounded-pill"
-                                                        th:classappend="${sLesson.isExam()} ? 'bg-danger text-white' : (${sLesson.id == lesson.id} ? 'bg-primary text-white' : 'bg-light text-secondary border')"
-                                                        style="font-size: 0.65rem; font-weight: 500;"
-                                                        th:text="${sLesson.typeDisplayName}">
-                                                        Lý thuyết
-                                                    </span>
-                                                    <span class="text-muted" style="font-size: 0.72rem;">
-                                                        <i class="bi bi-clock me-0.5"></i>
-                                                        <span
-                                                            th:text="${sLesson.durationMinutes != null ? sLesson.durationMinutes : 20}">20</span>p
-                                                    </span>
-                                                </div>
-                                            </div>
 
-                                        </a>
+                                                <!-- Bài thi giữa kỳ / cuối kỳ: hiển thị thẳng, không cần dropdown -->
+                                                <th:block th:each="row : ${sectionView['exams']}">
+                                                    <a th:replace="~{fragments/components/curriculum-item :: curriculumItem(${row['lesson']})}"></a>
+                                                </th:block>
+                                            </th:block>
+
+                                            <!-- Dự phòng: danh sách phẳng nếu không có dữ liệu nhóm -->
+                                            <th:block th:if="${sectionView == null}" th:each="sLesson : ${entry.value}">
+                                                <a th:replace="~{fragments/components/curriculum-item :: curriculumItem(${sLesson})}"></a>
+                                            </th:block>
+                                        </th:block>
 
                                     </div>
                                 </div>
@@ -1052,352 +1374,5 @@
             </div>
         </div>
 
-        <!-- KaTeX CSS & JS for LaTeX Math & Symbol rendering -->
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-        <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-        <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
-
-        <!-- Markdown Parser Library (marked.js) for rendering formatted lesson contents -->
-        <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-        <script>
-            function speakJapanese(text) {
-                if (!text || !('speechSynthesis' in window)) return;
-                try {
-                    window.speechSynthesis.cancel();
-                    const utterance = new SpeechSynthesisUtterance(text);
-                    utterance.lang = 'ja-JP';
-                    utterance.rate = 0.85;
-                    window.speechSynthesis.speak(utterance);
-                } catch (e) {
-                    console.warn('Speech synthesis error:', e);
-                }
-            }
-
-            function setAudioSpeed(btn, speed) {
-                const card = btn.closest('.audio-player-wrapper, .bg-white.bg-opacity-10, .card');
-                if (!card) return;
-                const audio = card.querySelector('audio');
-                if (audio) {
-                    audio.playbackRate = speed;
-                    card.querySelectorAll('.audio-speed-btn').forEach(b => {
-                        b.classList.remove('active', 'btn-warning', 'text-dark');
-                        b.classList.add('btn-outline-light', 'text-white');
-                    });
-                    btn.classList.add('active', 'btn-warning', 'text-dark');
-                    btn.classList.remove('btn-outline-light', 'text-white');
-                }
-            }
-
-            function skipAudio(btn, seconds) {
-                const card = btn.closest('.audio-player-wrapper, .bg-white.bg-opacity-10, .card');
-                if (!card) return;
-                const audio = card.querySelector('audio');
-                if (audio) {
-                    audio.currentTime = Math.max(0, Math.min(audio.duration || 0, audio.currentTime + seconds));
-                }
-            }
-
-            function selectQuizOption(el) {
-                if (!el) return;
-                const parent = el.closest('.interactive-options');
-                if (!parent) return;
-
-                // Reset siblings
-                const siblings = parent.querySelectorAll('.manager-listening-option, .manager-practice-options > div');
-                siblings.forEach(s => {
-                    s.classList.remove('is-correct', 'is-wrong', 'is-selected');
-                    const icon = s.querySelector('.bi-check-circle-fill');
-                    if (icon) icon.classList.add('d-none');
-                });
-
-                // Check correctness
-                const isCorrect = el.getAttribute('data-correct') === 'true';
-                if (isCorrect) {
-                    el.classList.add('is-correct');
-                    const icon = el.querySelector('.bi-check-circle-fill');
-                    if (icon) icon.classList.remove('d-none');
-                } else {
-                    el.classList.add('is-wrong');
-                    // Find and highlight correct answer
-                    siblings.forEach(s => {
-                        if (s.getAttribute('data-correct') === 'true') {
-                            s.classList.add('is-correct');
-                            const icon = s.querySelector('.bi-check-circle-fill');
-                            if (icon) icon.classList.remove('d-none');
-                        }
-                    });
-                }
-            }
-
-            function replaceLatexSymbols(text) {
-                if (!text) return '';
-                return text
-                    // LaTeX arrows and transformations
-                    .replace(/\$?\\(?:rightarrow|to)\b\$?/g, '→')
-                    .replace(/\$?\\leftarrow\b\$?/g, '←')
-                    .replace(/\$?\\Rightarrow\b\$?/g, '⇒')
-                    .replace(/\$?\\Leftarrow\b\$?/g, '⇐')
-                    .replace(/\$?\\leftrightarrow\b\$?/g, '↔')
-                    .replace(/\$?\\Leftrightarrow\b\$?/g, '⇔')
-                    .replace(/\$?\\uparrow\b\$?/g, '↑')
-                    .replace(/\$?\\downarrow\b\$?/g, '↓')
-                    // Comparison & math operators
-                    .replace(/\$?\\(?:leq|le)\b\$?/g, '≤')
-                    .replace(/\$?\\(?:geq|ge)\b\$?/g, '≥')
-                    .replace(/\$?\\neq\b\$?/g, '≠')
-                    .replace(/\$?\\approx\b\$?/g, '≈')
-                    .replace(/\$?\\times\b\$?/g, '×')
-                    .replace(/\$?\\div\b\$?/g, '÷')
-                    .replace(/\$?\\pm\b\$?/g, '±')
-                    .replace(/\$?\\(?:cdots|ldots|dots)\b\$?/g, '…');
-            }
-
-            document.addEventListener('DOMContentLoaded', function () {
-                const rawMarkdownEl = document.getElementById('rawMarkdown');
-                const renderedEl = document.getElementById('renderedContent');
-                if (rawMarkdownEl && renderedEl) {
-                    let rawText = rawMarkdownEl.textContent;
-                    if (rawText && rawText.trim().length > 0) {
-                        // Pre-process common LaTeX arrows/symbols before markdown parsing
-                        let preprocessed = replaceLatexSymbols(rawText);
-                        renderedEl.innerHTML = marked.parse(preprocessed);
-
-                        // Post-process to ensure no escaped symbols remain
-                        renderedEl.innerHTML = replaceLatexSymbols(renderedEl.innerHTML);
-
-                        // If KaTeX auto-render is loaded, render any complex math expressions
-                        if (window.renderMathInElement) {
-                            try {
-                                renderMathInElement(renderedEl, {
-                                    delimiters: [
-                                        { left: '$$', right: '$$', display: true },
-                                        { left: '$', right: '$', display: false }
-                                    ],
-                                    throwOnError: false
-                                });
-                            } catch (e) {
-                                console.warn('KaTeX rendering error:', e);
-                            }
-                        }
-                    }
-                }
-            });
-        </script>
-        <style>
-            .markdown-body {
-                line-height: 1.85;
-                color: #2d3748;
-                font-size: 1.02rem;
-            }
-
-            .markdown-body h1 {
-                color: var(--navy-dark);
-                font-size: 1.65rem;
-                font-weight: 800;
-                margin-top: 1.8rem;
-                margin-bottom: 1rem;
-                padding-bottom: 0.5rem;
-                border-bottom: 2px solid #e2e8f0;
-            }
-
-            .markdown-body h2 {
-                color: var(--navy-dark);
-                font-size: 1.4rem;
-                font-weight: 750;
-                margin-top: 1.6rem;
-                margin-bottom: 0.85rem;
-                padding-bottom: 0.35rem;
-                border-bottom: 1.5px solid #edf2f7;
-            }
-
-            .markdown-body h3 {
-                color: #1e3a8a;
-                font-size: 1.25rem;
-                font-weight: 700;
-                margin-top: 1.7rem;
-                margin-bottom: 0.85rem;
-                padding: 6px 14px;
-                background: linear-gradient(90deg, rgba(239, 246, 255, 0.95) 0%, rgba(248, 250, 252, 0.4) 100%);
-                border-left: 4px solid #3b82f6;
-                border-radius: 0 8px 8px 0;
-            }
-
-            .markdown-body h4 {
-                color: #334155;
-                font-size: 1.1rem;
-                font-weight: 650;
-                margin-top: 1.3rem;
-                margin-bottom: 0.6rem;
-            }
-
-            .markdown-body strong {
-                color: #0f172a;
-                font-weight: 700;
-            }
-
-            .markdown-body code {
-                background: #f1f5f9;
-                color: #0369a1;
-                padding: 2px 6px;
-                border-radius: 4px;
-                font-size: 0.95em;
-                font-family: inherit;
-            }
-
-            .markdown-body table {
-                width: 100%;
-                border-collapse: collapse;
-                margin: 1.4rem 0;
-                border-radius: 10px;
-                overflow: hidden;
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-            }
-
-            .markdown-body th,
-            .markdown-body td {
-                padding: 11px 16px;
-                border: 1px solid #e2e8f0;
-            }
-
-            .markdown-body th {
-                background-color: #f8fafc;
-                color: #1e293b;
-                font-weight: 650;
-            }
-
-            .markdown-body tr:nth-child(even) td {
-                background-color: #fafbfc;
-            }
-
-            .markdown-body blockquote {
-                border-left: 4px solid #f59e0b;
-                background-color: #fffbeb;
-                padding: 12px 18px;
-                margin: 1.2rem 0;
-                border-radius: 0 8px 8px 0;
-                color: #92400e;
-                font-style: normal;
-            }
-
-            .markdown-body ul,
-            .markdown-body ol {
-                padding-left: 1.5rem;
-                margin-bottom: 1.1rem;
-            }
-
-            .markdown-body li {
-                margin-bottom: 0.45rem;
-            }
-
-            .cursor-pointer {
-                cursor: pointer;
-                transition: all 0.2s ease;
-            }
-
-            .manager-listening-option:hover,
-            .manager-practice-options>div:hover {
-                border-color: #3b82f6 !important;
-                background-color: #f8fafc;
-            }
-
-            .manager-listening-option.is-wrong,
-            .manager-practice-options>div.is-wrong {
-                border-color: #fca5a5 !important;
-                background-color: #fef2f2 !important;
-                color: #991b1b !important;
-            }
-
-            .manager-listening-option.is-wrong b,
-            .manager-practice-options>div.is-wrong b {
-                background-color: #ef4444 !important;
-                color: #ffffff !important;
-            }
-
-            /* Lesson study follows the compact two-column learning workspace. */
-            .lesson-study-page .breadcrumb {
-                font-size: 0.78rem;
-            }
-
-            .lesson-study-page .breadcrumb-item+.breadcrumb-item::before {
-                color: #cbd5e1;
-                padding-right: 1rem;
-            }
-
-            .lesson-study-page .breadcrumb-item+.breadcrumb-item {
-                padding-left: 1rem;
-            }
-
-            .lesson-study-page>.row {
-                --bs-gutter-x: 1rem;
-            }
-
-            .lesson-study-page .lesson-exam-card,
-            .lesson-study-page .lesson-curriculum-card {
-                border: 1px solid #e2e8f0 !important;
-                border-radius: 16px !important;
-                box-shadow: none !important;
-            }
-
-            .lesson-study-page .lesson-exam-hero {
-                padding: 1.2rem 1.4rem !important;
-                border-radius: 15px 15px 0 0;
-            }
-
-            .lesson-study-page .lesson-exam-hero h2 {
-                font-size: clamp(1.25rem, 2.1vw, 1.75rem);
-                line-height: 1.25;
-            }
-
-            .lesson-study-page .lesson-exam-card>.border-bottom {
-                padding: 1rem 1.4rem !important;
-            }
-
-            .lesson-study-page .lesson-exam-card>.border-bottom .card {
-                border: 1px solid #e2e8f0 !important;
-                box-shadow: none !important;
-            }
-
-            .lesson-study-page .lesson-exam-card>.p-4:last-child {
-                padding: 1.2rem 1.4rem 1.45rem !important;
-            }
-
-            .lesson-study-page .lesson-exam-card .btn-danger {
-                min-width: min(100%, 380px);
-                justify-content: center;
-                background: #e66d52 !important;
-            }
-
-            .lesson-study-page .lesson-curriculum-card {
-                max-height: calc(100vh - 108px);
-            }
-
-            .lesson-study-page .curriculum-scroll-container {
-                max-height: calc(100vh - 285px) !important;
-                scrollbar-width: thin;
-            }
-
-            .lesson-study-page .accordion-button:not(.collapsed) {
-                background-color: #f8fafc;
-                color: var(--navy-dark);
-            }
-
-            .lesson-study-page .accordion-button:focus {
-                box-shadow: none;
-            }
-
-            .lesson-study-page .curriculum-scroll-container a {
-                padding: 0.65rem !important;
-            }
-
-            @media (max-width: 991.98px) {
-                .lesson-study-page .lesson-curriculum-card {
-                    max-height: none;
-                }
-
-                .lesson-study-page .curriculum-scroll-container {
-                    max-height: 400px !important;
-                }
-            }
-        </style>
     </div>
 </div>

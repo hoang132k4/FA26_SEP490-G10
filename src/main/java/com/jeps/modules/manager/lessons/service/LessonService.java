@@ -87,6 +87,20 @@ public class LessonService {
     }
 
     /**
+     * Bài có flashcard / bài có bài luyện tập do manager tạo (bỏ qua bài tập tự sinh) trong khóa học,
+     * lấy bằng 1 truy vấn; lỗi truy vấn thì trả về tập rỗng.
+     */
+    @Transactional(readOnly = true)
+    public LessonRepository.LessonKindIds findLessonKindIds(Long courseId) {
+        if (courseId == null) return new LessonRepository.LessonKindIds(Set.of(), Set.of());
+        try {
+            return lessonRepository.findLessonKindIds(courseId);
+        } catch (Exception exception) {
+            return new LessonRepository.LessonKindIds(Set.of(), Set.of());
+        }
+    }
+
+    /**
      * Kiểm tra bài học đã có học viên học chưa.
      */
     @Transactional(readOnly = true)

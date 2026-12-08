@@ -1,6 +1,7 @@
 package com.jeps.modules.exam.controller;
 
 import com.jeps.common.util.CurrentUserSession;
+import com.jeps.common.util.HtmlSanitizer;
 import com.jeps.modules.exam.dto.ExamCardDto;
 import com.jeps.modules.exam.dto.ExamHistoryDto;
 import com.jeps.modules.exam.dto.ExamResultResponse;
@@ -37,6 +38,15 @@ public class ExamController {
     private final com.jeps.modules.course.repository.CourseRegistrationRepository courseRegistrationRepository;
     private final com.jeps.modules.course.service.CourseRecommendationService courseRecommendationService;
     private final ExamRepository examRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.exam.service.AiQuestionGeneratorClient aiQuestionGeneratorClient;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.question.repository.QuestionRepository questionRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.course.repository.LessonRepository lessonRepository;
 
     private boolean isAuthenticated(HttpSession session, Principal principal) {
         return principal != null || (session != null && currentUserSession.isAuthenticated(session));
@@ -156,8 +166,10 @@ public class ExamController {
             session.setAttribute("placement_assigned_level", assignedLevel);
         }
 
+        Long userId = getAuthenticatedUserId(session, principal);
         ExamTakeResponse examData = examService.getPlacementExamForTaking(assignedLevel);
-        recordExamStartTime(session, model, examData);
+        sanitizeExamTake(examData);
+        recordExamStartTime(session, model, examData, userId);
         model.addAttribute("exam", examData);
         model.addAttribute("activeMenu", "placement");
         model.addAttribute("pageTitle", "Làm bài kiểm tra đầu vào (Placement Test "
@@ -165,8 +177,14 @@ public class ExamController {
         return "pages/exam/take-exam";
     }
 
-    private void recordExamStartTime(HttpSession session, Model model, ExamTakeResponse examData) {
+    private void recordExamStartTime(HttpSession session, Model model, ExamTakeResponse examData, Long userId) {
         long startTimeMs = System.currentTimeMillis();
+        if (userId != null && examData != null && examData.getExamId() != null) {
+            java.time.Instant serverStart = examService.startOrGetAttemptStartTime(examData.getExamId(), userId);
+            if (serverStart != null) {
+                startTimeMs = serverStart.toEpochMilli();
+            }
+        }
         if (session != null && examData != null && examData.getExamId() != null) {
             session.setAttribute("EXAM_START_TIME_" + examData.getExamId(), startTimeMs);
             if (examData.getDurationMinutes() != null && examData.getDurationMinutes() > 0) {
@@ -203,7 +221,8 @@ public class ExamController {
         }
 
         ExamTakeResponse examData = examService.getMilestoneExamForTaking(id);
-        recordExamStartTime(session, model, examData);
+        sanitizeExamTake(examData);
+        recordExamStartTime(session, model, examData, userId);
         model.addAttribute("exam", examData);
         model.addAttribute("activeMenu", "exams");
         model.addAttribute("pageTitle", "Kiểm tra cột mốc khóa học - JEPS");
@@ -256,7 +275,8 @@ public class ExamController {
         }
 
         ExamTakeResponse examData = examService.getExamForTaking(id);
-        recordExamStartTime(session, model, examData);
+        sanitizeExamTake(examData);
+        recordExamStartTime(session, model, examData, userId);
         model.addAttribute("exam", examData);
         model.addAttribute("activeMenu", "exams");
         return "pages/exam/take-exam";
@@ -278,12 +298,11 @@ public class ExamController {
 
         int effectiveTimeSpent = (timeSpentSeconds != null && timeSpentSeconds >= 0) ? timeSpentSeconds : 0;
         boolean autoSubmittedOnTimeout = allParams != null && "true".equalsIgnoreCase(allParams.get("autoSubmitted"));
+        final int graceSeconds = 15;
 
         if (session != null) {
             Object startObj = session.getAttribute("EXAM_START_TIME_" + id);
             Object durObj = session.getAttribute("EXAM_DURATION_SECONDS_" + id);
-            session.removeAttribute("EXAM_START_TIME_" + id);
-            session.removeAttribute("EXAM_DURATION_SECONDS_" + id);
 
             Integer maxDurationSeconds = (durObj instanceof Integer d && d > 0) ? d : null;
             if (maxDurationSeconds == null && examRepository != null) {
@@ -300,7 +319,12 @@ public class ExamController {
                 }
             }
 
-            if (maxDurationSeconds != null && effectiveTimeSpent >= maxDurationSeconds) {
+            // Clamp legitimate timer auto-submits near timeout (e.g. client network jitter),
+            // while passing tampered overtime (e.g. timeSpentSeconds=99999 or non-auto overtime) to evaluateAndSaveSubmission() for 403 rejection.
+            if (maxDurationSeconds != null
+                    && effectiveTimeSpent >= maxDurationSeconds
+                    && ((autoSubmittedOnTimeout && effectiveTimeSpent <= maxDurationSeconds + 180)
+                        || effectiveTimeSpent <= maxDurationSeconds + graceSeconds)) {
                 effectiveTimeSpent = maxDurationSeconds;
                 autoSubmittedOnTimeout = true;
             }
@@ -308,6 +332,8 @@ public class ExamController {
 
         Long userId = getAuthenticatedUserId(session, principal);
         Map<String, String> submissionParams = allParams != null ? new java.util.HashMap<>(allParams) : new java.util.HashMap<>();
+        submissionParams.remove("activeMilestoneCourseId");
+        submissionParams.remove("activeMilestoneLessonId");
         if (session != null) {
             Object activeCourseId = session.getAttribute("ACTIVE_MILESTONE_COURSE_ID");
             Object activeLessonId = session.getAttribute("ACTIVE_MILESTONE_LESSON_ID");
@@ -319,6 +345,10 @@ public class ExamController {
             }
         }
         ExamResultResponse result = examService.evaluateAndSaveSubmission(id, userId, submissionParams, effectiveTimeSpent);
+        if (session != null) {
+            session.removeAttribute("EXAM_START_TIME_" + id);
+            session.removeAttribute("EXAM_DURATION_SECONDS_" + id);
+        }
         if (autoSubmittedOnTimeout && result != null) {
             log.info("Exam {} for user {} was auto-submitted/locked upon timeout ({}s)", id, userId, effectiveTimeSpent);
         }
@@ -340,11 +370,11 @@ public class ExamController {
             HttpSession session,
             Principal principal) {
         if (!isAuthenticated(session, principal)) {
-            return "redirect:/auth/register?continue=/exams/result/" + id;
+            return "redirect:/auth/login?continue=/exams/result/" + id;
         }
 
         Long userId = getAuthenticatedUserId(session, principal);
-        ExamResultResponse result = (ExamResultResponse) session.getAttribute("EXAM_RESULT_" + id);
+        ExamResultResponse result = (session != null) ? (ExamResultResponse) session.getAttribute("EXAM_RESULT_" + id) : null;
         if (result == null) {
             if (resultId != null && userId != null) {
                 result = examService.getHistoricalResult(resultId, userId);
@@ -354,14 +384,23 @@ public class ExamController {
             }
         }
 
+        sanitizeExamResult(result);
         model.addAttribute("result", result);
         boolean isPlacement = result != null && ("PLACEMENT_TEST".equalsIgnoreCase(result.getExamType())
                 || (result.getExamTitle() != null && result.getExamTitle().toLowerCase().contains("đầu vào"))
                 || (result.getExamTitle() != null && result.getExamTitle().toLowerCase().contains("placement")));
+        boolean isMilestoneExam = !isPlacement && isCourseMilestoneExam(result);
 
         model.addAttribute("activeMenu", isPlacement ? "placement" : "exams");
+        model.addAttribute("isMilestoneExam", isMilestoneExam);
 
-        if (isPlacement) {
+        if (isMilestoneExam) {
+            if (result != null) {
+                result.setRecommendation(null);
+            }
+            Long milestoneExamId = (result != null && result.getExamId() != null) ? result.getExamId() : id;
+            populateNextLessonForMilestone(milestoneExamId, session, model);
+        } else if (isPlacement) {
             String targetLevel = (session != null) ? (String) session.getAttribute("placement_target_level") : null;
             String hasStudied = (session != null) ? (String) session.getAttribute("placement_has_studied") : null;
             String assignedLevel = (session != null) ? (String) session.getAttribute("placement_assigned_level") : null;
@@ -488,7 +527,7 @@ public class ExamController {
                             u.setTargetJlptLevel(finalTarget);
                             modified = true;
                         }
-                        if (finalAssigned != null && (u.getCurrentJlptLevel() == null || u.getCurrentJlptLevel().isBlank() || "UNKNOWN".equalsIgnoreCase(u.getCurrentJlptLevel()))) {
+                        if (finalAssigned != null && !finalAssigned.isBlank() && !finalAssigned.equals(u.getCurrentJlptLevel())) {
                             u.setCurrentJlptLevel(finalAssigned);
                             modified = true;
                         }
@@ -561,15 +600,209 @@ public class ExamController {
         }
 
         ExamResultResponse result = examService.getHistoricalResult(resultId, userId);
+        sanitizeExamResult(result);
 
+        boolean isMilestoneExam = isCourseMilestoneExam(result);
+        if (isMilestoneExam && result != null) {
+            result.setRecommendation(null);
+            populateNextLessonForMilestone(result.getExamId(), session, model);
+        }
         model.addAttribute("result", result);
+        model.addAttribute("isMilestoneExam", isMilestoneExam);
         model.addAttribute("isHistoricalView", true);
         model.addAttribute("activeMenu", "history");
         return "pages/exam/result";
     }
 
+    private boolean isCourseMilestoneExam(ExamResultResponse result) {
+        if (result == null || result.getExamType() == null) {
+            return false;
+        }
+        String t = result.getExamType().trim().toUpperCase();
+        return "MIDTERM".equals(t) || "FINAL".equals(t) || "MILESTONE".equals(t);
+    }
+
+    private void populateNextLessonForMilestone(Long examId, HttpSession session, Model model) {
+        com.jeps.modules.exam.entity.Exam exam = (examId != null && examRepository != null)
+                ? examRepository.findById(examId).orElse(null)
+                : null;
+        Long examCourseId = (exam != null) ? exam.getCourseId() : null;
+
+        Long sessionCourseId = null;
+        Long sessionLessonId = null;
+        if (session != null) {
+            Object cid = session.getAttribute("ACTIVE_MILESTONE_COURSE_ID");
+            if (cid != null) {
+                try { sessionCourseId = Long.valueOf(String.valueOf(cid)); } catch (NumberFormatException ignored) {}
+            }
+            Object lid = session.getAttribute("ACTIVE_MILESTONE_LESSON_ID");
+            if (lid != null) {
+                try { sessionLessonId = Long.valueOf(String.valueOf(lid)); } catch (NumberFormatException ignored) {}
+            }
+        }
+
+        // Only trust session milestone tracking when it matches the exam's course (or exam has no courseId)
+        Long courseId = (examCourseId != null) ? examCourseId : sessionCourseId;
+        Long activeLessonId = (courseId != null && courseId.equals(sessionCourseId)) ? sessionLessonId : null;
+
+        if (courseId == null && examId != null && lessonRepository != null) {
+            for (var l : lessonRepository.findAll()) {
+                if (!"INACTIVE".equalsIgnoreCase(l.getStatus())
+                        && examId.equals(l.getExamId())
+                        && l.getCourse() != null) {
+                    courseId = l.getCourse().getId();
+                    activeLessonId = l.getId();
+                    break;
+                }
+            }
+        }
+
+        String nextUrl = "/learning/courses";
+        String nextLabel = "Tiếp tục bài học tiếp theo";
+        if (courseId != null) {
+            nextUrl = "/learning/courses/" + courseId + "/lessons";
+            if (lessonRepository != null) {
+                var lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId).stream()
+                        .filter(l -> !"INACTIVE".equalsIgnoreCase(l.getStatus()))
+                        .toList();
+                if (!lessons.isEmpty()) {
+                    int currentIdx = -1;
+                    if (activeLessonId != null) {
+                        for (int i = 0; i < lessons.size(); i++) {
+                            if (activeLessonId.equals(lessons.get(i).getId())) {
+                                currentIdx = i;
+                                break;
+                            }
+                        }
+                    }
+                    if (currentIdx < 0 && examId != null) {
+                        for (int i = 0; i < lessons.size(); i++) {
+                            if (examId.equals(lessons.get(i).getExamId())) {
+                                currentIdx = i;
+                                break;
+                            }
+                        }
+                    }
+                    if (currentIdx < 0 && exam != null && exam.getExamType() != null) {
+                        String type = exam.getExamType().trim().toUpperCase();
+                        if ("MIDTERM".equals(type) || "MILESTONE".equals(type)) {
+                            for (int i = 0; i < lessons.size(); i++) {
+                                if (lessons.get(i).isMilestoneExam() || lessons.get(i).isExam()) {
+                                    currentIdx = i;
+                                    break;
+                                }
+                            }
+                        } else if ("FINAL".equals(type)) {
+                            for (int i = lessons.size() - 1; i >= 0; i--) {
+                                if (lessons.get(i).isMilestoneExam() || lessons.get(i).isExam()) {
+                                    currentIdx = i;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (currentIdx >= 0 && currentIdx + 1 < lessons.size()) {
+                        nextUrl = "/learning/lessons/" + lessons.get(currentIdx + 1).getId();
+                    } else if (currentIdx == lessons.size() - 1) {
+                        nextLabel = "Quay lại danh sách bài học";
+                    }
+                }
+            }
+        }
+        model.addAttribute("nextLessonUrl", nextUrl);
+        model.addAttribute("nextLessonLabel", nextLabel);
+    }
+
     @GetMapping("/admin/exams")
     public String adminExamList() {
         return "pages/admin/exam/list";
+    }
+
+    private void sanitizeExamTake(ExamTakeResponse examData) {
+        if (examData == null) {
+            return;
+        }
+        sanitizeExamQuestions(examData.getQuestions());
+        sanitizeExamQuestions(examData.getVocabGrammarQuestions());
+        sanitizeExamQuestions(examData.getReadingQuestions());
+        sanitizeExamQuestions(examData.getListeningQuestions());
+    }
+
+    private void sanitizeExamResult(ExamResultResponse result) {
+        if (result == null) {
+            return;
+        }
+        sanitizeExamQuestions(result.getQuestions());
+    }
+
+    private void sanitizeExamQuestions(List<com.jeps.modules.exam.dto.QuestionDto> questions) {
+        if (questions == null) {
+            return;
+        }
+        for (com.jeps.modules.exam.dto.QuestionDto q : questions) {
+            if (q != null) {
+                q.setContent(HtmlSanitizer.sanitize(q.getContent()));
+                q.setPassageContent(HtmlSanitizer.sanitize(q.getPassageContent()));
+                q.setExplanation(HtmlSanitizer.sanitize(q.getExplanation()));
+            }
+        }
+    }
+
+    @PostMapping("/exams/ai-explain")
+    @ResponseBody
+    public Map<String, Object> explainQuestionWithAi(@RequestBody Map<String, Object> req,
+                                                     HttpSession session,
+                                                     Principal principal) {
+        if (!isAuthenticated(session, principal)) {
+            return Map.of("ok", false, "message", "Vui lòng đăng nhập để sử dụng AI giải thích.");
+        }
+        if (aiQuestionGeneratorClient == null) {
+            return Map.of("ok", false, "message", "Dịch vụ AI chưa được cấu hình.");
+        }
+
+        String content = req.get("content") != null ? String.valueOf(req.get("content")) : "";
+        String correctAnswer = req.get("correctAnswer") != null ? String.valueOf(req.get("correctAnswer")) : "";
+        String userAnswer = req.get("userAnswer") != null ? String.valueOf(req.get("userAnswer")) : null;
+        String jlptLevel = req.get("jlptLevel") != null ? String.valueOf(req.get("jlptLevel")) : "N5";
+        String skillType = req.get("skillType") != null ? String.valueOf(req.get("skillType")) : "VOCABULARY";
+        @SuppressWarnings("unchecked")
+        List<String> options = req.get("options") instanceof List<?> rawList
+                ? rawList.stream().map(String::valueOf).toList()
+                : List.of();
+
+        var result = aiQuestionGeneratorClient.explainAnswer(
+                content, options, correctAnswer, userAnswer, jlptLevel, skillType);
+
+        if (!result.aiReachable() || result.explanation() == null || result.explanation().isBlank()) {
+            return Map.of(
+                    "ok", false,
+                    "message", result.errorMessage() != null ? result.errorMessage() : "AI chưa tạo được lời giải."
+            );
+        }
+
+        // Cache lại vào questions.explanation nếu câu hỏi chưa có lời giải hoặc lời giải cũ chưa phải tiếng Việt
+        Object qIdObj = req.get("questionId");
+        if (qIdObj != null && questionRepository != null) {
+            try {
+                Long qId = Long.valueOf(String.valueOf(qIdObj));
+                questionRepository.findById(qId).ifPresent(q -> {
+                    String existing = q.getExplanation();
+                    if (existing == null || existing.isBlank() || !isLikelyVietnamese(existing)) {
+                        q.setExplanation(result.explanation());
+                        questionRepository.save(q);
+                    }
+                });
+            } catch (Exception ignored) {
+            }
+        }
+
+        return Map.of("ok", true, "explanation", result.explanation());
+    }
+
+    private boolean isLikelyVietnamese(String text) {
+        if (text == null || text.isBlank()) {
+            return false;
+        }
+        return text.matches(".*[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ].*");
     }
 }

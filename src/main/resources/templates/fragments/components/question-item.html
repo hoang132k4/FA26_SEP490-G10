@@ -11,6 +11,10 @@
         </div>
 
         <!-- Question Content -->
+        <div th:if="${q.skillGroup == 'READING' and q.passageContent != null}" class="mb-4 p-3 bg-light rounded-3 border">
+            <div class="small fw-bold text-muted mb-2">Đoạn văn</div>
+            <div style="white-space: pre-line; line-height: 1.7;" th:text="${q.passageContent}"></div>
+        </div>
         <div class="question-content fs-5 mb-4 text-dark" style="line-height: 1.7;" th:utext="${q.content}"></div>
 
         <!-- Audio Player if listening question has audio -->

@@ -36,7 +36,17 @@
                     <td th:text="${exam.jlptLevel}"></td>
                     <td th:text="${exam.durationMinutes + ' phút'}"></td>
                     <td th:text="${exam.totalQuestions}"></td>
-                    <td><span class="badge" th:classappend="${exam.status == 'PUBLISHED' || exam.status == 'ACTIVE' ? 'bg-success' : (exam.status == 'DRAFT' ? 'bg-warning text-dark' : 'bg-secondary')}" th:text="${exam.status}"></span></td>
+                    <td>
+                        <form class="mb-0" method="post" th:action="@{/manager/exams/bulk-status}">
+                            <input type="hidden" name="ids" th:value="${exam.examId}">
+                            <select class="form-select form-select-sm" name="status" style="min-width: 135px;"
+                                    th:attr="aria-label=|Trạng thái đề thi #${exam.examId}|"
+                                    onchange="this.form.requestSubmit()">
+                                <option th:each="item : ${options.statuses}" th:value="${item}"
+                                        th:selected="${item == exam.status}" th:text="${item}"></option>
+                            </select>
+                        </form>
+                    </td>
                     <td class="pe-4">
                         <div class="btn-group btn-group-sm">
                             <a class="btn btn-outline-primary" th:href="@{/manager/exams/{id}/edit(id=${exam.examId})}"><i class="bi bi-pencil"></i></a>

@@ -108,7 +108,19 @@ public class AdminService {
         }
 
         user.setRole(request.getRole().name());
-        user.setAccountStatus(normalizeStatus(request.getAccountStatus()));
+        String normalizedStatus = normalizeStatus(request.getAccountStatus());
+        user.setAccountStatus(normalizedStatus);
+        if (INACTIVE_STATUS.equals(normalizedStatus)) {
+            if (user.getLegacyStatus() == null || ACTIVE_STATUS.equalsIgnoreCase(user.getLegacyStatus())) {
+                user.setLegacyStatus("DISABLED");
+            }
+        } else if (ACTIVE_STATUS.equals(normalizedStatus)) {
+            String legacy = user.getLegacyStatus() == null ? "" : user.getLegacyStatus().trim();
+            if (legacy.isEmpty() || "DISABLED".equalsIgnoreCase(legacy)
+                    || INACTIVE_STATUS.equalsIgnoreCase(legacy) || "LOCKED".equalsIgnoreCase(legacy)) {
+                user.setLegacyStatus(ACTIVE_STATUS);
+            }
+        }
         user.setUpdatedAt(Instant.now());
         userRepository.save(user);
 

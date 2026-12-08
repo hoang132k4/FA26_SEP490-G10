@@ -37,5 +37,12 @@ public interface LessonProgressService {
      * Lấy danh sách ID các bài học đã hoàn thành của người dùng trong một khóa học.
      */
     Set<Long> getCompletedLessonIds(Long userId, Long courseId);
+
+    /**
+     * Giống {@link #getCompletedLessonIds(Long, Long)} nhưng dùng danh sách bài học (toàn bộ bài của khóa, chưa lọc)
+     * và bản ghi đăng ký mà controller đã tải sẵn trong cùng request, để không truy vấn lặp lại database.
+     */
+    Set<Long> getCompletedLessonIds(Long userId, Long courseId,
+            List<Lesson> allCourseLessons, com.jeps.modules.course.entity.CourseRegistration registration);
 }
 

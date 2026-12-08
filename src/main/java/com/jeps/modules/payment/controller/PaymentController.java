@@ -179,7 +179,12 @@ public class PaymentController {
             return "redirect:/auth/login?continue=/payment/" + paymentId;
         }
 
-        PaymentResponseDTO payment = paymentService.getPaymentForUser(userId, paymentId);
+        PaymentResponseDTO payment;
+        try {
+            payment = paymentService.getPaymentForUser(userId, paymentId);
+        } catch (SecurityException ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
         if ("PAID".equalsIgnoreCase(payment.getStatus())) {
             return "redirect:/invoice/" + paymentId;
         }

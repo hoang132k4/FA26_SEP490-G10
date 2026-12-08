@@ -32,7 +32,8 @@ public class CoursePriceCalculator {
             return BigDecimal.ZERO;
         }
 
-        if (discountPrice != null && discountPrice > 0) {
+        // Giá ưu đãi để trống (null) = không có ưu đãi; giá ưu đãi = 0 = khóa học miễn phí.
+        if (discountPrice != null) {
             return BigDecimal.valueOf(discountPrice);
         }
         return BigDecimal.valueOf(basePrice);

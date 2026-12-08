@@ -23,6 +23,13 @@ spring:
         cachecontrol:
           max-age: 86400
           must-revalidate: true
+      # Gắn mã băm nội dung vào URL tĩnh (@{/js/...} -> /js/x-<md5>.js) để trình duyệt
+      # tự tải bản mới khi file đổi, thay vì dùng bản cũ cache 1 ngày.
+      chain:
+        strategy:
+          content:
+            enabled: true
+            paths: /**
 
   # Thymeleaf configuration (Cached in-memory for 10-30ms performance)
   thymeleaf:
@@ -121,8 +128,10 @@ spring:
     activate:
       on-profile: supabase
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://db.eztcijnvnmcievogjufk.supabase.co:5432/postgres}
-    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    # Direct host db.<ref>.supabase.co is IPv6-only -> UnknownHostException on IPv4 networks.
+    # Use the Supabase session pooler (IPv4) instead.
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require&tcpKeepAlive=true}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres.eztcijnvnmcievogjufk}
     password: ${SPRING_DATASOURCE_PASSWORD:Cme85Dpt1b2HwrBQ}
     driver-class-name: org.postgresql.Driver
   jpa:

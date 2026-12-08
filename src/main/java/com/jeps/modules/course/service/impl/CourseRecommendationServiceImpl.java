@@ -158,27 +158,21 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
         String badgeClass;
         String primaryRecommendedLevel;
 
-        if (percentage >= 80) {
-            evalTitle = "Xuất sắc! Nền tảng " + assignedLevel + " vững chắc, sẵn sàng bứt phá lên " + targetLevel;
-            evalSummary = "Bạn đạt kết quả rất ấn tượng (" + percentage + "%). Nền móng kiến thức ngữ pháp và từ vựng của bạn hoàn toàn đạt chuẩn để theo học ngay chương trình mục tiêu " + targetLevel + ".";
-            badgeText = "Nền tảng xuất sắc (" + percentage + "%)";
+        if (percentage >= 75) {
+            evalTitle = "Nền tảng " + assignedLevel + " vững chắc (" + percentage + "%), sẵn sàng bứt phá lên " + targetLevel;
+            evalSummary = "Bạn đạt kết quả ấn tượng (" + percentage + "%). Nền móng kiến thức của bạn đủ vững để chuyển lên cấp độ tiếp theo hướng tới " + targetLevel + ".";
+            badgeText = "Nền tảng vững (" + percentage + "%)";
             badgeClass = "bg-success text-white shadow-sm";
             primaryRecommendedLevel = targetLevel;
-        } else if (percentage >= 60) {
-            evalTitle = "Đạt yêu cầu đầu vào! Bước đệm tốt để học JLPT " + targetLevel;
-            evalSummary = "Bạn đã hoàn thành tốt bài kiểm tra với " + percentage + "%. Bạn đủ điều kiện để học thẳng " + targetLevel + ", tuy nhiên nên chú ý bồi dưỡng thêm kỹ năng " + weakestSkill + ".";
-            badgeText = "Đạt chuẩn đầu vào (" + percentage + "%)";
-            badgeClass = "bg-success-subtle text-success border border-success-subtle";
-            primaryRecommendedLevel = targetLevel;
         } else if (percentage >= 40) {
-            evalTitle = "Cần củng cố nền tảng " + assignedLevel + " trước khi bước vào " + targetLevel;
-            evalSummary = "Kết quả bài kiểm tra đạt " + percentage + "%, trong đó kỹ năng " + weakestSkill + " còn chưa đạt yêu cầu. Để tránh bị quá tải kiến thức khi lên " + targetLevel + ", bạn nên hoàn thiện khóa học nền tảng " + assignedLevel + " trước.";
-            badgeText = "Cần củng cố thêm (" + percentage + "%)";
+            evalTitle = "Cần củng cố nền tảng " + assignedLevel + " trước khi bứt phá lên " + targetLevel;
+            evalSummary = "Kết quả bài kiểm tra đạt " + percentage + "%, trong đó kỹ năng " + weakestSkill + " cần được ưu tiên bồi dưỡng. Lộ trình AI sẽ bắt đầu từ " + assignedLevel + " để lấp lỗ hổng trước khi lên " + targetLevel + ".";
+            badgeText = percentage >= 60 ? "Đạt chuẩn cơ bản (" + percentage + "%)" : "Cần củng cố thêm (" + percentage + "%)";
             badgeClass = "bg-warning-subtle text-warning-emphasis border border-warning-subtle";
             primaryRecommendedLevel = assignedLevel;
         } else {
-            evalTitle = "Khuyến nghị xây dựng lại nền móng kiến thức " + assignedLevel;
-            evalSummary = "Điểm số hiện tại (" + percentage + "%) cho thấy bạn bị hổng khá nhiều kiến thức cơ bản ở phần " + weakestSkill + ". Hãy bắt đầu với khóa học cốt lõi " + assignedLevel + " để tích lũy từ vựng và ngữ pháp trước.";
+            evalTitle = "Khuyến nghị xây dựng lại nền móng vững chắc từ gốc";
+            evalSummary = "Điểm số hiện tại (" + percentage + "%) cho thấy bạn bị hổng khá nhiều kiến thức cơ bản ở phần " + weakestSkill + ". Lộ trình AI sẽ giúp bạn củng cố lại nền móng trước khi tiến lên " + targetLevel + ".";
             badgeText = "Chưa đạt chuẩn (" + percentage + "%)";
             badgeClass = "bg-danger-subtle text-danger border border-danger-subtle";
             primaryRecommendedLevel = assignedLevel;

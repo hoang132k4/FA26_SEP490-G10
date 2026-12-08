@@ -17,6 +17,16 @@ import java.util.Set;
 public interface QuestionRepository extends JpaRepository<Question, Long> {
 
     @Query("""
+            select (count(q) > 0) from Question q
+            where lower(trim(q.content)) = :content and q.questionType = :type
+              and coalesce(q.jlptLevel, '') = :level and coalesce(q.skillType, '') = :skill
+              and (q.parentId = :parentId or (q.parentId is null and :parentId is null))
+            """)
+    boolean existsImportedQuestion(@Param("content") String content, @Param("type") String type,
+                                   @Param("level") String level, @Param("skill") String skill,
+                                   @Param("parentId") Long parentId);
+
+    @Query("""
             select q from Question q
             where (:search = '' or lower(q.content) like lower(concat('%', :search, '%')))
               and (:questionType = '' or q.questionType = :questionType)

@@ -92,8 +92,7 @@ class ManagerReportsPageTest {
     @WithMockUser(roles = "ADMIN")
     void adminCanViewReports() throws Exception {
         mockMvc.perform(get("/manager/reports"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Xem báo cáo")));
+                .andExpect(status().isForbidden());
     }
 
     @Test
