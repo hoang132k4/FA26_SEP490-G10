@@ -61,6 +61,34 @@ public class ForeignKeyFixRunner implements ApplicationRunner {
         } catch (Exception ex) {
             log.warn("ForeignKeyFixRunner: Skipped relational JSONB reporting views ({}).", ex.getMessage());
         }
+        // Đảm bảo khóa ngoại từ learning_recommendations -> users & courses
+        try {
+            jdbcTemplate.execute(
+                    "DO $$ BEGIN " +
+                    "IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_learning_recommendations_user') THEN " +
+                    "ALTER TABLE learning_recommendations ADD CONSTRAINT fk_learning_recommendations_user " +
+                    "FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE; " +
+                    "END IF; " +
+                    "IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_learning_recommendations_course') THEN " +
+                    "ALTER TABLE learning_recommendations ADD CONSTRAINT fk_learning_recommendations_course " +
+                    "FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE; " +
+                    "END IF; " +
+                    "END $$;"
+            );
+        } catch (Exception ex) {
+            log.warn("ForeignKeyFixRunner: Skipped learning_recommendations FK check ({}).", ex.getMessage());
+        }
+
+        // Đảm bảo check constraint của quizzes và questions cho phép trạng thái AI_PRIVATE (cô lập Quiz bổ trợ cá nhân)
+        try {
+            jdbcTemplate.execute("ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_status_check");
+            jdbcTemplate.execute("ALTER TABLE quizzes ADD CONSTRAINT quizzes_status_check CHECK (status IN ('DRAFT', 'PUBLISHED', 'AI_PRIVATE'))");
+            jdbcTemplate.execute("ALTER TABLE questions DROP CONSTRAINT IF EXISTS chk_questions_status");
+            jdbcTemplate.execute("ALTER TABLE questions ADD CONSTRAINT chk_questions_status CHECK (status IN ('DRAFT', 'ACTIVE', 'ARCHIVED', 'AI_PRIVATE'))");
+        } catch (Exception ex) {
+            log.warn("ForeignKeyFixRunner: Skipped AI_PRIVATE status constraint update ({}).", ex.getMessage());
+        }
+
         log.info("ForeignKeyFixRunner: Database schema and canonical columns verified.");
     }
 }

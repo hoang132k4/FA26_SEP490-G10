@@ -588,7 +588,7 @@ public class AiQuestionGeneratorClient {
                 if (topK > 0) avgLessonSim = sum / topK;
             }
             double combined = 0.45 * courseSim + 0.55 * avgLessonSim;
-            int matchPct = Math.max(72, Math.min(98, (int) Math.round(combined * 105.0)));
+            int matchPct = Math.max(0, Math.min(100, (int) Math.round(combined * 100.0)));
             rawSimByCourse.put(cid, combined);
             matchScoreByCourse.put(cid, matchPct);
             focusLessonsByCourse.put(cid, focusLessons);
@@ -635,10 +635,14 @@ public class AiQuestionGeneratorClient {
                 Map<String, Object> runnerUp = candidates.get(1);
                 Long altId = ((Number) runnerUp.get("courseId")).longValue();
                 if (!usedIds.contains(altId)) {
-                    int mScore = matchScoreByCourse.getOrDefault(altId, 80);
+                    int mScore = matchScoreByCourse.getOrDefault(altId, 0);
+                    String covered = runnerUp.get("covered_skills") != null ? String.valueOf(runnerUp.get("covered_skills")).trim() : "";
+                    String altReason = !covered.isBlank()
+                            ? "Khóa bổ sung chuyên sâu cùng cấp " + lvl + " (tập trung kỹ năng: " + covered + "), phù hợp học kèm hoặc chọn phong cách học khác."
+                            : "Lựa chọn thay thế / bổ sung cùng cấp " + lvl + " giúp củng cố các kỹ năng yếu: " + weakText + ".";
                     alternativeCourses.add(new RoadmapStageExplanation(
                             altId,
-                            "Lựa chọn thay thế / bổ sung cùng cấp " + lvl + " (khớp " + mScore + "% với kỹ năng yếu: " + weakText + ").",
+                            altReason,
                             null,
                             mScore,
                             focusLessonsByCourse.getOrDefault(altId, List.of())
