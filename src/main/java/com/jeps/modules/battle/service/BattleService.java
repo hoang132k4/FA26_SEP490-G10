@@ -28,4 +28,6 @@ public interface BattleService {
     Map<String,Object> getMatchState(Long userId, Long matchId);
     void markPlayerConnected(Long matchId, Long userId);
     void markPlayerDisconnected(Long matchId, Long userId);
+    void forfeitDisconnectedPlayer(Long matchId, Long userId);
+    void advanceTimedOutQuestion(Long matchId);
 }

@@ -15,6 +15,7 @@ import com.jeps.modules.auth.model.CustomOAuth2User;
 import com.jeps.modules.battle.repository.BattleMatchPlayerRepository;
 import com.jeps.modules.battle.repository.BattleRoomPlayerRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,10 +28,13 @@ public class BattleWebSocketSecurityConfig implements WebSocketMessageBrokerConf
     private static final Pattern MATCH_PATTERN=Pattern.compile("^/topic/battle/match\\.(\\d+)\\.(event|scores)$");
 
     private Long resolveUserId(StompHeaderAccessor accessor){
-        if(accessor.getUser()==null) return null;
-        if(accessor.getUser() instanceof CustomUserDetails user) return user.getId();
-        if(accessor.getUser() instanceof CustomOAuth2User user) return user.getId();
-        if(accessor.getUser().getName()!=null){
+        Object identity=accessor.getUser();
+        if(identity instanceof Authentication authentication) {
+            identity=authentication.getPrincipal();
+        }
+        if(identity instanceof CustomUserDetails user) return user.getId();
+        if(identity instanceof CustomOAuth2User user) return user.getId();
+        if(accessor.getUser()!=null && accessor.getUser().getName()!=null) {
             try{return Long.valueOf(accessor.getUser().getName());}catch(NumberFormatException ignored){}
         }
         return null;

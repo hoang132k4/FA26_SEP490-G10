@@ -82,17 +82,7 @@ public class BattleConnectionService {
     }
 
     private void applyForfeit(Long matchId,Long userId){
-        matchPlayerRepository.findByMatchIdAndUserId(matchId,userId).ifPresent(player->{
-            if(BattleStatus.Player.DISCONNECTED.equals(player.getPlayerStatus())){
-                player.setPlayerStatus(BattleStatus.Player.FORFEIT);
-                player.setFinishedAt(java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC));
-                matchPlayerRepository.save(player);
-            }
-        });
-        BattleMatch match=matchRepository.findById(matchId).orElse(null);
-        if(match!=null && "1V1".equals(match.getBattleMode())){
-            battleService.finalizeExpiredMatch(matchId);
-        }
+        battleService.forfeitDisconnectedPlayer(matchId,userId);
         graceTasks.remove(matchId+":"+userId);
     }
 

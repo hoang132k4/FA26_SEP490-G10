@@ -289,7 +289,7 @@
                 <div class="d-flex align-items-center gap-2">
                     <strong id="matchTimer" class="badge text-bg-dark fs-6">--:--</strong>
                     <button id="exitBattle" type="button" class="btn btn-outline-secondary btn-sm">
-                        <i class="bi bi-box-arrow-left me-1"></i> Rời màn chơi
+                        <i class="bi bi-box-arrow-left me-1"></i> Rời trận
                     </button>
                 </div>
             </div>
@@ -912,7 +912,7 @@
             if (!window.SockJS || !window.Stomp) {
                 setConnectionState('Không tải được thư viện realtime — đang dùng REST dự phòng.','warning');
                 startRoomPolling();
-                if(matchId && !aiMode && !statePoll) statePoll=setInterval(loadServerQuestion,2500);
+                if(matchId && !aiMode && !statePoll) statePoll=setInterval(loadServerQuestion,1000);
                 return;
             }
             const socket = new SockJS('/ws/battle');
@@ -951,7 +951,7 @@
             }, () => {
                 setConnectionState('Realtime chưa kết nối — đang dùng REST dự phòng và sẽ tự thử lại.','warning');
                 startRoomPolling();
-                if(matchId && !aiMode && !statePoll) statePoll=setInterval(loadServerQuestion,2500);
+                if(matchId && !aiMode && !statePoll) statePoll=setInterval(loadServerQuestion,1000);
                 if(!reconnectTimer) reconnectTimer=setTimeout(()=>{
                     reconnectTimer=null;
                     connectRealtime();
@@ -1260,9 +1260,18 @@
                 showBattleMessage('Không thể tự sao chép. Hãy chọn và sao chép mã phòng.','warning');
             }
         });
-        document.getElementById('exitBattle').addEventListener('click',()=>{
-            if(window.confirm('Rời màn chơi sẽ không dừng trận trên máy chủ. Bạn có muốn quay về Arena?')) {
+        document.getElementById('exitBattle').addEventListener('click',async event=>{
+            if(!window.confirm('Rời trận đang diễn ra sẽ bị xử thua và đối thủ được tính thắng. Bạn có chắc muốn rời?')) return;
+            const button=event.currentTarget;
+            setButtonBusy(button,true,'Đang rời trận...');
+            try {
+                if(roomId && !aiMode) {
+                    await api('/api/battle/rooms/'+roomId+'/leave','POST');
+                }
                 window.location.href='/battle';
+            } catch(error) {
+                setButtonBusy(button,false);
+                showBattleMessage(error.message||'Không thể rời trận. Hãy thử lại.');
             }
         });
 
@@ -1529,9 +1538,16 @@
                 if(data.answeredCurrentQuestion) {
                     acceptedAnswerIds.add(Number(q.battleQuestionId));
                     setAnswerOptionsLocked(submittedAnswerLabels.get(Number(q.battleQuestionId))||'');
-                    const feedback=document.getElementById('answerFeedback');
-                    if(feedback.dataset.status!=='correct' && feedback.dataset.status!=='wrong') {
-                        setAnswerFeedback('Đáp án đã được ghi nhận.','accepted',q.battleQuestionId);
+                    if(data.myAnswer && typeof data.myAnswer.isCorrect==='boolean') {
+                        const points=Number(data.myAnswer.pointsAwarded)||0;
+                        setAnswerFeedback(
+                            data.myAnswer.isCorrect?'Chính xác · +'+points+' điểm':'Đáp án chưa chính xác',
+                            data.myAnswer.isCorrect?'correct':'wrong',q.battleQuestionId);
+                    } else {
+                        const feedback=document.getElementById('answerFeedback');
+                        if(feedback.dataset.status!=='correct' && feedback.dataset.status!=='wrong') {
+                            setAnswerFeedback('Đáp án đã được ghi nhận.','accepted',q.battleQuestionId);
+                        }
                     }
                 }
                 renderScoreboard(data.scores || []);
@@ -1551,7 +1567,7 @@
                 updateTimer();
                 timerPoll=setInterval(updateTimer,250);
                 if(!statePoll && !(stompClient&&stompClient.connected)) {
-                    statePoll=setInterval(loadServerQuestion,2500);
+                    statePoll=setInterval(loadServerQuestion,1000);
                 }
                 clearBattleMessage();
             } catch (error) {
@@ -1560,7 +1576,7 @@
                 if(error.status===401 || error.status===403) {
                     showBattleMessage('Phiên đăng nhập đã hết hạn hoặc bạn không còn là thành viên trận đấu.');
                 } else if(!statePoll && !(stompClient&&stompClient.connected)) {
-                    statePoll=setInterval(loadServerQuestion,2500);
+                    statePoll=setInterval(loadServerQuestion,1000);
                 }
             } finally {
                 loadingMatchState=false;
@@ -1657,6 +1673,7 @@
                     setAnswerFeedback('Đã ghi nhận — chờ kết quả từ máy chủ.','accepted',questionId);
                 }
                 if(aiMode) loadAiState();
+                else loadServerQuestion();
             } catch (error) {
                 pendingAnswerIds.delete(numericQuestionId);
                 try {
