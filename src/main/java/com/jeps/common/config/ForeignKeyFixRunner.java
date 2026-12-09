@@ -79,6 +79,16 @@ public class ForeignKeyFixRunner implements ApplicationRunner {
             log.warn("ForeignKeyFixRunner: Skipped learning_recommendations FK check ({}).", ex.getMessage());
         }
 
+        // Đảm bảo check constraint của quizzes và questions cho phép trạng thái AI_PRIVATE (cô lập Quiz bổ trợ cá nhân)
+        try {
+            jdbcTemplate.execute("ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_status_check");
+            jdbcTemplate.execute("ALTER TABLE quizzes ADD CONSTRAINT quizzes_status_check CHECK (status IN ('DRAFT', 'PUBLISHED', 'AI_PRIVATE'))");
+            jdbcTemplate.execute("ALTER TABLE questions DROP CONSTRAINT IF EXISTS chk_questions_status");
+            jdbcTemplate.execute("ALTER TABLE questions ADD CONSTRAINT chk_questions_status CHECK (status IN ('DRAFT', 'ACTIVE', 'ARCHIVED', 'AI_PRIVATE'))");
+        } catch (Exception ex) {
+            log.warn("ForeignKeyFixRunner: Skipped AI_PRIVATE status constraint update ({}).", ex.getMessage());
+        }
+
         log.info("ForeignKeyFixRunner: Database schema and canonical columns verified.");
     }
 }
