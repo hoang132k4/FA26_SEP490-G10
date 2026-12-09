@@ -226,12 +226,11 @@ public class LessonRepository {
     }
 
     /**
-     * Xóa bài học cùng dữ liệu liên quan: chi tiết, flashcard, tài liệu, bài luyện tập và câu hỏi của bài luyện tập.
+     * Xóa bài học cùng dữ liệu liên quan: chi tiết, flashcard, bài luyện tập và câu hỏi của bài luyện tập.
      */
     public void delete(long lessonId) {
         jdbcTemplate.update("DELETE FROM lesson_details WHERE lesson_id = ?", lessonId);
         jdbcTemplate.update("DELETE FROM flashcards WHERE lesson_id = ?", lessonId);
-        jdbcTemplate.update("DELETE FROM study_materials WHERE lesson_id = ?", lessonId);
         // Không bọc try/catch: trên PostgreSQL câu lệnh lỗi sẽ abort cả transaction, nuốt lỗi chỉ làm
         // câu DELETE lessons phía sau hỏng với thông báo khó hiểu. Để lỗi lan ra cho transaction rollback.
         List<Long> exIds = jdbcTemplate.queryForList("SELECT quiz_id FROM quizzes WHERE lesson_id = ?", Long.class, lessonId);

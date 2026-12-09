@@ -266,7 +266,7 @@
                 </div>
 
                 <!-- 0. DEDICATED JAPANESE AUDIO & LISTENING PLAYER CARD -->
-                <div th:if="${!lesson.isExam() and exam == null and (effectiveSkill == 'LISTENING' or lesson.lessonType == 'AUDIO' or (attachedMaterials != null and !attachedMaterials.isEmpty() and attachedMaterials.?[materialType == 'AUDIO'].size() > 0))}"
+                <div th:if="${!lesson.isExam() and exam == null and (effectiveSkill == 'LISTENING' or lesson.lessonType == 'AUDIO')}"
                     class="card p-4 mb-4 border-0 shadow-sm rounded-4 text-white"
                     style="background: linear-gradient(135deg, #0F172A 0%, #1E293B 50%, #0D4E5B 100%);">
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
@@ -286,85 +286,8 @@
 
                     <!-- Audio Tracks List -->
                     <div class="d-flex flex-column gap-3">
-                        <!-- Attached Audio Materials from DB -->
-                        <div th:if="${attachedMaterials != null and !attachedMaterials.isEmpty() and attachedMaterials.?[materialType == 'AUDIO'].size() > 0}"
-                            th:each="audioMat, aStat : ${attachedMaterials.?[materialType == 'AUDIO']}"
-                            class="bg-white bg-opacity-10 p-3 rounded-3 border border-white border-opacity-10">
-                            <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
-                                <div class="d-flex align-items-center gap-2">
-                                    <i class="bi bi-play-circle-fill text-warning fs-4"></i>
-                                    <strong class="text-white small"
-                                        th:text="${audioMat.materialTitle != null ? audioMat.materialTitle : 'Audio luyện nghe bài học'}">Audio
-                                        bài nghe</strong>
-                                </div>
-                                <span class="badge bg-warning text-dark font-monospace small"
-                                    style="font-size: 0.72rem;">Audio Track</span>
-                            </div>
-                            <p class="text-white-50 small mb-2" th:if="${audioMat.description != null}"
-                                th:text="${audioMat.description}">Mô tả bài nghe</p>
-                            <div class="audio-player-wrapper">
-                                <audio controls preload="metadata" class="w-100 rounded-pill shadow-sm"
-                                    style="filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));">
-                                    <source th:src="${audioMat.audioUrl}" type="audio/wav">
-                                    <source th:src="${audioMat.audioUrl}" type="audio/ogg">
-                                    <source th:src="${audioMat.audioUrl}" type="audio/mpeg">
-                                    Trình duyệt của bạn không hỗ trợ thẻ audio HTML5.
-                                </audio>
-                                <div
-                                    class="d-flex align-items-center justify-content-between w-100 px-1 mt-2 small flex-wrap gap-2">
-                                    <div class="d-flex align-items-center gap-1">
-                                        <span class="text-white-50 me-1 small"><i
-                                                class="bi bi-speedometer2 me-1"></i>Tốc độ:</span>
-                                        <button type="button"
-                                            class="btn btn-sm btn-outline-light border-opacity-25 px-2 py-0.5 text-white audio-speed-btn"
-                                            style="font-size: 0.75rem;"
-                                            onclick="setAudioSpeed(this, 0.75)">0.75x</button>
-                                        <button type="button"
-                                            class="btn btn-sm btn-outline-light border-opacity-25 px-2 py-0.5 text-white audio-speed-btn active btn-warning text-dark"
-                                            style="font-size: 0.75rem;" onclick="setAudioSpeed(this, 1.0)">1.0x</button>
-                                        <button type="button"
-                                            class="btn btn-sm btn-outline-light border-opacity-25 px-2 py-0.5 text-white audio-speed-btn"
-                                            style="font-size: 0.75rem;"
-                                            onclick="setAudioSpeed(this, 1.25)">1.25x</button>
-                                    </div>
-                                    <div class="d-flex align-items-center gap-1.5">
-                                        <button type="button"
-                                            class="btn btn-sm btn-outline-light border-opacity-25 px-2 py-0.5 text-white"
-                                            style="font-size: 0.75rem;" onclick="skipAudio(this, -5)"
-                                            title="Tua lùi 5 giây"><i
-                                                class="bi bi-arrow-counterclockwise me-0.5"></i>-5s</button>
-                                        <button type="button"
-                                            class="btn btn-sm btn-outline-light border-opacity-25 px-2 py-0.5 text-white"
-                                            style="font-size: 0.75rem;" onclick="skipAudio(this, 5)"
-                                            title="Tua tới 5 giây">+5s<i
-                                                class="bi bi-arrow-clockwise ms-0.5"></i></button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Collapsible Transcript if bodyContent is available -->
-                            <div th:if="${audioMat.bodyContent != null and !audioMat.bodyContent.isBlank()}"
-                                class="mt-2">
-                                <button
-                                    class="btn btn-sm btn-outline-light rounded-pill px-3 py-1 small text-white border-opacity-50"
-                                    type="button" data-bs-toggle="collapse"
-                                    th:attr="data-bs-target='#scriptMat' + ${audioMat.materialId}"
-                                    aria-expanded="false">
-                                    <i class="bi bi-card-text me-1 text-warning"></i> Xem lời thoại &amp; Bản dịch
-                                    (Script)
-                                </button>
-                                <div class="collapse mt-2" th:id="'scriptMat' + ${audioMat.materialId}">
-                                    <div class="p-3 rounded-3 bg-dark bg-opacity-50 text-white-75 border border-white border-opacity-10 small font-monospace"
-                                        style="line-height: 1.8; white-space: pre-wrap;"
-                                        th:text="${audioMat.bodyContent}">
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Fallback Audio Track if listening lesson has no attachedMaterials yet -->
-                        <div th:if="${attachedMaterials == null or attachedMaterials.isEmpty() or attachedMaterials.?[materialType == 'AUDIO'].isEmpty()}"
-                            class="bg-white bg-opacity-10 p-3 rounded-3 border border-white border-opacity-10">
+                        <!-- Audio Track của bài nghe -->
+                        <div class="bg-white bg-opacity-10 p-3 rounded-3 border border-white border-opacity-10">
                             <div class="d-flex align-items-center justify-content-between mb-2">
                                 <div class="d-flex align-items-center gap-2">
                                     <i class="bi bi-play-circle-fill text-warning fs-4"></i>

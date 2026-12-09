@@ -615,7 +615,6 @@ public final class LearningScheduleDtos {
         private String recommendationReason;
         private int availableExercisesCount;
         private int availableFlashcardsCount;
-        private int availableStudyMaterialsCount;
         private String reviewResourcesSummary;
         private boolean hasReviewResources;
     }

@@ -3,8 +3,6 @@ package com.jeps.modules.manager.lessons.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.common.constants.SkillTypeEnum;
-import com.jeps.modules.course.entity.StudyMaterial;
-import com.jeps.modules.course.service.StudyMaterialService;
 import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonDetail;
@@ -43,7 +41,6 @@ public class LessonDetailService {
     private final LessonDetailRepository detailRepository;
     private final LessonLibraryRepository libraryRepository;
     private final ObjectMapper objectMapper;
-    private final StudyMaterialService studyMaterialService;
     private final FlashcardRepository flashcardRepository;
     private final ExerciseRepository exerciseRepository;
     private final QuizService quizService;
@@ -55,7 +52,6 @@ public class LessonDetailService {
     public LessonDetailService(LessonDetailRepository detailRepository,
                                LessonLibraryRepository libraryRepository,
                                ObjectMapper objectMapper,
-                               StudyMaterialService studyMaterialService,
                                FlashcardRepository flashcardRepository,
                                ExerciseRepository exerciseRepository,
                                QuizService quizService,
@@ -63,7 +59,6 @@ public class LessonDetailService {
         this.detailRepository = detailRepository;
         this.libraryRepository = libraryRepository;
         this.objectMapper = objectMapper;
-        this.studyMaterialService = studyMaterialService;
         this.flashcardRepository = flashcardRepository;
         this.exerciseRepository = exerciseRepository;
         this.quizService = quizService;
@@ -79,18 +74,12 @@ public class LessonDetailService {
     }
 
     /**
-     * Dựng dữ liệu trang học thử: tài liệu, flashcard, bài luyện tập, câu hỏi nghe/đọc và chi tiết theo kỹ năng.
+     * Dựng dữ liệu trang học thử: flashcard, bài luyện tập, câu hỏi nghe/đọc và chi tiết theo kỹ năng.
      */
     public LessonStudyView buildLessonStudyView(LessonRow lesson) {
         if (lesson == null) return null;
-        List<StudyMaterial> materials = List.of();
         List<Flashcard> flashcards = List.of();
         List<PracticeQuizView> practiceQuizzes = new ArrayList<>();
-        try {
-            materials = studyMaterialService.getMaterialsByLessonId(lesson.id());
-        } catch (Exception exception) {
-            log.warn("Could not read study materials for lesson {}", lesson.id(), exception);
-        }
         try {
             // Thẻ chính thức của bài; bỏ thẻ cá nhân học viên tự gắn vào bài (không thuộc nội dung bài học).
             flashcards = flashcardRepository.findByLessonId(lesson.id()).stream()
@@ -151,7 +140,7 @@ public class LessonDetailService {
             }
         }
         return new LessonStudyView(lesson,
-                skillType == null ? "Khác" : skillType.getLabel(), materials, flashcards,
+                skillType == null ? "Khác" : skillType.getLabel(), flashcards,
                 listeningQuestions, readingPassage, readingQuestions, practiceQuizzes,
                 kanjiDetail, grammarDetail, vocabDetail);
     }

@@ -3,8 +3,6 @@ package com.jeps.modules.manager.lessons.controller;
 import com.jeps.common.constants.LessonStatusEnum;
 import com.jeps.common.constants.SkillTypeEnum;
 import com.jeps.common.util.HtmlSanitizer;
-import com.jeps.modules.course.entity.StudyMaterial;
-import com.jeps.modules.course.service.StudyMaterialService;
 import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import com.jeps.modules.manager.courses.dto.CourseOption;
@@ -74,7 +72,6 @@ public class ManagerLessonController {
     private final CourseService courseService;
     private final LessonDetailService lessonDetailService;
     private final LessonAudioStorageService lessonAudioStorageService;
-    private final StudyMaterialService studyMaterialService;
     private final FlashcardRepository flashcardRepository;
     private final ExerciseRepository exerciseRepository;
     private final QuizService quizService;
@@ -87,7 +84,6 @@ public class ManagerLessonController {
     public ManagerLessonController(LessonService lessonService, CourseService courseService,
                                    LessonDetailService lessonDetailService,
                                    LessonAudioStorageService lessonAudioStorageService,
-                                   StudyMaterialService studyMaterialService,
                                    FlashcardRepository flashcardRepository,
                                    ExerciseRepository exerciseRepository,
                                    QuizService quizService,
@@ -97,7 +93,6 @@ public class ManagerLessonController {
         this.courseService = courseService;
         this.lessonDetailService = lessonDetailService;
         this.lessonAudioStorageService = lessonAudioStorageService;
-        this.studyMaterialService = studyMaterialService;
         this.flashcardRepository = flashcardRepository;
         this.exerciseRepository = exerciseRepository;
         this.quizService = quizService;
@@ -1626,7 +1621,7 @@ public class ManagerLessonController {
     }
 
     /**
-     * Nạp dữ liệu chi tiết (materials, flashcards, quizzes, listening/reading questions)
+     * Nạp dữ liệu chi tiết (flashcards, quizzes, listening/reading questions)
      * cho đúng 1 bài học khi được yêu cầu.
      */
     private LessonStudyView buildLessonStudyView(LessonRow lesson) {
