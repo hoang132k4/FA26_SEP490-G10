@@ -235,14 +235,38 @@ public class CourseRepository {
     }
 
     /**
-     * Cập nhật thông tin khóa học vào các cột đang có; trả về số dòng được cập nhật.
+     * Ghi mã khóa học (do hệ thống sinh) vào cột mã đang có; trả về số dòng được cập nhật.
      */
-    public int update(long courseId, String title, String code, String level, Double price, Double discountPrice,
+    public int updateCode(long courseId, String code) {
+        Set<String> columns = allCourseColumns();
+        List<String> assignments = new ArrayList<>();
+        List<Object> parameters = new ArrayList<>();
+        for (String column : List.of("code", "course_code")) {
+            if (columns.contains(column)) {
+                assignments.add(column + " = ?");
+                parameters.add(code);
+            }
+        }
+        if (assignments.isEmpty()) return 0;
+        parameters.add(courseId);
+        return jdbcTemplate.update("UPDATE courses SET " + String.join(", ", assignments) + " WHERE course_id = ?",
+                parameters.toArray());
+    }
+
+    /**
+     * Cập nhật thông tin khóa học vào các cột đang có; trả về số dòng được cập nhật.
+     * Mã khóa học và cấp độ JLPT (gắn với đề giữa kỳ/cuối kỳ của khóa) cố định từ lúc tạo nên không bao giờ bị thay đổi ở đây.
+     */
+    public int update(long courseId, String title, String level, Double price, Double discountPrice,
                       String shortDescription, String description, String thumbnailUrl, String objectives,
                       String prerequisites, String targetAudience) {
-        Map<String, Object> values = courseValues(title, code, level, null, price, discountPrice,
+        Map<String, Object> values = courseValues(title, null, level, null, price, discountPrice,
                 shortDescription, description, thumbnailUrl, objectives, prerequisites, targetAudience);
         values.remove("status");
+        values.remove("code");
+        values.remove("course_code");
+        values.remove("level");
+        values.remove("jlpt_level");
         List<String> columns = jdbcTemplate.execute((ConnectionCallback<List<String>>) connection ->
                 matchingColumns(connection.getMetaData().getColumns(null, null, "courses", null)));
         List<String> selected = values.keySet().stream().filter(columns::contains).toList();
