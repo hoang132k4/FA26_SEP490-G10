@@ -57,7 +57,6 @@ public class JdbcLearnerQuestionReader implements LearnerQuestionReader {
         String sqlWithJunction = """
             SELECT q.id AS q_id, q.category, q.content,
                    COALESCE(NULLIF(TRIM(q.audio_url), ''), p.audio_url) AS audio_url,
-                   p.content AS passage_content,
                    eq.points, q.explanation, eq.order_index, eq.section,
                    q.options AS options_json, q.answer_key AS answer_key_json
             FROM exam_questions eq
@@ -70,7 +69,6 @@ public class JdbcLearnerQuestionReader implements LearnerQuestionReader {
         String fallbackSql = """
             SELECT q.id AS q_id, q.category, q.content,
                    COALESCE(NULLIF(TRIM(q.audio_url), ''), p.audio_url) AS audio_url,
-                   p.content AS passage_content,
                    q.points, q.explanation, q.order_index, NULL AS section,
                    q.options AS options_json, q.answer_key AS answer_key_json
             FROM questions q
@@ -132,7 +130,6 @@ public class JdbcLearnerQuestionReader implements LearnerQuestionReader {
                                 .skillGroup(skillGroup)
                                 .skillGroupLabel(resolveSkillGroupLabel(skillGroup))
                                 .content(rs.getString("content"))
-                                .passageContent(rs.getString("passage_content"))
                                 .audioUrl(audio)
                                 .explanation(forEvaluation ? rs.getString("explanation") : null)
                                 .orderIndex(rs.getObject("order_index") != null ? rs.getInt("order_index") : null)

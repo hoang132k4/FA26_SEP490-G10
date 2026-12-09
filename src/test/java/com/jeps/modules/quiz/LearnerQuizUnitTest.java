@@ -2,9 +2,7 @@ package com.jeps.modules.quiz;
 
 import com.jeps.common.constants.RoleEnum;
 import com.jeps.modules.course.entity.Course;
-import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.entity.Lesson;
-import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.quiz.dto.QuizQuestionDto;
@@ -55,9 +53,6 @@ public class LearnerQuizUnitTest {
     private CourseRepository courseRepository;
 
     @Autowired
-    private CourseRegistrationRepository courseRegistrationRepository;
-
-    @Autowired
     private LessonRepository lessonRepository;
 
     @Autowired
@@ -100,9 +95,6 @@ public class LearnerQuizUnitTest {
                 .status("PUBLISHED")
                 .lessonCount(5)
                 .build());
-
-        courseRegistrationRepository.save(CourseRegistration.builder()
-                .user(learnerA).course(testCourse).status(CourseRegistration.STATUS_ACTIVE).build());
 
         testLesson = lessonRepository.save(Lesson.builder()
                 .course(testCourse)

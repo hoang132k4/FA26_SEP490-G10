@@ -196,11 +196,11 @@
         </div>
     </form>
 
-    <!-- Danh sách câu con của bài đọc, bài nghe và câu hỏi cha cũ -->
-    <div th:if="${isEdit && questionForm.parentId == null && (questionForm.questionType == 'PASSAGE' || questionForm.skillType == 'LISTENING' || (children != null && !#lists.isEmpty(children)))}" class="kotoba-card p-4 mt-4">
+    <!-- Danh sách câu con (chỉ hiện khi sửa PASSAGE) -->
+    <div th:if="${isEdit && questionForm.questionType == 'PASSAGE'}" class="kotoba-card p-4 mt-4">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h5 class="fw-bold mb-0" style="color:var(--navy-dark);">Câu hỏi con</h5>
-            <a th:if="${questionForm.questionType == 'PASSAGE'}" class="btn btn-sm btn-primary" th:href="@{/manager/questions/new(parentId=${questionForm.id})}">
+            <a class="btn btn-sm btn-primary" th:href="@{/manager/questions/new(parentId=${questionForm.id})}">
                 <i class="bi bi-plus-lg me-1"></i>Thêm câu con
             </a>
         </div>
@@ -339,7 +339,7 @@
 
             // Bài nghe (PASSAGE + LISTENING): chỉ audio, ẩn nội dung text
             if (currentSelectedTab === 'listening') {
-                questionTypeInput.value = isEdit ? currentType : 'PASSAGE';
+                questionTypeInput.value = 'PASSAGE';
                 optionsSection.style.display = 'none';
                 audioSection.style.display = 'block';
                 contentSection.style.display = 'none';
