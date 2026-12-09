@@ -1087,7 +1087,7 @@ public class LearningScheduleController {
 
     /**
      * Phân tích các câu Quiz làm sai của học viên (không giới hạn số câu gốc), dùng Gemini AI & Semantic
-     * paraphrase thành bộ đề ôn bổ trợ từ 15 đến 20 câu, lưu vào bảng questions + exercises + exercise_questions
+     * paraphrase thành bộ đề ôn bổ trợ từ 15 đến 20 câu, lưu vào bảng questions + quizzes + quiz_questions
      * rồi trả về redirectUrl để nhảy thẳng sang trang làm Quiz có sẵn (/quiz/do?exerciseId=...).
      */
     @PostMapping({"/ai-supplementary-quiz", "/ai-supplementary-quiz/"})
@@ -1236,7 +1236,7 @@ public class LearningScheduleController {
         }
 
         // 2. Gom câu hỏi theo chiến lược 2 tầng để chống học vẹt mà vẫn tối ưu tốc độ:
-        //    - Ưu tiên 1: Lấy câu hỏi tương đương (cùng skillType & level) trong question_bank mà học viên CHƯA TỪNG LÀM.
+        //    - Ưu tiên 1: Lấy câu hỏi tương đương (cùng skillType & level) trong bảng questions mà học viên CHƯA TỪNG LÀM.
         //    - Ưu tiên 2: Với những câu sai mà kho không có câu tương đương chưa làm -> AI Paraphrase biến thể mới.
         String lvl = schedule.getTargetLevel() != null ? schedule.getTargetLevel() : "N4";
         java.util.Set<Long> attemptedIds = new java.util.HashSet<>(wrongSeedIds);

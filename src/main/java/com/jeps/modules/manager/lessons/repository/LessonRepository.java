@@ -234,11 +234,11 @@ public class LessonRepository {
         jdbcTemplate.update("DELETE FROM study_materials WHERE lesson_id = ?", lessonId);
         // Không bọc try/catch: trên PostgreSQL câu lệnh lỗi sẽ abort cả transaction, nuốt lỗi chỉ làm
         // câu DELETE lessons phía sau hỏng với thông báo khó hiểu. Để lỗi lan ra cho transaction rollback.
-        List<Long> exIds = jdbcTemplate.queryForList("SELECT exercise_id FROM exercises WHERE lesson_id = ?", Long.class, lessonId);
+        List<Long> exIds = jdbcTemplate.queryForList("SELECT quiz_id FROM quizzes WHERE lesson_id = ?", Long.class, lessonId);
         if (!exIds.isEmpty()) {
             for (Long exId : exIds) {
-                List<Long> qIds = jdbcTemplate.queryForList("SELECT question_id FROM exercise_questions WHERE exercise_id = ?", Long.class, exId);
-                jdbcTemplate.update("DELETE FROM exercise_questions WHERE exercise_id = ?", exId);
+                List<Long> qIds = jdbcTemplate.queryForList("SELECT question_id FROM quiz_questions WHERE quiz_id = ?", Long.class, exId);
+                jdbcTemplate.update("DELETE FROM quiz_questions WHERE quiz_id = ?", exId);
                 if (!qIds.isEmpty()) {
                     for (Long qId : qIds) {
                         jdbcTemplate.update("DELETE FROM question_options WHERE question_id = ?", qId);
@@ -246,7 +246,7 @@ public class LessonRepository {
                     }
                 }
             }
-            jdbcTemplate.update("DELETE FROM exercises WHERE lesson_id = ?", lessonId);
+            jdbcTemplate.update("DELETE FROM quizzes WHERE lesson_id = ?", lessonId);
         }
         jdbcTemplate.update("DELETE FROM lessons WHERE lesson_id = ?", lessonId);
     }
@@ -346,7 +346,7 @@ public class LessonRepository {
         if (lessonIds == null || lessonIds.isEmpty()) return Set.of();
         String inSql = String.join(",", Collections.nCopies(lessonIds.size(), "?"));
         List<Long> ids = jdbcTemplate.query(
-                "SELECT DISTINCT lesson_id FROM exercises WHERE lesson_id IN (" + inSql + ")",
+                "SELECT DISTINCT lesson_id FROM quizzes WHERE lesson_id IN (" + inSql + ")",
                 (rs, rowNum) -> rs.getLong("lesson_id"),
                 lessonIds.toArray());
         return new HashSet<>(ids);
@@ -372,10 +372,10 @@ public class LessonRepository {
                                  AND NOT EXISTS (SELECT 1 FROM users u
                                                  WHERE u.user_id = f.creator_id
                                                    AND u.role NOT IN ('MANAGER', 'ADMIN'))) AS has_flashcard,
-                       EXISTS (SELECT 1 FROM exercises e
+                       EXISTS (SELECT 1 FROM quizzes e
                                WHERE e.lesson_id = l.lesson_id
-                                 AND COALESCE(e.exercise_title, '') NOT LIKE 'Bài tập trắc nghiệm: %'
-                                 AND COALESCE(e.exercise_title, '') NOT LIKE 'Bài tập trắc nghiệm bài #%') AS has_practice
+                                 AND COALESCE(e.quiz_title, '') NOT LIKE 'Bài tập trắc nghiệm: %'
+                                 AND COALESCE(e.quiz_title, '') NOT LIKE 'Bài tập trắc nghiệm bài #%') AS has_practice
                 FROM lessons l
                 WHERE l.course_id = ?
                 """, rs -> {
@@ -402,14 +402,14 @@ public class LessonRepository {
         Object[] params = lessonIds.toArray();
 
         // Có học viên nộp bài luyện tập
-        studiedIds.addAll(bestEffort("exercise_results", List.of(), () -> jdbcTemplate.query(
-                "SELECT DISTINCT e.lesson_id FROM exercise_results er JOIN exercises e ON e.exercise_id = er.exercise_id WHERE e.lesson_id IN (" + inSql + ")",
+        studiedIds.addAll(bestEffort("quiz_results", List.of(), () -> jdbcTemplate.query(
+                "SELECT DISTINCT e.lesson_id FROM quiz_results er JOIN quizzes e ON e.quiz_id = er.quiz_id WHERE e.lesson_id IN (" + inSql + ")",
                 (rs, rowNum) -> rs.getLong("lesson_id"),
                 params)));
 
         // Có lượt làm bài luyện tập
         studiedIds.addAll(bestEffort("attempts", List.of(), () -> jdbcTemplate.query(
-                "SELECT DISTINCT e.lesson_id FROM attempts a JOIN exercises e ON e.exercise_id = a.exercise_id WHERE e.lesson_id IN (" + inSql + ")",
+                "SELECT DISTINCT e.lesson_id FROM attempts a JOIN quizzes e ON e.quiz_id = a.exercise_id WHERE e.lesson_id IN (" + inSql + ")",
                 (rs, rowNum) -> rs.getLong("lesson_id"),
                 params)));
 
@@ -475,13 +475,13 @@ public class LessonRepository {
      * Kiểm tra bài học đã có học viên học chưa (cùng tiêu chí với findStudiedLessonIds).
      */
     public boolean hasLearnersStudied(long lessonId) {
-        Integer resultCount = bestEffort("exercise_results", 0, () -> jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM exercise_results er JOIN exercises e ON e.exercise_id = er.exercise_id WHERE e.lesson_id = ?",
+        Integer resultCount = bestEffort("quiz_results", 0, () -> jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM quiz_results er JOIN quizzes e ON e.quiz_id = er.quiz_id WHERE e.lesson_id = ?",
                 Integer.class, lessonId));
         if (resultCount != null && resultCount > 0) return true;
 
         Integer attemptCount = bestEffort("attempts", 0, () -> jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM attempts a JOIN exercises e ON e.exercise_id = a.exercise_id WHERE e.lesson_id = ?",
+                "SELECT COUNT(*) FROM attempts a JOIN quizzes e ON e.quiz_id = a.exercise_id WHERE e.lesson_id = ?",
                 Integer.class, lessonId));
         if (attemptCount != null && attemptCount > 0) return true;
 
