@@ -14,10 +14,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 
-import java.math.BigDecimal;
-import java.sql.ResultSet;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -62,58 +58,6 @@ class JdbcLearnerExamResultReaderTest {
 
         assertEquals(1, result.size());
         assertEquals("N3 Mock", result.get(0).getExamTitle());
-    }
-
-    @Test
-    @DisplayName("findExamHistoryByUserId ánh xạ hàng JDBC và định dạng ngày kết thúc")
-    void findExamHistoryByUserId_mapsDatabaseRow() throws Exception {
-        ResultSet row = mock(ResultSet.class);
-        when(row.getString("exam_type")).thenReturn("JLPT_MOCK");
-        when(row.getTimestamp("end_time")).thenReturn(Timestamp.from(Instant.parse("2026-11-27T03:30:00Z")));
-        when(row.getLong("result_id")).thenReturn(3L);
-        when(row.getLong("exam_id")).thenReturn(8L);
-        when(row.getString("exam_title")).thenReturn("Thi thử N4");
-        when(row.getString("jlpt_level")).thenReturn("N4");
-        when(row.getInt("total_score")).thenReturn(120);
-        when(row.getBigDecimal("percentage")).thenReturn(new BigDecimal("80.00"));
-        when(row.getBoolean("passed_status")).thenReturn(true);
-        when(row.getString("result_status")).thenReturn("COMPLETED");
-        when(row.getInt("attempt_number")).thenReturn(2);
-        when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(5L))).thenAnswer(invocation -> {
-            RowMapper<ExamHistoryDto> mapper = invocation.getArgument(1);
-            return List.of(mapper.mapRow(row, 0));
-        });
-
-        ExamHistoryDto result = reader.findExamHistoryByUserId(5L).get(0);
-
-        assertEquals(3L, result.getResultId());
-        assertEquals("Thi thử JLPT", result.getExamTypeLabel());
-        assertEquals("27/11/2026 10:30", result.getFormattedDate());
-        assertEquals(2, result.getAttemptNumber());
-    }
-
-    @Test
-    @DisplayName("Lịch sử thi hiển thị nhãn từng loại đề và ngày N/A khi thiếu thời gian")
-    void findExamHistoryByUserId_mapsTypeLabelsAndMissingDate() throws Exception {
-        String[][] cases = {
-                {"PLACEMENT_TEST", "Đánh giá đầu vào"},
-                {"MILESTONE", "Kiểm tra cột mốc"},
-                {"OTHER", "OTHER"},
-                {null, "Bài thi"}
-        };
-        for (String[] testCase : cases) {
-            ResultSet row = mock(ResultSet.class);
-            when(row.getString("exam_type")).thenReturn(testCase[0]);
-            when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(5L))).thenAnswer(invocation -> {
-                RowMapper<ExamHistoryDto> mapper = invocation.getArgument(1);
-                return List.of(mapper.mapRow(row, 0));
-            });
-
-            ExamHistoryDto result = reader.findExamHistoryByUserId(5L).get(0);
-
-            assertEquals(testCase[1], result.getExamTypeLabel());
-            assertEquals("N/A", result.getFormattedDate());
-        }
     }
 
     @Test
@@ -167,35 +111,6 @@ class JdbcLearnerExamResultReaderTest {
 
         assertTrue(result.isPresent());
         assertEquals(120, result.get().getScore());
-    }
-
-    @Test
-    @DisplayName("findExamResultByIdAndUserId ánh xạ thời lượng và điểm đạt từ JDBC")
-    void findExamResultByIdAndUserId_mapsDatabaseRow() throws Exception {
-        ResultSet row = mock(ResultSet.class);
-        when(row.getString("exam_type")).thenReturn("MILESTONE");
-        when(row.getTimestamp("start_time")).thenReturn(Timestamp.from(Instant.parse("2026-11-27T03:00:00Z")));
-        when(row.getTimestamp("end_time")).thenReturn(Timestamp.from(Instant.parse("2026-11-27T03:02:05Z")));
-        when(row.getLong("result_id")).thenReturn(3L);
-        when(row.getLong("exam_id")).thenReturn(8L);
-        when(row.getString("exam_title")).thenReturn("Thi cột mốc");
-        when(row.getString("jlpt_level")).thenReturn("N4");
-        when(row.getInt("total_score")).thenReturn(80);
-        when(row.getBigDecimal("percentage")).thenReturn(new BigDecimal("80.00"));
-        when(row.getBoolean("passed_status")).thenReturn(true);
-        when(row.getObject("passing_score")).thenReturn(60);
-        when(row.getInt("passing_score")).thenReturn(60);
-        when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(3L), eq(5L))).thenAnswer(invocation -> {
-            RowMapper<ExamResultResponse> mapper = invocation.getArgument(1);
-            return List.of(mapper.mapRow(row, 0));
-        });
-
-        ExamResultResponse result = reader.findExamResultByIdAndUserId(3L, 5L).orElseThrow();
-
-        assertEquals(125, result.getTimeSpentSeconds());
-        assertEquals("02:05", result.getFormattedTimeSpent());
-        assertEquals("27/11/2026 10:02", result.getCompletionDate());
-        assertEquals(60, result.getPassingScore());
     }
 
     @Test

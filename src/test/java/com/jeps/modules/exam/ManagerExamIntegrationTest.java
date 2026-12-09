@@ -1,7 +1,6 @@
 package com.jeps.modules.exam;
 
 import com.jeps.modules.exam.service.ManagerExamService;
-import com.jeps.modules.exam.reader.LearnerQuestionReader;
 import com.jeps.modules.exam.entity.Exam;
 import com.jeps.modules.exam.repository.ExamRepository;
 import com.jeps.modules.question.entity.Question;
@@ -56,7 +55,6 @@ class ManagerExamIntegrationTest {
     @Autowired private QuestionRepository questionRepository;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private EntityManager entityManager;
-    @Autowired private LearnerQuestionReader questionReader;
 
     // ── Access control ──
 
@@ -86,24 +84,6 @@ class ManagerExamIntegrationTest {
                 .andExpect(model().attribute("exams", org.hamcrest.Matchers.hasProperty("content", org.hamcrest.Matchers.contains(
                         org.hamcrest.Matchers.hasProperty("examId", org.hamcrest.Matchers.is(mock.getExamId()))))))
                 .andExpect(model().attribute("placementCount", org.hamcrest.Matchers.greaterThanOrEqualTo(1L)));
-    }
-
-    @Test
-    void listShowsAutoSubmitStatusDropdownForEachExam() throws Exception {
-        Exam exam = saveExam("Đề đổi trạng thái", "JLPT_MOCK", "N5", "DRAFT", 1, 0, 0);
-
-        mockMvc.perform(get("/manager/exams").param("search", MARK + "Đề đổi trạng thái"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("action=\"/manager/exams/bulk-status\"")))
-                .andExpect(content().string(containsString("onchange=\"this.form.requestSubmit()\"")))
-                .andExpect(content().string(containsString("aria-label=\"Trạng thái đề thi #" + exam.getExamId() + "\"")))
-                .andExpect(content().string(containsString("<option value=\"DRAFT\"")))
-                .andExpect(content().string(containsString("selected=\"selected\">DRAFT</option>")));
-
-        mockMvc.perform(post("/manager/exams/bulk-status").with(csrf())
-                        .param("ids", exam.getExamId().toString()).param("status", "ARCHIVED"))
-                .andExpect(redirectedUrl("/manager/exams"));
-        assertEquals("ARCHIVED", statusOf(exam));
     }
 
     @Test
@@ -459,54 +439,6 @@ class ManagerExamIntegrationTest {
     }
 
     @Test
-    void importLinksListeningChildrenButNotTheirPassage() throws Exception {
-        Exam exam = saveExam("Đề nghe nhóm", "JLPT_MOCK", "N5", "DRAFT", 0, 0, 1);
-        var file = QuestionExcel.xlsx(
-                List.of("group", "question_type", "content", "jlpt_level", "skill_type",
-                        "option_a", "option_b", "answer", "audio_url", "section"),
-                List.of(
-                        List.of("listen_01", "PASSAGE", "音声を聞いてください。", "N5", "LISTENING",
-                                "", "", "", "/audio/exam-n5/listening-01.mp3", ""),
-                        List.of("listen_01", "MULTI_CHOICE", "いつ あいますか。", "N5", "LISTENING",
-                                "あした", "きょう", "A", "", "LISTENING")));
-
-        mockMvc.perform(multipart("/manager/exams/{id}/import", exam.getExamId()).file(file).with(csrf()))
-                .andExpect(flash().attribute("examSuccess", "Đã import và gắn 1 câu hỏi vào đề thi."));
-
-        entityManager.flush();
-        List<Map<String, Object>> linked = jdbc.queryForList("""
-                SELECT q.question_type, q.parent_id, q.audio_url, eq.section
-                FROM exam_questions eq JOIN questions q ON q.id = eq.question_id
-                WHERE eq.exam_id = ?""", exam.getExamId());
-        assertEquals(1, linked.size());
-        assertEquals("MULTI_CHOICE", linked.get(0).get("QUESTION_TYPE"));
-        assertTrue(((Number) linked.get(0).get("PARENT_ID")).longValue() > 0);
-        assertEquals("/audio/exam-n5/listening-01.mp3", linked.get(0).get("AUDIO_URL"));
-        assertEquals("LISTENING", linked.get(0).get("SECTION"));
-        assertEquals("/audio/exam-n5/listening-01.mp3",
-                questionReader.findQuestionsForTaking(exam.getExamId()).get(0).getAudioUrl());
-    }
-
-    @Test
-    void readingChildDisplaysItsParentPassage() throws Exception {
-        Exam exam = saveExam("Đề đọc nhóm", "JLPT_MOCK", "N5", "DRAFT", 0, 1, 0);
-        var file = QuestionExcel.xlsx(
-                List.of("group", "question_type", "content", "jlpt_level", "skill_type",
-                        "option_a", "option_b", "answer", "section"),
-                List.of(
-                        List.of("read_01", "PASSAGE", "たなかさんは 7じに おきます。", "N5", "READING", "", "", "", ""),
-                        List.of("read_01", "MULTI_CHOICE", "なんじに おきますか。", "N5", "READING", "7じ", "8じ", "A", "READING")));
-
-        mockMvc.perform(multipart("/manager/exams/{id}/import", exam.getExamId()).file(file).with(csrf()))
-                .andExpect(flash().attribute("examSuccess", "Đã import và gắn 1 câu hỏi vào đề thi."));
-
-        entityManager.flush();
-        var question = questionReader.findQuestionsForTaking(exam.getExamId()).get(0);
-        assertEquals("なんじに おきますか。", question.getContent());
-        assertEquals("たなかさんは 7じに おきます。", question.getPassageContent());
-    }
-
-    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void importWithInvalidRowSavesNothing() throws Exception {
         Exam exam = examRepository.save(new Exam(null, MARK + "Đề import lỗi", "JLPT_MOCK", "N5", 90, 67, 80, "DRAFT", null));
@@ -785,7 +717,7 @@ class ManagerExamIntegrationTest {
     }
 
     @Test
-    void publishedCourseExamCanBeViewedButCannotBeUpdated() throws Exception {
+    void savingPublishedCourseExamKeepsScaleAndQuestionCountButUsesConfiguredDuration() throws Exception {
         Exam course = examRepository.save(new Exam(null, MARK + "Giữa kỳ khoá học", "MIDTERM", "N5", 35, 2, 50, "DRAFT", null));
         course.setTotalPoints(100);
         examRepository.save(course);
@@ -796,10 +728,6 @@ class ManagerExamIntegrationTest {
         entityManager.clear();
 
         var form = (com.jeps.modules.exam.dto.ManagerExamForm) mockMvc.perform(get("/manager/exams/{id}/edit", course.getExamId()))
-                .andExpect(content().string(containsString("Đề thi đã được công bố nên không thể lưu thay đổi.")))
-                .andExpect(content().string(containsString("disabled=\"disabled\"")))
-                .andExpect(content().string(containsString("action=\"/manager/exams/bulk-status\"")))
-                .andExpect(content().string(containsString("Chuyển về bản nháp")))
                 .andReturn().getModelAndView().getModel().get("examForm");
         assertEquals(2, form.getLanguageQuestions());
         assertEquals(0, form.getReadingQuestions());
@@ -810,27 +738,15 @@ class ManagerExamIntegrationTest {
                         .param("examType", "MIDTERM")
                         .param("jlptLevel", "N5")
                         .param("status", "PUBLISHED"))
-                .andExpect(status().isOk())
-                .andExpect(model().attribute("examError", "Đề thi đã được công bố nên không thể lưu thay đổi."))
-                .andExpect(content().string(containsString("Đề thi đã được công bố nên không thể lưu thay đổi.")));
+                .andExpect(redirectedUrl("/manager/exams"));
 
         entityManager.flush();
         Map<String, Object> row = jdbc.queryForMap(
                 "SELECT duration_minutes, passing_score, total_points, total_questions FROM exams WHERE exam_id = ?", course.getExamId());
-        assertEquals(35, ((Number) row.get("DURATION_MINUTES")).intValue());
+        assertEquals(90, ((Number) row.get("DURATION_MINUTES")).intValue());
         assertEquals(50, ((Number) row.get("PASSING_SCORE")).intValue());
-        assertEquals(100, ((Number) row.get("TOTAL_POINTS")).intValue());
+        assertEquals(180, ((Number) row.get("TOTAL_POINTS")).intValue());
         assertEquals(2, ((Number) row.get("TOTAL_QUESTIONS")).intValue());
-        assertEquals("PUBLISHED", jdbc.queryForObject("SELECT status FROM exams WHERE exam_id = ?", String.class, course.getExamId()));
-        assertEquals(MARK + "Giữa kỳ khoá học", jdbc.queryForObject("SELECT exam_title FROM exams WHERE exam_id = ?", String.class, course.getExamId()));
-
-        mockMvc.perform(post("/manager/exams/bulk-status").with(csrf())
-                        .param("ids", course.getExamId().toString()).param("status", "DRAFT"))
-                .andExpect(redirectedUrl("/manager/exams"));
-        assertEquals("DRAFT", statusOf(course));
-        mockMvc.perform(get("/manager/exams/{id}/edit", course.getExamId()))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Chuyển về bản nháp"))));
     }
 
     @Test

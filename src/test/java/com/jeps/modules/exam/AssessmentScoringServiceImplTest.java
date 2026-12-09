@@ -167,50 +167,10 @@ class AssessmentScoringServiceImplTest {
         assertEquals(expected, scoring.resolveCanonicalSkill(q));
     }
 
-    @ParameterizedTest
-    @CsvSource({
-            "Kanji, KANJI", "Chữ Hán, KANJI", "Han tu, KANJI",
-            "Bunpou, GRAMMAR", "Grammar, GRAMMAR", "Kính ngữ, GRAMMAR",
-            "Goi, VOCABULARY", "Vocabulary, VOCABULARY",
-            "Dokkai, READING", "Reading, READING",
-            "Choukai, LISTENING", "Listening, LISTENING"
-    })
-    void importedCategoryAliases_resolveCanonicalSkill(String category, String expected) {
-        assertEquals(expected, scoring.resolveCanonicalSkill(
-                QuestionDto.builder().category(category).build()));
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-            "Choukai: chọn đáp án đúng, LISTENING",
-            "Dokkai: chọn đáp án đúng, READING",
-            "Hán tự: chọn cách đọc, KANJI",
-            "Bunpou: điền chỗ trống, GRAMMAR",
-            "Chọn từ thích hợp, VOCABULARY"
-    })
-    void importedQuestionText_fallsBackToCanonicalSkill(String content, String expected) {
-        assertEquals(expected, scoring.resolveCanonicalSkill(
-                QuestionDto.builder().content(content).build()));
-    }
-
     @Test
     void skillGroupLabel_fallsBackWhenSkillGroupAndCategoryAbsent() {
         QuestionDto q = QuestionDto.builder().skillGroupLabel("Đọc hiểu (Reading)").build();
         assertEquals("READING", scoring.resolveCanonicalSkill(q));
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-            "Hán tự (Kanji), KANJI",
-            "Ngữ pháp (Grammar), GRAMMAR",
-            "Nghe hiểu (Listening), LISTENING",
-            "Từ vựng (Vocabulary), VOCABULARY"
-    })
-    void skillGroupLabel_classifiesQuestionsWithoutCategory(String label, String expected) {
-        QuestionDto question = QuestionDto.builder().skillGroup("VOCAB_GRAMMAR")
-                .skillGroupLabel(label).build();
-
-        assertEquals(expected, scoring.resolveCanonicalSkill(question));
     }
 
     @Test

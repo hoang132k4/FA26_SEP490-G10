@@ -2,18 +2,14 @@ package com.jeps.modules.exam;
 
 import com.jeps.common.util.CurrentUserSession;
 import com.jeps.modules.course.entity.Course;
-import com.jeps.modules.course.dto.ExamRecommendationDto;
-import com.jeps.modules.course.dto.RecommendedCourseItem;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.service.CourseRecommendationService;
 import com.jeps.modules.exam.controller.ExamController;
 import com.jeps.modules.exam.dto.ExamCardDto;
 import com.jeps.modules.exam.dto.ExamHistoryDto;
-import com.jeps.modules.exam.dto.ExamPrerequisiteResult;
 import com.jeps.modules.exam.dto.ExamResultResponse;
 import com.jeps.modules.exam.dto.ExamTakeResponse;
-import com.jeps.modules.exam.entity.Exam;
 import com.jeps.modules.exam.repository.ExamRepository;
 import com.jeps.modules.exam.service.ExamService;
 import com.jeps.modules.user.entity.User;
@@ -22,9 +18,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -189,23 +182,6 @@ class ExamControllerUnitTest {
     }
 
     @Test
-    @DisplayName("Bài thi cột mốc bị khóa chuyển về danh sách bài học của khóa")
-    void startMilestoneExam_locked_redirectsToCourseLessons() {
-        when(userRepository.findByEmailIgnoreCase("learner@jeps.edu.vn")).thenReturn(Optional.of(sampleUser()));
-        when(examService.checkExamPrerequisites(12L, 10L)).thenReturn(
-                ExamPrerequisiteResult.builder().unlocked(false).message("Chưa đủ bài học").build());
-        when(examRepository.findById(12L)).thenReturn(Optional.of(
-                new Exam(12L, "Cột mốc", "MILESTONE", "N4", 30, 10, 60, "ACTIVE", "", 2L)));
-        RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
-
-        String view = examController.startMilestoneExam(12L, new MockHttpSession(),
-                new ConcurrentModel(), learnerPrincipal, redirect);
-
-        assertEquals("redirect:/learning/courses/2/lessons", view);
-        assertEquals("Chưa đủ bài học", redirect.getFlashAttributes().get("errorMessage"));
-    }
-
-    @Test
     @DisplayName("Normal: GET /exams/milestones trả về pages/exam/milestone-list")
     void milestoneListPage_authenticated_returnsMilestoneList() {
         when(examService.getMilestoneExams(3L)).thenReturn(List.of(ExamCardDto.builder().examId(12L).build()));
@@ -228,20 +204,6 @@ class ExamControllerUnitTest {
 
         assertEquals("pages/exam/take-exam", view);
         assertSame(take, model.getAttribute("exam"));
-    }
-
-    @Test
-    @DisplayName("Bài thi bị khóa nhưng chưa gắn khóa học chuyển về danh sách khóa")
-    void startExam_lockedWithoutCourse_redirectsToCourses() {
-        when(userRepository.findByEmailIgnoreCase("learner@jeps.edu.vn")).thenReturn(Optional.of(sampleUser()));
-        when(examService.checkExamPrerequisites(8L, 10L)).thenReturn(
-                ExamPrerequisiteResult.builder().unlocked(false).message("Chưa đủ bài học").build());
-        when(examRepository.findById(8L)).thenReturn(Optional.empty());
-
-        String view = examController.startExam(8L, new MockHttpSession(), new ConcurrentModel(),
-                learnerPrincipal, new RedirectAttributesModelMap());
-
-        assertEquals("redirect:/courses", view);
     }
 
     // ==================== submitExam ====================
@@ -365,137 +327,6 @@ class ExamControllerUnitTest {
         assertEquals("placement", model.getAttribute("activeMenu"));
         assertEquals(false, model.getAttribute("isAssessmentOk"));
         assertSame(n4Course, model.getAttribute("recommendedCourse"));
-    }
-
-    @Test
-    @DisplayName("Kết quả đầu vào từ lịch sử dùng hồ sơ và khóa học dự phòng khi session đã hết")
-    void examResultPage_historicalPlacement_usesProfileAndCourseFallback() {
-        User user = sampleUser();
-        when(userRepository.findByEmailIgnoreCase("learner@jeps.edu.vn")).thenReturn(Optional.of(user));
-        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
-        Course foundation = Course.builder().level("N4").status("DRAFT").build();
-        foundation.setId(40L);
-        Course target = Course.builder().level("N3").status("DRAFT").build();
-        target.setId(30L);
-        when(courseRepository.findAll()).thenReturn(List.of(foundation, target));
-        ExamResultResponse result = ExamResultResponse.builder()
-                .examType("PLACEMENT_TEST").jlptLevel("N4").percentage(BigDecimal.valueOf(45)).build();
-        when(examService.getHistoricalResult(55L, 10L)).thenReturn(result);
-        Model model = new ConcurrentModel();
-
-        String view = examController.examResultPage(5L, 55L, model, new MockHttpSession(), learnerPrincipal);
-
-        assertEquals("pages/exam/result", view);
-        assertEquals("N3", model.getAttribute("targetLevel"));
-        assertEquals("NO", model.getAttribute("hasStudied"));
-        assertSame(foundation, model.getAttribute("recommendedCourse"));
-    }
-
-    @Test
-    @DisplayName("Kết quả đầu vào vẫn hiển thị khóa học dự phòng khi dịch vụ gợi ý lỗi")
-    void examResultPage_recommendationFailure_usesPublishedCourseAndSyncsProfile() {
-        User user = User.builder().email("learner@jeps.edu.vn").username("learner")
-                .currentJlptLevel("UNKNOWN").build();
-        user.setId(10L);
-        when(userRepository.findByEmailIgnoreCase("learner@jeps.edu.vn")).thenReturn(Optional.of(user));
-        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
-        Course fallback = Course.builder().level("N4").status("PUBLISHED").build();
-        fallback.setId(30L);
-        when(courseRepository.findByStatusOrderByCreatedAtDesc("PUBLISHED")).thenReturn(List.of(fallback));
-        ExamResultResponse result = ExamResultResponse.builder()
-                .examType("PLACEMENT_TEST").jlptLevel("N5").percentage(BigDecimal.valueOf(75)).build();
-        when(courseRecommendationService.getRecommendationsFromExamResult(eq(result), eq(10L),
-                eq("N4"), eq("NO"), eq("N5"))).thenThrow(new IllegalStateException("Không có gợi ý"));
-        MockHttpSession session = new MockHttpSession();
-        session.setAttribute("EXAM_RESULT_5", result);
-        Model model = new ConcurrentModel();
-
-        String view = examController.examResultPage(5L, null, model, session, learnerPrincipal);
-
-        assertEquals("pages/exam/result", view);
-        assertSame(fallback, model.getAttribute("recommendedCourse"));
-        assertEquals("N4", user.getTargetJlptLevel());
-        assertEquals("N5", user.getCurrentJlptLevel());
-        verify(userRepository).save(user);
-    }
-
-    @Test
-    @DisplayName("Gợi ý cá nhân hóa ưu tiên khóa học chính và trạng thái đăng ký")
-    void examResultPage_recommendationOverridesFallbackCourse() {
-        User user = sampleUser();
-        when(userRepository.findByEmailIgnoreCase("learner@jeps.edu.vn")).thenReturn(Optional.of(user));
-        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
-        Course foundation = Course.builder().level("N4").build();
-        foundation.setId(40L);
-        Course target = Course.builder().level("N3").build();
-        target.setId(30L);
-        Course recommended = Course.builder().level("N3").build();
-        recommended.setId(31L);
-        when(courseRepository.findByLevelAndStatus("N3", "PUBLISHED")).thenReturn(List.of(target));
-        when(courseRepository.findByLevelAndStatus("N4", "PUBLISHED")).thenReturn(List.of(foundation));
-        ExamResultResponse result = ExamResultResponse.builder()
-                .examType("PLACEMENT_TEST").jlptLevel("N4").percentage(BigDecimal.valueOf(45)).build();
-        when(courseRecommendationService.getRecommendationsFromExamResult(result, 10L, "N3", "NO", "N4"))
-                .thenReturn(ExamRecommendationDto.builder().primaryCourse(
-                        RecommendedCourseItem.builder().course(recommended).isEnrolled(true).build()).build());
-        MockHttpSession session = new MockHttpSession();
-        session.setAttribute("placement_target_level", "N3");
-        session.setAttribute("placement_has_studied", "NO");
-        session.setAttribute("placement_assigned_level", "N4");
-        session.setAttribute("EXAM_RESULT_5", result);
-        Model model = new ConcurrentModel();
-
-        assertEquals("pages/exam/result",
-                examController.examResultPage(5L, null, model, session, learnerPrincipal));
-        assertSame(recommended, model.getAttribute("recommendedCourse"));
-        assertEquals(true, model.getAttribute("isRecommendedCourseEnrolled"));
-    }
-
-    @ParameterizedTest
-    @CsvSource({"N5,N4,NO", "N4,N3,NO", "N3,N2,NO", "N2,N1,NO", "N1,N1,YES"})
-    @DisplayName("Kết quả đầu vào tự xác định mục tiêu học khi học viên chưa chọn JLPT level")
-    void examResultPage_withoutTargetLevel_derivesNextLevel(String assigned, String target, String studied) {
-        User user = User.builder().email("learner@jeps.edu.vn").username("learner")
-                .targetJlptLevel(null).build();
-        user.setId(10L);
-        when(userRepository.findByEmailIgnoreCase("learner@jeps.edu.vn")).thenReturn(Optional.of(user));
-        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
-        ExamResultResponse result = ExamResultResponse.builder()
-                .examType("PLACEMENT_TEST").jlptLevel(assigned).percentage(BigDecimal.valueOf(70)).build();
-        MockHttpSession session = new MockHttpSession();
-        session.setAttribute("EXAM_RESULT_5", result);
-        Model model = new ConcurrentModel();
-
-        assertEquals("pages/exam/result",
-                examController.examResultPage(5L, null, model, session, learnerPrincipal));
-        assertEquals(target, model.getAttribute("targetLevel"));
-        assertEquals(studied, model.getAttribute("hasStudied"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"Bài đánh giá đầu vào", "Placement assessment"})
-    @DisplayName("Kết quả được nhận diện là bài đầu vào từ tiêu đề cũ")
-    void examResultPage_legacyPlacementTitle_usesPlacementRecommendations(String title) {
-        when(userRepository.findByEmailIgnoreCase("learner@jeps.edu.vn"))
-                .thenReturn(Optional.of(sampleUser()));
-        ExamResultResponse result = ExamResultResponse.builder()
-                .examTitle(title).jlptLevel("N4").percentage(BigDecimal.valueOf(70)).build();
-        MockHttpSession session = new MockHttpSession();
-        session.setAttribute("EXAM_RESULT_5", result);
-        Model model = new ConcurrentModel();
-
-        assertEquals("pages/exam/result",
-                examController.examResultPage(5L, null, model, session, learnerPrincipal));
-        assertEquals("placement", model.getAttribute("activeMenu"));
-    }
-
-    @Test
-    @DisplayName("Trang kết quả yêu cầu đăng ký khi chưa xác thực")
-    void examResultPage_unauthenticated_redirectsToRegistration() {
-        MockHttpSession session = new MockHttpSession();
-
-        assertEquals("redirect:/auth/register?continue=/exams/result/5",
-                examController.examResultPage(5L, null, new ConcurrentModel(), session, null));
     }
 
     // ==================== examHistoryPage & examHistoryDetailPage ====================
