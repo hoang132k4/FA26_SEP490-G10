@@ -67,7 +67,7 @@ spring:
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     hibernate:
-      ddl-auto: update
+      ddl-auto: none
     show-sql: false
     open-in-view: true
     properties:
@@ -113,6 +113,10 @@ app:
           starttls:
             enable: ${SPRING_MAIL_SMTP_STARTTLS:false}
 
+# Payment credentials must be supplied through environment variables.
+# LOCAL_* values are loaded from .env.local only when the local profile is active.
+BANK_ACCOUNT_NUMBER: ${PAYMENT_BANK_ACCOUNT_NUMBER:${LOCAL_BANK_ACCOUNT_NUMBER:0979431974}}
+SEPAY_WEBHOOK_SECRET: ${PAYMENT_SEPAY_WEBHOOK_SECRET:${LOCAL_SEPAY_WEBHOOK_SECRET:1234567890Hhh}}
 
 # Logging
 logging:
@@ -155,7 +159,4 @@ server:
 
 app:
   base-url: ${LOCAL_APP_BASE_URL:http://localhost:8081}
-
-BANK_ACCOUNT_NUMBER: ${LOCAL_BANK_ACCOUNT_NUMBER:0979431974}
-SEPAY_WEBHOOK_SECRET: ${LOCAL_SEPAY_WEBHOOK_SECRET:1234567890Hhh}
 

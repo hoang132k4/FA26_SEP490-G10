@@ -1,24 +1,24 @@
 package com.jeps.modules.battle.entity;
 
-import jakarta.persistence.*;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import lombok.*;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
-@Entity @Table(name="battle_questions")
+@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 public class BattleQuestion {
-    @Id @GeneratedValue(strategy=GenerationType.IDENTITY)
-    @Column(name="battle_question_id") private Long battleQuestionId;
-    @Column(name="match_id",nullable=false) private Long matchId;
-    @Column(name="question_id") private Long questionId;
-    @Column(name="question_order",nullable=false) private Integer questionOrder;
-    @Column(name="question_type") private String questionType;
-    @JdbcTypeCode(SqlTypes.JSON) @Column(name="prompt_snapshot",nullable=false,columnDefinition="jsonb") private String promptSnapshot;
-    @JdbcTypeCode(SqlTypes.JSON) @Column(name="options_snapshot",nullable=false,columnDefinition="jsonb") private String optionsSnapshot;
-    @JdbcTypeCode(SqlTypes.JSON) @Column(name="correct_answer_snapshot",nullable=false,columnDefinition="jsonb") private String correctAnswerSnapshot;
-    @Column(name="explanation_snapshot") private String explanationSnapshot;
-    @Column(name="points",nullable=false) private Integer points;
-    @Column(name="created_at",nullable=false) private OffsetDateTime createdAt;
+    private Long battleQuestionId;
+    private Long matchId;
+    private Long questionId;
+    private Integer questionOrder;
+    private String questionType;
+    private Map<String, Object> promptSnapshot;
+    private List<Map<String, Object>> optionsSnapshot;
+    private Map<String, Object> correctAnswerSnapshot;
+    private String explanationSnapshot;
+    private Integer points;
+    private OffsetDateTime createdAt;
 }

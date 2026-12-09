@@ -195,15 +195,16 @@ public class ExamServiceImpl implements ExamService {
                     }
                 }
                 if (matchedLessons.isEmpty()) {
+                    // Dữ liệu cũ: chưa bài nào trỏ tới đề này. Chỉ xét bài thi chưa gắn đề nào khác.
                     String type = exam.getExamType() != null ? exam.getExamType().toUpperCase(Locale.ROOT) : "";
                     if ("MIDTERM".equals(type) || "MILESTONE".equals(type)) {
                         courseLessons.stream()
-                                .filter(Lesson::isMilestoneExam)
+                                .filter(l -> l.isMilestoneExam() && l.getExamId() == null)
                                 .findFirst()
                                 .ifPresent(matchedLessons::add);
                     } else if ("FINAL".equals(type)) {
                         courseLessons.stream()
-                                .filter(Lesson::isMilestoneExam)
+                                .filter(l -> l.isMilestoneExam() && l.getExamId() == null)
                                 .reduce((first, second) -> second)
                                 .ifPresent(matchedLessons::add);
                     }
@@ -397,14 +398,12 @@ public class ExamServiceImpl implements ExamService {
     @Override
     @Transactional(readOnly = true)
     public List<ExamCardDto> getMilestoneExams(Long courseId) {
+        // Có courseId thì chỉ lấy đề của chính khóa học đó, không trộn đề cột mốc của khóa khác.
         List<Exam> exams = examRepository.findMilestoneAndCourseExams(courseId);
         if (exams == null || exams.isEmpty()) {
             exams = courseId != null
                     ? examRepository.findByCourseIdAndExamTypeIgnoreCase(courseId, "MILESTONE")
                     : examRepository.findByExamTypeIgnoreCase("MILESTONE");
-        }
-        if ((exams == null || exams.isEmpty()) && courseId != null) {
-            exams = examRepository.findByExamTypeIgnoreCase("MILESTONE");
         }
         if (exams == null) {
             exams = Collections.emptyList();
@@ -434,14 +433,39 @@ public class ExamServiceImpl implements ExamService {
     @Override
     @Transactional(readOnly = true)
     public String resolveMilestoneExamUrl(Long courseId, String courseLevel, Long lessonId) {
-        List<Exam> candidates = new ArrayList<>();
+        StringBuilder query = new StringBuilder();
         if (courseId != null) {
-            List<Exam> byCourse = examRepository.findByCourseIdAndExamTypeIgnoreCase(courseId, "MILESTONE");
-            if (byCourse != null && !byCourse.isEmpty()) {
-                candidates.addAll(byCourse);
+            query.append("?courseId=").append(courseId);
+            if (lessonId != null) {
+                query.append("&lessonId=").append(lessonId);
+            }
+        } else if (lessonId != null) {
+            query.append("?lessonId=").append(lessonId);
+        }
+
+        // Bài thi trong khóa học trỏ thẳng tới đề của nó (lessons.exam_id): luôn dùng đúng đề đó.
+        if (lessonId != null && lessonRepository != null) {
+            Long linkedExamId = lessonRepository.findById(lessonId).map(Lesson::getExamId).orElse(null);
+            if (linkedExamId != null) {
+                return "/exams/milestone/" + linkedExamId + query;
             }
         }
-        if (candidates.isEmpty() && courseLevel != null && !courseLevel.isBlank()) {
+
+        List<Exam> candidates = new ArrayList<>();
+        if (courseId != null) {
+            // Bài thi cũ chưa gắn đề: chỉ tìm trong đề của chính khóa học, không lấy đề của khóa khác hay cấp độ khác.
+            for (String type : List.of("MIDTERM", "MILESTONE")) {
+                List<Exam> byCourse = examRepository.findByCourseIdAndExamTypeIgnoreCase(courseId, type);
+                if (byCourse != null) {
+                    candidates.addAll(byCourse);
+                }
+            }
+            Exam selected = firstExamWithQuestions(candidates);
+            return selected != null
+                    ? "/exams/milestone/" + selected.getExamId() + query
+                    : "/exams/milestones" + query;
+        }
+        if (courseLevel != null && !courseLevel.isBlank()) {
             List<Exam> byLevel = examRepository.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase("MILESTONE",
                     courseLevel.trim());
             if (byLevel != null && !byLevel.isEmpty()) {
@@ -455,32 +479,22 @@ public class ExamServiceImpl implements ExamService {
             }
         }
 
-        Exam selected = null;
-        for (Exam exam : candidates) {
-            if (exam != null && exam.getExamId() != null
-                    && questionReader.countQuestionsByExamId(exam.getExamId()) > 0) {
-                selected = exam;
-                break;
-            }
-        }
-        if (selected == null && !candidates.isEmpty()) {
-            selected = candidates.get(0);
-        }
-
-        StringBuilder query = new StringBuilder();
-        if (courseId != null) {
-            query.append("?courseId=").append(courseId);
-            if (lessonId != null) {
-                query.append("&lessonId=").append(lessonId);
-            }
-        } else if (lessonId != null) {
-            query.append("?lessonId=").append(lessonId);
-        }
-
+        Exam selected = firstExamWithQuestions(candidates);
         if (selected != null && selected.getExamId() != null) {
             return "/exams/milestone/" + selected.getExamId() + query;
         }
         return "/exams/milestones" + query;
+    }
+
+    /** Đề đầu tiên đã có câu hỏi; không có thì đề đầu tiên; danh sách rỗng thì null. */
+    private Exam firstExamWithQuestions(List<Exam> candidates) {
+        for (Exam exam : candidates) {
+            if (exam != null && exam.getExamId() != null
+                    && questionReader.countQuestionsByExamId(exam.getExamId()) > 0) {
+                return exam;
+            }
+        }
+        return candidates.stream().filter(exam -> exam != null && exam.getExamId() != null).findFirst().orElse(null);
     }
 
     @Override
@@ -1422,18 +1436,16 @@ public class ExamServiceImpl implements ExamService {
         }
 
         if (examLesson == null) {
+            // Dữ liệu cũ: đề chưa được bài học nào trỏ tới. Chỉ xét bài thi (theo loại bài) chưa gắn đề nào khác,
+            // không đoán theo tiêu đề bài học.
             if ("MIDTERM".equalsIgnoreCase(exam.getExamType())) {
                 examLesson = courseLessons.stream()
-                        .filter(l -> l.isMilestoneExam()
-                                || (l.getTitle() != null && (l.getTitle().toLowerCase().contains("giữa k")
-                                        || l.getTitle().toLowerCase().contains("midterm"))))
+                        .filter(l -> l.isMilestoneExam() && l.getExamId() == null)
                         .findFirst()
                         .orElse(null);
             } else if ("FINAL".equalsIgnoreCase(exam.getExamType())) {
                 examLesson = courseLessons.stream()
-                        .filter(l -> l.isMilestoneExam()
-                                || (l.getTitle() != null && (l.getTitle().toLowerCase().contains("cuối k")
-                                        || l.getTitle().toLowerCase().contains("final"))))
+                        .filter(l -> l.isMilestoneExam() && l.getExamId() == null)
                         .reduce((first, second) -> second)
                         .orElse(null);
             }

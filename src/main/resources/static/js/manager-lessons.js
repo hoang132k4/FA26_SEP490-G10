@@ -1383,7 +1383,7 @@
             if (opt) { showFieldError(opt); opt.focus(); return; }
         }
         if (msg.includes('câu hỏi')) {
-            var qt = form.querySelector('input[name="questionText"]');
+            var qt = form.querySelector('[name="questionText"]');
             if (qt) { showFieldError(qt); qt.focus(); return; }
         }
         if (msg.includes('nội dung')) {
@@ -1779,7 +1779,7 @@
                             }
                         }
 
-                        var qText = card.querySelector('input[name="questionText"]');
+                        var qText = card.querySelector('[name="questionText"]');
                         var optA = card.querySelector('input[name="optionA"]');
                         var optB = card.querySelector('input[name="optionB"]');
                         var optC = card.querySelector('input[name="optionC"]');

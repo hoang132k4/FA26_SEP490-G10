@@ -236,11 +236,53 @@ public class ManagerLessonController {
         model.addAttribute("lessonTags", lessonTags);
         model.addAttribute("courseLessonCount", allLessons.size());
 
+        Map<String, LessonService.ExamChapterView> examChapters = Map.of();
+        if (selectedCourseId != null) {
+            try {
+                examChapters = lessonService.findExamChapters(selectedCourseId);
+            } catch (DataAccessException | TransactionException exception) {
+                log.error("Could not read exam chapters of course {}", selectedCourseId, exception);
+            }
+        }
         LinkedHashSet<String> chapterNames = new LinkedHashSet<>();
         allLessons.stream().map(this::chapterName).forEach(chapterNames::add);
         if (selectedCourseId != null) {
             chapterNames.addAll(draftChapterNames.getOrDefault(selectedCourseId, List.of()));
         }
+        // Chương bài thi cuối kỳ luôn hiển thị cuối cùng, kể cả sau các chương nháp chưa có bài học.
+        examChapters.values().stream().filter(LessonService.ExamChapterView::finalExam)
+                .map(LessonService.ExamChapterView::chapterName).toList()
+                .forEach(name -> { if (chapterNames.remove(name)) chapterNames.add(name); });
+        final Map<String, LessonService.ExamChapterView> examChapterViews = examChapters;
+        List<String> contentChapters = allLessons.stream().map(this::chapterName)
+                .filter(name -> !examChapterViews.containsKey(name)).distinct().toList();
+        boolean hasMidterm = examChapters.values().stream().anyMatch(view -> !view.finalExam());
+        // Chương có bài học đầu tiên/cuối cùng (không tính chương cuối kỳ): không di chuyển lên/xuống thêm được.
+        List<String> movableChapters = allLessons.stream().map(this::chapterName).distinct()
+                .filter(name -> examChapterViews.get(name) == null || !examChapterViews.get(name).finalExam())
+                .toList();
+        model.addAttribute("firstMovableChapter", movableChapters.isEmpty() ? null : movableChapters.get(0));
+        model.addAttribute("lastMovableChapter", movableChapters.isEmpty() ? null : movableChapters.get(movableChapters.size() - 1));
+        model.addAttribute("examChapters", examChapters);
+        model.addAttribute("hasMidterm", hasMidterm);
+        model.addAttribute("contentChapterCount", contentChapters.size());
+        model.addAttribute("midtermChapterOptions", contentChapters.size() < 2
+                ? List.of() : contentChapters.subList(0, contentChapters.size() - 1));
+        List<String> examProblems = List.of();
+        String suggestedMidtermChapter = null;
+        String midtermWarning = null;
+        if (selectedCourseId != null) {
+            try {
+                examProblems = courseService.findExamProblems(selectedCourseId);
+                suggestedMidtermChapter = hasMidterm ? null : lessonService.suggestMidtermChapter(selectedCourseId).orElse(null);
+                midtermWarning = lessonService.midtermBalanceWarning(selectedCourseId).orElse(null);
+            } catch (DataAccessException | TransactionException exception) {
+                log.error("Could not check exams of course {}", selectedCourseId, exception);
+            }
+        }
+        model.addAttribute("examProblems", examProblems);
+        model.addAttribute("suggestedMidtermChapter", suggestedMidtermChapter);
+        model.addAttribute("midtermWarning", midtermWarning);
         List<ChapterGroup> chapterGroups = chapterNames.stream().map(name -> new ChapterGroup(name, 0, List.of(
                 chapterColumn(name, "VOCABULARY,KANJI", "Từ vựng & Kanji", "語", allLessons),
                 chapterColumn(name, "GRAMMAR", "Ngữ pháp", "文", allLessons),
@@ -484,6 +526,8 @@ public class ManagerLessonController {
         String name = sectionName == null ? "" : sectionName.trim();
         if (name.isBlank() || name.length() > 150) {
             redirectAttributes.addFlashAttribute("lessonError", "Tên chương phải từ 1 đến 150 ký tự.");
+        } else if (name.equalsIgnoreCase(CourseService.MIDTERM_CHAPTER) || name.equalsIgnoreCase(CourseService.FINAL_CHAPTER)) {
+            redirectAttributes.addFlashAttribute("lessonError", "Tên chương “" + name + "” dành cho bài thi, hãy chọn tên khác.");
         } else {
             List<String> names = new ArrayList<>(draftChapterNames.getOrDefault(courseId, List.of()));
             boolean exists = lessonService.findLessons(courseId).stream().anyMatch(row -> name.equals(row.sectionName()))
@@ -516,15 +560,22 @@ public class ManagerLessonController {
                     .anyMatch(name -> nextValue.equalsIgnoreCase(name) && !oldValue.equalsIgnoreCase(name));
             if (duplicate) {
                 redirectAttributes.addFlashAttribute("lessonError", "Tên chương mới đã được sử dụng trong khóa học.");
-            } else {
-                lessonService.renameSection(courseId, oldValue, nextValue);
-                List<String> names = new ArrayList<>(draftChapterNames.getOrDefault(courseId, List.of()));
-                names.removeIf(oldValue::equals);
-                if (names.stream().noneMatch(nextValue::equalsIgnoreCase) && !lessonService.findLessons(courseId).stream()
-                        .anyMatch(row -> nextValue.equals(row.sectionName()))) names.add(nextValue);
-                draftChapterNames.put(courseId, names);
-                redirectAttributes.addFlashAttribute("lessonSuccess", "Đã cập nhật tên chương.");
+                redirectAttributes.addAttribute("courseId", courseId);
+                return REDIRECT;
             }
+            try {
+                lessonService.renameSection(courseId, oldValue, nextValue);
+            } catch (IllegalArgumentException exception) {
+                redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
+                redirectAttributes.addAttribute("courseId", courseId);
+                return REDIRECT;
+            }
+            List<String> names = new ArrayList<>(draftChapterNames.getOrDefault(courseId, List.of()));
+            names.removeIf(oldValue::equals);
+            if (names.stream().noneMatch(nextValue::equalsIgnoreCase) && !lessonService.findLessons(courseId).stream()
+                    .anyMatch(row -> nextValue.equals(row.sectionName()))) names.add(nextValue);
+            draftChapterNames.put(courseId, names);
+            redirectAttributes.addFlashAttribute("lessonSuccess", "Đã cập nhật tên chương.");
         }
         redirectAttributes.addAttribute("courseId", courseId);
         return REDIRECT;
@@ -549,6 +600,56 @@ public class ManagerLessonController {
             redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
         } catch (DataAccessException exception) {
             redirectAttributes.addFlashAttribute("lessonError", "Không xóa được chương: " + describe(exception));
+        }
+        redirectAttributes.addAttribute("courseId", courseId);
+        return REDIRECT;
+    }
+
+    /**
+     * Di chuyển cả một chương lên/xuống một vị trí (direction = up/down). Chương bài thi cuối kỳ luôn ở cuối.
+     * Nếu thao tác làm đổi phạm vi đề giữa kỳ thì nhắc Manager kiểm tra lại đề.
+     */
+    @PostMapping("/sections/move")
+    public String moveSection(@RequestParam(name = "courseId") Long courseId,
+                              @RequestParam(name = "sectionName") String sectionName,
+                              @RequestParam(name = "direction") String direction,
+                              RedirectAttributes redirectAttributes) {
+        int step = "up".equalsIgnoreCase(direction) ? -1 : "down".equalsIgnoreCase(direction) ? 1 : 0;
+        try {
+            LessonService.ChapterMoveResult result = lessonService.moveSection(courseId, sectionName, step);
+            if (!result.moved()) {
+                redirectAttributes.addFlashAttribute("lessonError", "Chương này không thể di chuyển thêm theo hướng đó.");
+            } else if (result.midtermScopeChanged()) {
+                redirectAttributes.addFlashAttribute("lessonSuccess",
+                        "Đã di chuyển chương. Phạm vi đề giữa kỳ đã thay đổi, hãy kiểm tra lại đề thi giữa kỳ.");
+            } else {
+                redirectAttributes.addFlashAttribute("lessonSuccess", "Đã di chuyển chương.");
+            }
+        } catch (IllegalArgumentException exception) {
+            redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
+        } catch (DataAccessException exception) {
+            redirectAttributes.addFlashAttribute("lessonError", "Không di chuyển được chương: " + describe(exception));
+        }
+        redirectAttributes.addAttribute("courseId", courseId);
+        return REDIRECT;
+    }
+
+    /**
+     * Thêm bài thi giữa kỳ (chương thi riêng) ngay sau chương afterChapter; bỏ trống thì dùng chương gợi ý.
+     */
+    @PostMapping("/midterm")
+    public String addMidterm(@RequestParam(name = "courseId") Long courseId,
+                             @RequestParam(name = "afterChapter", required = false) String afterChapter,
+                             RedirectAttributes redirectAttributes) {
+        try {
+            lessonService.addMidtermExam(courseId, afterChapter);
+            redirectAttributes.addFlashAttribute("lessonSuccess",
+                    "Đã thêm bài thi giữa kỳ. Hãy gắn câu hỏi cho đề giữa kỳ rồi xuất bản đề.");
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
+        } catch (DataAccessException exception) {
+            log.error("Could not add midterm exam to course {}", courseId, exception);
+            redirectAttributes.addFlashAttribute("lessonError", "Không thêm được bài thi giữa kỳ: " + describe(exception));
         }
         redirectAttributes.addAttribute("courseId", courseId);
         return REDIRECT;

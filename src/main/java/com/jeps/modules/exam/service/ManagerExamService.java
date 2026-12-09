@@ -117,6 +117,10 @@ public class ManagerExamService {
     @CacheEvict(value = "exams", allEntries = true)
     public Exam create(ManagerExamForm form) {
         validateDomainValues(form);
+        if (isCourseExamType(form.getExamType())) {
+            throw new IllegalArgumentException("Đề giữa kỳ/cuối kỳ được tạo tự động theo khóa học "
+                    + "(trang Bài học → “Thêm bài giữa kỳ”; đề cuối kỳ có sẵn khi tạo khóa học).");
+        }
         validateSectionCounts(form);
         validatePublishReady(null, form);
         JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
@@ -139,6 +143,15 @@ public class ManagerExamService {
         Exam exam = findById(examId);
         if ("PUBLISHED".equals(exam.getStatus()) || "ACTIVE".equals(exam.getStatus())) {
             throw new IllegalArgumentException(lockedEditMessage(exam.getStatus()));
+        }
+        // Đề giữa kỳ/cuối kỳ thuộc một khóa học: giữ nguyên loại đề và cấp độ của khóa học.
+        // Đề thường không được đổi thành đề giữa kỳ/cuối kỳ (đề đó không gắn với khóa học nào).
+        if (exam.getCourseId() != null && isCourseExamType(exam.getExamType())) {
+            if (!exam.getExamType().equalsIgnoreCase(form.getExamType()) || !form.getJlptLevel().equals(exam.getJlptLevel())) {
+                throw new IllegalArgumentException("Không thể đổi loại đề hoặc cấp độ của đề giữa kỳ/cuối kỳ thuộc khóa học.");
+            }
+        } else if (isCourseExamType(form.getExamType()) && !form.getExamType().equalsIgnoreCase(exam.getExamType())) {
+            throw new IllegalArgumentException("Chỉ đề do khóa học tạo mới là đề giữa kỳ/cuối kỳ. Hãy chọn loại đề khác.");
         }
         boolean levelChanged = !form.getJlptLevel().equals(exam.getJlptLevel());
         if (levelChanged && examQuestionRepository.countByExamId(examId) > 0) {
@@ -1060,6 +1073,11 @@ public class ManagerExamService {
         if (READING.equals(skillType)) return READING;
         if (LISTENING.equals(skillType)) return LISTENING;
         return JlptExamStructure.LANGUAGE;
+    }
+
+    /** Loại đề gắn với khóa học (giữa kỳ, cuối kỳ). */
+    private static boolean isCourseExamType(String examType) {
+        return "MIDTERM".equalsIgnoreCase(examType) || "FINAL".equalsIgnoreCase(examType);
     }
 
     private String norm(String v) { return v == null ? "" : v.trim(); }

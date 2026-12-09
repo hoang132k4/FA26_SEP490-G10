@@ -46,9 +46,6 @@ public class QuizServiceUnitTest {
     @Mock
     private LessonRepository lessonRepository;
 
-    @Mock
-    private QuestionBankRepository questionBankRepository;
-
     private QuizServiceImpl quizService;
 
     private final Long lessonId = 101L;
@@ -63,8 +60,7 @@ public class QuizServiceUnitTest {
                 exerciseQuestionRepository,
                 exerciseResultRepository,
                 exerciseResultDetailRepository,
-                lessonRepository,
-                questionBankRepository
+                lessonRepository
         );
     }
 
@@ -138,7 +134,6 @@ public class QuizServiceUnitTest {
 
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(exerciseId)).thenReturn(List.of(eq1, eq2));
         when(questionRepository.findByIdIn(List.of(10L, 20L))).thenReturn(List.of(q1, q2));
-        when(questionBankRepository.findByQuestionIdIn(anyList())).thenReturn(List.of());
 
         List<QuizQuestionDto> questions = quizService.getQuestionsForExercise(exerciseId);
 
@@ -169,7 +164,6 @@ public class QuizServiceUnitTest {
         when(exerciseRepository.findById(exerciseId)).thenReturn(Optional.of(exercise));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(exerciseId)).thenReturn(List.of(eq1, eq2));
         when(questionRepository.findByIdIn(List.of(1L, 2L))).thenReturn(List.of(q1, q2));
-        when(questionBankRepository.findByQuestionIdIn(anyList())).thenReturn(List.of());
         when(exerciseResultRepository.countByExerciseIdAndUserId(exerciseId, userId)).thenReturn(0L);
 
         when(exerciseResultRepository.save(any(ExerciseResult.class))).thenAnswer(inv -> {
@@ -212,7 +206,6 @@ public class QuizServiceUnitTest {
         when(exerciseRepository.findById(exerciseId)).thenReturn(Optional.of(exercise));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(exerciseId)).thenReturn(List.of(eq1, eq2));
         when(questionRepository.findByIdIn(List.of(1L, 2L))).thenReturn(List.of(q1, q2));
-        when(questionBankRepository.findByQuestionIdIn(anyList())).thenReturn(List.of());
         when(exerciseResultRepository.countByExerciseIdAndUserId(exerciseId, userId)).thenReturn(1L);
 
         when(exerciseResultRepository.save(any(ExerciseResult.class))).thenAnswer(inv -> {
@@ -261,7 +254,6 @@ public class QuizServiceUnitTest {
         when(exerciseRepository.findById(exerciseId)).thenReturn(Optional.of(Exercise.builder().exerciseTitle("Test").build()));
         when(exerciseResultDetailRepository.findByExerciseResultId(888L)).thenReturn(List.of(detail));
         when(questionRepository.findByIdIn(List.of(1L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(anyList())).thenReturn(List.of());
 
         QuizResultDto dto = quizService.getResult(888L);
 

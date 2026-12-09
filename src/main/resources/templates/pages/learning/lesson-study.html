@@ -658,7 +658,7 @@
                                     th:if="${question['questionAudioUrl'] != null and !#strings.isEmpty(question['questionAudioUrl'])}">
                                     <source th:src="${question['questionAudioUrl']}">
                                 </audio>
-                                <p class="mb-0 text-dark" style="font-size: 1.05rem;"
+                                <p class="mb-0 text-dark" style="font-size: 1.05rem; white-space: pre-line;"
                                     th:text="${question['questionText']}">Nội dung câu hỏi nghe</p>
                             </div>
 
