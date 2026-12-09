@@ -61,6 +61,24 @@ public class ForeignKeyFixRunner implements ApplicationRunner {
         } catch (Exception ex) {
             log.warn("ForeignKeyFixRunner: Skipped relational JSONB reporting views ({}).", ex.getMessage());
         }
+        // Đảm bảo khóa ngoại từ learning_recommendations -> users & courses
+        try {
+            jdbcTemplate.execute(
+                    "DO $$ BEGIN " +
+                    "IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_learning_recommendations_user') THEN " +
+                    "ALTER TABLE learning_recommendations ADD CONSTRAINT fk_learning_recommendations_user " +
+                    "FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE; " +
+                    "END IF; " +
+                    "IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_learning_recommendations_course') THEN " +
+                    "ALTER TABLE learning_recommendations ADD CONSTRAINT fk_learning_recommendations_course " +
+                    "FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE; " +
+                    "END IF; " +
+                    "END $$;"
+            );
+        } catch (Exception ex) {
+            log.warn("ForeignKeyFixRunner: Skipped learning_recommendations FK check ({}).", ex.getMessage());
+        }
+
         log.info("ForeignKeyFixRunner: Database schema and canonical columns verified.");
     }
 }
