@@ -2,9 +2,7 @@ package com.jeps.modules.quiz;
 
 import com.jeps.common.constants.RoleEnum;
 import com.jeps.modules.course.entity.Course;
-import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.repository.CourseRepository;
-import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.quiz.entity.*;
 import com.jeps.modules.quiz.repository.*;
 import com.jeps.modules.user.entity.User;
@@ -53,9 +51,6 @@ public class LearnerQuizFullIntegrationTest {
 
     @Autowired
     private CourseRepository courseRepository;
-
-    @Autowired
-    private CourseRegistrationRepository courseRegistrationRepository;
 
     @Autowired
     private ExerciseRepository exerciseRepository;
@@ -115,9 +110,6 @@ public class LearnerQuizFullIntegrationTest {
                 .status("PUBLISHED")
                 .price(199000.0)
                 .build());
-
-        courseRegistrationRepository.save(CourseRegistration.builder()
-                .user(learnerA).course(course).status(CourseRegistration.STATUS_ACTIVE).build());
 
         jdbcTemplate.update("""
             INSERT INTO lessons (lesson_id, course_id, title, order_index, section_name, duration_minutes, lesson_type, content)
