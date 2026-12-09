@@ -66,7 +66,7 @@ public class BattleServiceImpl implements BattleService {
         OffsetDateTime now = now();
         BattleRoom room = BattleRoom.builder()
                 .roomCode(code).hostUserId(userId).battleMode(mode).roomStatus(BattleStatus.Room.WAITING)
-                .maxPlayers(maxPlayers).isPrivate(true).settings("{}")
+                .maxPlayers(maxPlayers).isPrivate(true).settings(Map.of())
                 .createdAt(now).build();
         BattleRoom saved = roomRepository.save(room);
         roomPlayerRepository.save(BattleRoomPlayer.builder()
@@ -147,7 +147,7 @@ public class BattleServiceImpl implements BattleService {
                 .roomStatus(BattleStatus.Room.WAITING)
                 .maxPlayers(maxPlayers)
                 .isPrivate(false)
-                .settings(writeJson(Map.of("matchmaking", true)))
+                .settings(Map.of("matchmaking", true))
                 .createdAt(createdAt)
                 .build());
         roomPlayerRepository.save(BattleRoomPlayer.builder()
@@ -304,7 +304,7 @@ public class BattleServiceImpl implements BattleService {
         OffsetDateTime now = now();
         BattleMatch match = BattleMatch.builder()
                 .roomId(roomId).battleMode(room.getBattleMode()).matchStatus("PREPARING")
-                .questionCount(10).durationSeconds(180).matchConfig("{\"jlptLevel\":\"N5\"}")
+                .questionCount(10).durationSeconds(180).matchConfig(Map.of("jlptLevel", "N5"))
                 .createdAt(now).build();
         BattleMatch saved = matchRepository.save(match);
         createQuestionSnapshots(saved);
@@ -475,7 +475,8 @@ public class BattleServiceImpl implements BattleService {
         if (answerRepository.findByMatchIdAndBattleQuestionIdAndUserId(matchId,battleQuestionId,userId).isPresent()) {
             throw new ResponseStatusException(CONFLICT,"Câu hỏi đã được trả lời.");
         }
-        BattleQuestion question = battleQuestionRepository.findById(battleQuestionId)
+        BattleQuestion question = battleQuestionRepository.findByMatchIdAndBattleQuestionId(
+                        matchId, battleQuestionId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND,"Không tìm thấy câu hỏi."));
         if (!question.getMatchId().equals(matchId)) throw new ResponseStatusException(BAD_REQUEST,"Câu hỏi không thuộc trận.");
         int questionCount=match.getQuestionCount()==null||match.getQuestionCount()<=0
@@ -506,7 +507,7 @@ public class BattleServiceImpl implements BattleService {
         int points = isCorrect ? question.getPoints() : 0;
         answerRepository.save(BattleAnswer.builder()
                 .matchId(matchId).battleQuestionId(battleQuestionId).userId(userId)
-                .answerSnapshot(writeJson(Map.of("label",answerLabel == null ? "" : answerLabel)))
+                .answerSnapshot(Map.of("label",answerLabel == null ? "" : answerLabel))
                 .isCorrect(isCorrect).pointsAwarded(points).responseTimeMs((int)Math.min(Integer.MAX_VALUE,serverResponseTimeMs))
                 .submittedAt(submittedAt).build());
         player.setScore(player.getScore()+points);
@@ -526,7 +527,8 @@ public class BattleServiceImpl implements BattleService {
             teamMemberRepository.findByMatchId(matchId).stream()
                     .filter(member -> member.getUserId().equals(userId))
                     .findFirst()
-                    .ifPresent(member -> teamRepository.findById(member.getTeamId()).ifPresent(team -> {
+                    .ifPresent(member -> teamRepository.findByMatchIdAndTeamId(
+                            matchId, member.getTeamId()).ifPresent(team -> {
                         scoreUpdate.put("teamId",team.getTeamId());
                         scoreUpdate.put("teamName",team.getTeamName());
                         scoreUpdate.put("teamScore",team.getTotalScore());
@@ -835,7 +837,7 @@ public class BattleServiceImpl implements BattleService {
         return "Người chơi #"+userId;
     }
 
-    private String configuredJlptLevel(String matchConfig) {
+    private String configuredJlptLevel(Object matchConfig) {
         Object config=readJson(matchConfig);
         if(config instanceof Map<?,?> map) {
             Object level=map.get("jlptLevel");
@@ -1062,9 +1064,9 @@ public class BattleServiceImpl implements BattleService {
             }
             battleQuestionRepository.save(BattleQuestion.builder()
                     .matchId(match.getMatchId()).questionId(q.getId()).questionOrder(order++)
-                    .questionType(q.getQuestionType()).promptSnapshot(writeJson(Map.of("content",q.getContent())))
-                    .optionsSnapshot(writeJson(safeOptions))
-                    .correctAnswerSnapshot(writeJson(correctLabel == null ? Map.of() : Map.of("label",correctLabel)))
+                    .questionType(q.getQuestionType()).promptSnapshot(Map.of("content",q.getContent()))
+                    .optionsSnapshot(safeOptions)
+                    .correctAnswerSnapshot(correctLabel == null ? Map.of() : Map.of("label",correctLabel))
                     .explanationSnapshot(q.getExplanation()).points(1).createdAt(now()).build());
         }
         match.setQuestionCount(order - 1);
@@ -1074,7 +1076,7 @@ public class BattleServiceImpl implements BattleService {
         }
     }
 
-    private boolean hasAnswerOption(String optionsSnapshot, String answerLabel) {
+    private boolean hasAnswerOption(Object optionsSnapshot, String answerLabel) {
         if (answerLabel == null || answerLabel.isBlank()) {
             return false;
         }
@@ -1090,7 +1092,8 @@ public class BattleServiceImpl implements BattleService {
         if (!"TEAM".equals(match.getBattleMode())) return;
         for(BattleTeamMember member:teamMemberRepository.findByMatchId(match.getMatchId())){
             if(member.getUserId().equals(player.getUserId())){
-                BattleTeam team=teamRepository.findById(member.getTeamId()).orElse(null);
+                BattleTeam team=teamRepository.findByMatchIdAndTeamId(
+                        match.getMatchId(), member.getTeamId()).orElse(null);
                 if(team!=null){
                     int total=0;
                     for(BattleTeamMember tm:teamMemberRepository.findByMatchId(match.getMatchId())){
@@ -1179,12 +1182,8 @@ public class BattleServiceImpl implements BattleService {
     }
     private boolean isAiMatch(BattleMatch match){
         if(match==null||match.getMatchConfig()==null) return false;
-        try{
-            Object mode=readJson(match.getMatchConfig());
-            return mode instanceof Map<?,?> map && "AI".equals(String.valueOf(map.get("mode")));
-        }catch(Exception ignored){
-            return false;
-        }
+        Object mode=readJson(match.getMatchConfig());
+        return mode instanceof Map<?,?> map && "AI".equals(String.valueOf(map.get("mode")));
     }
     private String randomCode(){
         String chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -1193,8 +1192,15 @@ public class BattleServiceImpl implements BattleService {
         return sb.toString();
     }
     private OffsetDateTime now(){return OffsetDateTime.now(ZoneOffset.UTC);}
-    private String writeJson(Object value){try{return objectMapper.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException(e);}}
-    private Object readJson(String json){try{return objectMapper.readValue(json,Object.class);}catch(Exception e){return json;}
+    private Object readJson(Object value){
+        if (!(value instanceof String json)) {
+            return value;
+        }
+        try {
+            return objectMapper.readValue(json, Object.class);
+        } catch (java.io.IOException exception) {
+            throw new IllegalStateException("Invalid Battle JSON payload.", exception);
+        }
     }
     private void publish(String channel,Object payload){
         String destination="/topic/battle/"+channel;

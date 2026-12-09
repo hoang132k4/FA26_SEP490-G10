@@ -64,7 +64,7 @@ public class AiBattleServiceImpl implements AiBattleService {
         BattleMatch match=BattleMatch.builder()
                 .roomId(null).battleMode("1V1").matchStatus(BattleStatus.Match.IN_PROGRESS)
                 .questionCount(count).durationSeconds(duration)
-                .matchConfig(writeJson(Map.of("mode","AI","jlptLevel",level,"difficulty",diff)))
+                .matchConfig(Map.of("mode","AI","jlptLevel",level,"difficulty",diff))
                 .createdAt(now).startedAt(now).build();
         BattleMatch saved=matchRepository.save(match);
         matchPlayerRepository.save(BattleMatchPlayer.builder()
@@ -160,8 +160,8 @@ public class AiBattleServiceImpl implements AiBattleService {
         state.put("humanScore",human.getScore());
         state.put("aiScore",ai==null?0:ai.getScore());
         state.put("aiAnsweredCurrentQuestion",current!=null && ai!=null
-                && aiAnswerRepository.findByBattleQuestionIdAndAiParticipantId(
-                        current.getBattleQuestionId(),ai.getAiParticipantId()).isPresent());
+                && aiAnswerRepository.findByMatchIdAndBattleQuestionIdAndAiParticipantId(
+                        matchId,current.getBattleQuestionId(),ai.getAiParticipantId()).isPresent());
         state.put("humanAnswerCorrect",current==null?null:answerRepository
                 .findByMatchIdAndBattleQuestionIdAndUserId(matchId,current.getBattleQuestionId(),userId)
                 .map(BattleAnswer::getIsCorrect).orElse(null));
@@ -241,7 +241,8 @@ public class AiBattleServiceImpl implements AiBattleService {
         BattleQuestion question=battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(match.getMatchId()).stream()
                 .filter(q->q.getQuestionOrder()==index+1).findFirst().orElse(null);
         if(question==null) return;
-        if(aiAnswerRepository.findByBattleQuestionIdAndAiParticipantId(question.getBattleQuestionId(),ai.getAiParticipantId()).isPresent()) return;
+        if(aiAnswerRepository.findByMatchIdAndBattleQuestionIdAndAiParticipantId(
+                match.getMatchId(),question.getBattleQuestionId(),ai.getAiParticipantId()).isPresent()) return;
 
         Random random=new Random(ai.getAiSeed()+question.getBattleQuestionId());
         AiOpponentStrategy.AiProfile profile=AiOpponentStrategy.resolve(ai.getDifficulty());
@@ -443,9 +444,9 @@ public class AiBattleServiceImpl implements AiBattleService {
             if(safeOptions.size()<2 || correctLabel==null) continue;
             battleQuestionRepository.save(BattleQuestion.builder()
                     .matchId(match.getMatchId()).questionId(q.getId()).questionOrder(order++)
-                    .questionType(q.getQuestionType()).promptSnapshot(writeJson(Map.of("content",q.getContent())))
-                    .optionsSnapshot(writeJson(safeOptions))
-                    .correctAnswerSnapshot(writeJson(correctLabel==null?Map.of():Map.of("label",correctLabel)))
+                    .questionType(q.getQuestionType()).promptSnapshot(Map.of("content",q.getContent()))
+                    .optionsSnapshot(safeOptions)
+                    .correctAnswerSnapshot(correctLabel==null?Map.of():Map.of("label",correctLabel))
                     .explanationSnapshot(q.getExplanation()).points(1).createdAt(now()).build());
         }
         match.setQuestionCount(order-1);
@@ -470,8 +471,15 @@ public class AiBattleServiceImpl implements AiBattleService {
         };
     }
     private OffsetDateTime now(){return OffsetDateTime.now(ZoneOffset.UTC);}
-    private String writeJson(Object value){try{return objectMapper.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException(e);}}
-    private Object readJson(String json){try{return objectMapper.readValue(json,Object.class);}catch(Exception e){return json;}
+    private Object readJson(Object value){
+        if (!(value instanceof String json)) {
+            return value;
+        }
+        try {
+            return objectMapper.readValue(json,Object.class);
+        }catch(java.io.IOException exception){
+            throw new IllegalStateException("Invalid Battle JSON payload.",exception);
+        }
 }
     private record CombatSummary(int maxHealth,int humanHealth,int aiHealth,
                                  boolean knockout,Map<String,Object> lastAttack) {}

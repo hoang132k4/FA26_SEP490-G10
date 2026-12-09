@@ -1,9 +1,66 @@
 package com.jeps.modules.battle.repository;
+
 import com.jeps.modules.battle.entity.BattleAnswer;
-import org.springframework.data.jpa.repository.JpaRepository;
+import com.jeps.modules.battle.entity.BattleMatch;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
-public interface BattleAnswerRepository extends JpaRepository<BattleAnswer,Long> {
-    Optional<BattleAnswer> findByMatchIdAndBattleQuestionIdAndUserId(Long matchId,Long questionId,Long userId);
-    java.util.List<BattleAnswer> findByMatchIdAndBattleQuestionId(Long matchId,Long questionId);
-    java.util.List<BattleAnswer> findByMatchIdAndUserId(Long matchId,Long userId);
+
+@Repository
+@RequiredArgsConstructor
+public class BattleAnswerRepository {
+    private final BattleMatchRepository matchRepository;
+
+    @Transactional(readOnly = true)
+    public Optional<BattleAnswer> findByMatchIdAndBattleQuestionIdAndUserId(
+            Long matchId, Long questionId, Long userId) {
+        return findByMatchIdAndBattleQuestionId(matchId, questionId).stream()
+                .filter(answer -> userId.equals(answer.getUserId()))
+                .findFirst();
+    }
+
+    @Transactional(readOnly = true)
+    public List<BattleAnswer> findByMatchIdAndBattleQuestionId(Long matchId, Long questionId) {
+        return answers(matchId).stream()
+                .filter(answer -> questionId.equals(answer.getBattleQuestionId()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<BattleAnswer> findByMatchIdAndUserId(Long matchId, Long userId) {
+        return answers(matchId).stream()
+                .filter(answer -> userId.equals(answer.getUserId()))
+                .toList();
+    }
+
+    @Transactional
+    public BattleAnswer save(BattleAnswer answer) {
+        BattleMatch match = matchRepository.findForUpdateByMatchId(answer.getMatchId())
+                .orElseThrow(() -> new IllegalStateException("Battle match does not exist."));
+        List<BattleAnswer> answers = new ArrayList<>(
+                match.getAnswersData() == null ? List.of() : match.getAnswersData());
+        BattleAnswer existing = answers.stream()
+                .filter(item -> answer.getBattleQuestionId().equals(item.getBattleQuestionId())
+                        && answer.getUserId().equals(item.getUserId()))
+                .findFirst()
+                .orElse(null);
+        if (answer.getAnswerId() == null) {
+            answer.setAnswerId(existing == null ? (long) answers.size() + 1 : existing.getAnswerId());
+        }
+        answers.removeIf(item -> answer.getAnswerId().equals(item.getAnswerId()));
+        answers.add(answer);
+        match.setAnswersData(answers);
+        matchRepository.save(match);
+        return answer;
+    }
+
+    private List<BattleAnswer> answers(Long matchId) {
+        return matchRepository.findById(matchId)
+                .map(BattleMatch::getAnswersData)
+                .orElseGet(List::of);
+    }
 }

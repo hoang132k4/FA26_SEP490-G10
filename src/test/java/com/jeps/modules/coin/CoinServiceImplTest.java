@@ -1,16 +1,13 @@
 package com.jeps.modules.coin;
 
 import com.jeps.modules.coin.entity.CoinReservation;
+import com.jeps.modules.coin.entity.CoinRewardEvent;
+import com.jeps.modules.coin.entity.CoinRewardRule;
 import com.jeps.modules.coin.entity.CoinSystemConfig;
+import com.jeps.modules.coin.entity.CoinTransaction;
 import com.jeps.modules.coin.entity.CoinWallet;
 import com.jeps.modules.coin.exception.CoinException;
-import com.jeps.modules.coin.repository.CoinRedemptionRepository;
-import com.jeps.modules.coin.repository.CoinReservationRepository;
-import com.jeps.modules.coin.repository.CoinRewardEventRepository;
-import com.jeps.modules.coin.repository.CoinRewardRuleRepository;
-import com.jeps.modules.coin.repository.CoinSystemConfigRepository;
-import com.jeps.modules.coin.repository.CoinTransactionRepository;
-import com.jeps.modules.coin.repository.CoinWalletRepository;
+import com.jeps.modules.coin.service.CoinRecordStore;
 import com.jeps.modules.coin.service.CoinService;
 import com.jeps.modules.coin.service.impl.CoinServiceImpl;
 import com.jeps.modules.payment.repository.PaymentRepository;
@@ -29,20 +26,19 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class CoinServiceImplTest {
-    @Mock private CoinSystemConfigRepository configRepository;
-    @Mock private CoinWalletRepository walletRepository;
-    @Mock private CoinRewardRuleRepository rewardRuleRepository;
-    @Mock private CoinTransactionRepository transactionRepository;
-    @Mock private CoinRewardEventRepository rewardEventRepository;
-    @Mock private CoinReservationRepository reservationRepository;
-    @Mock private CoinRedemptionRepository redemptionRepository;
+    @Mock private CoinRecordStore coinRecords;
     @Mock private UserRepository userRepository;
     @Mock private PaymentRepository paymentRepository;
 
@@ -50,16 +46,14 @@ class CoinServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        coinService = new CoinServiceImpl(
-                configRepository, walletRepository, rewardRuleRepository, transactionRepository,
-                rewardEventRepository, reservationRepository, redemptionRepository,
-                userRepository, paymentRepository);
+        coinService = new CoinServiceImpl(coinRecords, userRepository, paymentRepository);
     }
 
     @Test
     void getExistingWallet() {
         CoinWallet wallet = wallet(5L, 100L, 0L);
-        when(walletRepository.findByUserIdForUpdate(5L)).thenReturn(Optional.of(wallet));
+        when(coinRecords.findByUserForUpdate("WALLET", 5L, CoinWallet.class))
+                .thenReturn(Optional.of(wallet));
 
         var result = coinService.getWallet(5L);
 
@@ -69,16 +63,15 @@ class CoinServiceImplTest {
 
     @Test
     void createFirstWallet() {
-        when(walletRepository.findByUserIdForUpdate(5L)).thenReturn(Optional.empty());
+        when(coinRecords.findByUserForUpdate("WALLET", 5L, CoinWallet.class))
+                .thenReturn(Optional.empty(), Optional.empty());
         User user = new User();
         user.setId(5L);
-        when(userRepository.findById(5L)).thenReturn(Optional.of(user));
-        when(walletRepository.saveAndFlush(any(CoinWallet.class))).thenAnswer(invocation ->
-                {
-                    CoinWallet wallet = invocation.getArgument(0);
-                    wallet.setWalletId(10L);
-                    return wallet;
-                });
+        when(userRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(user));
+        when(coinRecords.nextBusinessId("WALLET")).thenReturn(10L);
+        when(coinRecords.<CoinWallet>saveAndFlush(
+                eq("WALLET"), eq(10L), eq(5L), isNull(), any(CoinWallet.class)))
+                .thenAnswer(invocation -> invocation.getArgument(4));
 
         var result = coinService.getWallet(5L);
 
@@ -90,8 +83,10 @@ class CoinServiceImplTest {
     void calculateMax20PercentDiscountAndAvailableBalance() {
         CoinSystemConfig config = config();
         CoinWallet wallet = wallet(5L, 300L, 0L);
-        when(configRepository.findById((short) 1)).thenReturn(Optional.of(config));
-        when(walletRepository.findByUserIdForUpdate(5L)).thenReturn(Optional.of(wallet));
+        when(coinRecords.find("SYSTEM_CONFIG", 1L, CoinSystemConfig.class))
+                .thenReturn(Optional.of(config));
+        when(coinRecords.findByUserForUpdate("WALLET", 5L, CoinWallet.class))
+                .thenReturn(Optional.of(wallet));
 
         CoinService.CheckoutCoinCalculation result =
                 coinService.calculateCheckout(5L, new BigDecimal("100000"), 500L);
@@ -104,7 +99,10 @@ class CoinServiceImplTest {
     @Test
     void rejectInsufficientCoinBalanceForReservation() {
         CoinWallet wallet = wallet(5L, 10L, 0L);
-        when(walletRepository.findByUserIdForUpdate(5L)).thenReturn(Optional.of(wallet));
+        when(coinRecords.findByPaymentForUpdate("RESERVATION", 42L, CoinReservation.class))
+                .thenReturn(Optional.empty());
+        when(coinRecords.findByUserForUpdate("WALLET", 5L, CoinWallet.class))
+                .thenReturn(Optional.of(wallet));
         CoinService.CheckoutCoinCalculation calculation =
                 new CoinService.CheckoutCoinCalculation(
                         new BigDecimal("100000"),
@@ -128,7 +126,8 @@ class CoinServiceImplTest {
                 .coinAmount(100L)
                 .status("RESERVED")
                 .build();
-        when(reservationRepository.findByPaymentId(42L)).thenReturn(Optional.of(existing));
+        when(coinRecords.findByPaymentForUpdate("RESERVATION", 42L, CoinReservation.class))
+                .thenReturn(Optional.of(existing));
 
         CoinService.CoinReservationResult result = coinService.reserveForPayment(
                 5L,
@@ -155,9 +154,13 @@ class CoinServiceImplTest {
                 .status("RESERVED")
                 .build();
         CoinWallet wallet = wallet(5L, 0L, 10L);
-        when(reservationRepository.findByPaymentIdForUpdate(42L))
+        when(coinRecords.findByPaymentForUpdate("RESERVATION", 42L, CoinReservation.class))
                 .thenReturn(Optional.of(reservation));
-        when(walletRepository.findByUserIdForUpdate(5L)).thenReturn(Optional.of(wallet));
+        when(coinRecords.findByUserForUpdate("WALLET", 5L, CoinWallet.class))
+                .thenReturn(Optional.of(wallet));
+        when(coinRecords.findTransactionByIdempotencyKey("release-payment-42"))
+                .thenReturn(Optional.empty());
+        when(coinRecords.nextBusinessId("TRANSACTION")).thenReturn(11L);
 
         coinService.releasePaymentReservation(42L);
         coinService.releasePaymentReservation(42L);
@@ -165,8 +168,57 @@ class CoinServiceImplTest {
         assertEquals(10L, wallet.getAvailableBalance());
         assertEquals(0L, wallet.getReservedBalance());
         assertEquals("RELEASED", reservation.getStatus());
-        verify(walletRepository, times(1)).findByUserIdForUpdate(5L);
-        verify(transactionRepository, times(1)).saveAndFlush(any());
+        verify(coinRecords, times(1))
+                .findByUserForUpdate("WALLET", 5L, CoinWallet.class);
+        verify(coinRecords, times(1)).saveAndFlush(
+                eq("TRANSACTION"), anyLong(), eq(5L), isNull(), any(CoinTransaction.class));
+    }
+
+    @Test
+    void grantVerifiedRewardOnlyOnceForTheSameSource() {
+        CoinRewardRule rule = CoinRewardRule.builder()
+                .ruleId(20L)
+                .ruleCode("LESSON_LESSON_COMPLETION")
+                .activityType("LESSON")
+                .rewardAmount(5L)
+                .isActive(true)
+                .build();
+        CoinWallet wallet = wallet(5L, 0L, 0L);
+        CoinRewardEvent existingEvent = CoinRewardEvent.builder()
+                .rewardEventId(30L)
+                .userId(5L)
+                .ruleId(20L)
+                .sourceType("LESSON")
+                .sourceId("44")
+                .eventStatus("GRANTED")
+                .build();
+        when(coinRecords.findAll("REWARD_RULE", CoinRewardRule.class)).thenReturn(java.util.List.of(rule));
+        when(coinRecords.findByUserForUpdate("WALLET", 5L, CoinWallet.class))
+                .thenReturn(Optional.of(wallet));
+        when(coinRecords.findAllByUser("REWARD_EVENT", 5L, CoinRewardEvent.class))
+                .thenReturn(java.util.List.of(), java.util.List.of(existingEvent));
+        when(coinRecords.findTransactionByIdempotencyKey("reward-5-LESSON-44"))
+                .thenReturn(Optional.empty());
+        when(coinRecords.nextBusinessId("TRANSACTION")).thenReturn(21L);
+        when(coinRecords.nextBusinessId("REWARD_EVENT")).thenReturn(22L);
+        when(coinRecords.<CoinWallet>saveAndFlush(
+                eq("WALLET"), eq(10L), eq(5L), isNull(), any(CoinWallet.class)))
+                .thenAnswer(invocation -> invocation.getArgument(4));
+        when(coinRecords.<CoinTransaction>saveAndFlush(
+                eq("TRANSACTION"), eq(21L), eq(5L), isNull(), any(CoinTransaction.class)))
+                .thenAnswer(invocation -> invocation.getArgument(4));
+        when(coinRecords.<CoinRewardEvent>saveAndFlush(
+                eq("REWARD_EVENT"), eq(22L), eq(5L), isNull(), any(CoinRewardEvent.class)))
+                .thenAnswer(invocation -> invocation.getArgument(4));
+
+        assertTrue(coinService.processVerifiedReward(
+                5L, "LESSON_LESSON_COMPLETION", "LESSON", "44", null));
+        assertFalse(coinService.processVerifiedReward(
+                5L, "LESSON_LESSON_COMPLETION", "LESSON", "44", null));
+
+        assertEquals(5L, wallet.getAvailableBalance());
+        verify(coinRecords, times(1)).saveAndFlush(
+                eq("WALLET"), eq(10L), eq(5L), isNull(), any(CoinWallet.class));
     }
 
     private CoinSystemConfig config() {

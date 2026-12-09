@@ -48,22 +48,16 @@ ALTER TABLE IF EXISTS exercises ALTER COLUMN status SET NOT NULL;
 ALTER TABLE IF EXISTS exercise_questions ALTER COLUMN question_order SET DEFAULT 1;
 ALTER TABLE IF EXISTS exercise_questions ALTER COLUMN question_order SET NOT NULL;
 
-MERGE INTO coin_system_config (
-    config_id,
-    coin_to_vnd_rate,
-    max_discount_percent,
-    learning_reward_budget_percent,
-    battle_reward_budget_percent,
-    is_enabled,
+MERGE INTO jeps_coin (
+    record_type,
+    legacy_id,
+    payload,
     created_at,
     updated_at
-) KEY (config_id) VALUES (
-    1,
-    100,
-    20,
-    50,
-    50,
-    TRUE,
+) KEY (record_type, legacy_id) VALUES (
+    'SYSTEM_CONFIG',
+    '1',
+    JSON '{"config_id":1,"coin_to_vnd_rate":100,"max_discount_percent":20,"learning_reward_budget_percent":50,"battle_reward_budget_percent":50,"is_enabled":true,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}',
     CURRENT_TIMESTAMP,
     CURRENT_TIMESTAMP
 );
