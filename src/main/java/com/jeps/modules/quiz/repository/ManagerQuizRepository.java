@@ -29,10 +29,10 @@ public class ManagerQuizRepository {
     }
 
     private static final String SEARCH_FROM_WHERE = """
-            FROM exercises e
+            FROM quizzes e
             LEFT JOIN lessons l ON l.lesson_id = e.lesson_id
             LEFT JOIN courses c ON c.course_id = l.course_id
-            WHERE (? = '' OR LOWER(e.exercise_title) LIKE LOWER(?))
+            WHERE (? = '' OR LOWER(e.quiz_title) LIKE LOWER(?))
               AND (? = '' OR c.level = ?)
               AND (? = '' OR l.section_name = ?)
               AND (? = '' OR UPPER(e.status) = UPPER(?))
@@ -40,12 +40,12 @@ public class ManagerQuizRepository {
 
     public List<QuizOption> search(String search, String level, String section, String status, int limit, long offset) {
         return jdbcTemplate.query("""
-                SELECT e.exercise_id, e.lesson_id, l.title AS lesson_title, e.exercise_title,
+                SELECT e.quiz_id, e.lesson_id, l.title AS lesson_title, e.quiz_title,
                        e.total_questions, e.passing_score, e.status,
-                       (SELECT COUNT(*) FROM exercise_questions eq WHERE eq.exercise_id = e.exercise_id) AS linked_question_count
-                """ + SEARCH_FROM_WHERE + " ORDER BY e.exercise_id DESC LIMIT ? OFFSET ?",
-                (rs, row) -> mapQuiz(rs.getLong("exercise_id"), rs.getLong("lesson_id"),
-                        rs.getString("lesson_title"), rs.getString("exercise_title"),
+                       (SELECT COUNT(*) FROM quiz_questions eq WHERE eq.quiz_id = e.quiz_id) AS linked_question_count
+                """ + SEARCH_FROM_WHERE + " ORDER BY e.quiz_id DESC LIMIT ? OFFSET ?",
+                (rs, row) -> mapQuiz(rs.getLong("quiz_id"), rs.getLong("lesson_id"),
+                        rs.getString("lesson_title"), rs.getString("quiz_title"),
                         rs.getInt("total_questions"), rs.getInt("passing_score"),
                         rs.getString("status"), rs.getLong("linked_question_count")),
                 search, "%" + search + "%", level, level, section, section, status, status, limit, offset);
@@ -74,17 +74,17 @@ public class ManagerQuizRepository {
 
     public Optional<QuizOption> findById(long id) {
         return jdbcTemplate.query("""
-                SELECT e.exercise_id, e.lesson_id, l.title AS lesson_title, e.exercise_title,
+                SELECT e.quiz_id, e.lesson_id, l.title AS lesson_title, e.quiz_title,
                        e.total_questions, e.passing_score, e.status,
                        COUNT(eq.question_id) AS linked_question_count
-                FROM exercises e
+                FROM quizzes e
                 LEFT JOIN lessons l ON l.lesson_id = e.lesson_id
-                LEFT JOIN exercise_questions eq ON eq.exercise_id = e.exercise_id
-                WHERE e.exercise_id = ?
-                GROUP BY e.exercise_id, e.lesson_id, l.title, e.exercise_title,
+                LEFT JOIN quiz_questions eq ON eq.quiz_id = e.quiz_id
+                WHERE e.quiz_id = ?
+                GROUP BY e.quiz_id, e.lesson_id, l.title, e.quiz_title,
                          e.total_questions, e.passing_score, e.status
-                """, (rs, row) -> mapQuiz(rs.getLong("exercise_id"), rs.getLong("lesson_id"),
-                        rs.getString("lesson_title"), rs.getString("exercise_title"),
+                """, (rs, row) -> mapQuiz(rs.getLong("quiz_id"), rs.getLong("lesson_id"),
+                        rs.getString("lesson_title"), rs.getString("quiz_title"),
                         rs.getInt("total_questions"), rs.getInt("passing_score"),
                         rs.getString("status"), rs.getLong("linked_question_count")), id).stream().findFirst();
     }
@@ -111,37 +111,37 @@ public class ManagerQuizRepository {
                 "SELECT EXISTS (SELECT 1 FROM lessons WHERE lesson_id = ?)", Boolean.class, lessonId));
     }
 
-    /** exercises.lesson_id is UNIQUE in the database. */
+    /** quizzes.lesson_id is UNIQUE in the database. */
     public boolean lessonHasOtherQuiz(long lessonId, Long excludeQuizId) {
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM exercises WHERE lesson_id = ? AND exercise_id <> ?)",
+                "SELECT EXISTS (SELECT 1 FROM quizzes WHERE lesson_id = ? AND quiz_id <> ?)",
                 Boolean.class, lessonId, excludeQuizId == null ? -1L : excludeQuizId));
     }
 
-    public long count() { return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM exercises", Long.class); }
+    public long count() { return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM quizzes", Long.class); }
 
     public int updateStatus(long id, String status) {
-        return jdbcTemplate.update("UPDATE exercises SET status = ? WHERE exercise_id = ?", status, id);
+        return jdbcTemplate.update("UPDATE quizzes SET status = ? WHERE quiz_id = ?", status, id);
     }
 
     public void insert(long lessonId, String title, int passingScore, String status) {
         jdbcTemplate.update(
-                "INSERT INTO exercises (lesson_id, exercise_title, total_questions, passing_score, status) VALUES (?, ?, 0, ?, ?)",
+                "INSERT INTO quizzes (lesson_id, quiz_title, total_questions, passing_score, status) VALUES (?, ?, 0, ?, ?)",
                 lessonId, title, passingScore, status);
     }
 
     public int update(long id, long lessonId, String title, int passingScore, String status) {
         return jdbcTemplate.update("""
-                UPDATE exercises SET lesson_id = ?, exercise_title = ?, passing_score = ?, status = ?
-                WHERE exercise_id = ?
+                UPDATE quizzes SET lesson_id = ?, quiz_title = ?, passing_score = ?, status = ?
+                WHERE quiz_id = ?
                 """, lessonId, title, passingScore, status, id);
     }
 
     public void syncTotalQuestions(long exerciseId) {
         jdbcTemplate.update("""
-                UPDATE exercises
-                SET total_questions = (SELECT COUNT(*) FROM exercise_questions WHERE exercise_id = ?)
-                WHERE exercise_id = ?
+                UPDATE quizzes
+                SET total_questions = (SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?)
+                WHERE quiz_id = ?
                 """, exerciseId, exerciseId);
     }
 
@@ -150,9 +150,9 @@ public class ManagerQuizRepository {
     public List<ExerciseQuestionRow> findExerciseQuestions(long exerciseId) {
         return jdbcTemplate.query("""
                 SELECT q.id, q.content, q.question_type, q.jlpt_level, q.skill_type
-                FROM exercise_questions eq
+                FROM quiz_questions eq
                 JOIN questions q ON q.id = eq.question_id
-                WHERE eq.exercise_id = ?
+                WHERE eq.quiz_id = ?
                 ORDER BY eq.question_order, eq.question_id
                 """, (rs, row) -> new ExerciseQuestionRow(
                         rs.getLong("id"), rs.getString("content"), rs.getString("question_type"),
@@ -162,23 +162,23 @@ public class ManagerQuizRepository {
 
     public List<Long> findInactiveQuestionIds(long exerciseId) {
         return jdbcTemplate.queryForList("""
-                SELECT q.id FROM exercise_questions eq
+                SELECT q.id FROM quiz_questions eq
                 JOIN questions q ON q.id = eq.question_id
-                WHERE eq.exercise_id = ? AND q.status <> 'ACTIVE'
+                WHERE eq.quiz_id = ? AND q.status <> 'ACTIVE'
                 ORDER BY q.id
                 """, Long.class, exerciseId);
     }
 
     public long countExerciseQuestions(long exerciseId) {
         return jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM exercise_questions WHERE exercise_id = ?", Long.class, exerciseId);
+                "SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?", Long.class, exerciseId);
     }
 
     private static final String AVAILABLE_QUESTIONS_WHERE = """
             WHERE q.status = 'ACTIVE'
               AND q.parent_id IS NULL
               AND q.question_type <> 'PASSAGE'
-              AND q.id NOT IN (SELECT eq.question_id FROM exercise_questions eq WHERE eq.exercise_id = ?)
+              AND q.id NOT IN (SELECT eq.question_id FROM quiz_questions eq WHERE eq.quiz_id = ?)
               AND (? = '' OR q.jlpt_level = ?)
               AND (? = '' OR q.skill_type = ?)
             """;
@@ -207,32 +207,32 @@ public class ManagerQuizRepository {
                   AND q.question_type <> 'PASSAGE'
                   AND q.jlpt_level = ?
                   AND q.skill_type = ?
-                  AND q.id NOT IN (SELECT eq.question_id FROM exercise_questions eq WHERE eq.exercise_id = ?)
+                  AND q.id NOT IN (SELECT eq.question_id FROM quiz_questions eq WHERE eq.quiz_id = ?)
                 """, Long.class, jlptLevel, skillType, exerciseId);
     }
 
     /** Existing ids already linked to the quiz, checked in one query. */
     public Set<Long> findLinkedQuestionIds(long exerciseId, Collection<Long> questionIds) {
         return new HashSet<>(namedJdbc.queryForList(
-                "SELECT question_id FROM exercise_questions WHERE exercise_id = :exerciseId AND question_id IN (:ids)",
+                "SELECT question_id FROM quiz_questions WHERE quiz_id = :exerciseId AND question_id IN (:ids)",
                 Map.of("exerciseId", exerciseId, "ids", questionIds), Long.class));
     }
 
     /** Appends the questions after the quiz's current last order in one JDBC batch. */
     public void insertExerciseQuestions(long exerciseId, List<Long> questionIds) {
         int maxOrder = jdbcTemplate.queryForObject(
-                "SELECT COALESCE(MAX(question_order), 0) FROM exercise_questions WHERE exercise_id = ?",
+                "SELECT COALESCE(MAX(question_order), 0) FROM quiz_questions WHERE quiz_id = ?",
                 Integer.class, exerciseId);
         List<Object[]> rows = new ArrayList<>();
         for (Long questionId : questionIds) {
             rows.add(new Object[]{exerciseId, questionId, ++maxOrder});
         }
         jdbcTemplate.batchUpdate(
-                "INSERT INTO exercise_questions (exercise_id, question_id, question_order) VALUES (?, ?, ?)", rows);
+                "INSERT INTO quiz_questions (quiz_id, question_id, question_order) VALUES (?, ?, ?)", rows);
     }
 
     public int deleteExerciseQuestion(long exerciseId, long questionId) {
-        return jdbcTemplate.update("DELETE FROM exercise_questions WHERE exercise_id = ? AND question_id = ?",
+        return jdbcTemplate.update("DELETE FROM quiz_questions WHERE quiz_id = ? AND question_id = ?",
                 exerciseId, questionId);
     }
 

@@ -3,6 +3,12 @@ package com.jeps.modules.payment;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.common.constants.RoleEnum;
+import com.jeps.modules.coin.entity.CoinReservation;
+import com.jeps.modules.coin.entity.CoinTransaction;
+import com.jeps.modules.coin.entity.CoinWallet;
+import com.jeps.modules.coin.repository.CoinReservationRepository;
+import com.jeps.modules.coin.repository.CoinTransactionRepository;
+import com.jeps.modules.coin.repository.CoinWalletRepository;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.entity.Lesson;
@@ -52,7 +58,9 @@ import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
@@ -119,6 +127,15 @@ class PaymentServiceIdempotencyTest {
 
     @Autowired
     private PaymentTransactionRepository paymentTransactionRepository;
+
+    @Autowired
+    private CoinReservationRepository coinReservationRepository;
+
+    @Autowired
+    private CoinTransactionRepository coinTransactionRepository;
+
+    @Autowired
+    private CoinWalletRepository coinWalletRepository;
 
     @Autowired
     private PaymentWebhookLogRepository paymentWebhookLogRepository;
@@ -1193,6 +1210,60 @@ class PaymentServiceIdempotencyTest {
     }
 
     @Test
+    void cancellingPendingPaymentReturnsReservedCoinToWallet() throws Exception {
+        PaymentResponseDTO pending = createPayment();
+        Payment payment = paymentRepository.findById(pending.getId()).orElseThrow();
+        payment.setCoinAmountUsed(10L);
+        payment.setCoinReservationStatus("RESERVED");
+        payment.setDiscountAmount(new BigDecimal("1000"));
+        paymentRepository.saveAndFlush(payment);
+
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        CoinWallet wallet = coinWalletRepository.findByUserId(user.getId()).orElseThrow();
+        wallet.setAvailableBalance(0L);
+        wallet.setReservedBalance(10L);
+        wallet.setLifetimeEarned(10L);
+        wallet.setUpdatedAt(now);
+        coinWalletRepository.saveAndFlush(wallet);
+        coinReservationRepository.saveAndFlush(CoinReservation.builder()
+                .paymentId(pending.getId())
+                .userId(user.getId())
+                .coinAmount(10L)
+                .coinToVndRate(new BigDecimal("100"))
+                .discountAmount(new BigDecimal("1000"))
+                .status("RESERVED")
+                .expiresAt(now.plusMinutes(15))
+                .createdAt(now)
+                .updatedAt(now)
+                .build());
+
+        mockMvc.perform(post("/api/payments/{paymentId}/cancel", pending.getId())
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "\"coinReservationStatus\":\"RELEASED\"")));
+
+        mockMvc.perform(post("/api/payments/{paymentId}/cancel", pending.getId())
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "\"coinReservationStatus\":\"RELEASED\"")));
+
+        assertEquals("CANCELLED", findPayment(pending.getId()).getStatus());
+        CoinWallet releasedWallet = coinWalletRepository.findByUserId(user.getId()).orElseThrow();
+        assertEquals(10L, releasedWallet.getAvailableBalance());
+        assertEquals(0L, releasedWallet.getReservedBalance());
+        CoinReservation reservation = coinReservationRepository.findByPaymentId(pending.getId()).orElseThrow();
+        assertEquals("RELEASED", reservation.getStatus());
+        CoinTransaction release = coinTransactionRepository
+                .findByIdempotencyKey("release-payment-" + pending.getId()).orElseThrow();
+        assertEquals(10L, release.getAvailableDelta());
+        assertEquals(-10L, release.getReservedDelta());
+    }
+
+    @Test
     void validWebhookForExpiredPaymentIsRecordedForReconciliationWithoutGrantingAccess() {
         PaymentResponseDTO expired = createPayment();
         setPaymentState(expired.getId(), "PENDING", LocalDateTime.now().minusMinutes(1));
@@ -1791,17 +1862,13 @@ class PaymentServiceIdempotencyTest {
     }
 
     @Test
-    void successfulPaymentActivatesAccessAndShowsOrderHistoryAndInvoiceDetails() throws Exception {
+    void successfulPaymentRedirectsToInvoiceAndShowsInvoiceDetails() throws Exception {
         PaymentResponseDTO payment = createPayment();
         Payment otherPendingPayment = savePayment("PENDING", LocalDateTime.now().plusMinutes(10));
         String transactionId = "TX-INVOICE-" + UUID.randomUUID();
         String referenceCode = "REF-" + UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(webhookPayload(payment, transactionId));
         payload.put("referenceCode", referenceCode);
-
-        mockMvc.perform(get("/orders").with(user(user.getEmail()).roles("LEARNER")))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Không tìm thấy đơn hàng")));
 
         assertEquals(SePayWebhookResult.Outcome.PROCESSED,
                 paymentService.processSePayWebhook(payload).outcome());
@@ -1812,36 +1879,22 @@ class PaymentServiceIdempotencyTest {
 
         mockMvc.perform(get("/payment/{paymentId}", payment.getId())
                         .with(user(user.getEmail()).roles("LEARNER")))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString(
-                        "Thanh toán thành công. Đăng ký khóa học thành công, quyền học đã được kích hoạt.")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Vào học ngay")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Xem hóa đơn")));
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/invoice/" + payment.getId()));
 
         mockMvc.perform(get("/invoice/{paymentId}", payment.getId())
                         .with(user(user.getEmail()).roles("LEARNER")))
                 .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "Thanh toán thành công. Đăng ký khóa học thành công và quyền học đã được kích hoạt.")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(payment.getOrderCode())))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(transactionId)))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(referenceCode)))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(course.getTitle())))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(user.getEmail())))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Vào học ngay")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Xem đơn hàng")));
-
-        CourseRegistration registration = courseRegistrationRepository
-                .findByUserIdAndCourseId(user.getId(), course.getId())
-                .orElseThrow();
-        mockMvc.perform(get("/orders").with(user(user.getEmail()).roles("LEARNER")))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Mã đơn hàng")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Ngày đăng ký")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Khóa học")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Giá tiền")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString(course.getTitle())))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString(
-                        registration.getRegisteredAt().format(DateTimeFormatter.ofPattern("yyyy/MM/dd")))))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("250,000 VND")));
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("Xem đơn hàng"))));
     }
 
     @Test

@@ -70,6 +70,7 @@ public class SecurityConfig {
                 .authenticationProvider(authenticationProvider())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/webhooks/sepay").permitAll()
+                        .requestMatchers("/ws/battle/**").authenticated()
                         // Public / Guest static & page resources
                         .requestMatchers(
                                 "/",
@@ -117,12 +118,15 @@ public class SecurityConfig {
                         // Default for any other /admin routes is Admin-only
                         .requestMatchers("/admin/**").hasRole("ADMIN")
 
+                        // Manager routes
+                        .requestMatchers("/manager/coins/**", "/api/manager/coins/**").hasRole("MANAGER")
                         // Manager-only routes (PO-confirmed Admin RBAC isolation per SRS Section 4.4)
                         .requestMatchers("/manager/**").hasRole("MANAGER")
 
                         // Learner-only routes (SRS Section 4.4 Permission Matrix)
                         .requestMatchers(
                                 "/learning/**",
+                                "/api/learner/ai-chat", "/api/learner/ai-chat/**",
                                 "/orders/**",
                                 "/order/**",
                                 "/exams/**",

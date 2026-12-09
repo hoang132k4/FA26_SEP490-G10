@@ -80,7 +80,6 @@ class LearnerFullCoverageBoostUnitTest {
     @Mock private ExerciseQuestionRepository exerciseQuestionRepository;
     @Mock private ExerciseResultRepository exerciseResultRepository;
     @Mock private ExerciseResultDetailRepository exerciseResultDetailRepository;
-    @Mock private QuestionBankRepository questionBankRepository;
 
     @Test
     void coursePriceCalculator_andCourseServiceImpl_remainingBranches() {
@@ -326,12 +325,11 @@ class LearnerFullCoverageBoostUnitTest {
 
         // QuizServiceImpl seedQuizQuestionsForLesson with missing/broken options
         QuizServiceImpl qSvc = new QuizServiceImpl(exerciseRepository, quizQuestionRepository, exerciseQuestionRepository,
-                exerciseResultRepository, exerciseResultDetailRepository, lessonRepository, questionBankRepository);
+                exerciseResultRepository, exerciseResultDetailRepository, lessonRepository);
         ExerciseQuestion eq1 = ExerciseQuestion.builder().exerciseId(1L).questionId(10L).questionOrder(1).build();
         Question q = Question.builder().id(10L).content("Q").options("[]").answerKey("[]").build();
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq1));
         when(quizQuestionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(List.of());
         assertThat(qSvc.getQuestionsForExercise(1L)).hasSize(1);
 
         // QuizServiceImpl N2 seeding (lines 402, 449-501)

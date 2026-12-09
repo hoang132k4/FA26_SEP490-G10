@@ -4,7 +4,8 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "exercises")
+// Keep the Java type used by existing controllers; persistence uses the canonical quiz table.
+@Table(name = "quizzes")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -14,13 +15,13 @@ public class Exercise {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "exercise_id")
+    @Column(name = "quiz_id")
     private Long exerciseId;
 
     @Column(name = "lesson_id")
     private Long lessonId;
 
-    @Column(name = "exercise_title")
+    @Column(name = "quiz_title")
     private String exerciseTitle;
 
     @Column(name = "total_questions")

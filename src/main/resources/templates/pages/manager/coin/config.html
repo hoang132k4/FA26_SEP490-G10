@@ -1,0 +1,56 @@
+<div th:replace="~{layouts/manager-layout :: html(
+    pageTitle='Cấu hình JEPS Coin',
+    activeMenu='manager-coins',
+    content=~{::#mainContent}
+)}">
+    <div id="mainContent">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3 class="fw-bold mb-0" style="color: var(--navy-dark)">Cấu hình JEPS Coin</h3>
+            <a th:href="@{/manager/coins/rules}" class="btn btn-outline-secondary">Quy tắc thưởng</a>
+        </div>
+
+        <div class="alert alert-info">
+            <strong>Các thông số kinh tế được cố định theo chính sách JEPS.</strong>
+            Manager không cần xác nhận lại ở trang này. Để thay đổi số Coin thưởng cho hoạt động,
+            hãy vào <a th:href="@{/manager/coins/rules}">Quản lý quy tắc thưởng</a>.
+        </div>
+
+        <div class="row g-3">
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+                    <span class="text-muted small">Giá trị quy đổi</span>
+                    <h4 class="fw-bold mb-1" th:text="${coinConfig.coinToVndRate + ' VND'}"></h4>
+                    <span class="text-muted">cho mỗi 1 Coin</span>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+                    <span class="text-muted small">Giảm học phí tối đa</span>
+                    <h4 class="fw-bold mb-1" th:text="${coinConfig.maxDiscountPercent + '%'}"></h4>
+                    <span class="text-muted">tính trên giá khóa học</span>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+                    <span class="text-muted small">Ngân sách hoạt động học tập</span>
+                    <h4 class="fw-bold mb-1" th:text="${coinConfig.learningRewardBudgetPercent + '%'}"></h4>
+                    <span class="text-muted">phần ngân sách thưởng</span>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+                    <span class="text-muted small">Ngân sách Battle</span>
+                    <h4 class="fw-bold mb-1" th:text="${coinConfig.battleRewardBudgetPercent + '%'}"></h4>
+                    <span class="text-muted">phần ngân sách thưởng</span>
+                </div>
+            </div>
+        </div>
+        <div class="card border-0 shadow-sm rounded-4 p-4 mt-4">
+            <h5 class="fw-bold">Manager có thể điều chỉnh gì?</h5>
+            <p class="text-muted mb-3">Số Coin, điều kiện điểm, giới hạn mỗi ngày và trạng thái bật/tắt của từng quy tắc.</p>
+            <a th:href="@{/manager/coins/rules}" class="btn btn-primary align-self-start">
+                <i class="bi bi-coin me-1"></i>Đi đến quy tắc thưởng
+            </a>
+        </div>
+    </div>
+</div>

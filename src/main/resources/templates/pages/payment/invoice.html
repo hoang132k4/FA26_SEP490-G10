@@ -8,6 +8,7 @@
             <div>
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb mb-1">
+                        <li class="breadcrumb-item"><a th:href="@{/learning/dashboard}" class="text-decoration-none" style="color: var(--fuji-blue)">Dashboard</a></li>
                         <li class="breadcrumb-item"><a th:href="@{/learning/courses}" class="text-decoration-none" style="color: var(--fuji-blue)">Khóa học của tôi</a></li>
                         <li class="breadcrumb-item"><a th:href="@{/orders}" class="text-decoration-none" style="color: var(--fuji-blue)">Đơn hàng</a></li>
                         <li class="breadcrumb-item active" aria-current="page">Hóa đơn</li>
@@ -88,7 +89,6 @@
                    th:href="@{/learning/courses/{courseId}/lessons(courseId=${invoice.courseId})}"
                    class="btn btn-success rounded-pill px-4">Vào học ngay</a>
                 <a th:href="@{/learning/my-courses}" class="btn btn-outline-primary rounded-pill px-4">Khóa học của tôi</a>
-                <a th:href="@{/orders}" class="btn btn-primary rounded-pill px-4">Xem đơn hàng</a>
                 <button type="button" class="btn btn-outline-secondary rounded-pill px-4" onclick="window.print()">In hóa đơn</button>
             </div>
         </div>

@@ -63,4 +63,20 @@ public class Payment extends BaseEntity {
 
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
+
+    @Column(name = "original_amount", nullable = false, precision = 19, scale = 2)
+    @Builder.Default
+    private BigDecimal originalAmount = BigDecimal.ZERO;
+
+    @Column(name = "coin_amount_used", nullable = false)
+    @Builder.Default
+    private Long coinAmountUsed = 0L;
+
+    @Column(name = "discount_amount", nullable = false, precision = 19, scale = 2)
+    @Builder.Default
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
+    @Column(name = "coin_reservation_status", nullable = false, length = 30)
+    @Builder.Default
+    private String coinReservationStatus = "NONE";
 }

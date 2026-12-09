@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "exercise_result_details")
+@Table(name = "quiz_result_details")
 @IdClass(ExerciseResultDetailId.class)
 @Getter
 @Setter
@@ -14,7 +14,7 @@ import lombok.*;
 public class ExerciseResultDetail {
 
     @Id
-    @Column(name = "exercise_result_id")
+    @Column(name = "quiz_result_id")
     private Long exerciseResultId;
 
     @Id

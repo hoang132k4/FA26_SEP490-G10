@@ -43,6 +43,9 @@ public class LessonProgressServiceImpl implements LessonProgressService {
     @Autowired(required = false)
     private CourseRepository courseRepository;
 
+    @Autowired(required = false)
+    private com.jeps.modules.coin.service.CoinService coinService;
+
     /**
      * Lấy tiến độ từng bài học của học viên trong khóa học, kèm số bài suy ra từ dữ liệu cũ (progress_percent).
      */
@@ -147,6 +150,8 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         } else {
             reg = regOpt.get();
         }
+        boolean wasCourseCompleted =
+                CourseRegistration.STATUS_COMPLETED.equalsIgnoreCase(reg.getStatus());
         if (!isAccessEligible(reg.getStatus())) {
             log.warn("Lesson completion denied for ineligible registration: userId={}, courseId={}, status={}",
                     userId, courseId, reg.getStatus());
@@ -232,6 +237,7 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         }
 
         // Tiến độ = hợp của bài đã xác nhận hoàn thành và bài suy ra từ dữ liệu cũ; không bao giờ giảm
+        boolean courseCompletedNow = false;
         if (totalLessons > 0) {
             int legacyCount = progressDto.getLegacyInferredCount() != null ? progressDto.getLegacyInferredCount() : 0;
             Set<Long> legacyInferredLessonIds = new HashSet<>();
@@ -251,10 +257,25 @@ public class LessonProgressServiceImpl implements LessonProgressService {
             reg.setProgressPercent(newPercent);
             if (newPercent >= 100) {
                 reg.setStatus("COMPLETED");
+                courseCompletedNow = !wasCourseCompleted;
             }
             courseRegistrationRepository.saveAndFlush(reg);
             log.info("Authoritative sync courseRegistration progressPercent={} (completedCount={}/{}) for userId={}, courseId={}",
                     newPercent, completedCount, totalLessons, userId, courseId);
+        }
+        if (coinService != null) {
+            try {
+                coinService.processVerifiedRewardByActivity(
+                        userId, "LESSON", "LESSON_COMPLETION",
+                        courseId + ":" + lessonId, BigDecimal.valueOf(100));
+                if (courseCompletedNow) {
+                    coinService.processVerifiedRewardByActivity(
+                            userId, "LESSON", "COURSE_COMPLETION",
+                            String.valueOf(courseId), BigDecimal.valueOf(100));
+                }
+            } catch (Exception ex) {
+                log.warn("Could not process lesson Coin reward: {}", ex.getMessage());
+            }
         }
         return true;
     }
