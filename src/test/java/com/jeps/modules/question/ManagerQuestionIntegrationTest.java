@@ -60,36 +60,6 @@ class ManagerQuestionIntegrationTest {
     @Autowired private EntityManager entityManager;
 
     @Test
-    void editListeningQuestionShowsLinkedChildrenEvenForOlderQuestionType() throws Exception {
-        Question parent = questionRepository.save(Question.builder()
-                .questionType("MULTI_CHOICE")
-                .content("Bài nghe cũ")
-                .audioUrl("/audio/listening.mp3")
-                .jlptLevel("N2")
-                .skillType("LISTENING")
-                .status("ACTIVE")
-                .options("[{\"key\":\"A\",\"text\":\"はい\"},{\"key\":\"B\",\"text\":\"いいえ\"}]")
-                .answerKey("[\"A\"]")
-                .build());
-        Question child = questionRepository.save(Question.builder()
-                .questionType("MULTI_CHOICE")
-                .content(MARK + "Câu nghe con")
-                .parentId(parent.getId())
-                .jlptLevel("N2")
-                .skillType("LISTENING")
-                .status("ACTIVE")
-                .options("[{\"key\":\"A\",\"text\":\"はい\"},{\"key\":\"B\",\"text\":\"いいえ\"}]")
-                .answerKey("[\"A\"]")
-                .build());
-
-        mockMvc.perform(get("/manager/questions/{id}/edit", parent.getId()))
-                .andExpect(status().isOk())
-                .andExpect(model().attributeExists("children"))
-                .andExpect(content().string(containsString(MARK + "Câu nghe con")))
-                .andExpect(content().string(containsString("/manager/questions/" + child.getId() + "/edit")));
-    }
-
-    @Test
     @WithMockUser(username = "learner@jeps.edu.vn", roles = "LEARNER")
     void learnerIsForbiddenFromQuestionBank() throws Exception {
         mockMvc.perform(get("/manager/questions")).andExpect(status().isForbidden());

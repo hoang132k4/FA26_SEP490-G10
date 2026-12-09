@@ -86,7 +86,7 @@ public class ManagerQuestionController {
         try {
             var question = managerQuestionService.findById(id);
             model.addAttribute("questionForm", managerQuestionService.toForm(question));
-            if (question.getParentId() == null) {
+            if ("PASSAGE".equals(question.getQuestionType())) {
                 model.addAttribute("children", managerQuestionService.findChildren(id));
             }
             model.addAttribute("usageStats", managerQuestionService.getUsageStats(id));
@@ -124,7 +124,6 @@ public class ManagerQuestionController {
                          BindingResult result,
                          @RequestParam(value = "audioFile", required = false) MultipartFile audioFile,
                          Model model, RedirectAttributes redirectAttributes) {
-        form.setId(id);
         if (result.hasErrors()) return formPage(form, model, true);
         try {
             handleAudioUpload(form, audioFile);
@@ -214,9 +213,6 @@ public class ManagerQuestionController {
 
     private String formPage(ManagerQuestionForm form, Model model, boolean isEdit) {
         model.addAttribute("questionForm", form);
-        if (isEdit && form.getId() != null && form.getParentId() == null) {
-            model.addAttribute("children", managerQuestionService.findChildren(form.getId()));
-        }
         addOptions(model);
         model.addAttribute("isEdit", isEdit);
         return "pages/manager/question/form";
