@@ -796,7 +796,7 @@
                                                th:if="${question['questionAudioUrl'] != null and !#strings.isEmpty(question['questionAudioUrl'])}">
                                             <source th:src="${question['questionAudioUrl']}">
                                         </audio>
-                                        <p th:text="${question['questionText']}">Nội dung câu hỏi nghe</p>
+                                        <p style="white-space: pre-line;" th:text="${question['questionText']}">Nội dung câu hỏi nghe</p>
                                     </div>
                                     <p class="manager-listening-prompt">Chọn đáp án đúng</p>
                                     <div class="manager-listening-options">
@@ -1690,8 +1690,8 @@
                                             <div class="lesson-audio-panel" data-audio-panel="url">
                                                 <div class="lesson-audio-row mb-3"><i class="bi bi-link-45deg" aria-hidden="true"></i><input class="lesson-field" name="questionAudioUrl" type="text" placeholder="https://… hoặc /uploads/…" th:value="${row['questionAudioUrl']}" aria-label="URL bài nghe"></div>
                                             </div>
-                                            <input class="lesson-field is-japanese mb-3" name="questionText" type="text" required
-                                                   th:value="${row['questionText']}" placeholder="Nội dung câu hỏi tiếng Nhật..." aria-label="Nội dung câu hỏi">
+                                            <textarea class="lesson-field is-japanese mb-3 listening-question-text" name="questionText" rows="3" required
+                                                      th:text="${row['questionText']}" placeholder="Nội dung câu hỏi tiếng Nhật... (Enter để xuống dòng)" aria-label="Nội dung câu hỏi"></textarea>
                                             <div class="listening-question-options">
                                                 <input class="lesson-field is-japanese" name="optionA" type="text" th:value="${row['optionA']}" placeholder="A">
                                                 <input class="lesson-field is-japanese" name="optionB" type="text" th:value="${row['optionB']}" placeholder="B">
@@ -1999,7 +1999,7 @@
             <div class="lesson-audio-panel" data-audio-panel="url">
                 <div class="lesson-audio-row mb-3"><i class="bi bi-link-45deg" aria-hidden="true"></i><input class="lesson-field" name="questionAudioUrl" type="text" placeholder="https://… hoặc /uploads/…" aria-label="URL bài nghe"></div>
             </div>
-            <input class="lesson-field is-japanese mb-3" name="questionText" type="text" required placeholder="Nội dung câu hỏi tiếng Nhật..." aria-label="Nội dung câu hỏi">
+            <textarea class="lesson-field is-japanese mb-3 listening-question-text" name="questionText" rows="3" required placeholder="Nội dung câu hỏi tiếng Nhật... (Enter để xuống dòng)" aria-label="Nội dung câu hỏi"></textarea>
             <div class="listening-question-options">
                 <input class="lesson-field is-japanese" name="optionA" type="text" placeholder="A">
                 <input class="lesson-field is-japanese" name="optionB" type="text" placeholder="B">
