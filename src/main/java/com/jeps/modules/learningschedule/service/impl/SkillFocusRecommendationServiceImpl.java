@@ -3,8 +3,6 @@ package com.jeps.modules.learningschedule.service.impl;
 import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.*;
 
 import com.jeps.modules.course.entity.Lesson;
-import com.jeps.modules.course.entity.StudyMaterial;
-import com.jeps.modules.course.repository.StudyMaterialRepository;
 import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import com.jeps.modules.learningschedule.service.SkillFocusRecommendationService;
@@ -12,14 +10,17 @@ import com.jeps.modules.quiz.entity.Exercise;
 import com.jeps.modules.quiz.repository.ExerciseRepository;
 import jakarta.persistence.EntityManager;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.Session;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.sql.Savepoint;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 @Slf4j
 @Service
@@ -27,16 +28,14 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
 
     private final ExerciseRepository exerciseRepository;
     private final FlashcardRepository flashcardRepository;
-    private final StudyMaterialRepository studyMaterialRepository;
     private final EntityManager entityManager;
 
     /**
      * Constructor dùng khi không có EntityManager (ví dụ unit test): đếm tài liệu bổ trợ theo từng bài học.
      */
     public SkillFocusRecommendationServiceImpl(ExerciseRepository exerciseRepository,
-                                                FlashcardRepository flashcardRepository,
-                                                StudyMaterialRepository studyMaterialRepository) {
-        this(exerciseRepository, flashcardRepository, studyMaterialRepository, null);
+                                                FlashcardRepository flashcardRepository) {
+        this(exerciseRepository, flashcardRepository, null);
     }
 
     /**
@@ -45,11 +44,9 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
     @Autowired
     public SkillFocusRecommendationServiceImpl(ExerciseRepository exerciseRepository,
                                                 FlashcardRepository flashcardRepository,
-                                                StudyMaterialRepository studyMaterialRepository,
                                                 @Autowired(required = false) EntityManager entityManager) {
         this.exerciseRepository = exerciseRepository;
         this.flashcardRepository = flashcardRepository;
-        this.studyMaterialRepository = studyMaterialRepository;
         this.entityManager = entityManager;
     }
 
@@ -70,7 +67,6 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
 
         int exCount = 0;
         int fcCount = 0;
-        int smCount = 0;
         if (!lesson.isMilestoneExam() && lesson.getId() != null) {
             try {
                 Long lessonId = lesson.getId();
@@ -78,14 +74,12 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
                 exCount = exercises != null ? exercises.size() : 0;
                 List<Flashcard> flashcards = flashcardRepository.findByLessonId(lessonId);
                 fcCount = flashcards != null ? flashcards.size() : 0;
-                List<StudyMaterial> materials = studyMaterialRepository.findByLessonId(lessonId);
-                smCount = materials != null ? materials.size() : 0;
             } catch (Exception e) {
                 log.warn("Could not query review resources for lessonId={}: {}", lesson.getId(), e.getMessage());
             }
         }
 
-        return buildFocusDto(lesson, profile, exCount, fcCount, smCount);
+        return buildFocusDto(lesson, profile, exCount, fcCount);
     }
 
     /**
@@ -104,20 +98,18 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
 
         Map<Long, Integer> exCounts = queryCountsByLessonIds("Exercise", lessonIds);
         Map<Long, Integer> fcCounts = queryCountsByLessonIds("Flashcard", lessonIds);
-        Map<Long, Integer> smCounts = queryCountsByLessonIds("StudyMaterial", lessonIds);
 
         List<LessonSkillFocusDto> result = new ArrayList<>(lessons.size());
         for (Lesson lesson : lessons) {
             int ex = (lesson != null && lesson.getId() != null) ? exCounts.getOrDefault(lesson.getId(), 0) : 0;
             int fc = (lesson != null && lesson.getId() != null) ? fcCounts.getOrDefault(lesson.getId(), 0) : 0;
-            int sm = (lesson != null && lesson.getId() != null) ? smCounts.getOrDefault(lesson.getId(), 0) : 0;
-            result.add(buildFocusDto(lesson, profile, ex, fc, sm));
+            result.add(buildFocusDto(lesson, profile, ex, fc));
         }
         return result;
     }
 
     /**
-     * Đếm số bản ghi (Exercise, Flashcard, StudyMaterial) theo từng lessonId.
+     * Đếm số bản ghi (Exercise, Flashcard) theo từng lessonId.
      * Không có EntityManager thì đếm lần lượt từng bài qua repository.
      */
     private Map<Long, Integer> queryCountsByLessonIds(String entityName, List<Long> lessonIds) {
@@ -134,37 +126,55 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
                     } else if ("Flashcard".equalsIgnoreCase(entityName) && flashcardRepository != null) {
                         List<Flashcard> list = flashcardRepository.findByLessonId(lid);
                         if (list != null && !list.isEmpty()) counts.put(lid, list.size());
-                    } else if ("StudyMaterial".equalsIgnoreCase(entityName) && studyMaterialRepository != null) {
-                        List<StudyMaterial> list = studyMaterialRepository.findByLessonId(lid);
-                        if (list != null && !list.isEmpty()) counts.put(lid, list.size());
                     }
                 } catch (Exception ignored) {
                 }
             }
             return counts;
         }
-        try {
-            List<Object[]> rows = entityManager.createQuery(
-                    "SELECT e.lessonId, count(e) FROM " + entityName + " e WHERE e.lessonId IN :lessonIds GROUP BY e.lessonId",
-                    Object[].class)
-                    .setParameter("lessonIds", lessonIds)
-                    .getResultList();
-            for (Object[] row : rows) {
-                if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
-                    counts.put((Long) row[0], ((Number) row[1]).intValue());
-                }
+        List<Object[]> rows = withSavepoint(entityName, List.of(), () -> entityManager.createQuery(
+                "SELECT e.lessonId, count(e) FROM " + entityName + " e WHERE e.lessonId IN :lessonIds GROUP BY e.lessonId",
+                Object[].class)
+                .setParameter("lessonIds", lessonIds)
+                .getResultList());
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+                counts.put((Long) row[0], ((Number) row[1]).intValue());
             }
-        } catch (Exception e) {
-            log.warn("Batch count query failed for {}: {}", entityName, e.getMessage());
         }
         return counts;
+    }
+
+    /**
+     * Chạy truy vấn đếm không bắt buộc mà không làm hỏng transaction đang chạy. Trên PostgreSQL một câu lệnh lỗi
+     * (ví dụ bảng không tồn tại) sẽ abort cả transaction, nên truy vấn được chạy sau một savepoint và rollback
+     * về savepoint khi lỗi; khi đó trả về giá trị fallback để trang vẫn hiển thị được.
+     */
+    private <T> T withSavepoint(String label, T fallback, Supplier<T> query) {
+        try {
+            return entityManager.unwrap(Session.class).doReturningWork(connection -> {
+                Savepoint savepoint = connection.getAutoCommit() ? null : connection.setSavepoint();
+                try {
+                    T value = query.get();
+                    if (savepoint != null) connection.releaseSavepoint(savepoint);
+                    return value;
+                } catch (RuntimeException exception) {
+                    if (savepoint != null) connection.rollback(savepoint);
+                    log.warn("Batch count query failed for {}: {}", label, exception.getMessage());
+                    return fallback;
+                }
+            });
+        } catch (Exception e) {
+            log.warn("Batch count query failed for {}: {}", label, e.getMessage());
+            return fallback;
+        }
     }
 
     /**
      * Tạo DTO gợi ý: chọn hệ số thời lượng, nhãn và lý do theo mức độ thành thạo kỹ năng của bài học.
      * Bài kiểm tra cột mốc luôn giữ nguyên thời lượng chuẩn.
      */
-    private LessonSkillFocusDto buildFocusDto(Lesson lesson, SkillProfileDto profile, int exCount, int fcCount, int smCount) {
+    private LessonSkillFocusDto buildFocusDto(Lesson lesson, SkillProfileDto profile, int exCount, int fcCount) {
         if (lesson == null) return null;
 
         int baseDuration = (lesson.getDurationMinutes() != null && lesson.getDurationMinutes() > 0)
@@ -186,7 +196,6 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
                     .recommendationReason("Bài kiểm tra định kỳ bắt buộc để đánh giá năng lực và mở khóa giai đoạn học tập tiếp theo.")
                     .availableExercisesCount(0)
                     .availableFlashcardsCount(0)
-                    .availableStudyMaterialsCount(0)
                     .reviewResourcesSummary("Bài kiểm tra đánh giá định kỳ")
                     .hasReviewResources(false)
                     .build();
@@ -208,8 +217,8 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
         String badgeClass;
         String reason;
 
-        String resourceSummary = formatReviewResources(exCount, fcCount, smCount);
-        boolean hasResources = (exCount + fcCount + smCount) > 0;
+        String resourceSummary = formatReviewResources(exCount, fcCount);
+        boolean hasResources = (exCount + fcCount) > 0;
 
         switch (proficiency) {
             case WEAK -> {
@@ -271,7 +280,6 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
                 .recommendationReason(reason)
                 .availableExercisesCount(exCount)
                 .availableFlashcardsCount(fcCount)
-                .availableStudyMaterialsCount(smCount)
                 .reviewResourcesSummary(resourceSummary)
                 .hasReviewResources(hasResources)
                 .build();
@@ -330,13 +338,12 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
     }
 
     /**
-     * Tạo chuỗi tóm tắt tài liệu bổ trợ của bài học (bài tập, flashcard, tài liệu đính kèm).
+     * Tạo chuỗi tóm tắt tài liệu bổ trợ của bài học (bài tập, flashcard).
      */
-    private String formatReviewResources(int exCount, int fcCount, int smCount) {
+    private String formatReviewResources(int exCount, int fcCount) {
         List<String> parts = new ArrayList<>();
         if (exCount > 0) parts.add(exCount + " bài tập củng cố");
         if (fcCount > 0) parts.add(fcCount + " thẻ flashcard");
-        if (smCount > 0) parts.add(smCount + " tài liệu đính kèm");
 
         if (parts.isEmpty()) {
             return "Không có tài liệu bổ trợ ngoài";

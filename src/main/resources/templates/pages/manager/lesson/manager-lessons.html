@@ -1110,24 +1110,6 @@
                                 </article>
                             </section>
 
-                            <div th:if="${studyView.materials != null and !studyView.materials.isEmpty()}" class="mt-4 pt-4 border-top">
-                                <h5 class="fw-bold text-dark mb-3"><i class="bi bi-paperclip me-1 text-primary"></i>Tài liệu &amp; Audio đính kèm bài học này</h5>
-                                <div class="row g-3">
-                                    <div class="col-md-6" th:each="mat : ${studyView.materials}">
-                                        <div class="p-3 rounded-3 border bg-light h-100 d-flex flex-column">
-                                            <div class="d-flex align-items-center gap-2 mb-2">
-                                                <i th:class="'bi ' + ${mat.typeIcon} + ' fs-4'"></i>
-                                                <span class="badge" th:classappend="'bg-' + ${mat.skillBadgeColor}" th:text="${mat.skillDisplayName}">Ngữ pháp</span>
-                                                <span class="badge bg-white text-muted border small" th:text="${mat.formattedTypeBadge}">PDF</span>
-                                            </div>
-                                            <h6 class="fw-bold text-dark mb-1 small" th:text="${mat.materialTitle}">Tên tài liệu</h6>
-                                            <p class="text-muted small mb-3 flex-grow-1" th:text="${mat.description}">Mô tả</p>
-                                            <audio th:if="${mat.materialType == 'AUDIO' and mat.audioUrl != null}" controls preload="none" class="w-100 mb-2" style="height:32px"><source th:src="${mat.audioUrl}" type="audio/mpeg"></audio>
-                                            <div class="mt-auto text-end"><a th:if="${mat.fileUrl != null}" th:href="${mat.fileUrl}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1">Tải tài liệu</a></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
                         </section>
                     </div>
                 </div>
