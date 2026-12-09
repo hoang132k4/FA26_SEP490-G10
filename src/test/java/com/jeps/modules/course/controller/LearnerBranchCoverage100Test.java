@@ -25,12 +25,10 @@ import com.jeps.modules.quiz.entity.ExerciseQuestion;
 import com.jeps.modules.quiz.entity.ExerciseResult;
 import com.jeps.modules.quiz.entity.ExerciseResultDetail;
 import com.jeps.modules.quiz.entity.Question;
-import com.jeps.modules.quiz.entity.QuestionBank;
 import com.jeps.modules.quiz.repository.ExerciseQuestionRepository;
 import com.jeps.modules.quiz.repository.ExerciseRepository;
 import com.jeps.modules.quiz.repository.ExerciseResultDetailRepository;
 import com.jeps.modules.quiz.repository.ExerciseResultRepository;
-import com.jeps.modules.quiz.repository.QuestionBankRepository;
 import com.jeps.modules.quiz.repository.QuizQuestionRepository;
 import com.jeps.modules.quiz.service.QuizService;
 import com.jeps.modules.quiz.service.QuizServiceImpl;
@@ -68,7 +66,6 @@ class LearnerBranchCoverage100Test {
     @Mock private ExerciseQuestionRepository exerciseQuestionRepository;
     @Mock private ExerciseResultRepository exerciseResultRepository;
     @Mock private ExerciseResultDetailRepository exerciseResultDetailRepository;
-    @Mock private QuestionBankRepository questionBankRepository;
 
     @Test
     void courseViewHelper_studyMaterial_courseService_allBranches() {
@@ -157,7 +154,7 @@ class LearnerBranchCoverage100Test {
 
         // QuizServiceImpl missing q & qb in submitQuiz & getQuizResult + id/text match + level null
         QuizServiceImpl qSvc = new QuizServiceImpl(exerciseRepository, quizQuestionRepository, exerciseQuestionRepository,
-                exerciseResultRepository, exerciseResultDetailRepository, lessonRepository, questionBankRepository);
+                exerciseResultRepository, exerciseResultDetailRepository, lessonRepository);
         when(exerciseRepository.findById(1L)).thenReturn(Optional.of(ex));
         ExerciseQuestion eqValid = ExerciseQuestion.builder().exerciseId(1L).questionId(10L).questionOrder(1).build();
         ExerciseQuestion eqGhost = ExerciseQuestion.builder().exerciseId(1L).questionId(999L).questionOrder(2).build();
@@ -166,7 +163,6 @@ class LearnerBranchCoverage100Test {
                 .answerKey("[\"A\"]").build();
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eqValid, eqGhost));
         when(quizQuestionRepository.findByIdIn(List.of(10L, 999L))).thenReturn(List.of(q10));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L, 999L))).thenReturn(List.of());
         when(exerciseResultRepository.save(any())).thenAnswer(i -> {
             ExerciseResult r = i.getArgument(0);
             r.setId(77L);
@@ -598,14 +594,12 @@ class LearnerBranchCoverage100Test {
 
         // QuizServiceImpl remaining reachable branches: q==null && qb!=null in submitQuiz & getResult
         QuizServiceImpl qSvc = new QuizServiceImpl(exerciseRepository, quizQuestionRepository, exerciseQuestionRepository,
-                exerciseResultRepository, exerciseResultDetailRepository, lessonRepository, questionBankRepository);
+                exerciseResultRepository, exerciseResultDetailRepository, lessonRepository);
         Exercise ex = Exercise.builder().exerciseId(1L).lessonId(7L).build();
         when(exerciseRepository.findById(1L)).thenReturn(Optional.of(ex));
         ExerciseQuestion eqQbOnly = ExerciseQuestion.builder().exerciseId(1L).questionId(11L).questionOrder(1).build();
-        QuestionBank qbOnly = QuestionBank.builder().questionId(11L).questionText("QB").explanation("Exp").category("Cat").jlptLevel("N5").audioUrl("a.mp3").build();
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eqQbOnly));
         when(quizQuestionRepository.findByIdIn(List.of(11L))).thenReturn(List.of());
-        when(questionBankRepository.findByQuestionIdIn(List.of(11L))).thenReturn(List.of(qbOnly));
         when(exerciseResultRepository.save(any())).thenAnswer(i -> { ExerciseResult r = i.getArgument(0); r.setId(88L); return r; });
         assertThat(qSvc.submitQuiz(1L, 1L, Map.of(11L, "A")).getCorrectCount()).isZero();
         ExerciseResult er = ExerciseResult.builder().exerciseId(1L).userId(1L).score(0).build(); er.setId(88L);

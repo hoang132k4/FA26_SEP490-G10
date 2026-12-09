@@ -87,11 +87,11 @@ class ManagerQuizIntegrationTest {
 
     @Test
     void listIsPaginatedAndKeepsFiltersInPageLinks() throws Exception {
-        // exercises.lesson_id is unique, so each quiz gets its own lesson.
+        // quizzes.lesson_id is unique, so each quiz gets its own lesson.
         for (int n = 1; n <= ManagerQuizService.PAGE_SIZE + 1; n++) {
             long lessonId = 910_000L + n;
             saveLesson(lessonId, SEED_COURSE_ID, MARK + "Chương trang");
-            jdbc.update("INSERT INTO exercises (lesson_id, exercise_title, total_questions, passing_score, status) VALUES (?, ?, 0, 60, 'DRAFT')",
+            jdbc.update("INSERT INTO quizzes (lesson_id, quiz_title, total_questions, passing_score, status) VALUES (?, ?, 0, 60, 'DRAFT')",
                     lessonId, MARK + "Quiz trang " + n);
         }
 
@@ -115,7 +115,7 @@ class ManagerQuizIntegrationTest {
                 .andExpect(flash().attribute("quizSuccess", "Đã tạo quiz."));
 
         Map<String, Object> row = jdbc.queryForMap(
-                "SELECT lesson_id, total_questions, passing_score, status FROM exercises WHERE exercise_title = ?",
+                "SELECT lesson_id, total_questions, passing_score, status FROM quizzes WHERE quiz_title = ?",
                 MARK + "Quiz mới");
         assertEquals(LESSON_ID, ((Number) row.get("LESSON_ID")).longValue());
         assertEquals(0, row.get("TOTAL_QUESTIONS"));
@@ -215,7 +215,7 @@ class ManagerQuizIntegrationTest {
                 .andExpect(view().name("pages/manager/quiz/form"))
                 .andExpect(model().attribute("quizError", "Bài học này đã có quiz. Mỗi bài học chỉ được gắn một quiz."));
 
-        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM exercises WHERE lesson_id = ?", Long.class, LESSON_ID));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM quizzes WHERE lesson_id = ?", Long.class, LESSON_ID));
     }
 
     @Test
@@ -312,10 +312,10 @@ class ManagerQuizIntegrationTest {
         mockMvc.perform(addQuestions(quizId, q2));
 
         assertEquals(List.of(q3.getId(), q1.getId(), q2.getId()), jdbc.queryForList(
-                "SELECT question_id FROM exercise_questions WHERE exercise_id = ? ORDER BY question_order",
+                "SELECT question_id FROM quiz_questions WHERE quiz_id = ? ORDER BY question_order",
                 Long.class, quizId));
         assertEquals(List.of(1, 2, 3), jdbc.queryForList(
-                "SELECT question_order FROM exercise_questions WHERE exercise_id = ? ORDER BY question_order",
+                "SELECT question_order FROM quiz_questions WHERE quiz_id = ? ORDER BY question_order",
                 Integer.class, quizId));
         @SuppressWarnings("unchecked")
         List<ExerciseQuestionRow> rows = (List<ExerciseQuestionRow>) mockMvc
@@ -388,12 +388,12 @@ class ManagerQuizIntegrationTest {
         GeneratedKeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO exercises (lesson_id, exercise_title, total_questions, passing_score, status) VALUES (NULL, ?, 0, 60, 'DRAFT')",
+                    "INSERT INTO quizzes (lesson_id, quiz_title, total_questions, passing_score, status) VALUES (NULL, ?, 0, 60, 'DRAFT')",
                     Statement.RETURN_GENERATED_KEYS);
             ps.setString(1, MARK + "Quiz không bài học");
             return ps;
         }, keys);
-        long quizId = ((Number) keys.getKeys().get("EXERCISE_ID")).longValue();
+        long quizId = ((Number) keys.getKeys().get("QUIZ_ID")).longValue();
 
         var result = mockMvc.perform(get("/manager/quizzes/{id}/edit", quizId))
                 .andExpect(status().isOk())
@@ -434,10 +434,10 @@ class ManagerQuizIntegrationTest {
         assertEquals(4, linkCount(quizId));
         assertEquals(4, totalQuestionsOf(quizId));
         assertEquals(2L, jdbc.queryForObject("""
-                SELECT COUNT(*) FROM exercise_questions eq JOIN questions q ON q.id = eq.question_id
-                WHERE eq.exercise_id = ? AND q.skill_type = 'VOCABULARY' AND q.jlpt_level = 'N5' AND q.status = 'ACTIVE'
+                SELECT COUNT(*) FROM quiz_questions eq JOIN questions q ON q.id = eq.question_id
+                WHERE eq.quiz_id = ? AND q.skill_type = 'VOCABULARY' AND q.jlpt_level = 'N5' AND q.status = 'ACTIVE'
                 """, Long.class, quizId));
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM exercise_questions WHERE question_id IN (?, ?)",
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM quiz_questions WHERE question_id IN (?, ?)",
                 Long.class, otherLevel.getId(), draft.getId()));
     }
 
@@ -534,7 +534,7 @@ class ManagerQuizIntegrationTest {
         GeneratedKeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO exercises (lesson_id, exercise_title, total_questions, passing_score, status) VALUES (?, ?, ?, 60, ?)",
+                    "INSERT INTO quizzes (lesson_id, quiz_title, total_questions, passing_score, status) VALUES (?, ?, ?, 60, ?)",
                     Statement.RETURN_GENERATED_KEYS);
             ps.setLong(1, LESSON_ID);
             ps.setString(2, MARK + title);
@@ -542,7 +542,7 @@ class ManagerQuizIntegrationTest {
             ps.setString(4, status);
             return ps;
         }, keys);
-        return ((Number) keys.getKeys().get("EXERCISE_ID")).longValue();
+        return ((Number) keys.getKeys().get("QUIZ_ID")).longValue();
     }
 
     private Question saveQuestion(String status) {
@@ -570,18 +570,18 @@ class ManagerQuizIntegrationTest {
     }
 
     private long countQuizzes(String title) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM exercises WHERE exercise_title = ?", Long.class, MARK + title);
+        return jdbc.queryForObject("SELECT COUNT(*) FROM quizzes WHERE quiz_title = ?", Long.class, MARK + title);
     }
 
     private long linkCount(long quizId) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM exercise_questions WHERE exercise_id = ?", Long.class, quizId);
+        return jdbc.queryForObject("SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?", Long.class, quizId);
     }
 
     private int totalQuestionsOf(long quizId) {
-        return jdbc.queryForObject("SELECT total_questions FROM exercises WHERE exercise_id = ?", Integer.class, quizId);
+        return jdbc.queryForObject("SELECT total_questions FROM quizzes WHERE quiz_id = ?", Integer.class, quizId);
     }
 
     private String statusOf(long quizId) {
-        return jdbc.queryForObject("SELECT status FROM exercises WHERE exercise_id = ?", String.class, quizId);
+        return jdbc.queryForObject("SELECT status FROM quizzes WHERE quiz_id = ?", String.class, quizId);
     }
 }

@@ -126,6 +126,7 @@ public class SecurityConfig {
                         // Learner-only routes (SRS Section 4.4 Permission Matrix)
                         .requestMatchers(
                                 "/learning/**",
+                                "/api/learner/ai-chat", "/api/learner/ai-chat/**",
                                 "/orders/**",
                                 "/order/**",
                                 "/exams/**",
