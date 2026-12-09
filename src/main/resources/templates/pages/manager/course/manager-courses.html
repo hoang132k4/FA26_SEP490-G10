@@ -100,25 +100,25 @@
                                     </div>
                                     <div class="col-12 col-md-4">
                                         <label class="form-label" for="courseLevel">Cấp độ JLPT <span class="text-danger">*</span></label>
+                                        <!-- Cấp độ chỉ chọn khi tạo; khi sửa bị khóa vì đề giữa kỳ/cuối kỳ của khóa đã dựng theo cấp độ này. -->
                                         <select class="form-select" id="courseLevel" name="level" required
+                                                th:disabled="${courseForm['id'] != ''}"
                                                 th:classappend="${courseErrors != null and courseErrors['level'] != null ? ' is-invalid' : ''}">
                                             <option th:each="level : ${ {'N5','N4','N3','N2','N1'} }" th:value="${level}" th:text="${level}" th:selected="${courseForm['level'] == level}">N5</option>
                                         </select>
+                                        <input type="hidden" name="level" th:if="${courseForm['id'] != ''}" th:value="${courseForm['level']}">
+                                        <div class="form-text" th:if="${courseForm['id'] != ''}">Không thể đổi cấp độ sau khi tạo khóa học.</div>
                                         <div class="invalid-feedback" th:if="${courseErrors != null and courseErrors['level'] != null}" th:text="${courseErrors['level']}"></div>
                                     </div>
-                                    <div class="col-12 col-md-6">
-                                        <label class="form-label" for="courseCode">Mã khóa học <span class="text-danger">*</span></label>
-                                        <input class="form-control" id="courseCode" name="code" required maxlength="50" th:value="${courseForm['code']}"
-                                               th:classappend="${courseErrors != null and courseErrors['code'] != null ? ' is-invalid' : ''}">
-                                        <div class="invalid-feedback" th:if="${courseErrors != null and courseErrors['code'] != null}" th:text="${courseErrors['code']}"></div>
-                                    </div>
-                                    <div class="col-12 col-md-6">
+                                    <!-- Mã khóa học do hệ thống tự sinh khi lưu (JEPS-{cấp độ}-{course_id}) nên không hiển thị trên form. -->
+                                    <!-- Khi tạo mới chỉ có giá gốc; giá ưu đãi chỉ được đặt khi sửa khóa học. -->
+                                    <div class="col-12" th:classappend="${courseForm['id'] != ''} ? 'col-md-6' : ''">
                                         <label class="form-label" for="coursePrice">Giá khóa học (VND) <span class="text-danger">*</span></label>
                                         <input class="form-control" id="coursePrice" name="price" type="number" min="0" step="1000" required th:value="${courseForm['price']}"
                                                th:classappend="${courseErrors != null and courseErrors['price'] != null ? ' is-invalid' : ''}">
                                         <div class="invalid-feedback" th:if="${courseErrors != null and courseErrors['price'] != null}" th:text="${courseErrors['price']}"></div>
                                     </div>
-                                    <div class="col-12 col-md-6">
+                                    <div class="col-12 col-md-6" th:if="${courseForm['id'] != ''}">
                                         <label class="form-label" for="courseDiscountPrice">Giá ưu đãi (VND)</label>
                                         <input class="form-control" id="courseDiscountPrice" name="discountPrice" type="number" min="0" step="1000" th:value="${courseForm['discountPrice']}"
                                                th:classappend="${courseErrors != null and courseErrors['discountPrice'] != null ? ' is-invalid' : ''}">
@@ -323,28 +323,34 @@
         <div th:each="course : ${courses}" class="col-12 col-md-6 col-xl-4 course-data-card"
              th:attr="data-id=${course['id']},data-name=${course['name']},data-level=${course['level']},data-status=${course['statusFilterValue']}">
             <article class="card h-100 kotoba-card overflow-hidden d-flex flex-column">
-                <div class="position-relative course-manager-cover">
-                    <img th:if="${course['thumbnailUrl'] != null and !#strings.isEmpty(course['thumbnailUrl'])}"
-                         th:src="${course['thumbnailUrl']}" 
-                         onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=1000&auto=format&fit=crop';"
-                         class="w-100" th:alt="${course['name']}" loading="lazy">
-                    <img th:unless="${course['thumbnailUrl'] != null and !#strings.isEmpty(course['thumbnailUrl'])}"
-                         src="https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=1000&auto=format&fit=crop"
-                         class="w-100" th:alt="${course['name']}" loading="lazy">
-                    <span class="position-absolute top-0 start-0 m-3 badge rounded-pill px-3 py-2 course-manager-level" th:text="${course['level']}">N5</span>
-                    <span th:if="${course['featured'] == true}" class="position-absolute top-0 end-0 m-3 badge rounded-pill bg-danger">
-                        <i class="bi bi-fire me-1"></i>Nổi bật
+                <!-- Ảnh khóa học: cùng cách hiển thị với thẻ khóa học của learner (fragments/components/course-card.html) -->
+                <div class="position-relative overflow-hidden course-manager-cover">
+                    <img th:src="${course['thumbnailUrl'] != null and !#strings.isEmpty(course['thumbnailUrl']) ? course['thumbnailUrl'] : 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=800&auto=format&fit=crop'}"
+                         onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=800&auto=format&fit=crop';"
+                         class="w-100 h-100 object-fit-cover course-thumb-img" th:alt="${course['name']}" loading="lazy">
+                    <div class="position-absolute top-0 start-0 w-100 h-100 course-manager-vignette"></div>
+                    <span class="position-absolute top-0 start-0 m-3 badge px-3 py-1.5 rounded-pill shadow-sm course-manager-level"
+                          th:classappend="${course['level'] == 'N1' ? 'badge-jlpt-n1' : (course['level'] == 'N2' ? 'badge-jlpt-n2' : (course['level'] == 'N3' ? 'badge-jlpt-n3' : (course['level'] == 'N4' ? 'badge-jlpt-n4' : 'badge-jlpt-n5')))}">
+                        <i class="bi bi-award-fill me-1 text-warning"></i><span th:text="${course['level'] != null ? course['level'] : 'N5'}">N5</span>
                     </span>
-                    <span class="position-absolute top-0 end-0 m-3 badge rounded-pill"
-                          th:style="${course['featured'] == true ? 'top: 2rem' : ''}"
-                          th:classappend="${course['statusFilterValue'] == 'PUBLISHED' or course['statusFilterValue'] == 'published' ? ' bg-success' : (course['statusFilterValue'] == 'ARCHIVED' ? ' bg-secondary' : ' bg-warning text-dark')}"
-                          th:text="${course['statusLabel']}">Trạng thái</span>
+                    <div class="position-absolute top-0 end-0 m-3 d-flex flex-column align-items-end gap-1">
+                        <span th:if="${course['featured'] == true}" class="badge px-3 py-1.5 rounded-pill shadow-sm text-white badge-featured-glow course-manager-badge">
+                            <i class="bi bi-fire me-1 text-warning"></i>Nổi bật
+                        </span>
+                        <span class="badge px-3 py-1.5 rounded-pill shadow-sm course-manager-badge"
+                              th:classappend="${course['statusFilterValue'] == 'PUBLISHED' or course['statusFilterValue'] == 'published' ? ' bg-success' : (course['statusFilterValue'] == 'ARCHIVED' ? ' bg-secondary' : ' bg-warning text-dark')}"
+                              th:text="${course['statusLabel']}">Trạng thái</span>
+                    </div>
+                    <div class="position-absolute bottom-0 start-0 end-0 px-3 py-2 d-flex justify-content-between align-items-center" style="pointer-events: none;">
+                        <span class="badge bg-dark bg-opacity-75 text-white rounded-pill px-2 py-1 small fw-normal">
+                            <i class="bi bi-journal-text me-1 text-info"></i><span th:text="|${course['lessonCount']} bài học|">0 bài học</span>
+                        </span>
+                        <span class="badge bg-dark bg-opacity-75 text-white rounded-pill px-2 py-1 small fw-normal">
+                            <i class="bi bi-clock me-1 text-warning"></i><span th:text="${course['durationLabel']}">0 phút</span>
+                        </span>
+                    </div>
                 </div>
                 <div class="card-body p-4 d-flex flex-column flex-grow-1">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <span class="small text-muted"><i class="bi bi-clock me-1 text-primary"></i><span th:text="${course['durationLabel']}">0 phút</span></span>
-                        <span class="small text-muted"><i class="bi bi-journal-bookmark me-1 text-primary"></i><span th:text="|${course['lessonCount']} bài học|">0 bài học</span></span>
-                    </div>
                     <h5 class="card-title fw-bold mb-2 course-manager-title" th:text="${course['name']}">Tên khóa học</h5>
                     <p class="text-muted small mb-3 course-manager-description"
                        th:text="${course['description'] != null and !#strings.isEmpty(course['description']) ? #strings.abbreviate(course['description'], 110) : 'Chương trình học tiếng Nhật cấp độ ' + course['level'] + ', được thiết kế theo lộ trình JLPT.'}">
@@ -386,14 +392,16 @@
     </div>
     <style>
         .course-view-panel[hidden] { display: none !important; }
-        .course-manager-cover { height: 190px; overflow: hidden; background: linear-gradient(135deg, #173d5b, #cf7850); }
-        .course-manager-cover img { height: 100%; object-fit: cover; }
-        .course-manager-level { background: var(--navy-dark); color: #fff; }
+        .course-manager-cover { height: 205px; background-color: #E2E8F0; }
+        .course-manager-cover .course-thumb-img { transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
+        .course-data-card article:hover .course-thumb-img { transform: scale(1.06); }
+        .course-manager-vignette { background: linear-gradient(180deg, rgba(23, 59, 87, 0.45) 0%, rgba(23, 59, 87, 0.05) 45%, rgba(23, 59, 87, 0.65) 100%); pointer-events: none; }
+        .course-manager-level { font-weight: 700; font-size: 0.8rem; letter-spacing: 0.5px; }
+        .course-manager-badge { font-weight: 600; font-size: 0.76rem; }
         .course-manager-title { color: var(--navy-dark); line-height: 1.4; }
         .course-manager-compose { background: #111827; border-color: #111827; border-radius: 0.75rem; min-height: 42px; font-weight: 600; }
         .course-manager-compose:hover { background: #202b40; border-color: #202b40; }
         .course-manager-icon-btn { width: 42px; height: 42px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 42px; }
-        @media (max-width: 767.98px) { .course-manager-cover { height: 170px; } }
     </style>
     <script>
         (function () {

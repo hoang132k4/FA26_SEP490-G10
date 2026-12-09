@@ -152,34 +152,35 @@ public class ManagerCourseController {
      * Tạo khóa học mới: kiểm tra dữ liệu form, lưu ảnh (tải lên hoặc URL) rồi tạo khóa học ở trạng thái DRAFT.
      */
     @PostMapping
-    public String createCourse(@RequestParam(required = false) String name, @RequestParam(required = false) String code,
+    public String createCourse(@RequestParam(required = false) String name,
                                @RequestParam(required = false) String level, @RequestParam(required = false) String price,
-                               @RequestParam(required = false) String discountPrice,
                                @RequestParam(required = false) String shortDescription, @RequestParam(required = false) String description,
                                @RequestParam(required = false) String objectives,
                                @RequestParam(required = false) String prerequisites, @RequestParam(required = false) String targetAudience,
                                @RequestParam(required = false) String thumbnailUrl, @RequestParam(required = false) String imageMode,
                                @RequestParam(required = false) MultipartFile imageFile, Model model,
                                RedirectAttributes redirectAttributes) {
-        Map<String, String> errors = validateCourseForm(name, code, level, price, discountPrice, shortDescription,
+        // Mã khóa học do hệ thống tự sinh khi lưu (CourseService.buildCourseCode), không nhận từ form.
+        // Giá ưu đãi chỉ đặt khi sửa khóa học: tạo mới luôn không có ưu đãi, bỏ qua discountPrice nếu client gửi lên.
+        Map<String, String> errors = validateCourseForm(name, level, price, null, shortDescription,
                 description, objectives, prerequisites, targetAudience, thumbnailUrl, imageMode, imageFile, null);
         if (!errors.isEmpty()) return showInvalidCourseForm(model, errors,
-                courseFormValues("", name, code, level, price, discountPrice, shortDescription, description,
+                courseFormValues("", name, "", level, price, null, shortDescription, description,
                         objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
         try {
             String savedThumbnail = resolveThumbnailUrl(thumbnailUrl, imageFile);
-            courseService.createCourse(clean(name), cleanCourseCode(code), validLevel(level), validPrice(price), parseOptionalPrice(discountPrice),
+            courseService.createCourse(clean(name), validLevel(level), validPrice(price), null,
                     cleanOptional(shortDescription), cleanOptional(description), savedThumbnail, cleanOptional(objectives),
                     cleanOptional(prerequisites), cleanOptional(targetAudience));
             redirectAttributes.addFlashAttribute("courseSuccess", "Đã thêm khóa học.");
         } catch (IllegalArgumentException exception) {
             errors.put("imageFile", exception.getMessage());
-            return showInvalidCourseForm(model, errors, courseFormValues("", name, code, level, price, discountPrice,
+            return showInvalidCourseForm(model, errors, courseFormValues("", name, "", level, price, null,
                     shortDescription, description, objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
         } catch (java.io.IOException exception) {
             log.error("Could not store course image", exception);
             errors.put("imageFile", "Không thể lưu ảnh khóa học. Vui lòng thử lại.");
-            return showInvalidCourseForm(model, errors, courseFormValues("", name, code, level, price, discountPrice,
+            return showInvalidCourseForm(model, errors, courseFormValues("", name, "", level, price, null,
                     shortDescription, description, objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
         } catch (DataAccessException exception) {
             log.error("Could not create course", exception);
@@ -193,33 +194,38 @@ public class ManagerCourseController {
      */
     @PostMapping("/{courseId}")
     public String updateCourse(@PathVariable long courseId, @RequestParam(required = false) String name,
-                               @RequestParam(required = false) String code, @RequestParam(required = false) String level,
+                               @RequestParam(required = false) String level,
                                @RequestParam(required = false) String price, @RequestParam(required = false) String discountPrice,
                                @RequestParam(required = false) String shortDescription, @RequestParam(required = false) String description,
                                @RequestParam(required = false) String objectives, @RequestParam(required = false) String prerequisites,
                                @RequestParam(required = false) String targetAudience, @RequestParam(required = false) String thumbnailUrl,
                                @RequestParam(required = false) String imageMode, @RequestParam(required = false) MultipartFile imageFile,
                                Model model, RedirectAttributes redirectAttributes) {
-        Map<String, String> errors = validateCourseForm(name, code, level, price, discountPrice, shortDescription,
+        // Mã khóa học và cấp độ JLPT không sửa được: bỏ qua cấp độ gửi lên, luôn dùng cấp độ hiện có của khóa học.
+        String currentLevel = existingCourseLevel(courseId);
+        if (!currentLevel.isBlank()) level = currentLevel;
+        Map<String, String> errors = validateCourseForm(name, level, price, discountPrice, shortDescription,
                 description, objectives, prerequisites, targetAudience, thumbnailUrl, imageMode, imageFile, courseId);
         if (!errors.isEmpty()) return showInvalidCourseForm(model, errors,
-                courseFormValues(String.valueOf(courseId), name, code, level, price, discountPrice, shortDescription,
-                        description, objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
+                courseFormValues(String.valueOf(courseId), name, existingCourseCode(courseId), level, price, discountPrice,
+                        shortDescription, description, objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
         try {
             String savedThumbnail = resolveThumbnailUrl(thumbnailUrl, imageFile);
-            courseService.updateCourse(courseId, clean(name), cleanCourseCode(code), validLevel(level), validPrice(price), parseOptionalPrice(discountPrice),
+            courseService.updateCourse(courseId, clean(name), validLevel(level), validPrice(price), parseOptionalPrice(discountPrice),
                     cleanOptional(shortDescription), cleanOptional(description), savedThumbnail, cleanOptional(objectives),
                     cleanOptional(prerequisites), cleanOptional(targetAudience));
             redirectAttributes.addFlashAttribute("courseSuccess", "Đã cập nhật khóa học.");
         } catch (IllegalArgumentException exception) {
             errors.put("imageFile", exception.getMessage());
-            return showInvalidCourseForm(model, errors, courseFormValues(String.valueOf(courseId), name, code, level, price,
-                    discountPrice, shortDescription, description, objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
+            return showInvalidCourseForm(model, errors, courseFormValues(String.valueOf(courseId), name,
+                    existingCourseCode(courseId), level, price, discountPrice, shortDescription, description,
+                    objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
         } catch (java.io.IOException exception) {
             log.error("Could not store image for course {}", courseId, exception);
             errors.put("imageFile", "Không thể lưu ảnh khóa học. Vui lòng thử lại.");
-            return showInvalidCourseForm(model, errors, courseFormValues(String.valueOf(courseId), name, code, level, price,
-                    discountPrice, shortDescription, description, objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
+            return showInvalidCourseForm(model, errors, courseFormValues(String.valueOf(courseId), name,
+                    existingCourseCode(courseId), level, price, discountPrice, shortDescription, description,
+                    objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
         } catch (DataAccessException exception) {
             log.error("Could not update course {}", courseId, exception);
             redirectAttributes.addFlashAttribute("courseError", "Không thể hoàn tất thao tác cập nhật khóa học. Kiểm tra log ứng dụng để biết chi tiết.");
@@ -293,21 +299,16 @@ public class ManagerCourseController {
     /**
      * Kiểm tra dữ liệu form khóa học (tên, mã, cấp độ, giá, mô tả, ảnh...) và trả về map lỗi theo từng trường.
      */
-    private Map<String, String> validateCourseForm(String name, String code, String level, String price,
+    private Map<String, String> validateCourseForm(String name, String level, String price,
             String discountPrice, String shortDescription, String description, String objectives,
             String prerequisites, String targetAudience, String thumbnailUrl, String imageMode,
             MultipartFile imageFile, Long courseId) {
         Map<String, String> errors = new LinkedHashMap<>();
         String cleanName = name == null ? "" : name.trim();
-        String cleanCode = code == null ? "" : code.trim();
 
         if (cleanName.isEmpty()) errors.put("name", "Vui lòng nhập tên khóa học.");
         else if (cleanName.length() > 255) errors.put("name", "Tên khóa học tối đa 255 ký tự.");
         else if (courseService.isTitleInUse(cleanName, courseId)) errors.put("name", "Tên khóa học này đã được sử dụng.");
-
-        if (cleanCode.isEmpty()) errors.put("code", "Vui lòng nhập mã khóa học.");
-        else if (cleanCode.length() > 50) errors.put("code", "Mã khóa học tối đa 50 ký tự.");
-        else if (courseService.isCodeInUse(cleanCode, courseId)) errors.put("code", "Mã khóa học này đã được sử dụng.");
 
         try { validLevel(level); }
         catch (IllegalArgumentException exception) { errors.put("level", exception.getMessage()); }
@@ -449,12 +450,33 @@ public class ManagerCourseController {
      */
     private String cleanOptional(String value) { if (value == null) return null; String cleaned = value.trim(); return cleaned.isEmpty() ? null : cleaned; }
     /**
-     * Kiểm tra mã khóa học không trống và tối đa 50 ký tự.
+     * Cấp độ JLPT hiện có của khóa học; cấp độ cố định từ lúc tạo vì đề giữa kỳ/cuối kỳ được dựng theo cấp độ này.
+     * Không đọc được thì trả về chuỗi rỗng.
      */
-    private String cleanCourseCode(String code) {
-        String value = code == null ? "" : code.trim();
-        if (value.isBlank() || value.length() > 50) throw new IllegalArgumentException("Mã khóa học không được để trống và tối đa 50 ký tự.");
-        return value;
+    private String existingCourseLevel(long courseId) {
+        try {
+            return courseService.findCourseDetails(courseId)
+                    .map(course -> getCourseValue(course, "jlpt_level", "level"))
+                    .map(String::valueOf)
+                    .orElse("");
+        } catch (DataAccessException exception) {
+            log.warn("Could not read level of course {}", courseId, exception);
+            return "";
+        }
+    }
+    /**
+     * Mã hiện có của khóa học (để hiển thị lại trên form sửa khi có lỗi); không đọc được thì trả về chuỗi rỗng.
+     */
+    private String existingCourseCode(long courseId) {
+        try {
+            return courseService.findCourseDetails(courseId)
+                    .map(course -> getCourseValue(course, "code", "course_code"))
+                    .map(String::valueOf)
+                    .orElse("");
+        } catch (DataAccessException exception) {
+            log.warn("Could not read code of course {}", courseId, exception);
+            return "";
+        }
     }
     /**
      * Đổi số phút sang dạng chữ (ví dụ "2 giờ 30 phút").

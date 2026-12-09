@@ -2,16 +2,21 @@ package com.jeps.modules.manager.lessons.service;
 
 import com.jeps.common.constants.LessonStatusEnum;
 import com.jeps.common.constants.SkillTypeEnum;
+import com.jeps.modules.manager.courses.dto.CourseOption;
+import com.jeps.modules.manager.courses.repository.CourseExamRepository;
 import com.jeps.modules.manager.courses.service.CourseService;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonInput;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonRow;
 import com.jeps.modules.manager.lessons.repository.LessonRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +38,11 @@ public class LessonService {
     private static final int MAX_CONTENT_LENGTH = 50000;
     private static final int MAX_DURATION_MINUTES = 360;
 
+    private static final String UNASSIGNED_CHAPTER = "Chưa phân chương";
+
     private final LessonRepository lessonRepository;
     private final CourseService courseService;
+    private CourseExamRepository courseExamRepository;
 
     /**
      * Khởi tạo service với repository bài học và service khóa học.
@@ -42,6 +50,14 @@ public class LessonService {
     public LessonService(LessonRepository lessonRepository, CourseService courseService) {
         this.lessonRepository = lessonRepository;
         this.courseService = courseService;
+    }
+
+    /**
+     * Gắn repository đề thi của khóa học (nếu có) để tạo bài thi giữa kỳ.
+     */
+    @Autowired(required = false)
+    public void setCourseExamRepository(CourseExamRepository courseExamRepository) {
+        this.courseExamRepository = courseExamRepository;
     }
 
     /**
@@ -129,6 +145,7 @@ public class LessonService {
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public long create(long courseId, LessonInput rawInput) {
         LessonInput input = validate(rawInput, false);
+        ensureNotExamChapter(courseId, input.sectionName());
         courseService.findCourse(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
 
@@ -164,6 +181,7 @@ public class LessonService {
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public long createOther(long courseId, LessonInput rawInput) {
         LessonInput input = validate(rawInput, true);
+        ensureNotExamChapter(courseId, input.sectionName());
         courseService.findCourse(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
 
@@ -198,6 +216,7 @@ public class LessonService {
     public void update(long lessonId, LessonInput rawInput) {
         LessonRow existing = requireLesson(lessonId);
         LessonInput input = validate(rawInput, false);
+        ensureNotExamChapter(existing.courseId(), input.sectionName());
 
         boolean duplicate = lessonRepository.findByCourse(existing.courseId()).stream()
                 .anyMatch(r -> r.id() != lessonId && Objects.equals(r.sectionName(), input.sectionName()) && r.title().equalsIgnoreCase(input.title()));
@@ -210,8 +229,9 @@ public class LessonService {
                 : input.orderIndex();
         lessonRepository.update(lessonId, input, orderIndex);
 
+        // Đổi vị trí hoặc đổi chương đều có thể làm các bài cùng chương không còn liền nhau.
         boolean orderChanged = orderIndex != existing.order();
-        if (orderChanged) {
+        if (orderChanged || !Objects.equals(chapterOf(input.sectionName()), getChapterName(existing))) {
             normalizeOrders(existing.courseId());
         }
     }
@@ -226,7 +246,17 @@ public class LessonService {
         if (SkillTypeEnum.fromParam(existing.skillValue()) != null) {
             throw new IllegalArgumentException("Bài học này không thuộc cột Khác.");
         }
-        LessonInput validated = validate(rawInput, true);
+        LessonInput formInput = validate(rawInput, true);
+        boolean examLesson = examLessonIds(existing.courseId()).contains(lessonId);
+        // Bài thi luôn nằm trong chương thi riêng của nó: không cho chuyển bài thi sang chương khác.
+        LessonInput validated = examLesson
+                ? new LessonInput(formInput.title(), existing.sectionName(), formInput.description(), formInput.content(),
+                        formInput.skill(), formInput.status(), formInput.orderIndex(), formInput.durationMinutes(),
+                        formInput.freePreview())
+                : formInput;
+        if (!examLesson) {
+            ensureNotExamChapter(existing.courseId(), validated.sectionName());
+        }
 
         boolean duplicate = lessonRepository.findByCourse(existing.courseId()).stream()
                 .anyMatch(r -> r.id() != lessonId && Objects.equals(r.sectionName(), validated.sectionName()) && r.title().equalsIgnoreCase(validated.title()));
@@ -244,6 +274,9 @@ public class LessonService {
                 : validated;
 
         lessonRepository.update(lessonId, input, existing.order());
+        if (!Objects.equals(chapterOf(validated.sectionName()), getChapterName(existing))) {
+            normalizeOrders(existing.courseId());
+        }
     }
 
     /**
@@ -261,6 +294,14 @@ public class LessonService {
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void delete(long lessonId) {
         LessonRow existing = requireLesson(lessonId);
+        Optional<LessonRepository.ExamLessonLink> examLink = examLessons(existing.courseId()).stream()
+                .filter(link -> link.lessonId() == lessonId).findFirst();
+        if (examLink.filter(LessonRepository.ExamLessonLink::isFinal).isPresent()) {
+            throw new IllegalArgumentException("Không thể xóa bài thi cuối kỳ: mỗi khóa học luôn có một bài thi cuối kỳ.");
+        }
+        if (examLink.map(LessonRepository.ExamLessonLink::examId).filter(this::examHasResults).isPresent()) {
+            throw new IllegalArgumentException("Bài thi này đã có học viên làm bài, không thể xóa!");
+        }
         if (hasLearnersStudied(lessonId)) {
             throw new IllegalArgumentException("Bài học này đã có học viên học, không thể xóa!");
         }
@@ -269,25 +310,299 @@ public class LessonService {
     }
 
     /**
-     * Đổi tên một chương trong khóa học.
+     * Đổi tên một chương trong khóa học; không đổi được tên chương bài thi và không dùng tên dành riêng cho chương thi.
      */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void renameSection(long courseId, String oldName, String newName) {
         courseService.findCourse(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
+        if (examChapterNames(courseId).contains(chapterOf(oldName))) {
+            throw new IllegalArgumentException("Không thể đổi tên chương bài thi.");
+        }
+        ensureNotExamChapter(courseId, newName);
         lessonRepository.renameSection(courseId, oldName, newName);
+        // Đổi sang tên một chương đã có thì hai chương gộp lại: xếp các bài của chúng liền nhau.
+        normalizeOrders(courseId);
     }
 
     /**
-     * Xóa một chương: các bài học thuộc chương đó chuyển về "Chưa phân chương".
+     * Xóa một chương: các bài học thuộc chương đó chuyển về "Chưa phân chương". Không xóa được chương bài thi.
      */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void deleteSection(long courseId, String sectionName) {
         courseService.findCourse(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
+        if (examChapterNames(courseId).contains(chapterOf(sectionName))) {
+            throw new IllegalArgumentException(
+                    "Không thể xóa chương bài thi. Muốn bỏ bài thi giữa kỳ thì xóa bài thi trong chương.");
+        }
         lessonRepository.clearSection(courseId, sectionName);
+        normalizeOrders(courseId);
+    }
+
+    // ------------------------------------------------------------------ Bài thi giữa kỳ / cuối kỳ và thứ tự chương
+
+    /** Kết quả di chuyển chương: đã di chuyển chưa, và phạm vi đề giữa kỳ có thay đổi không. */
+    public record ChapterMoveResult(boolean moved, boolean midtermScopeChanged) { }
+
+    /** Thông tin một chương bài thi trên trang quản lý bài học. */
+    public record ExamChapterView(String chapterName, long lessonId, Long examId, boolean finalExam,
+                                  String examTitle, String examStatus, long questionCount, boolean published) {
+
+        /** Nhãn loại bài thi. */
+        public String label() {
+            return finalExam ? "Bài thi cuối kỳ" : "Bài thi giữa kỳ";
+        }
+    }
+
+    /**
+     * Các chương bài thi của khóa học theo tên chương, kèm thông tin đề thi được gắn.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, ExamChapterView> findExamChapters(long courseId) {
+        List<LessonRepository.ExamLessonLink> links = examLessons(courseId);
+        Map<String, ExamChapterView> views = new LinkedHashMap<>();
+        if (links.isEmpty()) return views;
+        Map<Long, CourseExamRepository.CourseExam> exams = courseExamRepository == null
+                ? Map.of() : courseExamRepository.findLinkedExams(courseId);
+        Map<Long, LessonRow> lessons = lessonRepository.findByCourse(courseId).stream()
+                .collect(Collectors.toMap(LessonRow::id, l -> l, (a, b) -> a));
+        for (LessonRepository.ExamLessonLink link : links) {
+            LessonRow lesson = lessons.get(link.lessonId());
+            if (lesson == null) continue;
+            CourseExamRepository.CourseExam exam = link.examId() == null ? null : exams.get(link.examId());
+            views.putIfAbsent(getChapterName(lesson), new ExamChapterView(getChapterName(lesson), lesson.id(),
+                    link.examId(), link.isFinal(),
+                    exam == null ? null : exam.title(), exam == null ? null : exam.status(),
+                    exam == null ? 0 : exam.questionCount(), exam != null && exam.isPublished()));
+        }
+        return views;
+    }
+
+    /**
+     * Thêm bài thi giữa kỳ vào chương thi riêng, đặt ngay sau chương afterChapter (bỏ trống thì dùng chương gợi ý).
+     * Cần ít nhất 2 chương bài học và chương được chọn không phải chương bài học cuối cùng. Dùng lại đề giữa kỳ
+     * của khóa học nếu đã có (chưa gắn bài nào), nếu chưa có thì tạo đề nháp mới. Trả về ID bài thi.
+     */
+    @Transactional
+    @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
+    public long addMidtermExam(long courseId, String afterChapter) {
+        CourseOption course = courseService.findCourse(courseId)
+                .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
+        if (courseExamRepository == null) {
+            throw new IllegalStateException("Chưa cấu hình kho đề thi của khóa học.");
+        }
+        if (examLessons(courseId).stream().anyMatch(LessonRepository.ExamLessonLink::isMidterm)) {
+            throw new IllegalArgumentException("Khóa học đã có bài thi giữa kỳ.");
+        }
+        List<LessonRow> lessons = lessonRepository.findByCourse(courseId);
+        List<String> contentChapters = new ArrayList<>(chaptersInOrder(lessons, examLessonIds(courseId)).keySet());
+        if (contentChapters.size() < 2) {
+            throw new IllegalArgumentException("Cần có ít nhất 2 chương bài học trước khi thêm bài thi giữa kỳ.");
+        }
+        String anchor = afterChapter == null || afterChapter.isBlank()
+                ? suggestMidtermChapter(courseId).orElse(contentChapters.get(0))
+                : afterChapter.trim();
+        int anchorIndex = contentChapters.indexOf(anchor);
+        if (anchorIndex < 0) {
+            throw new IllegalArgumentException("Chương “" + anchor + "” không còn trong khóa học.");
+        }
+        if (anchorIndex == contentChapters.size() - 1) {
+            throw new IllegalArgumentException("Bài thi giữa kỳ phải nằm trước ít nhất 1 chương bài học: hãy chọn chương khác.");
+        }
+
+        long examId = courseExamRepository.findExamId(courseId, CourseExamRepository.MIDTERM)
+                .orElseGet(() -> courseExamRepository.insertDraftExam(courseId, CourseExamRepository.MIDTERM,
+                        "Bài thi giữa kỳ - " + course.title(), course.level(),
+                        "Đề thi giữa kỳ của khóa học, kiểm tra kiến thức các chương phía trước."));
+        long lessonId = lessonRepository.insertExamLesson(courseId,
+                CourseService.examLessonInput(CourseExamRepository.MIDTERM, course.level()),
+                lessonRepository.nextOrderIndex(courseId), examId);
+
+        // Bài thi vừa thêm nằm cuối danh sách: chuyển chương thi tới ngay sau chương được chọn.
+        List<LessonRow> current = lessonRepository.findByCourse(courseId);
+        String midtermChapter = getChapterName(current.stream().filter(l -> l.id() == lessonId).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Không đọc lại được bài thi giữa kỳ vừa tạo.")));
+        Set<Long> finals = finalLessonIds(courseId);
+        LinkedHashMap<String, List<LessonRow>> chapters = chaptersInOrder(current, finals);
+        List<String> names = new ArrayList<>(chapters.keySet());
+        names.remove(midtermChapter);
+        names.add(names.indexOf(anchor) + 1, midtermChapter);
+        applyOrder(flatten(chapters, names, current, finals));
+        return lessonId;
+    }
+
+    /**
+     * Chương gợi ý để đặt bài thi giữa kỳ phía sau: chương mà tổng thời lượng tính đến hết chương đó đạt
+     * khoảng một nửa thời lượng khóa học (không tính bài thi), không phải chương bài học cuối cùng.
+     * Khóa học chưa có thời lượng thì tính theo số bài học.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> suggestMidtermChapter(long courseId) {
+        LinkedHashMap<String, List<LessonRow>> chapters =
+                chaptersInOrder(lessonRepository.findByCourse(courseId), examLessonIds(courseId));
+        if (chapters.size() < 2) return Optional.empty();
+        boolean useMinutes = chapters.values().stream().flatMap(List::stream).anyMatch(l -> minutes(l) > 0);
+        List<String> names = new ArrayList<>(chapters.keySet());
+        List<Integer> weights = names.stream()
+                .map(name -> chapters.get(name).stream().mapToInt(l -> useMinutes ? minutes(l) : 1).sum())
+                .toList();
+        int total = weights.stream().mapToInt(Integer::intValue).sum();
+        int cumulative = 0;
+        for (int i = 0; i < names.size() - 1; i++) {
+            cumulative += weights.get(i);
+            if (cumulative * 2 >= total) return Optional.of(names.get(i));
+        }
+        return Optional.of(names.get(names.size() - 2));
+    }
+
+    /**
+     * Cảnh báo (không chặn xuất bản) khi phần bài học trước bài thi giữa kỳ chiếm ngoài khoảng 30–70% thời lượng khóa học.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> midtermBalanceWarning(long courseId) {
+        List<LessonRepository.ExamLessonLink> links = examLessons(courseId);
+        Optional<LessonRepository.ExamLessonLink> midterm = links.stream()
+                .filter(LessonRepository.ExamLessonLink::isMidterm).findFirst();
+        if (midterm.isEmpty()) return Optional.empty();
+        Set<Long> examIds = new HashSet<>();
+        links.forEach(link -> examIds.add(link.lessonId()));
+        List<LessonRow> lessons = lessonRepository.findByCourse(courseId);
+        List<LessonRow> content = lessons.stream().filter(l -> !examIds.contains(l.id())).toList();
+        boolean useMinutes = content.stream().anyMatch(l -> minutes(l) > 0);
+        int total = content.stream().mapToInt(l -> useMinutes ? minutes(l) : 1).sum();
+        if (total == 0) return Optional.empty();
+        int before = 0;
+        for (LessonRow lesson : lessons) {
+            if (lesson.id() == midterm.get().lessonId()) break;
+            if (!examIds.contains(lesson.id())) before += useMinutes ? minutes(lesson) : 1;
+        }
+        int percent = Math.round(before * 100f / total);
+        if (percent >= 30 && percent <= 70) return Optional.empty();
+        return Optional.of("Phần bài học trước bài thi giữa kỳ chiếm " + percent + "% "
+                + (useMinutes ? "thời lượng" : "số bài học") + " của khóa (khuyến nghị 30–70%).");
+    }
+
+    /**
+     * Di chuyển cả một chương lên (direction < 0) hoặc xuống (direction > 0) một vị trí. Chương bài thi cuối kỳ
+     * luôn đứng cuối nên không di chuyển được và không chương nào xuống dưới nó được.
+     */
+    @Transactional
+    @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
+    public ChapterMoveResult moveSection(long courseId, String sectionName, int direction) {
+        courseService.findCourse(courseId)
+                .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
+        List<LessonRow> lessons = lessonRepository.findByCourse(courseId);
+        List<LessonRepository.ExamLessonLink> links = examLessons(courseId);
+        Set<Long> finals = new HashSet<>();
+        links.stream().filter(LessonRepository.ExamLessonLink::isFinal).forEach(link -> finals.add(link.lessonId()));
+        String chapter = chapterOf(sectionName);
+        if (lessons.stream().anyMatch(l -> finals.contains(l.id()) && getChapterName(l).equals(chapter))) {
+            throw new IllegalArgumentException("Chương bài thi cuối kỳ luôn nằm cuối khóa học, không thể di chuyển.");
+        }
+
+        LinkedHashMap<String, List<LessonRow>> chapters = chaptersInOrder(lessons, finals);
+        List<String> names = new ArrayList<>(chapters.keySet());
+        int index = names.indexOf(chapter);
+        int target = index + Integer.signum(direction);
+        if (index < 0 || direction == 0 || target < 0 || target >= names.size()) {
+            return new ChapterMoveResult(false, false);
+        }
+        String neighbour = names.get(target);
+        Collections.swap(names, index, target);
+        applyOrder(flatten(chapters, names, lessons, finals));
+
+        Set<String> midtermChapters = new HashSet<>();
+        Set<Long> midtermIds = new HashSet<>();
+        links.stream().filter(LessonRepository.ExamLessonLink::isMidterm).forEach(link -> midtermIds.add(link.lessonId()));
+        lessons.stream().filter(l -> midtermIds.contains(l.id())).forEach(l -> midtermChapters.add(getChapterName(l)));
+        return new ChapterMoveResult(true, midtermChapters.contains(chapter) || midtermChapters.contains(neighbour));
+    }
+
+    /** Các bài thi của khóa học (an toàn khi repository trả về null). */
+    private List<LessonRepository.ExamLessonLink> examLessons(long courseId) {
+        List<LessonRepository.ExamLessonLink> links = lessonRepository.findExamLessons(courseId);
+        return links == null ? List.of() : links;
+    }
+
+    /** ID mọi bài thi của khóa học. */
+    private Set<Long> examLessonIds(long courseId) {
+        Set<Long> ids = new HashSet<>();
+        examLessons(courseId).forEach(link -> ids.add(link.lessonId()));
+        return ids;
+    }
+
+    /** ID bài thi cuối kỳ của khóa học. */
+    private Set<Long> finalLessonIds(long courseId) {
+        Set<Long> ids = new HashSet<>();
+        examLessons(courseId).stream().filter(LessonRepository.ExamLessonLink::isFinal)
+                .forEach(link -> ids.add(link.lessonId()));
+        return ids;
+    }
+
+    /** Tên các chương đang chứa bài thi. */
+    private Set<String> examChapterNames(long courseId) {
+        Set<Long> ids = examLessonIds(courseId);
+        if (ids.isEmpty()) return Set.of();
+        Set<String> names = new HashSet<>();
+        lessonRepository.findByCourse(courseId).stream().filter(l -> ids.contains(l.id()))
+                .forEach(l -> names.add(getChapterName(l)));
+        return names;
+    }
+
+    /**
+     * Không cho bài học thường nằm trong chương bài thi, cũng không cho dùng tên dành riêng cho chương thi.
+     */
+    private void ensureNotExamChapter(long courseId, String sectionName) {
+        String chapter = chapterOf(sectionName);
+        if (chapter.equalsIgnoreCase(CourseService.MIDTERM_CHAPTER) || chapter.equalsIgnoreCase(CourseService.FINAL_CHAPTER)
+                || examChapterNames(courseId).contains(chapter)) {
+            throw new IllegalArgumentException("Chương “" + chapter + "” dành cho bài thi, hãy chọn chương khác.");
+        }
+    }
+
+    /** Bài thi đã có học viên làm (có kết quả) chưa; lỗi truy vấn thì coi như đã có để không xóa nhầm. */
+    private boolean examHasResults(Long examId) {
+        if (examId == null || courseExamRepository == null) return false;
+        try {
+            return courseExamRepository.hasResults(examId);
+        } catch (Exception exception) {
+            return true;
+        }
+    }
+
+    /** Tên chương của một giá trị section_name ("Chưa phân chương" nếu trống). */
+    private static String chapterOf(String sectionName) {
+        return sectionName == null || sectionName.isBlank() ? UNASSIGNED_CHAPTER : sectionName.trim();
+    }
+
+    private static int minutes(LessonRow lesson) {
+        return lesson.durationMinutes() == null ? 0 : Math.max(lesson.durationMinutes(), 0);
+    }
+
+    /**
+     * Nhóm bài học theo chương, chương xếp theo lần xuất hiện đầu tiên trong thứ tự hiện tại; bỏ qua các bài excludedIds.
+     */
+    private LinkedHashMap<String, List<LessonRow>> chaptersInOrder(List<LessonRow> lessons, Set<Long> excludedIds) {
+        LinkedHashMap<String, List<LessonRow>> chapters = new LinkedHashMap<>();
+        for (LessonRow lesson : lessons) {
+            if (excludedIds.contains(lesson.id())) continue;
+            chapters.computeIfAbsent(getChapterName(lesson), key -> new ArrayList<>()).add(lesson);
+        }
+        return chapters;
+    }
+
+    /**
+     * Thứ tự toàn khóa: lần lượt các bài của từng chương theo chapterNames, cuối cùng là bài thi cuối kỳ.
+     */
+    private static List<Long> flatten(Map<String, List<LessonRow>> chapters, List<String> chapterNames,
+                                      List<LessonRow> lessons, Set<Long> finalIds) {
+        List<Long> ids = new ArrayList<>();
+        chapterNames.forEach(name -> chapters.getOrDefault(name, List.of()).forEach(lesson -> ids.add(lesson.id())));
+        lessons.stream().filter(lesson -> finalIds.contains(lesson.id())).forEach(lesson -> ids.add(lesson.id()));
+        return ids;
     }
 
     /**
@@ -456,6 +771,8 @@ public class LessonService {
         }
         // Chỉ hoán đổi vị trí các bài của kỹ năng này, giữ nguyên chỗ của các bài khác trong khóa học.
         applyColumnOrder(new ArrayList<>(lessonRepository.findByCourse(courseId)), uniqueIds);
+        // Bài của kỹ năng có thể đổi chỗ sang vùng của chương khác: xếp lại để mỗi chương vẫn liền nhau.
+        normalizeOrders(courseId);
     }
 
     /**
@@ -469,9 +786,22 @@ public class LessonService {
     /**
      * Đánh lại order_index liên tục 1..N trên toàn khóa học (không theo từng kỹ năng),
      * vì cả màn hình quản lý lẫn lịch trình học của học viên đều sắp xếp bài theo thứ tự toàn khóa.
+     * Các bài cùng chương luôn liền nhau (chương giữ thứ tự xuất hiện đầu tiên) và bài thi cuối kỳ luôn ở cuối,
+     * nhờ vậy bài thi giữa kỳ (một chương riêng) luôn nằm giữa hai chương. Thứ tự không đổi thì không ghi lại.
      */
     private void normalizeOrders(long courseId) {
-        applyOrder(lessonRepository.findByCourse(courseId).stream().map(LessonRow::id).toList());
+        List<LessonRow> lessons = lessonRepository.findByCourse(courseId);
+        if (lessons == null || lessons.isEmpty()) return;
+        Set<Long> finals = finalLessonIds(courseId);
+        LinkedHashMap<String, List<LessonRow>> chapters = chaptersInOrder(lessons, finals);
+        List<Long> ordered = flatten(chapters, new ArrayList<>(chapters.keySet()), lessons, finals);
+        boolean alreadyNormalized = ordered.equals(lessons.stream().map(LessonRow::id).toList());
+        for (int i = 0; alreadyNormalized && i < lessons.size(); i++) {
+            alreadyNormalized = lessons.get(i).order() == i + 1;
+        }
+        if (!alreadyNormalized) {
+            applyOrder(ordered);
+        }
     }
 
     /**
