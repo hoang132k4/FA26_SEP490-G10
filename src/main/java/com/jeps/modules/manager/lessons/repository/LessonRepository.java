@@ -158,6 +158,50 @@ public class LessonRepository {
     }
 
     /**
+     * Thêm bài thi của khóa học (giữa kỳ/cuối kỳ) trỏ tới đề thi examId qua lessons.exam_id; trả về ID bài học.
+     */
+    public long insertExamLesson(long courseId, LessonInput input, int orderIndex, long examId) {
+        long lessonId = insert(courseId, input, orderIndex);
+        jdbcTemplate.update("UPDATE lessons SET exam_id = ? WHERE lesson_id = ?", examId, lessonId);
+        return lessonId;
+    }
+
+    /**
+     * Một bài thi trong khóa học: bài trỏ tới đề thi (exam_id) hoặc bài có skill_type EXAM/MILESTONE (dữ liệu cũ).
+     * examType là loại đề (MIDTERM, FINAL, ...); null nếu bài chưa gắn đề.
+     */
+    public record ExamLessonLink(long lessonId, Long examId, String examType) {
+
+        /** Là bài thi cuối kỳ. */
+        public boolean isFinal() {
+            return "FINAL".equalsIgnoreCase(examType);
+        }
+
+        /** Là bài thi giữa kỳ (kể cả bài cột mốc cũ chưa gắn đề hoặc gắn đề MILESTONE). */
+        public boolean isMidterm() {
+            return !isFinal();
+        }
+    }
+
+    /**
+     * Các bài thi của khóa học theo thứ tự, kèm đề thi được gắn (nếu có).
+     */
+    public List<ExamLessonLink> findExamLessons(long courseId) {
+        return jdbcTemplate.query("""
+                        SELECT l.lesson_id, l.exam_id, e.exam_type
+                        FROM lessons l
+                        LEFT JOIN exams e ON e.exam_id = l.exam_id
+                        WHERE l.course_id = ?
+                          AND (l.exam_id IS NOT NULL
+                               OR UPPER(COALESCE(l.skill_type, l.lesson_type, '')) IN ('EXAM', 'MILESTONE'))
+                        ORDER BY l.order_index, l.lesson_id
+                        """,
+                (rs, row) -> new ExamLessonLink(rs.getLong("lesson_id"), rs.getObject("exam_id", Long.class),
+                        rs.getString("exam_type")),
+                courseId);
+    }
+
+    /**
      * Cập nhật thông tin bài học.
      */
     public void update(long lessonId, LessonInput input, int orderIndex) {

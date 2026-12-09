@@ -54,6 +54,29 @@
             border-color: #2563EB;
             box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.12);
         }
+        /* Thanh lọc: co giãn theo độ rộng thẻ, không cắt chữ trong ô chọn */
+        .lesson-filter-card { container-type: inline-size; }
+        .lesson-filter-form {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.5rem;
+            align-items: center;
+        }
+        .lesson-filter-search,
+        .lesson-filter-actions { grid-column: 1 / -1; }
+        .lesson-filter-actions { display: flex; gap: 0.5rem; }
+        .lesson-filter-actions .btn { min-width: 4.5rem; }
+        .lesson-filter-actions #lessonFilterSubmit { flex: 1 1 auto; }
+        @container (min-width: 36rem) {
+            .lesson-filter-form { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+            .lesson-filter-search { grid-column: 1 / 4; grid-row: 1; }
+            .lesson-filter-actions { grid-column: 4; grid-row: 1; }
+        }
+        @container (min-width: 70rem) {
+            .lesson-filter-form { grid-template-columns: minmax(14rem, 1.6fr) repeat(3, minmax(0, 1fr)) minmax(0, 1fr) auto; }
+            .lesson-filter-search,
+            .lesson-filter-actions { grid-column: auto; grid-row: auto; }
+        }
         .manager-skill-lessons.is-filtered .manager-lesson-drag-handle {
             opacity: 0.35;
             cursor: not-allowed;
@@ -344,11 +367,11 @@
 
     <!-- Bộ lọc & Tìm kiếm bài học -->
     <div class="kotoba-card p-3 mb-4 lesson-filter-card" th:if="${selectedCourse != null}">
-        <form id="lessonFilterForm" class="row g-2 align-items-center" method="get" th:action="@{/manager/lessons}">
+        <form id="lessonFilterForm" class="lesson-filter-form" method="get" th:action="@{/manager/lessons}">
             <input type="hidden" name="courseId" th:value="${selectedCourseId}">
 
             <!-- Ô tìm kiếm từ khóa -->
-            <div class="col-12 col-md-4 col-lg-3">
+            <div class="lesson-filter-search">
                 <label class="visually-hidden" for="lessonSearchInput">Tìm kiếm bài học</label>
                 <div class="input-group">
                     <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
@@ -359,7 +382,7 @@
             </div>
 
             <!-- Lọc theo Chương -->
-            <div class="col-6 col-md-3 col-lg-2">
+            <div class="lesson-filter-field">
                 <label class="visually-hidden" for="lessonChapterFilter">Lọc theo chương</label>
                 <select id="lessonChapterFilter" name="filterChapter" class="form-select">
                     <option value="">Tất cả chương</option>
@@ -369,7 +392,7 @@
             </div>
 
             <!-- Lọc theo Kỹ năng / Loại bài -->
-            <div class="col-6 col-md-3 col-lg-2">
+            <div class="lesson-filter-field">
                 <label class="visually-hidden" for="lessonSkillFilter">Lọc theo kỹ năng</label>
                 <select id="lessonSkillFilter" name="filterSkill" class="form-select">
                     <option value="">Tất cả kỹ năng</option>
@@ -385,7 +408,7 @@
             </div>
 
             <!-- Lọc theo Trạng thái -->
-            <div class="col-6 col-md-3 col-lg-2">
+            <div class="lesson-filter-field">
                 <label class="visually-hidden" for="lessonStatusFilter">Lọc theo trạng thái</label>
                 <select id="lessonStatusFilter" name="filterStatus" class="form-select">
                     <option value="">Tất cả trạng thái</option>
@@ -395,17 +418,17 @@
             </div>
 
             <!-- Lọc theo Học thử / Miễn phí -->
-            <div class="col-6 col-md-3 col-lg-1">
+            <div class="lesson-filter-field lesson-filter-free">
                 <label class="visually-hidden" for="lessonFreeFilter">Học thử</label>
                 <select id="lessonFreeFilter" name="filterFree" class="form-select" title="Lọc theo chế độ học thử">
-                    <option value="">Tất cả</option>
+                    <option value="">Miễn phí &amp; có phí</option>
                     <option value="FREE" th:selected="${filterFree == 'FREE'}">Miễn phí</option>
                     <option value="PAID" th:selected="${filterFree == 'PAID'}">Có phí</option>
                 </select>
             </div>
 
             <!-- Nút Lọc và Xoá như bên quiz management -->
-            <div class="col-12 col-md-6 col-lg-2 d-flex gap-2">
+            <div class="lesson-filter-actions">
                 <button id="lessonFilterSubmit" class="btn btn-outline-primary flex-grow-1" type="submit">Lọc</button>
                 <a id="lessonFilterReset" class="btn btn-outline-secondary" th:href="@{/manager/lessons(courseId=${selectedCourseId})}">Xoá</a>
             </div>
@@ -437,21 +460,62 @@
 
     <section class="manager-chapters" th:if="${selectedCourse != null}">
         <div class="manager-chapters-toolbar">
-            <div><h2>Chương và bài học</h2><p>Tạo chương trước; bài học sẽ lưu tên chương vào trường section_name.</p></div>
-            <form class="manager-add-chapter" method="post" th:action="@{/manager/lessons/sections}">
-                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                <input name="sectionName" maxlength="150" required placeholder="Tên chương mới *">
-                <button type="submit"><i class="bi bi-folder-plus"></i> Tạo chương</button>
-            </form>
+            <div><h2>Chương và bài học</h2><p>Tạo chương trước, rồi thêm bài học vào từng cột kỹ năng của chương.</p></div>
+            <div class="manager-chapters-actions">
+                <form th:if="${!hasMidterm and contentChapterCount >= 2}" class="manager-add-midterm"
+                      method="post" th:action="@{/manager/lessons/midterm}">
+                    <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                    <label class="visually-hidden" for="midtermAfterChapter">Đặt bài thi giữa kỳ sau chương</label>
+                    <select id="midtermAfterChapter" name="afterChapter" title="Đặt bài thi giữa kỳ sau chương">
+                        <option th:each="name : ${midtermChapterOptions}" th:value="${name}" th:text="|Sau ${name}|"
+                                th:selected="${name == suggestedMidtermChapter}">Sau Chương 1</option>
+                    </select>
+                    <button type="submit"><i class="bi bi-award" aria-hidden="true"></i> Thêm bài giữa kỳ</button>
+                </form>
+                <form class="manager-add-chapter" method="post" th:action="@{/manager/lessons/sections}">
+                    <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                    <input name="sectionName" maxlength="150" required placeholder="Tên chương mới *">
+                    <button type="submit"><i class="bi bi-folder-plus"></i> Tạo chương</button>
+                </form>
+            </div>
+        </div>
+        <!-- Điều kiện xuất bản và cảnh báo về bài thi (chỉ hiện khi có). -->
+        <div class="alert alert-warning small py-2 mb-0" role="status" th:if="${!#lists.isEmpty(examProblems)}">
+            <strong>Điều kiện để xuất bản khóa học:</strong>
+            <ul class="mb-0 ps-3"><li th:each="problem : ${examProblems}" th:text="${problem}">Vấn đề</li></ul>
+        </div>
+        <div class="alert alert-info small py-2 mb-0" role="status" th:if="${midtermWarning != null}">
+            <i class="bi bi-info-circle me-1"></i><span th:text="${midtermWarning}">Cảnh báo</span>
         </div>
         <p class="manager-no-course-lessons" th:if="${#lists.isEmpty(chapterGroups)}">Khóa học này hiện chưa có bài học trong database. Tạo chương rồi thêm bài học vào chương đó.</p>
-        <article class="manager-chapter" th:each="chapter, chapterStat : ${chapterGroups}">
-            <header class="manager-chapter-head" th:classappend="${chapterStat.odd} ? 'is-blue' : 'is-green'">
+        <article class="manager-chapter" th:each="chapter, chapterStat : ${chapterGroups}"
+                 th:with="examChapter=${examChapters.get(chapter.name)}">
+            <header class="manager-chapter-head" th:classappend="${chapterStat.odd} ? 'is-blue' : 'is-green'"
+                    th:with="canMoveUp=${(examChapter == null or !examChapter.finalExam()) and !chapterStat.first and chapter.lessonCount > 0 and chapter.name != firstMovableChapter},
+                             canMoveDown=${(examChapter == null or !examChapter.finalExam()) and !chapterStat.last and chapter.lessonCount > 0 and chapter.name != lastMovableChapter}">
                 <div class="manager-chapter-title">
                     <h3 th:text="${chapter.name}">Chủ đề 1</h3>
-                    <span class="manager-chapter-count" th:text="|${chapter.lessonCount} bài học|">0 bài học</span>
+                    <span th:if="${examChapter != null}" class="badge bg-warning text-dark" th:text="${examChapter.label()}">Bài thi</span>
+                    <span th:if="${examChapter == null}" class="manager-chapter-count" th:text="|${chapter.lessonCount} bài học|">0 bài học</span>
                 </div>
-                <div class="manager-chapter-actions" th:if="${chapter.name != 'Chưa phân chương'}">
+                <div class="manager-chapter-tools">
+                <div class="manager-chapter-order" role="group" aria-label="Đổi vị trí chương" th:if="${canMoveUp or canMoveDown}">
+                    <form method="post" th:action="@{/manager/lessons/sections/move}" th:if="${canMoveUp}">
+                        <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                        <input type="hidden" name="sectionName" th:value="${chapter.name}">
+                        <input type="hidden" name="direction" value="up">
+                        <button type="submit" class="manager-chapter-move" aria-label="Chuyển chương lên" title="Chuyển chương lên"><i class="bi bi-chevron-up" aria-hidden="true"></i></button>
+                    </form>
+                    <button type="button" class="manager-chapter-move" th:unless="${canMoveUp}" disabled aria-label="Chương đã ở vị trí đầu" title="Chương đã ở vị trí đầu"><i class="bi bi-chevron-up" aria-hidden="true"></i></button>
+                    <form method="post" th:action="@{/manager/lessons/sections/move}" th:if="${canMoveDown}">
+                        <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                        <input type="hidden" name="sectionName" th:value="${chapter.name}">
+                        <input type="hidden" name="direction" value="down">
+                        <button type="submit" class="manager-chapter-move" aria-label="Chuyển chương xuống" title="Chuyển chương xuống"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+                    </form>
+                    <button type="button" class="manager-chapter-move" th:unless="${canMoveDown}" disabled aria-label="Chương đã ở vị trí cuối" title="Chương đã ở vị trí cuối"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+                </div>
+                <div class="manager-chapter-actions" th:if="${chapter.name != 'Chưa phân chương' and examChapter == null}">
                     <button type="button" class="manager-chapter-edit" data-bs-toggle="modal"
                             th:attr="data-bs-target=|#editChapter${chapterStat.index}|" aria-label="Sửa chương" title="Sửa chương">
                         <i class="bi bi-pencil-fill"></i>
@@ -462,6 +526,7 @@
                         <input type="hidden" name="sectionName" th:value="${chapter.name}">
                         <button type="submit" class="manager-chapter-delete" aria-label="Xóa chương" title="Xóa chương"><i class="bi bi-trash-fill"></i></button>
                     </form>
+                </div>
                 </div>
             </header>
             <div class="modal fade" th:if="${chapter.name != 'Chưa phân chương'}" th:id="|editChapter${chapterStat.index}|" tabindex="-1" aria-hidden="true">
@@ -479,7 +544,39 @@
                     </div>
                 </div>
             </div>
-            <div class="manager-skill-columns">
+            <!-- Chương bài thi: chỉ có một bài thi gắn đề thi của khóa học, không thêm bài học thường vào đây. -->
+            <div class="kotoba-card p-3 d-flex flex-wrap justify-content-between align-items-center gap-3" th:if="${examChapter != null}">
+                <div>
+                    <strong th:text="${examChapter.examTitle() != null ? examChapter.examTitle() : examChapter.label()}">Bài thi giữa kỳ</strong>
+                    <div class="small text-muted mt-1">
+                        <span th:if="${examChapter.examId() == null}" class="text-danger">Chưa gắn đề thi.</span>
+                        <th:block th:if="${examChapter.examId() != null}">
+                            <span th:text="|${examChapter.questionCount()} câu hỏi|">0 câu hỏi</span> ·
+                            <span th:classappend="${examChapter.published()} ? 'text-success' : 'text-danger'"
+                                  th:text="${examChapter.published()} ? 'Đã xuất bản' : |Chưa xuất bản (${examChapter.examStatus()})|">DRAFT</span>
+                        </th:block>
+                    </div>
+                    <div class="small text-muted" th:text="${examChapter.finalExam()} ? 'Kiểm tra kiến thức toàn khóa học.' : 'Kiểm tra kiến thức các chương phía trên; học viên phải đậu mới mở được các chương phía dưới.'">Phạm vi</div>
+                </div>
+                <div class="manager-exam-actions">
+                    <button th:if="${examChapter.examId() != null}" type="button" class="manager-exam-icon-btn js-exam-preview"
+                            th:attr="data-preview-url=@{/manager/exams/{id}/preview(id=${examChapter.examId()})},
+                                     data-exam-title=${examChapter.examTitle() != null ? examChapter.examTitle() : examChapter.label()}"
+                            aria-label="Xem chi tiết đề" title="Xem chi tiết đề"><i class="bi bi-eye-fill" aria-hidden="true"></i></button>
+                    <a th:if="${examChapter.examId() != null}" class="manager-exam-icon-btn"
+                       th:href="@{/manager/exams/{id}/questions(id=${examChapter.examId()})}"
+                       aria-label="Soạn câu hỏi" title="Soạn câu hỏi"><i class="bi bi-list-check" aria-hidden="true"></i></a>
+                    <a th:if="${examChapter.examId() != null}" class="manager-exam-icon-btn"
+                       th:href="@{/manager/exams/{id}/edit(id=${examChapter.examId()})}"
+                       aria-label="Sửa đề" title="Sửa đề"><i class="bi bi-pencil-fill" aria-hidden="true"></i></a>
+                    <form th:if="${!examChapter.finalExam()}" method="post" th:action="@{/manager/lessons/{id}/delete(id=${examChapter.lessonId()})}"
+                          onsubmit="return confirm('Xóa bài thi giữa kỳ khỏi khóa học? Đề thi vẫn được giữ lại để có thể thêm lại sau.')">
+                        <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                        <button type="submit" class="manager-exam-icon-btn is-danger" aria-label="Xóa bài thi giữa kỳ" title="Xóa bài thi giữa kỳ"><i class="bi bi-trash-fill" aria-hidden="true"></i></button>
+                    </form>
+                </div>
+            </div>
+            <div class="manager-skill-columns" th:if="${examChapter == null}">
                 <section class="manager-skill-card" th:each="column : ${chapter.columns}">
                     <header><span class="manager-skill-icon" th:text="${column.glyph}">語</span><div><strong th:text="${column.label}">Từ vựng</strong></div><b th:text="${#lists.size(column.lessons)}">0</b></header>
                     <div class="manager-skill-lessons"
@@ -502,7 +599,7 @@
                                 <i class="bi bi-grip-vertical"></i>
                             </span>
                             <div class="manager-skill-lesson-content">
-                                <div class="d-flex align-items-center gap-1">
+                                <div class="manager-skill-lesson-title">
                                     <span class="manager-lesson-order-badge" th:text="${itemStat.index + 1}">1</span>
                                     <strong th:text="${item.title}">Tên bài học</strong>
                                 </div>
@@ -521,38 +618,39 @@
                                     </div>
                                     <span class="manager-skill-lesson-duration"><i class="bi bi-clock"></i><span th:text="|${item.durationMinutes != null ? item.durationMinutes : 0} phút|">20 phút</span></span>
                                     <small class="manager-free-preview" th:if="${item.freePreview}">Miễn phí</small>
+                                    <small class="manager-hidden-badge" th:if="${!item.visible}"><i class="bi bi-eye-slash" aria-hidden="true"></i>Đang ẩn</small>
+                                    <div class="manager-skill-lesson-actions">
+                                        <a class="manager-lesson-icon-btn js-lesson-detail-btn"
+                                           th:href="@{/manager/lessons(courseId=${selectedCourseId}, detailId=${item.id})}"
+                                           th:attr="data-lesson-id=${item.id}, data-course-id=${selectedCourseId}, aria-label=|Xem chi tiết ${item.title}|"
+                                           title="Xem chi tiết"><i class="bi bi-eye-fill"></i></a>
+                                        <a th:if="${#lists.contains(lessonTags[item.id], 'FLASHCARD') or (item.title != null and #strings.startsWith(#strings.toLowerCase(item.title), 'flashcard'))}"
+                                           class="manager-lesson-icon-btn"
+                                           th:href="@{/manager/lessons/{id}/flashcard/edit(id=${item.id})}"
+                                           th:attr="aria-label=|Sửa bài Flashcard ${item.title}|" title="Sửa bài Flashcard"><i class="bi bi-pencil-fill"></i></a>
+                                        <a th:if="${#lists.contains(lessonTags[item.id], 'PRACTICE') or (item.title != null and (#strings.startsWith(#strings.toLowerCase(item.title), 'luyện tập') or #strings.startsWith(#strings.toLowerCase(item.title), 'quiz')))}"
+                                           class="manager-lesson-icon-btn"
+                                           th:href="@{/manager/lessons/{id}/quiz/edit(id=${item.id})}"
+                                           th:attr="aria-label=|Sửa bài Luyện tập (Quiz) ${item.title}|" title="Sửa bài Luyện tập (Quiz)"><i class="bi bi-pencil-fill"></i></a>
+                                        <a th:if="${!#lists.contains(lessonTags[item.id], 'FLASHCARD') and !#lists.contains(lessonTags[item.id], 'PRACTICE') and (item.title == null or (!#strings.startsWith(#strings.toLowerCase(item.title), 'flashcard') and !#strings.startsWith(#strings.toLowerCase(item.title), 'luyện tập') and !#strings.startsWith(#strings.toLowerCase(item.title), 'quiz')))}"
+                                           class="manager-lesson-icon-btn"
+                                           th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${item.skillValue}, edit=${item.id})}"
+                                           th:attr="aria-label=|Sửa bài học ${item.title}|" title="Sửa bài học"><i class="bi bi-pencil-fill"></i></a>
+                                        <th:block th:with="isStudied=${studiedLessonIds != null and (studiedLessonIds.contains(item.id) or studiedLessonIds.contains(T(java.lang.Long).valueOf(item.id)))}">
+                                            <form th:if="${!isStudied}" method="post" th:action="@{/manager/lessons/{id}/delete(id=${item.id})}"
+                                                  onsubmit="return confirm('Bạn có chắc chắn muốn xóa bài học này?')">
+                                                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                                                <input type="hidden" name="skill" th:value="${item.skillValue}">
+                                                <button type="submit" class="manager-lesson-icon-btn is-danger"
+                                                        th:attr="aria-label=|Xóa bài học ${item.title}|" title="Xóa bài học"><i class="bi bi-trash-fill"></i></button>
+                                            </form>
+                                            <button th:if="${isStudied}" type="button" class="manager-lesson-icon-btn is-danger"
+                                                    onclick="alert('Bài học này đã có học viên học, không thể xóa!');"
+                                                    th:attr="aria-label=|Xóa bài học ${item.title}|" title="Xóa bài học"><i class="bi bi-trash-fill"></i></button>
+                                        </th:block>
+                                    </div>
                                 </div>
-                                <small th:if="${item.description != null and !item.description.isBlank()}" th:text="${item.description}">Mô tả bài học</small>
-                            </div>
-                            <div class="manager-skill-lesson-actions">
-                                <a class="manager-lesson-icon-btn js-lesson-detail-btn"
-                                   th:href="@{/manager/lessons(courseId=${selectedCourseId}, detailId=${item.id})}"
-                                   th:attr="data-lesson-id=${item.id}, data-course-id=${selectedCourseId}, aria-label=|Xem chi tiết ${item.title}|"
-                                   title="Xem chi tiết"><i class="bi bi-eye-fill"></i></a>
-                                <a th:if="${#lists.contains(lessonTags[item.id], 'FLASHCARD') or (item.title != null and #strings.startsWith(#strings.toLowerCase(item.title), 'flashcard'))}"
-                                   class="manager-lesson-icon-btn"
-                                   th:href="@{/manager/lessons/{id}/flashcard/edit(id=${item.id})}"
-                                   th:attr="aria-label=|Sửa bài Flashcard ${item.title}|" title="Sửa bài Flashcard"><i class="bi bi-pencil-fill"></i></a>
-                                <a th:if="${#lists.contains(lessonTags[item.id], 'PRACTICE') or (item.title != null and (#strings.startsWith(#strings.toLowerCase(item.title), 'luyện tập') or #strings.startsWith(#strings.toLowerCase(item.title), 'quiz')))}"
-                                   class="manager-lesson-icon-btn"
-                                   th:href="@{/manager/lessons/{id}/quiz/edit(id=${item.id})}"
-                                   th:attr="aria-label=|Sửa bài Luyện tập (Quiz) ${item.title}|" title="Sửa bài Luyện tập (Quiz)"><i class="bi bi-pencil-fill"></i></a>
-                                <a th:if="${!#lists.contains(lessonTags[item.id], 'FLASHCARD') and !#lists.contains(lessonTags[item.id], 'PRACTICE') and (item.title == null or (!#strings.startsWith(#strings.toLowerCase(item.title), 'flashcard') and !#strings.startsWith(#strings.toLowerCase(item.title), 'luyện tập') and !#strings.startsWith(#strings.toLowerCase(item.title), 'quiz')))}"
-                                   class="manager-lesson-icon-btn"
-                                   th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${item.skillValue}, edit=${item.id})}"
-                                   th:attr="aria-label=|Sửa bài học ${item.title}|" title="Sửa bài học"><i class="bi bi-pencil-fill"></i></a>
-                                <th:block th:with="isStudied=${studiedLessonIds != null and (studiedLessonIds.contains(item.id) or studiedLessonIds.contains(T(java.lang.Long).valueOf(item.id)))}">
-                                    <form th:if="${!isStudied}" method="post" th:action="@{/manager/lessons/{id}/delete(id=${item.id})}"
-                                          onsubmit="return confirm('Bạn có chắc chắn muốn xóa bài học này?')">
-                                        <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                                        <input type="hidden" name="skill" th:value="${item.skillValue}">
-                                        <button type="submit" class="manager-lesson-icon-btn is-danger"
-                                                th:attr="aria-label=|Xóa bài học ${item.title}|" title="Xóa bài học"><i class="bi bi-trash-fill"></i></button>
-                                    </form>
-                                    <button th:if="${isStudied}" type="button" class="manager-lesson-icon-btn is-danger"
-                                            onclick="alert('Bài học này đã có học viên học, không thể xóa!');"
-                                            th:attr="aria-label=|Xóa bài học ${item.title}|" title="Xóa bài học"><i class="bi bi-trash-fill"></i></button>
-                                </th:block>
+                                <small class="manager-skill-lesson-desc" th:if="${item.description != null and !item.description.isBlank()}" th:text="${item.description}" th:title="${item.description}">Mô tả bài học</small>
                             </div>
                         </article>
                         <p class="manager-no-lessons" th:style="${#lists.isEmpty(column.lessons)} ? '' : 'display: none;'"
@@ -594,6 +692,62 @@
             </div>
         </article>
     </section>
+
+    <!-- Pop-up xem chi tiết đề thi giữa kỳ / cuối kỳ: nội dung nạp từ /manager/exams/{id}/preview. -->
+    <div class="modal fade exam-preview-modal" id="examPreviewModal" tabindex="-1" aria-labelledby="examPreviewTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title" id="examPreviewTitle">Đề thi</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body" id="examPreviewBody" aria-live="polite"></div>
+            </div>
+        </div>
+    </div>
+    <script>
+        (function () {
+            var modalEl = document.getElementById('examPreviewModal');
+            if (!modalEl) return;
+            var body = document.getElementById('examPreviewBody');
+            var title = document.getElementById('examPreviewTitle');
+            var controller = null;
+
+            function showLoading() {
+                body.innerHTML = '<div class="exam-preview-state"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span>Đang tải đề thi…</div>';
+            }
+            function showError(url) {
+                body.innerHTML = '<div class="exam-preview-state is-error"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>'
+                    + '<span>Không tải được chi tiết đề thi.</span><button type="button" class="btn btn-sm btn-outline-secondary">Thử lại</button></div>';
+                body.querySelector('button').addEventListener('click', function () { load(url); });
+            }
+            function load(url) {
+                if (controller) controller.abort();
+                controller = new AbortController();
+                showLoading();
+                fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, signal: controller.signal })
+                    .then(function (response) {
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
+                        return response.text();
+                    })
+                    .then(function (html) { body.innerHTML = html; body.scrollTop = 0; })
+                    .catch(function (error) { if (error.name !== 'AbortError') showError(url); });
+            }
+
+            document.addEventListener('click', function (event) {
+                var trigger = event.target.closest('.js-exam-preview');
+                if (!trigger) return;
+                title.textContent = trigger.getAttribute('data-exam-title') || 'Đề thi';
+                load(trigger.getAttribute('data-preview-url'));
+                bootstrap.Modal.getOrCreateInstance(modalEl).show(trigger);
+            });
+            modalEl.addEventListener('hidden.bs.modal', function () {
+                if (controller) controller.abort();
+                body.querySelectorAll('audio').forEach(function (audio) { audio.pause(); });
+                body.innerHTML = '';
+            });
+        })();
+    </script>
 
     <div id="lessonDetailModalContainer" th:fragment="lessonDetailContainer">
         <th:block th:each="studyView : ${lessonStudyViews}" th:with="detailLesson=${studyView.lesson}">
