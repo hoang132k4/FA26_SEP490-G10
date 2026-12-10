@@ -96,7 +96,7 @@
         <!-- ============================================================== -->
         <div th:if="${courses != null && !courses.isEmpty()}" class="row g-4 mb-5">
             <th:block th:each="course : ${courses}">
-                <div th:replace="~{fragments/components/course-card :: courseCard(${course}, false)}"></div>
+                <div th:replace="~{fragments/components/course-card :: courseCard(${course}, false, true)}"></div>
             </th:block>
         </div>
 

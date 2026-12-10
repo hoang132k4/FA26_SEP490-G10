@@ -4,11 +4,9 @@ import com.jeps.common.constants.RoleEnum;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.entity.Lesson;
-import com.jeps.modules.course.entity.StudyMaterial;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
-import com.jeps.modules.course.repository.StudyMaterialRepository;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,9 +51,6 @@ public class LearnerLessonUnitTest {
 
     @Autowired
     private CourseRegistrationRepository registrationRepository;
-
-    @Autowired
-    private StudyMaterialRepository studyMaterialRepository;
 
     private User learner;
     private Course testCourse;
@@ -121,25 +116,6 @@ public class LearnerLessonUnitTest {
                 .progressPercent(0)
                 .build());
 
-        studyMaterialRepository.save(StudyMaterial.builder()
-                .lessonId(lesson1.getId())
-                .materialTitle("Tài liệu tổng hợp ngữ pháp N5")
-                .materialType("PDF")
-                .jlptLevel("N5")
-                .skillType("GRAMMAR")
-                .fileUrl("/uploads/grammar_n5.pdf")
-                .status("ACTIVE")
-                .build());
-
-        studyMaterialRepository.save(StudyMaterial.builder()
-                .lessonId(lesson1.getId())
-                .materialTitle("File âm thanh hội thoại mẫu")
-                .materialType("AUDIO")
-                .jlptLevel("N5")
-                .skillType("LISTENING")
-                .audioUrl("/uploads/listening_n5.mp3")
-                .status("ACTIVE")
-                .build());
     }
 
     // =========================================================================
@@ -273,66 +249,6 @@ public class LearnerLessonUnitTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/learning/courses/" + testCourse.getId() + "/lessons"))
                 .andExpect(flash().attributeExists("successMessage"));
-    }
-
-    // =========================================================================
-    // MÀN HÌNH SCR-17: Kho Tài liệu & File Âm thanh (/learning/materials) [UTC0750 - UTC0769]
-    // =========================================================================
-
-    @Test
-    @DisplayName("UTC0750 [SCR-17]: Kiểm tra nạp giao diện Kho Tài liệu (HTTP 200 OK)")
-    @WithMockUser(username = "learner_lesson_utc@jeps.edu.vn", roles = {"LEARNER"})
-    void test_UTC0750_viewMaterials_200OK() throws Exception {
-        mockMvc.perform(get("/learning/materials"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("pages/learning/materials"))
-                .andExpect(model().attributeExists("materials"))
-                .andExpect(model().attributeExists("totalCount"))
-                .andExpect(model().attributeExists("audioCount"))
-                .andExpect(model().attributeExists("pdfCount"));
-    }
-
-    @Test
-    @DisplayName("UTC0758 [SCR-17]: Kiểm tra bảo mật: Chặn người dùng chưa xác thực truy cập kho tài liệu")
-    @WithAnonymousUser
-    void test_UTC0758_unauthenticatedAccess_redirectsToLogin() throws Exception {
-        mockMvc.perform(get("/learning/materials"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrlPattern("**/auth/login**"));
-    }
-
-    @Test
-    @DisplayName("UTC0766 [SCR-17]: Kiểm tra lọc tài liệu theo cấp độ khóa học")
-    @WithMockUser(username = "learner_lesson_utc@jeps.edu.vn", roles = {"LEARNER"})
-    void test_UTC0766_filterMaterialsByLevel() throws Exception {
-        mockMvc.perform(get("/learning/materials").param("level", "N5"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("pages/learning/materials"))
-                .andExpect(model().attributeExists("materials"));
-    }
-
-    @Test
-    @DisplayName("UTC0767 [SCR-17]: Kiểm tra tìm kiếm tài liệu theo từ khóa")
-    @WithMockUser(username = "learner_lesson_utc@jeps.edu.vn", roles = {"LEARNER"})
-    void test_UTC0767_searchMaterialsByKeyword() throws Exception {
-        mockMvc.perform(get("/learning/materials").param("keyword", "ngữ pháp"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("pages/learning/materials"))
-                .andExpect(model().attributeExists("materials"));
-    }
-
-    @Test
-    @DisplayName("Kiểm tra xem kho tài liệu theo khóa học kết hợp lọc kỹ năng và loại tài liệu")
-    @WithMockUser(username = "learner_lesson_utc@jeps.edu.vn", roles = {"LEARNER"})
-    void test_materialsByCourseIdAndFilters() throws Exception {
-        mockMvc.perform(get("/learning/courses/{courseId}/materials", testCourse.getId())
-                        .param("level", "N5")
-                        .param("skill", "GRAMMAR")
-                        .param("type", "PDF"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("pages/learning/materials"))
-                .andExpect(model().attributeExists("materials"))
-                .andExpect(model().attributeExists("filterCourse"));
     }
 
     @Test

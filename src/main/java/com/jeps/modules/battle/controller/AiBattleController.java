@@ -55,4 +55,10 @@ public class AiBattleController {
                                      @PathVariable Long matchId){
         return aiBattleService.getAiMatchResult(AuthenticatedUserIdResolver.requireId(user),matchId);
     }
+
+    @PostMapping("/matches/{matchId}/leave")
+    public Map<String,Object> leave(@AuthenticationPrincipal Object user,
+                                    @PathVariable Long matchId){
+        return aiBattleService.leaveAiMatch(AuthenticatedUserIdResolver.requireId(user),matchId);
+    }
 }

@@ -4,11 +4,9 @@ import com.jeps.common.constants.RoleEnum;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.entity.Lesson;
-import com.jeps.modules.course.entity.StudyMaterial;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
-import com.jeps.modules.course.repository.StudyMaterialRepository;
 import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import com.jeps.modules.user.entity.User;
@@ -54,9 +52,6 @@ public class LearnerLessonFullIntegrationTest {
 
     @Autowired
     private CourseRegistrationRepository registrationRepository;
-
-    @Autowired
-    private StudyMaterialRepository studyMaterialRepository;
 
     @Autowired
     private FlashcardRepository flashcardRepository;
@@ -134,27 +129,6 @@ public class LearnerLessonFullIntegrationTest {
                 .progressPercent(20)
                 .build());
 
-        // Seed attached study materials (Audio & PDF)
-        studyMaterialRepository.save(StudyMaterial.builder()
-                .lessonId(lesson1Id)
-                .materialTitle("File nghe hội thoại bài 1")
-                .materialType("AUDIO")
-                .fileUrl("/audio/n4_listening_01.wav")
-                .jlptLevel("N4")
-                .skillType("LISTENING")
-                .status("ACTIVE")
-                .build());
-
-        studyMaterialRepository.save(StudyMaterial.builder()
-                .lessonId(lesson1Id)
-                .materialTitle("Tài liệu bài 1 PDF")
-                .materialType("PDF")
-                .fileUrl("https://example.com/doc1.pdf")
-                .jlptLevel("N4")
-                .skillType("GRAMMAR")
-                .status("ACTIVE")
-                .build());
-
         // Seed attached flashcards
         flashcardRepository.save(Flashcard.builder()
                 .lessonId(lesson1Id)
@@ -199,7 +173,7 @@ public class LearnerLessonFullIntegrationTest {
     // ==========================================
 
     @Test
-    @DisplayName("Study Lesson: Tải đầy đủ chi tiết bài học, tài liệu nghe và flashcard liên kết")
+    @DisplayName("Study Lesson: Tải đầy đủ chi tiết bài học và flashcard liên kết")
     @WithMockUser(username = "learner_lesson_test@jeps.edu.vn", roles = {"LEARNER"})
     void testStudyLesson_LoadsDetailsMaterialsAndFlashcards() throws Exception {
         mockMvc.perform(get("/learning/lessons/{lessonId}", lesson1Id))
@@ -210,7 +184,6 @@ public class LearnerLessonFullIntegrationTest {
                 .andExpect(model().attribute("totalLessonsCount", is(5)))
                 .andExpect(model().attribute("prevLesson", nullValue())) // bài đầu tiên không có bài trước
                 .andExpect(model().attribute("nextLesson", notNullValue())) // bài kế tiếp là bài 2
-                .andExpect(model().attribute("attachedMaterials", hasSize(greaterThanOrEqualTo(2))))
                 .andExpect(model().attribute("lessonFlashcards", hasSize(greaterThanOrEqualTo(1))));
     }
 
@@ -305,34 +278,4 @@ public class LearnerLessonFullIntegrationTest {
                 .andExpect(flash().attributeExists("successMessage"));
     }
 
-    // ==========================================
-    // 4. STUDY MATERIALS HUB (/learning/materials)
-    // ==========================================
-
-    @Test
-    @DisplayName("Study Materials: Lọc tài liệu theo khóa học và đếm số lượng tài liệu âm thanh/PDF")
-    @WithMockUser(username = "learner_lesson_test@jeps.edu.vn", roles = {"LEARNER"})
-    void testViewStudyMaterials_FilterByCourseId() throws Exception {
-        mockMvc.perform(get("/learning/courses/{courseId}/materials", testCourse.getId()))
-                .andExpect(status().isOk())
-                .andExpect(view().name("pages/learning/materials"))
-                .andExpect(model().attributeExists("materials", "filterCourse"))
-                .andExpect(model().attribute("totalCount", greaterThanOrEqualTo(2)))
-                .andExpect(model().attribute("audioCount", greaterThanOrEqualTo(1L)))
-                .andExpect(model().attribute("pdfCount", greaterThanOrEqualTo(1L)))
-                .andExpect(model().attribute("activeMenu", is("listening")));
-    }
-
-    @Test
-    @DisplayName("Study Materials: Tìm kiếm tài liệu theo từ khóa và kỹ năng")
-    @WithMockUser(username = "learner_lesson_test@jeps.edu.vn", roles = {"LEARNER"})
-    void testViewStudyMaterials_SearchByKeyword() throws Exception {
-        mockMvc.perform(get("/learning/materials")
-                        .param("keyword", "hội thoại")
-                        .param("type", "AUDIO"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("pages/learning/materials"))
-                .andExpect(model().attributeExists("materials"))
-                .andExpect(model().attribute("audioCount", greaterThanOrEqualTo(1L)));
-    }
 }

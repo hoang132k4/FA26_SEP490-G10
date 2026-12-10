@@ -1,7 +1,6 @@
 package com.jeps.modules.exam;
 
 import com.jeps.modules.course.entity.Lesson;
-import com.jeps.modules.course.repository.StudyMaterialRepository;
 import com.jeps.modules.exam.dto.ExamHistoryDto;
 import com.jeps.modules.exam.dto.ExamResultResponse;
 import com.jeps.modules.exam.dto.OptionDto;
@@ -47,9 +46,6 @@ class MilestoneAssessmentScoringTest {
     @Mock
     private FlashcardRepository flashcardRepository;
 
-    @Mock
-    private StudyMaterialRepository studyMaterialRepository;
-
     private SkillAnalysisService skillAnalysisService;
     private SkillFocusRecommendationService recommendationService;
 
@@ -57,7 +53,7 @@ class MilestoneAssessmentScoringTest {
     void setUp() {
         scoringService = new AssessmentScoringServiceImpl();
         skillAnalysisService = new SkillAnalysisServiceImpl(examService, scoringService);
-        recommendationService = new SkillFocusRecommendationServiceImpl(exerciseRepository, flashcardRepository, studyMaterialRepository);
+        recommendationService = new SkillFocusRecommendationServiceImpl(exerciseRepository, flashcardRepository);
     }
 
     private List<QuestionDto> createStandardAssessmentQuestions() {

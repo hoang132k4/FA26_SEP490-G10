@@ -2,7 +2,6 @@ package com.jeps.modules.manager.lessons;
 
 import com.jeps.common.constants.LessonStatusEnum;
 import com.jeps.common.constants.SkillTypeEnum;
-import com.jeps.modules.course.service.StudyMaterialService;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import com.jeps.modules.manager.courses.dto.CourseOption;
 import com.jeps.modules.manager.courses.service.CourseService;
@@ -81,7 +80,6 @@ class ManagerLessonControllerTest {
     @MockBean private CourseService courseService;
     @MockBean private LessonDetailService lessonDetailService;
     @MockBean private LessonAudioStorageService lessonAudioStorageService;
-    @MockBean private StudyMaterialService studyMaterialService;
     @MockBean private FlashcardRepository flashcardRepository;
     @MockBean private ExerciseRepository exerciseRepository;
     @MockBean private QuizService quizService;
@@ -767,7 +765,7 @@ class ManagerLessonControllerTest {
             LessonRow row = lesson(10L, "Lesson 10", "Chapter 1", "VOCABULARY");
             when(lessonService.findLesson(10L)).thenReturn(Optional.of(row));
             when(lessonDetailService.buildLessonStudyView(row)).thenReturn(new LessonStudyView(row, "Từ vựng",
-                    List.of(), List.of(), List.of(), null, List.of(), List.of()));
+                    List.of(), List.of(), null, List.of(), List.of(), null));
             when(courseService.findCourse(1L)).thenReturn(Optional.of(course(1L, 1)));
 
             mockMvc.perform(get("/manager/lessons/10/detail-modal"))

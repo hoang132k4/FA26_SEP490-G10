@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
-    <div th:fragment="courseCard(course, isLearner)" 
-         th:with="isRegistered=${enrolledCourseIds != null and enrolledCourseIds.contains(course.id)}"
+    <div th:fragment="courseCard(course, isLearner, showRating)"
+         th:with="isRegistered=${enrolledCourseIds != null and enrolledCourseIds.contains(course.id)},
+                  hasFeaturedBadge=${course.registeredLearnerCount != null ? course.registeredLearnerCount > 0 : (course.featured != null and course.featured)},
+                  enrollmentCount=${course.registeredLearnerCount != null ? course.registeredLearnerCount : (course.enrollmentCount != null ? course.enrollmentCount : 0)}"
          class="col-12 col-md-6 col-lg-4 mb-4 d-flex align-items-stretch course-card-wrapper"
          th:attr="data-level=${course.level != null ? course.level : 'N5'}">
         <div class="card w-100 kotoba-course-card border-0 shadow-sm d-flex flex-column overflow-hidden position-relative">
@@ -37,7 +39,7 @@
                       style="background: linear-gradient(135deg, #059669 0%, #10B981 100%); font-weight: 600; font-size: 0.76rem;">
                     <i class="bi bi-check-circle-fill me-1"></i>Đã đăng ký
                 </span>
-                <span th:if="${!isRegistered && course.featured != null && course.featured}" 
+                <span th:if="${!isRegistered && hasFeaturedBadge}" 
                       class="position-absolute top-0 end-0 m-3 badge px-3 py-1.5 rounded-pill shadow-sm text-white badge-featured-glow" 
                       style="font-weight: 600; font-size: 0.76rem;">
                     <i class="bi bi-fire me-1 text-warning"></i>Nổi bật
@@ -59,14 +61,16 @@
 
             <!-- Card Body -->
             <div class="card-body d-flex flex-column p-4 flex-grow-1">
-                <!-- Meta: Rating & Category -->
+                <!-- Meta: Rating, enrollment count & category -->
                 <div class="d-flex align-items-center justify-content-between mb-2">
-                    <div class="d-flex align-items-center text-warning small fw-bold">
+                    <div th:if="${showRating}" class="d-flex align-items-center text-warning small fw-bold">
                         <i class="bi bi-star-fill me-1"></i>
                         <span class="text-dark me-1" th:text="${course.rating != null ? course.rating : '4.9'}">4.9</span>
                         <span class="text-muted fw-normal" style="font-size: 0.78rem;"
-                              th:text="'(' + ${course.enrollmentCount != null ? course.enrollmentCount : 0} + ' lượt đăng ký)'">(0 lượt đăng ký)</span>
+                              th:text="'(' + ${enrollmentCount} + ' lượt đăng ký)'">(0 lượt đăng ký)</span>
                     </div>
+                    <span th:unless="${showRating}" class="text-muted small"
+                          th:text="${'(' + enrollmentCount + ' lượt đăng ký)'}">(0 lượt đăng ký)</span>
                     <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1 small" style="font-size: 0.72rem; font-weight: 600;">
                         JLPT Chuẩn format
                     </span>

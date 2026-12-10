@@ -1,0 +1,19 @@
+Samurai Warrior
+Title: Samurai Warrior
+Creator: vinish.dev
+Source: https://vinish.dev/free-3d-models/samurai-and-ninja
+Asset: https://vinish-models.pages.dev/samurai-and-ninja/samurai-warrior.glb
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License URL: https://creativecommons.org/licenses/by/4.0/
+Attribution: "Samurai Warrior" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+Changes: Used in the JEPS Battle Arena with Three.js; custom skeletal combat clips supplement the included Idle, Walk, and Run clips.
+
+Ronin
+Title: Ronin
+Creator: vinish.dev
+Source: https://vinish.dev/free-3d-models/samurai-and-ninja
+Asset: https://vinish-models.pages.dev/samurai-and-ninja/ronin.glb
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License URL: https://creativecommons.org/licenses/by/4.0/
+Attribution: "Ronin" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+Changes: Used in the JEPS Battle Arena with Three.js; custom skeletal combat clips supplement the included Idle, Walk, and Run clips.
