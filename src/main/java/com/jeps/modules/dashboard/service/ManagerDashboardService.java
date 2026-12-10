@@ -35,7 +35,7 @@ public class ManagerDashboardService {
         long totalQuestions = queryCount("SELECT COUNT(*) FROM questions");
         long totalExams = queryCount("SELECT COUNT(*) FROM exams");
         long publishedExams = queryCount("SELECT COUNT(*) FROM exams WHERE UPPER(status) IN ('PUBLISHED', 'ACTIVE')");
-        long totalQuizzes = queryCount("SELECT COUNT(*) FROM exercises");
+        long totalQuizzes = queryCount("SELECT COUNT(*) FROM quizzes");
         long totalFlashcards = queryCount("SELECT COUNT(*) FROM flashcards");
 
         long totalEnrollments = queryCount("SELECT COUNT(*) FROM course_registrations");

@@ -6,9 +6,7 @@ import com.jeps.common.constants.RoleEnum;
 import com.jeps.modules.coin.entity.CoinReservation;
 import com.jeps.modules.coin.entity.CoinTransaction;
 import com.jeps.modules.coin.entity.CoinWallet;
-import com.jeps.modules.coin.repository.CoinReservationRepository;
-import com.jeps.modules.coin.repository.CoinTransactionRepository;
-import com.jeps.modules.coin.repository.CoinWalletRepository;
+import com.jeps.modules.coin.service.CoinRecordStore;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.entity.Lesson;
@@ -129,13 +127,7 @@ class PaymentServiceIdempotencyTest {
     private PaymentTransactionRepository paymentTransactionRepository;
 
     @Autowired
-    private CoinReservationRepository coinReservationRepository;
-
-    @Autowired
-    private CoinTransactionRepository coinTransactionRepository;
-
-    @Autowired
-    private CoinWalletRepository coinWalletRepository;
+    private CoinRecordStore coinRecordStore;
 
     @Autowired
     private PaymentWebhookLogRepository paymentWebhookLogRepository;
@@ -1219,13 +1211,15 @@ class PaymentServiceIdempotencyTest {
         paymentRepository.saveAndFlush(payment);
 
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        CoinWallet wallet = coinWalletRepository.findByUserId(user.getId()).orElseThrow();
+        CoinWallet wallet = coinRecordStore.findAllByUser("WALLET", user.getId(), CoinWallet.class)
+                .stream().findFirst().orElseThrow();
         wallet.setAvailableBalance(0L);
         wallet.setReservedBalance(10L);
         wallet.setLifetimeEarned(10L);
         wallet.setUpdatedAt(now);
-        coinWalletRepository.saveAndFlush(wallet);
-        coinReservationRepository.saveAndFlush(CoinReservation.builder()
+        coinRecordStore.saveAndFlush("WALLET", wallet.getWalletId(), user.getId(), null, wallet);
+        CoinReservation reservation = CoinReservation.builder()
+                .reservationId(coinRecordStore.nextBusinessId("RESERVATION"))
                 .paymentId(pending.getId())
                 .userId(user.getId())
                 .coinAmount(10L)
@@ -1235,7 +1229,9 @@ class PaymentServiceIdempotencyTest {
                 .expiresAt(now.plusMinutes(15))
                 .createdAt(now)
                 .updatedAt(now)
-                .build());
+                .build();
+        coinRecordStore.saveAndFlush(
+                "RESERVATION", reservation.getReservationId(), user.getId(), pending.getId(), reservation);
 
         mockMvc.perform(post("/api/payments/{paymentId}/cancel", pending.getId())
                         .with(user(user.getEmail()).roles("LEARNER"))
@@ -1252,13 +1248,19 @@ class PaymentServiceIdempotencyTest {
                         "\"coinReservationStatus\":\"RELEASED\"")));
 
         assertEquals("CANCELLED", findPayment(pending.getId()).getStatus());
-        CoinWallet releasedWallet = coinWalletRepository.findByUserId(user.getId()).orElseThrow();
+        CoinWallet releasedWallet = coinRecordStore.findAllByUser("WALLET", user.getId(), CoinWallet.class)
+                .stream().findFirst().orElseThrow();
         assertEquals(10L, releasedWallet.getAvailableBalance());
         assertEquals(0L, releasedWallet.getReservedBalance());
-        CoinReservation reservation = coinReservationRepository.findByPaymentId(pending.getId()).orElseThrow();
-        assertEquals("RELEASED", reservation.getStatus());
-        CoinTransaction release = coinTransactionRepository
-                .findByIdempotencyKey("release-payment-" + pending.getId()).orElseThrow();
+        CoinReservation releasedReservation = coinRecordStore.findAllByPayment(
+                        "RESERVATION", pending.getId(), CoinReservation.class)
+                .stream().findFirst().orElseThrow();
+        assertEquals("RELEASED", releasedReservation.getStatus());
+        CoinTransaction release = coinRecordStore.findAllByUser(
+                        "TRANSACTION", user.getId(), CoinTransaction.class).stream()
+                .filter(transaction -> ("release-payment-" + pending.getId())
+                        .equals(transaction.getIdempotencyKey()))
+                .findFirst().orElseThrow();
         assertEquals(10L, release.getAvailableDelta());
         assertEquals(-10L, release.getReservedDelta());
     }

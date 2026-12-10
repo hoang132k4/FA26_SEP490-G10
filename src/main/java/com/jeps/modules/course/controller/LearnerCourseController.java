@@ -6,7 +6,6 @@ import com.jeps.modules.course.dto.RecommendedCourseItem;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.entity.Lesson;
-import com.jeps.modules.course.entity.StudyMaterial;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.flashcard.entity.Flashcard;
@@ -16,7 +15,6 @@ import com.jeps.modules.manager.lessons.service.LessonDetailService;
 import com.jeps.modules.course.service.CourseRecommendationService;
 import com.jeps.modules.course.service.CourseRegistrationService;
 import com.jeps.modules.course.service.CourseService;
-import com.jeps.modules.course.service.StudyMaterialService;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import com.jeps.modules.course.service.CoursePriceCalculator;
@@ -46,7 +44,6 @@ public class LearnerCourseController {
     private final UserRepository userRepository;
     private final LessonRepository lessonRepository;
     private final CourseRegistrationRepository courseRegistrationRepository;
-    private final StudyMaterialService studyMaterialService;
     private final FlashcardRepository flashcardRepository;
     private final com.jeps.modules.learningschedule.service.LessonProgressService lessonProgressService;
     private final com.jeps.modules.exam.service.ExamService examService;
@@ -427,87 +424,6 @@ public class LearnerCourseController {
     }
 
     /**
-     * UC: Study Materials
-     */
-    @GetMapping({ "/materials", "/courses/{courseId}/materials" })
-    public String viewStudyMaterials(
-            @PathVariable(required = false) Long courseId,
-            @RequestParam(required = false, defaultValue = "ALL") String level,
-            @RequestParam(required = false, defaultValue = "ALL") String skill,
-            @RequestParam(required = false, defaultValue = "ALL") String type,
-            @RequestParam(required = false) String keyword,
-            Principal principal,
-            HttpSession session,
-            Model model,
-            RedirectAttributes redirectAttributes) {
-
-        User learner = getCurrentLearner(principal, session);
-        List<StudyMaterial> materials;
-        Course filterCourse = null;
-
-        if (courseId != null) {
-            boolean isEnrolled = registrationService.isUserEnrolled(learner.getId(), courseId);
-            if (!isEnrolled) {
-                redirectAttributes.addFlashAttribute("errorMessage",
-                        "Bạn chưa đăng ký khóa học này để truy cập kho tài liệu.");
-                return "redirect:/courses/" + courseId;
-            }
-            filterCourse = courseService.getCourseById(courseId);
-            if (!ensureCourseAccess(learner.getId(), filterCourse)) {
-                return "redirect:/learning/courses/" + courseId + "/register";
-            }
-            materials = studyMaterialService.getMaterialsByCourseId(courseId);
-        } else {
-            List<StudyMaterial> searched = studyMaterialService.searchMaterials(level, skill, type, keyword);
-            Set<Long> matLessonIds = searched.stream()
-                    .map(StudyMaterial::getLessonId)
-                    .filter(Objects::nonNull)
-                    .collect(java.util.stream.Collectors.toSet());
-            Map<Long, Lesson> matLessonMap = matLessonIds.isEmpty()
-                    ? Collections.emptyMap()
-                    : lessonRepository.findAllById(matLessonIds).stream()
-                            .collect(java.util.stream.Collectors.toMap(Lesson::getId, l -> l, (a, b) -> a));
-            Set<Long> enrolledIds = registrationService.getUserRegistrations(learner.getId()).stream()
-                    .map(r -> r.getCourse() != null ? r.getCourse().getId() : null)
-                    .filter(Objects::nonNull)
-                    .collect(java.util.stream.Collectors.toSet());
-            materials = searched.stream()
-                    .filter(m -> {
-                        if (m.getLessonId() == null)
-                            return true;
-                        Lesson l = matLessonMap.get(m.getLessonId());
-                        if (l == null || "INACTIVE".equalsIgnoreCase(l.getStatus()))
-                            return false;
-                        Course c = l.getCourse();
-                        if (c == null || !isCoursePublicStatus(c))
-                            return false;
-                        return l.isFreePreview() || enrolledIds.contains(c.getId());
-                    })
-                    .toList();
-        }
-
-        long audioCount = materials.stream().filter(m -> "AUDIO".equalsIgnoreCase(m.getMaterialType())).count();
-        long pdfCount = materials.stream().filter(m -> "PDF".equalsIgnoreCase(m.getMaterialType())).count();
-        long docCount = materials.stream().filter(
-                m -> "DOCS".equalsIgnoreCase(m.getMaterialType()) || "SLIDE".equalsIgnoreCase(m.getMaterialType()))
-                .count();
-
-        model.addAttribute("learner", learner);
-        model.addAttribute("materials", materials);
-        model.addAttribute("filterCourse", filterCourse);
-        model.addAttribute("selectedLevel", level);
-        model.addAttribute("selectedSkill", skill);
-        model.addAttribute("selectedType", type);
-        model.addAttribute("keyword", keyword != null ? keyword : "");
-        model.addAttribute("totalCount", materials.size());
-        model.addAttribute("audioCount", audioCount);
-        model.addAttribute("pdfCount", pdfCount);
-        model.addAttribute("docCount", docCount);
-        model.addAttribute("activeMenu", "listening");
-        return "pages/learning/materials";
-    }
-
-    /**
      * UC: Study Lesson
      */
     @GetMapping({ "/lessons/{lessonId}", "/courses/{courseId}/lessons/{lessonId}" })
@@ -621,16 +537,13 @@ public class LearnerCourseController {
         }
 
         // Skill study view from LessonDetailService (Kanji, Grammar, Vocab, Reading,
-        // Listening details). Đã gồm tài liệu đính kèm và flashcard của bài nên dùng lại, không truy vấn lần nữa.
+        // Listening details). Đã gồm flashcard của bài nên dùng lại, không truy vấn lần nữa.
         LessonStudyView studyView = null;
         try {
             studyView = lessonDetailService.buildLessonStudyView(lesson.getId());
         } catch (Exception exception) {
             log.warn("Could not build lesson study view for lesson {}", lessonId, exception);
         }
-        List<StudyMaterial> attachedMaterials = studyView != null && studyView.materials() != null
-                ? studyView.materials()
-                : studyMaterialService.getMaterialsByLessonId(lesson.getId());
         List<Flashcard> lessonFlashcards = studyView != null && studyView.flashcards() != null
                 ? studyView.flashcards()
                 : flashcardRepository.findByLessonId(lesson.getId());
@@ -658,7 +571,6 @@ public class LearnerCourseController {
         model.addAttribute("progressPercent", effectiveProgress);
         model.addAttribute("prevLesson", prevLesson);
         model.addAttribute("nextLesson", nextLesson);
-        model.addAttribute("attachedMaterials", attachedMaterials);
         model.addAttribute("lessonFlashcards", lessonFlashcards);
         model.addAttribute("registration", registration);
         model.addAttribute("activeMenu", "my-courses");

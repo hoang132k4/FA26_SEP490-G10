@@ -69,21 +69,15 @@ public class Lesson extends BaseEntity {
         return isMilestoneExam() || "EXAM".equalsIgnoreCase(lessonType) || examId != null;
     }
 
+    /**
+     * Bài thi trong khóa học (giữa kỳ, cuối kỳ, cột mốc): nhận diện theo loại bài (EXAM/MILESTONE), không đoán theo
+     * tiêu đề. Đề của bài thi lấy từ exam_id. Bài cũ chỉ đặt tên kiểu "Bài thi giữa kì" được migration V8 gắn loại EXAM.
+     */
     public boolean isMilestoneExam() {
-        if ("EXAM".equalsIgnoreCase(lessonType)
+        return "EXAM".equalsIgnoreCase(lessonType)
                 || "MILESTONE".equalsIgnoreCase(lessonType)
                 || "EXAM".equalsIgnoreCase(skillType)
-                || "MILESTONE".equalsIgnoreCase(skillType)) {
-            return true;
-        }
-        String t = title != null ? title.toLowerCase(java.util.Locale.ROOT) : "";
-        String s = sectionName != null ? sectionName.toLowerCase(java.util.Locale.ROOT) : "";
-        return t.contains("milestone")
-                || t.contains("bài thi giữa kì")
-                || t.contains("bài thi giữa kỳ")
-                || t.contains("bài kiểm tra cột mốc")
-                || t.contains("đánh giá năng lực giai đoạn")
-                || s.contains("kiểm tra & đánh giá");
+                || "MILESTONE".equalsIgnoreCase(skillType);
     }
 
     public String getTypeBadgeClass() {

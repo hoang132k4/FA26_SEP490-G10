@@ -1,7 +1,6 @@
 package com.jeps.modules.manager.lessons.dto;
 
 import com.jeps.common.constants.LessonStatusEnum;
-import com.jeps.modules.course.entity.StudyMaterial;
 import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.quiz.dto.QuizQuestionDto;
 import com.jeps.modules.quiz.entity.Exercise;
@@ -146,10 +145,10 @@ public final class LessonDtos {
     public record ChapterGroup(String name, int lessonCount, List<SkillColumn> columns) { }
 
     /**
-     * Dữ liệu trang học thử một bài học: tài liệu, flashcard, câu hỏi nghe/đọc, bài luyện tập và chi tiết theo kỹ năng.
+     * Dữ liệu trang học thử một bài học: flashcard, câu hỏi nghe/đọc, bài luyện tập và chi tiết theo kỹ năng.
      */
     public record LessonStudyView(LessonRow lesson, String skillLabel,
-                                  List<StudyMaterial> materials, List<Flashcard> flashcards,
+                                  List<Flashcard> flashcards,
                                   List<Map<String, Object>> listeningQuestions,
                                   String readingPassage, List<Map<String, Object>> readingQuestions,
                                   List<PracticeQuizView> practiceQuizzes,
@@ -161,23 +160,23 @@ public final class LessonDtos {
          * Constructor khi không có chi tiết Ngữ pháp và Từ vựng.
          */
         public LessonStudyView(LessonRow lesson, String skillLabel,
-                               List<StudyMaterial> materials, List<Flashcard> flashcards,
+                               List<Flashcard> flashcards,
                                List<Map<String, Object>> listeningQuestions,
                                String readingPassage, List<Map<String, Object>> readingQuestions,
                                List<PracticeQuizView> practiceQuizzes,
                                Map<String, Object> kanjiDetail) {
-            this(lesson, skillLabel, materials, flashcards, listeningQuestions, readingPassage, readingQuestions, practiceQuizzes, kanjiDetail, null, null);
+            this(lesson, skillLabel, flashcards, listeningQuestions, readingPassage, readingQuestions, practiceQuizzes, kanjiDetail, null, null);
         }
 
         /**
          * Constructor khi không có chi tiết Kanji, Ngữ pháp và Từ vựng.
          */
         public LessonStudyView(LessonRow lesson, String skillLabel,
-                               List<StudyMaterial> materials, List<Flashcard> flashcards,
+                               List<Flashcard> flashcards,
                                List<Map<String, Object>> listeningQuestions,
                                String readingPassage, List<Map<String, Object>> readingQuestions,
                                List<PracticeQuizView> practiceQuizzes) {
-            this(lesson, skillLabel, materials, flashcards, listeningQuestions, readingPassage, readingQuestions, practiceQuizzes, null, null, null);
+            this(lesson, skillLabel, flashcards, listeningQuestions, readingPassage, readingQuestions, practiceQuizzes, null, null, null);
         }
     }
 

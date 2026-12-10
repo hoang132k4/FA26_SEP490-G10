@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Nội dung pop-up "Xem chi tiết đề thi" trên trang quản lý bài học (nạp bằng fetch). -->
+<div th:fragment="preview" class="exam-preview">
+    <section class="exam-preview-config" aria-labelledby="examPreviewConfigTitle">
+        <div class="exam-preview-config-head">
+            <h3 id="examPreviewConfigTitle">Cấu hình đề thi</h3>
+            <span class="exam-preview-status" th:classappend="${published} ? ' is-published' : ''"
+                  th:text="${statusLabel}">Bản nháp</span>
+        </div>
+        <dl class="exam-preview-facts">
+            <div><dt>Loại đề</dt><dd th:text="${examTypeLabel ?: '—'}">Đánh giá cột mốc</dd></div>
+            <div><dt>Cấp độ</dt><dd th:text="${exam.jlptLevel ?: '—'}">N5</dd></div>
+            <div><dt>Thời gian làm bài</dt><dd th:text="${exam.durationMinutes != null} ? |${exam.durationMinutes} phút| : '—'">60 phút</dd></div>
+            <div><dt>Số câu hỏi</dt>
+                <dd><span th:text="${questionCount}">0</span><span class="exam-preview-muted" th:if="${exam.totalQuestions != null}" th:text="| / ${exam.totalQuestions} câu theo cấu hình|"> / 0 câu</span></dd></div>
+            <div><dt>Điểm đạt</dt><dd th:text="${exam.passingScore != null} ? |${exam.passingScore} / ${exam.totalPoints ?: '—'} điểm| : '—'">80 / 180 điểm</dd></div>
+            <div><dt>Phân bổ câu hỏi</dt>
+                <dd class="exam-preview-split">
+                    <span th:text="|Ngôn ngữ ${exam.languageQuestions ?: 0}|">Ngôn ngữ 0</span>
+                    <span th:text="|Đọc hiểu ${exam.readingQuestions ?: 0}|">Đọc hiểu 0</span>
+                    <span th:text="|Nghe hiểu ${exam.listeningQuestions ?: 0}|">Nghe hiểu 0</span>
+                </dd></div>
+        </dl>
+        <p class="exam-preview-description" th:if="${exam.description != null and !#strings.isEmpty(exam.description)}"
+           th:text="${exam.description}">Mô tả đề thi</p>
+    </section>
+
+    <div class="exam-preview-empty" th:if="${#lists.isEmpty(sections)}">
+        <i class="bi bi-inbox" aria-hidden="true"></i>
+        <p>Đề thi này chưa có câu hỏi nào.</p>
+    </div>
+
+    <section class="exam-preview-section" th:each="section : ${sections}">
+        <h3 class="exam-preview-section-title">
+            <span th:text="${section.label}">Đọc hiểu</span>
+            <small th:text="|${#lists.size(section.questions)} câu|">0 câu</small>
+        </h3>
+        <th:block th:each="item : ${section.questions}" th:with="q=${item.question}">
+            <div class="exam-preview-passage" th:if="${item.showPassage}">
+                <span class="exam-preview-passage-label">Đoạn văn</span>
+                <div th:utext="${q.passageContent}">Nội dung đoạn văn</div>
+            </div>
+            <article class="exam-preview-question">
+                <header>
+                    <span class="exam-preview-number" th:text="|Câu ${item.number}|">Câu 1</span>
+                    <span class="exam-preview-points" th:if="${q.points != null}" th:text="|${q.points} điểm|">2 điểm</span>
+                </header>
+                <audio class="exam-preview-audio" controls preload="none" th:if="${q.audioUrl != null}">
+                    <source th:src="${q.audioUrl}">
+                </audio>
+                <div class="exam-preview-content" th:utext="${q.content}">Nội dung câu hỏi</div>
+                <ol class="exam-preview-options" th:if="${!#lists.isEmpty(q.options)}">
+                    <li th:each="opt, optStat : ${q.options}" th:classappend="${opt.correct} ? ' is-correct' : ''">
+                        <b th:text="${!#strings.isEmpty(opt.label) ? opt.label : optStat.count}">1</b>
+                        <span th:text="${opt.cleanText}">Đáp án</span>
+                        <i th:if="${opt.correct}" class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                        <span th:if="${opt.correct}" class="visually-hidden">(đáp án đúng)</span>
+                    </li>
+                </ol>
+                <p class="exam-preview-warning" th:if="${#lists.isEmpty(q.options)}">Câu hỏi này chưa có đáp án.</p>
+                <p class="exam-preview-warning" th:if="${!#lists.isEmpty(q.options) and q.correctAnswerDisplay == ''}">Chưa đánh dấu đáp án đúng.</p>
+                <details class="exam-preview-explanation" th:if="${q.explanation != null and !#strings.isEmpty(q.explanation)}">
+                    <summary>Giải thích</summary>
+                    <p th:text="${q.explanation}">Giải thích</p>
+                </details>
+            </article>
+        </th:block>
+    </section>
+</div>
+</body>
+</html>

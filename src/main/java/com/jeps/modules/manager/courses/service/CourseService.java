@@ -2,8 +2,11 @@ package com.jeps.modules.manager.courses.service;
 
 import com.jeps.common.constants.LessonStatusEnum;
 import com.jeps.modules.manager.courses.dto.CourseOption;
+import com.jeps.modules.exam.service.JlptExamStructure;
+import com.jeps.modules.manager.courses.repository.CourseExamRepository;
 import com.jeps.modules.manager.courses.repository.CourseRepository;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonInput;
+import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonRow;
 import com.jeps.modules.manager.lessons.repository.LessonRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
@@ -26,6 +29,7 @@ public class CourseService {
 
     private final CourseRepository courseRepository;
     private LessonRepository lessonRepository;
+    private CourseExamRepository courseExamRepository;
 
     /**
      * Khởi tạo service với repository khóa học.
@@ -40,6 +44,14 @@ public class CourseService {
     @Autowired(required = false)
     public void setLessonRepository(LessonRepository lessonRepository) {
         this.lessonRepository = lessonRepository;
+    }
+
+    /**
+     * Gắn repository đề thi của khóa học (nếu có) để tạo đề cuối kỳ mặc định và kiểm tra bài thi khi xuất bản.
+     */
+    @Autowired(required = false)
+    public void setCourseExamRepository(CourseExamRepository courseExamRepository) {
+        this.courseExamRepository = courseExamRepository;
     }
 
     /**
@@ -82,44 +94,77 @@ public class CourseService {
         return courseRepository.existsByTitle(title, excludedCourseId);
     }
 
+    /** Tiền tố của mã khóa học do hệ thống sinh. */
+    static final String COURSE_CODE_PREFIX = "JEPS";
+
     /**
-     * Tạo khóa học mới ở trạng thái DRAFT kèm một bài kiểm tra cột mốc mặc định; trả về ID khóa học.
+     * Mã khóa học do hệ thống sinh: JEPS-{cấp độ}-{course_id 4 chữ số}, ví dụ JEPS-N5-0042.
+     * Dựa trên course_id nên không trùng, kể cả khi nhiều người tạo khóa học cùng lúc.
+     */
+    public static String buildCourseCode(String level, long courseId) {
+        String cleanLevel = level == null || level.isBlank() ? "NA" : level.trim().toUpperCase(java.util.Locale.ROOT);
+        return String.format(java.util.Locale.ROOT, "%s-%s-%04d", COURSE_CODE_PREFIX, cleanLevel, courseId);
+    }
+
+    /**
+     * Tạo khóa học mới ở trạng thái DRAFT kèm đề nháp và bài thi cuối kỳ (chương "Kiểm tra cuối kỳ"); trả về ID khóa học.
+     * Mã khóa học được hệ thống tự sinh từ cấp độ và course_id (xem {@link #buildCourseCode}).
      */
     @Transactional
     @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
-    public long createCourse(String title, String code, String level, Double price, Double discountPrice,
+    public long createCourse(String title, String level, Double price, Double discountPrice,
                              String shortDescription, String description, String thumbnailUrl, String objectives,
                              String prerequisites, String targetAudience) {
-        long courseId = courseRepository.insert(title, code, level, "DRAFT", price, discountPrice,
+        // course_id chỉ có sau khi INSERT: ghi tạm một mã duy nhất rồi thay bằng mã chính thức trong cùng transaction.
+        String temporaryCode = "TMP-" + java.util.UUID.randomUUID();
+        long courseId = courseRepository.insert(title, temporaryCode, level, "DRAFT", price, discountPrice,
                 shortDescription, description, thumbnailUrl, objectives, prerequisites, targetAudience);
-        if (lessonRepository != null) {
+        courseRepository.updateCode(courseId, buildCourseCode(level, courseId));
+        if (lessonRepository != null && courseExamRepository != null) {
+            // Khóa học mới chỉ có bài thi cuối kỳ (luôn nằm cuối khóa); bài giữa kỳ được Manager thêm khi đã có nội dung.
             // Không nuốt exception: trên PostgreSQL một câu SQL lỗi sẽ abort cả transaction,
-            // nên để lỗi lan ra để khóa học và bài cột mốc cùng rollback, controller báo lỗi rõ ràng.
-            LessonInput milestoneLesson = new LessonInput(
-                    "Bài thi giữa kì: Đánh giá năng lực giai đoạn 1",
-                    "Kiểm tra & Đánh giá định kỳ",
-                    "Bài kiểm tra cột mốc định kỳ bắt buộc để đánh giá năng lực học viên.",
-                    "Hoàn thành bài kiểm tra cột mốc để đánh giá mức độ tiếp thu kiến thức và mở khóa giai đoạn tiếp theo.",
-                    "EXAM",
-                    LessonStatusEnum.ACTIVE.name(),
-                    1,
-                    35,
-                    false
-            );
-            lessonRepository.insert(courseId, milestoneLesson, 1);
+            // nên để lỗi lan ra để khóa học, đề thi và bài thi cùng rollback, controller báo lỗi rõ ràng.
+            long finalExamId = courseExamRepository.insertDraftExam(courseId, CourseExamRepository.FINAL,
+                    "Bài thi cuối kỳ - " + title, level,
+                    "Đề thi cuối kỳ của khóa học, kiểm tra kiến thức toàn khóa.");
+            lessonRepository.insertExamLesson(courseId, examLessonInput(CourseExamRepository.FINAL, level), 1, finalExamId);
         }
         return courseId;
     }
 
+    /** Tên chương chứa bài thi giữa kỳ. */
+    public static final String MIDTERM_CHAPTER = "Kiểm tra giữa kỳ";
+    /** Tên chương chứa bài thi cuối kỳ (luôn là chương cuối của khóa học). */
+    public static final String FINAL_CHAPTER = "Kiểm tra cuối kỳ";
+
     /**
-     * Cập nhật thông tin khóa học, không tìm thấy thì báo lỗi.
+     * Dữ liệu bài học của bài thi giữa kỳ/cuối kỳ: nằm trong chương thi riêng, skill_type EXAM, hiển thị ngay.
+     */
+    public static LessonInput examLessonInput(String examType, String level) {
+        boolean isFinal = CourseExamRepository.FINAL.equalsIgnoreCase(examType);
+        return new LessonInput(
+                isFinal ? "Bài thi cuối kỳ" : "Bài thi giữa kỳ",
+                isFinal ? FINAL_CHAPTER : MIDTERM_CHAPTER,
+                isFinal ? "Bài thi cuối kỳ, kiểm tra kiến thức toàn khóa học."
+                        : "Bài thi giữa kỳ, kiểm tra kiến thức các chương phía trước.",
+                isFinal ? "Hoàn thành bài thi cuối kỳ để hoàn thành khóa học."
+                        : "Hoàn thành bài thi giữa kỳ để mở khóa các chương tiếp theo.",
+                "EXAM",
+                LessonStatusEnum.ACTIVE.name(),
+                null,
+                JlptExamStructure.of(level).durationMinutes(),
+                false);
+    }
+
+    /**
+     * Cập nhật thông tin khóa học (mã khóa học giữ nguyên), không tìm thấy thì báo lỗi.
      */
     @Transactional
     @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
-    public void updateCourse(long courseId, String title, String code, String level, Double price, Double discountPrice,
+    public void updateCourse(long courseId, String title, String level, Double price, Double discountPrice,
                              String shortDescription, String description, String thumbnailUrl, String objectives,
                              String prerequisites, String targetAudience) {
-        if (courseRepository.update(courseId, title, code, level, price, discountPrice,
+        if (courseRepository.update(courseId, title, level, price, discountPrice,
                 shortDescription, description, thumbnailUrl, objectives, prerequisites, targetAudience) == 0) {
             throw new IllegalArgumentException("Không tìm thấy khóa học cần sửa.");
         }
@@ -148,11 +193,66 @@ public class CourseService {
                 throw new IllegalArgumentException(
                         "Không thể xuất bản khóa học khi chưa có ít nhất 1 bài học đang hoạt động.");
             }
+            List<String> examProblems = findExamProblems(courseId);
+            if (!examProblems.isEmpty()) {
+                throw new IllegalArgumentException("Không thể xuất bản khóa học: " + String.join(" ", examProblems));
+            }
         }
 
         if (courseRepository.transitionStatus(courseId, targetStatus) == 0) {
             throw new IllegalArgumentException("Không tìm thấy khóa học cần chuyển trạng thái.");
         }
+    }
+
+    /**
+     * Các vấn đề về bài thi khiến khóa học chưa xuất bản được (danh sách rỗng là hợp lệ):
+     * đúng 1 bài giữa kỳ và 1 bài cuối kỳ, mỗi bài gắn một đề đã xuất bản, bài thi đang hiển thị,
+     * trước và sau bài giữa kỳ đều có bài học, bài cuối kỳ nằm cuối khóa.
+     */
+    @Transactional(readOnly = true)
+    public List<String> findExamProblems(long courseId) {
+        List<String> problems = new java.util.ArrayList<>();
+        if (lessonRepository == null || courseExamRepository == null) return problems;
+
+        List<LessonRow> lessons = lessonRepository.findByCourse(courseId);
+        List<LessonRepository.ExamLessonLink> links = lessonRepository.findExamLessons(courseId);
+        Map<Long, CourseExamRepository.CourseExam> exams = courseExamRepository.findLinkedExams(courseId);
+        List<LessonRepository.ExamLessonLink> finals = links.stream().filter(LessonRepository.ExamLessonLink::isFinal).toList();
+        List<LessonRepository.ExamLessonLink> midterms = links.stream().filter(LessonRepository.ExamLessonLink::isMidterm).toList();
+
+        if (midterms.isEmpty()) problems.add("Khóa học chưa có bài thi giữa kỳ (bấm “Thêm bài giữa kỳ” ở trang Bài học).");
+        if (midterms.size() > 1) problems.add("Khóa học chỉ được có 1 bài thi giữa kỳ (đang có " + midterms.size() + ").");
+        if (finals.isEmpty()) problems.add("Khóa học chưa có bài thi cuối kỳ.");
+        if (finals.size() > 1) problems.add("Khóa học chỉ được có 1 bài thi cuối kỳ (đang có " + finals.size() + ").");
+
+        java.util.Set<Long> examLessonIds = new java.util.HashSet<>();
+        links.forEach(link -> examLessonIds.add(link.lessonId()));
+        for (LessonRepository.ExamLessonLink link : links) {
+            String label = link.isFinal() ? "Bài thi cuối kỳ" : "Bài thi giữa kỳ";
+            CourseExamRepository.CourseExam exam = link.examId() == null ? null : exams.get(link.examId());
+            if (exam == null) {
+                problems.add(label + " chưa được gắn đề thi.");
+            } else if (!exam.isPublished()) {
+                problems.add(label + ": đề “" + exam.title() + "” chưa xuất bản (gắn đủ câu hỏi rồi chuyển đề sang PUBLISHED).");
+            }
+            lessons.stream().filter(lesson -> lesson.id() == link.lessonId()).findFirst()
+                    .filter(lesson -> lesson.status() != LessonStatusEnum.ACTIVE)
+                    .ifPresent(lesson -> problems.add(label + " đang bị ẩn, hãy hiển thị bài thi."));
+        }
+
+        if (midterms.size() == 1 && finals.size() == 1) {
+            List<Long> order = lessons.stream().map(LessonRow::id).toList();
+            int midIndex = order.indexOf(midterms.get(0).lessonId());
+            int finalIndex = order.indexOf(finals.get(0).lessonId());
+            long before = lessons.subList(0, Math.max(midIndex, 0)).stream()
+                    .filter(lesson -> !examLessonIds.contains(lesson.id())).count();
+            long after = midIndex < 0 || finalIndex <= midIndex ? 0 : lessons.subList(midIndex + 1, finalIndex).stream()
+                    .filter(lesson -> !examLessonIds.contains(lesson.id())).count();
+            if (before == 0) problems.add("Trước bài thi giữa kỳ phải có ít nhất 1 chương bài học.");
+            if (after == 0) problems.add("Giữa bài thi giữa kỳ và bài thi cuối kỳ phải có ít nhất 1 chương bài học.");
+            if (finalIndex != order.size() - 1) problems.add("Bài thi cuối kỳ phải nằm cuối khóa học.");
+        }
+        return problems;
     }
 
     /**

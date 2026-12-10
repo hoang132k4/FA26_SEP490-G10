@@ -97,8 +97,7 @@ public class LearnerChatSearchRepository {
 
     private enum Source {
         LESSON("CONCAT_WS(' ', l.title, l.description, l.content)", "", new String[]{"l.title", "l.description", "l.content"}),
-        DETAIL("CONCAT_WS(' ', ld.body, CAST(ld.payload AS TEXT))", "JOIN lesson_details ld ON ld.lesson_id=l.lesson_id", new String[]{"ld.body", "CAST(ld.payload AS TEXT)"}),
-        MATERIAL("CONCAT_WS(' ', sm.material_title, sm.description, sm.body_content)", "JOIN study_materials sm ON sm.lesson_id=l.lesson_id AND sm.status='ACTIVE'", new String[]{"sm.material_title", "sm.description", "sm.body_content"});
+        DETAIL("CONCAT_WS(' ', ld.body, CAST(ld.payload AS TEXT))", "JOIN lesson_details ld ON ld.lesson_id=l.lesson_id", new String[]{"ld.body", "CAST(ld.payload AS TEXT)"});
 
         final String body;
         final String join;

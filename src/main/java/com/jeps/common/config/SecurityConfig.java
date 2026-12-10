@@ -199,7 +199,8 @@ public class SecurityConfig {
                         // FIX-NFR-008: Enable CSRF protection on /quiz/submit and /api/notifications/**
                         .ignoringRequestMatchers(
                                 new AntPathRequestMatcher("/api/webhooks/sepay", "POST"),
-                                new AntPathRequestMatcher("/h2-console/**")
+                                new AntPathRequestMatcher("/h2-console/**"),
+                                new AntPathRequestMatcher("/ws/battle/**")
                         )
                 )
                 .headers(headers -> headers
