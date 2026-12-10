@@ -532,6 +532,7 @@ public class LearningScheduleController {
     @org.springframework.web.bind.annotation.ResponseBody
     public java.util.Map<String, Object> generateAiRoadmap(
             Principal principal,
+            jakarta.servlet.http.HttpSession session,
             @org.springframework.web.bind.annotation.RequestBody(required = false) java.util.Map<String, Object> req) {
         if (principal == null) {
             return java.util.Map.of("ok", false, "message", "Vui lòng đăng nhập để xem lộ trình tổng thể.");
@@ -696,16 +697,27 @@ public class LearningScheduleController {
                     }
                 }
             }
-            // Suy luận trình độ xuất phát thực tế từ điểm bài đầu vào
+            // Chỉ suy luận trình độ xuất phát từ điểm bài đầu vào nếu hồ sơ chưa có currentJlptLevel;
+            // nếu người dùng đang ở trình độ (vd: N5) thì giữ nguyên điểm xuất phát đó và chỉ điều chỉnh tốc độ học.
+            boolean hasExplicitProfileLevel = currentUser != null
+                    && currentUser.getCurrentJlptLevel() != null
+                    && !currentUser.getCurrentJlptLevel().isBlank()
+                    && jlptOrder.contains(currentUser.getCurrentJlptLevel().trim().toUpperCase());
             int testedIdx = jlptOrder.indexOf(testedLvl);
             if (placementScorePct >= 75.0) {
-                currentLevel = jlptOrder.get(Math.min(jlptOrder.size() - 1, testedIdx + 1));
+                if (!hasExplicitProfileLevel) {
+                    currentLevel = jlptOrder.get(Math.min(jlptOrder.size() - 1, testedIdx + 1));
+                }
                 pacingMultiplier = 0.85;
             } else if (placementScorePct >= 40.0) {
-                currentLevel = testedLvl;
+                if (!hasExplicitProfileLevel) {
+                    currentLevel = testedLvl;
+                }
                 pacingMultiplier = placementScorePct < 60.0 ? 1.25 : 1.0;
             } else {
-                currentLevel = jlptOrder.get(Math.max(0, testedIdx - 1));
+                if (!hasExplicitProfileLevel) {
+                    currentLevel = jlptOrder.get(Math.max(0, testedIdx - 1));
+                }
                 pacingMultiplier = 1.25;
             }
             String weakText = weakSkillSet.isEmpty() ? "Tổng hợp" : String.join(", ", weakSkillSet);
@@ -960,7 +972,10 @@ public class LearningScheduleController {
             try {
                 String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(roadmapPayload);
                 currentUser.setAiRoadmapJson(json);
-                userRepository.save(currentUser);
+                currentUser = userRepository.save(currentUser);
+                if (session != null) {
+                    session.setAttribute("CACHED_RESOLVED_USER", currentUser);
+                }
             } catch (Exception ex) {
                 log.warn("Could not persist ai_roadmap_json for user={}: {}", principal.getName(), ex.getMessage());
             }

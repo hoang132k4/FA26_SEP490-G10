@@ -702,6 +702,12 @@ public class LearnerCourseController {
     @GetMapping("/courses/recommended")
     public String viewRecommendedCourses(Principal principal, HttpSession session, Model model) {
         User learner = getCurrentLearner(principal, session);
+        if (learner != null && learner.getId() != null && userRepository != null) {
+            learner = userRepository.findById(learner.getId()).orElse(learner);
+            if (session != null) {
+                session.setAttribute("CACHED_RESOLVED_USER", learner);
+            }
+        }
         com.jeps.modules.course.dto.ExamRecommendationDto examRecommendation = null;
         boolean hasMockOrPlacementExam = false;
         try {
