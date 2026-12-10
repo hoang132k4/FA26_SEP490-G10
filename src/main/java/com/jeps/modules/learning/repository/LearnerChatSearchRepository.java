@@ -19,7 +19,7 @@ public class LearnerChatSearchRepository {
     public List<Map<String, Object>> owned(long userId, Set<String> terms, Long lessonHint) {
         List<String> patterns = patterns(terms);
         if (patterns.isEmpty()) return List.of();
-        List<Map<String, Object>> found = new ArrayList<>(CANDIDATES_PER_SOURCE * 3);
+        List<Map<String, Object>> found = new ArrayList<>(CANDIDATES_PER_SOURCE * 2);
         for (Source source : Source.values()) found.addAll(search(source, userId, patterns, lessonHint, true));
         return found;
     }
@@ -27,7 +27,7 @@ public class LearnerChatSearchRepository {
     public List<Map<String, Object>> otherCourses(long userId, Set<String> terms) {
         List<String> patterns = patterns(terms);
         if (patterns.isEmpty()) return List.of();
-        List<Map<String, Object>> found = new ArrayList<>(CANDIDATES_PER_SOURCE * 3);
+        List<Map<String, Object>> found = new ArrayList<>(CANDIDATES_PER_SOURCE * 2);
         for (Source source : Source.values()) found.addAll(search(source, userId, patterns, null, false));
         return found;
     }

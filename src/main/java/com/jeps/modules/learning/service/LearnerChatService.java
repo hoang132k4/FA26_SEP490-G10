@@ -13,10 +13,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.jeps.modules.exam.service.JavaAiEngineService;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 public class LearnerChatService {
@@ -26,15 +29,21 @@ public class LearnerChatService {
     private static final int MAX_OUTPUT = 2400;
     private static final Set<String> STOP = Set.of("là", "gì", "của", "và", "có", "cho", "về", "trong", "như", "thế", "nào", "hãy", "giải", "thích", "bài", "học", "mình", "tôi", "được", "không", "các", "một", "với", "khi", "ở", "này", "đó", "từ", "theo", "tại", "sao", "cách", "dùng", "ví", "dụ", "còn", "khác", "biệt", "nhau", "sánh");
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
-    private static final Pattern SOURCE = Pattern.compile("Nguồn: /learning/lessons/(\\d+)");
+    private static final Pattern SOURCE = Pattern.compile("Nguồn: \\[Xem bài học\\]\\(/learning/lessons/(\\d+)\\)|Nguồn: /learning/lessons/(\\d+)");
     private static final String QUESTION_SPLIT = "[?？;；\\n]+|(?i:\\s+và\\s+)";
     private final JdbcTemplate jdbc;
     private final LearnerChatSearchRepository search;
+    private final JavaAiEngineService aiEngine;
     @PersistenceContext private EntityManager em;
+    @org.springframework.context.annotation.Lazy @org.springframework.beans.factory.annotation.Autowired
+    private LearnerChatService self;
 
-    public LearnerChatService(JdbcTemplate jdbc, LearnerChatSearchRepository search) {
+    public LearnerChatService(JdbcTemplate jdbc, LearnerChatSearchRepository search,
+                              @org.springframework.beans.factory.annotation.Value("${app.ai.gemini-api-key:}") String geminiApiKey,
+                              @org.springframework.beans.factory.annotation.Value("${app.ai.gemini-model:gemini-3.5-flash-lite}") String geminiModel) {
         this.jdbc = jdbc;
         this.search = search;
+        this.aiEngine = new JavaAiEngineService(geminiApiKey, geminiModel, 15_000);
     }
 
     public Map<String, Object> list(long userId) { return list(userId, null); }
@@ -70,7 +79,6 @@ public class LearnerChatService {
         return result;
     }
 
-    @Transactional(timeout = 12)
     public ResponseEntity<?> ask(long userId, Map<String, Object> request) {
         Object raw = request == null ? null : request.get("question");
         String question = raw instanceof String s ? s.trim() : "";
@@ -98,10 +106,13 @@ public class LearnerChatService {
                 .reduce("", (a, b) -> a + " " + b);
         if (context.length() > 500) context = context.substring(0, 500);
         Long hint = null;
-        if (previous.size() > 0 && question.equalsIgnoreCase(Objects.toString(previous.get(0).get("question"), "").trim())
+        if (!previous.isEmpty() && question.equalsIgnoreCase(Objects.toString(previous.get(0).get("question"), "").trim())
                 && question.split(QUESTION_SPLIT).length == 1) {
             var source = SOURCE.matcher(Objects.toString(previous.get(0).get("answer"), ""));
-            if (source.find()) hint = Long.parseLong(source.group(1));
+            if (source.find()) {
+                String id = source.group(1) != null ? source.group(1) : source.group(2);
+                if (id != null) hint = Long.parseLong(id);
+            }
         }
         String answer = answer(userId, question, context, hint);
         if (answer.length() > MAX_OUTPUT)
@@ -109,7 +120,11 @@ public class LearnerChatService {
         int cost = tokens(question) + tokens(answer);
         if (cost > before.get("remainingTokens"))
             return error(HttpStatus.TOO_MANY_REQUESTS, "Câu hỏi hoặc câu trả lời vượt số token còn lại hôm nay. Hãy hỏi ngắn hơn.");
-        // Chỉ giữ khóa trong giai đoạn ghi; kiểm tra lại trạng thái sau truy xuất để chống race.
+        return self.saveAnswer(userId, chatId, question, answer, cost);
+    }
+
+    @Transactional(timeout = 12)
+    public ResponseEntity<?> saveAnswer(long userId, Long chatId, String question, String answer, int cost) {
         jdbc.queryForObject("SELECT user_id FROM users WHERE user_id=? FOR UPDATE", Long.class, userId);
         if (chatId != null) owned(userId, chatId);
         Map<String, Integer> current = quota(userId);
@@ -185,75 +200,117 @@ public class LearnerChatService {
     private boolean sourcesStillOwned(long userId, String answer) {
         var matcher = SOURCE.matcher(answer);
         while (matcher.find()) {
+            String id = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
+            if (id == null) continue;
             Boolean eligible = jdbc.queryForObject("""
                     SELECT EXISTS (SELECT 1 FROM lessons l JOIN course_registrations r ON r.course_id=l.course_id
                                    WHERE l.lesson_id=? AND l.status='ACTIVE' AND r.user_id=?
                                      AND r.status IN ('ACTIVE','COMPLETED'))
-                    """, Boolean.class, Long.parseLong(matcher.group(1)), userId);
+                    """, Boolean.class, Long.parseLong(id), userId);
             if (!Boolean.TRUE.equals(eligible)) return false;
         }
         return true;
     }
 
-    private String answer(long userId, String question, String context, Long preferredLessonId) {
-        List<String> parts = Arrays.stream(question.split(QUESTION_SPLIT))
-                .map(String::trim).filter(s -> !s.isBlank()).toList();
-        if (parts.isEmpty()) parts = List.of(question);
-        StringBuilder out = new StringBuilder();
-        Set<String> priorTopic = Set.of();
-        for (String part : parts) {
-            Set<String> terms = terms(part);
-            Set<String> currentTopic = terms.stream().filter(s -> s.codePointCount(0, s.length()) >= 3)
-                    .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
-            if (terms.size() <= 1 && !priorTopic.isEmpty()) {
-                Set<String> combined = new LinkedHashSet<>(terms);
-                combined.addAll(priorTopic);
-                terms = combined;
-            }
-            if (!currentTopic.isEmpty()) priorTopic = currentTopic;
-            if (terms.size() <= 1 && !context.isBlank()) {
-                Set<String> combined = new LinkedHashSet<>(terms);
-                combined.addAll(terms(context));
-                terms = combined;
-            }
-            final Set<String> searchTerms = terms;
-            List<Map<String, Object>> owned = search.owned(userId, searchTerms, preferredLessonId);
-            Map<String, Object> best = null;
-            int bestScore = 0;
-            for (Map<String, Object> row : owned) {
-                String hay = Objects.toString(row.get("body"), "").toLowerCase(Locale.ROOT);
-                int score = (int) searchTerms.stream().filter(hay::contains).count();
-                if (score > bestScore) { bestScore = score; best = row; }
-            }
-            if (preferredLessonId != null && bestScore < Math.min(2, terms.size())) {
-                for (Map<String, Object> row : search.owned(userId, searchTerms, null)) {
-                    String hay = Objects.toString(row.get("body"), "").toLowerCase(Locale.ROOT);
-                    int score = (int) searchTerms.stream().filter(hay::contains).count();
-                    if (score > bestScore) { bestScore = score; best = row; }
-                }
-            }
-            if (out.length() > 0) out.append("\n\n");
-            if (best == null || bestScore < Math.min(2, terms.size())) {
-                List<Map<String, Object>> other = search.otherCourses(userId, searchTerms);
-                Map<String, Object> suggested = null;
-                int suggestionScore = 0;
-                for (Map<String, Object> row : other) {
-                    int score = ((Number) row.get("match_score")).intValue();
-                    if (score > suggestionScore) { suggestionScore = score; suggested = row; }
-                }
-                if (suggested != null && suggestionScore >= Math.min(2, terms.size())) out.append("Nội dung này có thể thuộc khóa ‘")
-                        .append(suggested.get("course_title")).append("’. Bạn có thể xem khóa học tại /courses/")
-                        .append(suggested.get("course_id")).append(". Mình không thể cung cấp nội dung khóa khi bạn chưa đăng ký.");
-                else out.append("Không tìm thấy kiến thức phù hợp trong khóa học bạn có quyền truy cập cho: ").append(part);
-            } else {
-                String content = Objects.toString(best.get("body"), "").replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
-                String excerpt = excerpt(content, terms);
-                if (excerpt.isBlank()) out.append("Không tìm thấy nội dung bài học phù hợp cho: ").append(part);
-                else out.append("Trích từ bài học ‘").append(best.get("title")).append("’ (khóa ‘").append(best.get("course_title"))
-                        .append("’), không bổ sung suy luận: ").append(excerpt).append("\nNguồn: /learning/lessons/").append(best.get("lesson_id"));
-            }
+    private String answer(long userId, String question, String conversationContext, Long preferredLessonId) {
+        Set<String> allTerms = terms(question);
+        if (!conversationContext.isBlank()) {
+            Set<String> combined = new LinkedHashSet<>(allTerms);
+            combined.addAll(terms(conversationContext));
+            allTerms = combined;
         }
-        return out.toString();
+
+        List<Map<String, Object>> owned = search.owned(userId, allTerms, preferredLessonId);
+        if (preferredLessonId != null) owned.addAll(search.owned(userId, allTerms, null));
+
+        List<RetrievedChunk> ranked = rankResults(owned, allTerms);
+        if (ranked.isEmpty()) {
+            List<Map<String, Object>> other = search.otherCourses(userId, allTerms);
+            Map<String, Object> suggested = null;
+            int suggestionScore = 0;
+            for (Map<String, Object> row : other) {
+                int score = ((Number) row.get("match_score")).intValue();
+                if (score > suggestionScore) { suggestionScore = score; suggested = row; }
+            }
+            if (suggested != null && suggestionScore >= Math.min(2, allTerms.size()))
+                return "Nội dung này có thể thuộc khóa ‘" + suggested.get("course_title")
+                        + "’. Bạn có thể xem khóa học tại /courses/" + suggested.get("course_id")
+                        + ". Mình không thể cung cấp nội dung khóa khi bạn chưa đăng ký.";
+            return "Không tìm thấy kiến thức phù hợp trong khóa học bạn có quyền truy cập.";
+        }
+
+        String retrievedContext = ranked.stream().limit(3)
+                .map(c -> "[Bài: " + c.title + " — Khóa: " + c.courseTitle + "]\n" + c.body)
+                .collect(Collectors.joining("\n---\n"));
+        String sources = ranked.stream().limit(3)
+                .map(c -> "Nguồn: [Xem bài học](/learning/lessons/" + c.lessonId + ")")
+                .distinct().collect(Collectors.joining("\n"));
+
+        try {
+            String prompt = """
+                    Bạn là trợ lý học tiếng Nhật JLPT trên hệ thống JEPS. Trả lời bằng TIẾNG VIỆT, giữ nguyên từ khóa tiếng Nhật.
+
+                    QUY TẮC BẮT BUỘC:
+                    1. CHỈ trả lời dựa trên nội dung bài học bên dưới. KHÔNG bịa thêm kiến thức ngoài.
+                    2. Nếu nội dung bài học không đủ để trả lời, nói rõ "Nội dung bài học chưa đề cập đến phần này".
+                    3. Giải thích rõ ràng, dễ hiểu, có ví dụ minh họa từ nội dung bài học nếu có.
+                    4. Trả lời ngắn gọn, tập trung vào câu hỏi, tối đa 200 từ.
+                    5. Nếu learner hỏi nhiều ý, trả lời từng ý rõ ràng.
+                    6. KHÔNG bao giờ đề cập rằng bạn đang đọc "nội dung bài học" hay "context". Trả lời tự nhiên như một giáo viên.
+
+                    NỘI DUNG BÀI HỌC LIÊN QUAN:
+                    %s
+
+                    LỊCH SỬ HỘI THOẠI GẦN ĐÂY:
+                    %s
+
+                    CÂU HỎI CỦA LEARNER:
+                    %s
+
+                    Trả về JSON hợp lệ: {"answer": "<câu trả lời>"}
+                    """.formatted(retrievedContext,
+                    conversationContext.isBlank() ? "(Hội thoại mới)" : conversationContext,
+                    question);
+            String raw = aiEngine.generateJsonWithLlm(prompt, 0.3, 500);
+            Map<String, Object> parsed = aiEngine.safeParseJsonObject(raw);
+            String llmAnswer = parsed != null && parsed.get("answer") != null
+                    ? String.valueOf(parsed.get("answer")).trim() : raw.trim();
+            if (!llmAnswer.isBlank()) return llmAnswer + "\n" + sources;
+        } catch (Exception ignored) {}
+
+        return fallbackExcerptAnswer(ranked, allTerms) + "\n" + sources;
+    }
+
+    private record RetrievedChunk(long lessonId, String title, String courseTitle, String body, int score) {}
+
+    private List<RetrievedChunk> rankResults(List<Map<String, Object>> rows, Set<String> terms) {
+        Map<Long, RetrievedChunk> best = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            Object lid = row.get("lesson_id");
+            if (lid == null) continue;
+            long lessonId = ((Number) lid).longValue();
+            String body = Objects.toString(row.get("body"), "").replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+            if (body.isBlank()) continue;
+            String hay = body.toLowerCase(Locale.ROOT);
+            int score = (int) terms.stream().filter(hay::contains).count();
+            if (score < Math.min(2, terms.size())) continue;
+            RetrievedChunk existing = best.get(lessonId);
+            if (existing == null || score > existing.score)
+                best.put(lessonId, new RetrievedChunk(lessonId,
+                        Objects.toString(row.get("title"), ""),
+                        Objects.toString(row.get("course_title"), ""),
+                        body, score));
+        }
+        return best.values().stream()
+                .sorted(Comparator.comparingInt(RetrievedChunk::score).reversed())
+                .toList();
+    }
+
+    private String fallbackExcerptAnswer(List<RetrievedChunk> ranked, Set<String> terms) {
+        return ranked.stream().limit(2).map(c -> {
+            String ex = excerpt(c.body, terms);
+            return ex.isBlank() ? "" : "Trích từ bài học ‘" + c.title + "’ (khóa ‘" + c.courseTitle + "’): " + ex;
+        }).filter(s -> !s.isBlank()).collect(Collectors.joining("\n\n"));
     }
 
     private static String excerpt(String content, Set<String> terms) {

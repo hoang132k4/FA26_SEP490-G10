@@ -31,8 +31,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const p = document.createElement('p');
     p.className = 'jlpt-chat-message ' + who;
     if (who === 'ai') {
-      text.split(/(\/(?:learning\/lessons|courses)\/\d+)/g).forEach(part => {
-        if (/^\/(?:learning\/lessons|courses)\/\d+$/.test(part)) {
+      text.split(/(\[[^\]]+\]\(\/(?:learning\/lessons|courses)\/\d+\))|(\/(?:learning\/lessons|courses)\/\d+)/g).forEach(part => {
+        if (!part) return;
+        const md = part.match(/^\[([^\]]+)\]\((\/(?:learning\/lessons|courses)\/\d+)\)$/);
+        if (md) {
+          const link = document.createElement('a');
+          link.href = md[2];
+          link.textContent = md[1];
+          p.append(link);
+        } else if (/^\/(?:learning\/lessons|courses)\/\d+$/.test(part)) {
           const link = document.createElement('a');
           link.href = part;
           link.textContent = part.startsWith('/courses/') ? 'Xem khóa học' : 'Xem bài học';

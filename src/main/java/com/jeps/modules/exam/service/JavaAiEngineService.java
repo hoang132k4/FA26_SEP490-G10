@@ -95,11 +95,11 @@ public class JavaAiEngineService {
 
         List<String> candidateModels = new ArrayList<>();
         candidateModels.add(geminiModel);
-        if (!"gemini-2.5-flash".equalsIgnoreCase(geminiModel)) {
-            candidateModels.add("gemini-2.5-flash");
+        if (!"gemini-3.5-flash".equalsIgnoreCase(geminiModel)) {
+            candidateModels.add("gemini-3.5-flash");
         }
-        if (!"gemini-2.5-flash-lite".equalsIgnoreCase(geminiModel)) {
-            candidateModels.add("gemini-2.5-flash-lite");
+        if (!"gemini-3.5-flash-lite".equalsIgnoreCase(geminiModel)) {
+            candidateModels.add("gemini-3.5-flash-lite");
         }
 
         RuntimeException lastError = null;
