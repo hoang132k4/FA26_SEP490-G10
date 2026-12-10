@@ -28,6 +28,9 @@ public class FlashcardServiceImpl implements FlashcardService {
     private final LessonRepository lessonRepository;
     private final UserFlashcardProgressRepository progressRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.course.repository.CourseRegistrationRepository courseRegistrationRepository;
+
     private static final List<String> REVIEW_STATUSES = List.of("NEW", "REVIEWING", "MASTERED");
     /** Quá số thẻ này thì đọc toàn bộ tiến độ của học viên thay vì truyền danh sách id quá dài vào IN (...). */
     private static final int STATUS_IN_CLAUSE_LIMIT = 500;
@@ -169,8 +172,13 @@ public class FlashcardServiceImpl implements FlashcardService {
         } else {
             String cleanLevel = (level != null && !level.trim().isEmpty() && !level.equalsIgnoreCase("ALL")) ? level.trim() : null;
             List<Flashcard> found = flashcardRepository.searchFlashcards(null, cleanLevel, lessonId);
+            Set<Long> enrolledLessonIds = enforceOwnership ? resolveEnrolledLessonIds(currentUserId) : null;
             list = enforceOwnership
-                    ? found.stream().filter(c -> isVisibleToUser(c, currentUserId)).collect(Collectors.toList())
+                    ? found.stream()
+                            .filter(c -> isVisibleToUser(c, currentUserId))
+                            .filter(c -> enrolledLessonIds == null || c.isPersonalCard()
+                                    || (c.getLessonId() != null && enrolledLessonIds.contains(c.getLessonId())))
+                            .collect(Collectors.toList())
                     : found;
         }
 
@@ -293,8 +301,11 @@ public class FlashcardServiceImpl implements FlashcardService {
         long masteredCount = 0;
         long total = 0;
 
+        Set<Long> enrolledLessonIds = resolveEnrolledLessonIds(currentUserId);
         List<Flashcard> visibleCards = flashcardRepository.findAll().stream()
                 .filter(c -> c.isVisibleTo(currentUserId) && !isLegacyOrphanCustom(c))
+                .filter(c -> enrolledLessonIds == null || c.isPersonalCard()
+                        || (c.getLessonId() != null && enrolledLessonIds.contains(c.getLessonId())))
                 .toList();
         applyUserReviewStatuses(visibleCards, currentUserId);
 
@@ -326,14 +337,40 @@ public class FlashcardServiceImpl implements FlashcardService {
     @Override
     @Transactional(readOnly = true)
     public List<FlashcardDeckDto> getSystemFlashcardDecks(String keyword, String level, Long currentUserId) {
+        Set<Long> enrolledLessonIds = resolveEnrolledLessonIds(currentUserId);
         List<Flashcard> allCards = flashcardRepository.findAll();
         List<Flashcard> systemCards = allCards.stream()
-                // Thẻ chính thức: không có người tạo hoặc do Manager/Admin tạo cho bài học.
+                // Thẻ chính thức: không có người tạo hoặc do Manager/Admin tạo cho bài học thuộc khóa học đã đăng ký.
                 .filter(c -> !c.isPersonalCard() && !isLegacyOrphanCustom(c))
+                .filter(c -> enrolledLessonIds == null
+                        || (c.getLessonId() != null && enrolledLessonIds.contains(c.getLessonId())))
                 .collect(Collectors.toList());
         applyUserReviewStatuses(systemCards, currentUserId);
 
         return groupAndFilterDecks(systemCards, keyword, level, "SYSTEM", false);
+    }
+
+    /** Trả về null nếu không lọc (khi test hoặc chưa đăng nhập), hoặc tập lessonId thuộc các khóa đã đăng ký. */
+    private Set<Long> resolveEnrolledLessonIds(Long currentUserId) {
+        if (currentUserId == null || courseRegistrationRepository == null) {
+            return null;
+        }
+        Set<Long> enrolledCourseIds = courseRegistrationRepository.findByUserIdWithCourse(currentUserId).stream()
+                .filter(r -> r != null && r.getCourse() != null && r.getCourse().getId() != null)
+                .filter(r -> {
+                    String st = r.getStatus() != null ? r.getStatus().trim().toUpperCase(Locale.ROOT) : "";
+                    return "ACTIVE".equals(st) || "COMPLETED".equals(st);
+                })
+                .map(r -> r.getCourse().getId())
+                .collect(Collectors.toSet());
+        if (enrolledCourseIds.isEmpty()) {
+            return Collections.emptySet();
+        }
+        return lessonRepository.findAll().stream()
+                .filter(l -> l != null && l.getId() != null && l.getCourse() != null
+                        && enrolledCourseIds.contains(l.getCourse().getId()))
+                .map(Lesson::getId)
+                .collect(Collectors.toSet());
     }
 
     @Override
@@ -342,8 +379,8 @@ public class FlashcardServiceImpl implements FlashcardService {
         List<Flashcard> allCards = flashcardRepository.findAll();
         List<Flashcard> userCards = allCards.stream()
                 .filter(c -> c.isPersonalCard()
-                        ? currentUserId == null || currentUserId.equals(c.getCreatorId())
-                        : isLegacyOrphanCustom(c))
+                        && currentUserId != null
+                        && currentUserId.equals(c.getCreatorId()))
                 .collect(Collectors.toList());
         applyUserReviewStatuses(userCards, currentUserId);
 
@@ -675,8 +712,8 @@ public class FlashcardServiceImpl implements FlashcardService {
                 : flashcardRepository.findByCustomDeckName(deckName.trim());
         return matches.stream()
                 .filter(c -> creatorId == null
-                        || (allowNullCreator && c.getCreatorId() == null)
-                        || creatorId.equals(c.getCreatorId()))
+                        ? !c.isPersonalCard()
+                        : creatorId.equals(c.getCreatorId()))
                 .collect(Collectors.toList());
     }
 

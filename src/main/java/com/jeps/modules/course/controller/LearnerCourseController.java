@@ -18,6 +18,7 @@ import com.jeps.modules.course.service.CourseService;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import com.jeps.modules.course.service.CoursePriceCalculator;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -431,6 +432,7 @@ public class LearnerCourseController {
             @PathVariable Long lessonId,
             @PathVariable(required = false) Long courseId,
             Principal principal,
+            HttpServletRequest request,
             HttpSession session,
             Model model,
             RedirectAttributes redirectAttributes) {
@@ -502,6 +504,8 @@ public class LearnerCourseController {
         int completedLessonsCount = computeCompletedCount(completedLessonIds.size(), registration, courseLessons.size());
         int effectiveProgress = syncRegistrationProgress(registration, completedLessonsCount, courseLessons.size());
 
+        String learningRoomReferer = resolveLearningRoomRefererPath(request, lesson.getId());
+
         // Enforce Milestone exam gate: if there is an uncompleted Milestone lesson
         // before this lesson, require taking it first
         for (int i = 0; i < currentIdx; i++) {
@@ -509,6 +513,15 @@ public class LearnerCourseController {
             if (prev.isMilestoneExam()) {
                 boolean prevDone = completedLessonIds.contains(prev.getId());
                 if (!prevDone) {
+                    if (prev.getExamId() != null) {
+                        var prereq = examService.checkExamPrerequisites(prev.getExamId(), learner.getId());
+                        if (prereq != null && !prereq.isUnlocked()) {
+                            redirectAttributes.addFlashAttribute("errorMessage", prereq.getMessage());
+                            return "redirect:" + (learningRoomReferer != null
+                                    ? learningRoomReferer
+                                    : "/learning/courses/" + course.getId() + "/lessons");
+                        }
+                    }
                     session.setAttribute("ACTIVE_MILESTONE_COURSE_ID", course.getId());
                     session.setAttribute("ACTIVE_MILESTONE_LESSON_ID", prev.getId());
                     return "redirect:"
@@ -525,7 +538,9 @@ public class LearnerCourseController {
                 var prereq = examService.checkExamPrerequisites(targetExamId, learner.getId());
                 if (prereq != null && !prereq.isUnlocked()) {
                     redirectAttributes.addFlashAttribute("errorMessage", prereq.getMessage());
-                    return "redirect:/learning/courses/" + course.getId() + "/lessons";
+                    return "redirect:" + (learningRoomReferer != null
+                            ? learningRoomReferer
+                            : "/learning/courses/" + course.getId() + "/lessons");
                 }
                 session.setAttribute("ACTIVE_MILESTONE_COURSE_ID", course.getId());
                 session.setAttribute("ACTIVE_MILESTONE_LESSON_ID", lesson.getId());
@@ -555,6 +570,17 @@ public class LearnerCourseController {
                 .collect(java.util.stream.Collectors.toList());
         flashcardService.applyUserReviewStatuses(lessonFlashcards, learnerId);
 
+        Set<Long> unlockedExamIds = new HashSet<>();
+        Map<Long, com.jeps.modules.exam.dto.ExamPrerequisiteResult> examPrereqMap = new HashMap<>();
+        CourseViewHelper.populateExamPrerequisites(
+                examService,
+                learner.getId(),
+                courseLessons,
+                null,
+                null,
+                unlockedExamIds,
+                examPrereqMap);
+
         model.addAttribute("learner", learner);
         model.addAttribute("lesson", lesson);
         model.addAttribute("studyView", studyView);
@@ -568,6 +594,8 @@ public class LearnerCourseController {
         model.addAttribute("totalLessonsCount", courseLessons.size());
         model.addAttribute("completedLessonsCount", completedLessonsCount);
         model.addAttribute("completedLessonIds", completedLessonIds);
+        model.addAttribute("unlockedExamIds", unlockedExamIds);
+        model.addAttribute("examPrereqMap", examPrereqMap);
         model.addAttribute("progressPercent", effectiveProgress);
         model.addAttribute("prevLesson", prevLesson);
         model.addAttribute("nextLesson", nextLesson);
@@ -575,6 +603,27 @@ public class LearnerCourseController {
         model.addAttribute("registration", registration);
         model.addAttribute("activeMenu", "my-courses");
         return "pages/learning/lesson-study";
+    }
+
+    private String resolveLearningRoomRefererPath(HttpServletRequest request, Long requestedLessonId) {
+        if (request == null) {
+            return null;
+        }
+        String referer = request.getHeader("Referer");
+        if (referer == null || referer.isBlank()) {
+            return null;
+        }
+        try {
+            String path = java.net.URI.create(referer).getPath();
+            if (path != null && path.matches("^/learning/(courses/\\d+/)?lessons/\\d+$")) {
+                if (requestedLessonId != null && path.endsWith("/lessons/" + requestedLessonId)) {
+                    return null;
+                }
+                return path;
+            }
+        } catch (IllegalArgumentException ignored) {
+        }
+        return null;
     }
 
     /**
@@ -702,6 +751,12 @@ public class LearnerCourseController {
     @GetMapping("/courses/recommended")
     public String viewRecommendedCourses(Principal principal, HttpSession session, Model model) {
         User learner = getCurrentLearner(principal, session);
+        if (learner != null && learner.getId() != null && userRepository != null) {
+            learner = userRepository.findById(learner.getId()).orElse(learner);
+            if (session != null) {
+                session.setAttribute("CACHED_RESOLVED_USER", learner);
+            }
+        }
         com.jeps.modules.course.dto.ExamRecommendationDto examRecommendation = null;
         boolean hasMockOrPlacementExam = false;
         try {
