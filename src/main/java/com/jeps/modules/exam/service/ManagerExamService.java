@@ -157,9 +157,8 @@ public class ManagerExamService {
         if (levelChanged && examQuestionRepository.countByExamId(examId) > 0) {
             throw new IllegalArgumentException("Không thể đổi cấp độ khi đề thi đã có câu hỏi. Hãy gỡ hết câu hỏi trước.");
         }
-        // Keep an exam's stored duration unless its level changes or no duration has been set.
         JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
-        if (levelChanged || exam.getDurationMinutes() == null) exam.setDurationMinutes(jlpt.durationMinutes());
+        exam.setDurationMinutes(jlpt.durationMinutes());
         exam.setTotalPoints(JlptExamStructure.TOTAL_SCORE);
         if (levelChanged || exam.getPassingScore() == null) {
             exam.setPassingScore(jlpt.passingScore());
@@ -292,7 +291,8 @@ public class ManagerExamService {
                     return new ExamQuestionRow(
                             q.getId(), truncate(q.getContent(), 80), q.getQuestionType(),
                             q.getJlptLevel(), q.getSkillType(),
-                            eq.getSection(), eq.getOrderIndex());
+                            eq.getSection(), eq.getOrderIndex(),
+                            q.getOptions(), q.getAnswerKey());
                 })
                 .toList();
     }

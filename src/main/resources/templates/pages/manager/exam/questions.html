@@ -55,12 +55,12 @@
             <table class="table table-hover mb-0 align-middle">
                 <thead><tr>
                     <th class="ps-4" style="width:40px;"><input class="form-check-input" type="checkbox" id="selectAllExamMc" title="Chọn tất cả câu trắc nghiệm để Paraphrase"></th>
-                    <th style="width:70px;">#</th><th>Nội dung</th><th>Loại</th><th class="pe-4">Thao tác</th>
+                    <th style="width:70px;">#</th><th>Nội dung</th><th>Loại</th><th>Đáp án</th><th class="pe-4">Thao tác</th>
                 </tr></thead>
                 <th:block th:each="p : ${sectionProgress}">
                 <tbody>
                 <tr class="table-light">
-                    <td colspan="5" class="ps-4 fw-semibold">
+                    <td colspan="6" class="ps-4 fw-semibold">
                         <span th:text="${p.label}"></span>
                         <span class="text-muted fw-normal" th:text="${'(' + p.linked + '/' + p.required + ' câu)'}"></span>
                     </td>
@@ -84,6 +84,13 @@
                         <small class="text-muted" th:text="${(row.jlptLevel ?: '') + ' ' + (row.skillType ?: '')}"></small>
                     </td>
                     <td><span class="badge bg-primary" th:text="${row.questionType}"></span></td>
+                    <td>
+                        <button th:if="${row.options() != null}" class="btn btn-sm btn-outline-secondary toggle-answers-btn"
+                                type="button"
+                                th:data-options="${row.options()}"
+                                th:data-answer-key="${row.answerKey()}">Xem</button>
+                        <span th:if="${row.options() == null}" class="text-muted">-</span>
+                    </td>
                     <td class="pe-4 text-nowrap">
                         <form th:if="${exam.status == 'DRAFT' and row.questionType != 'PASSAGE'}"
                               method="post" th:action="@{/manager/exams/{id}/questions/ai-paraphrase(id=${exam.examId})}"
@@ -101,7 +108,7 @@
                     </td>
                 </tr>
                 <tr th:if="${p.linked == 0}">
-                    <td colspan="5" class="text-center text-muted py-3">Chưa có câu hỏi nào trong phần này.</td>
+                    <td colspan="6" class="text-center text-muted py-3">Chưa có câu hỏi nào trong phần này.</td>
                 </tr>
                 </tbody>
                 </th:block>
@@ -236,7 +243,7 @@
 
             <div class="table-responsive">
                 <table class="table table-hover mb-0 align-middle">
-                    <thead><tr><th class="ps-4"><input type="checkbox" id="selectAll"></th><th>ID</th><th>Nội dung</th><th>Loại</th><th>Level</th><th>Kỹ năng</th></tr></thead>
+                    <thead><tr><th class="ps-4"><input type="checkbox" id="selectAll"></th><th>ID</th><th>Nội dung</th><th>Loại</th><th>Level</th><th>Kỹ năng</th><th>Đáp án</th></tr></thead>
                     <tbody>
                     <tr th:each="q : ${availableQuestions}">
                         <td class="ps-4"><input type="checkbox" name="questionIds" th:value="${q.id}"></td>
@@ -247,9 +254,16 @@
                         <td><span class="badge bg-primary" th:text="${q.questionType}"></span></td>
                         <td th:text="${q.jlptLevel ?: '-'}"></td>
                         <td th:text="${q.skillType ?: '-'}"></td>
+                        <td>
+                            <button th:if="${q.options != null}" class="btn btn-sm btn-outline-secondary toggle-answers-btn"
+                                    type="button"
+                                    th:data-options="${q.options}"
+                                    th:data-answer-key="${q.answerKey}">Xem</button>
+                            <span th:if="${q.options == null}" class="text-muted">-</span>
+                        </td>
                     </tr>
                     <tr th:if="${availableQuestions.isEmpty()}">
-                        <td colspan="6" class="text-center text-muted py-4">Không có câu hỏi ACTIVE khả dụng. Hãy tạo và kích hoạt câu hỏi trong Question Bank trước.</td>
+                        <td colspan="7" class="text-center text-muted py-4">Không có câu hỏi ACTIVE khả dụng. Hãy tạo và kích hoạt câu hỏi trong Question Bank trước.</td>
                     </tr>
                     </tbody>
                 </table>
@@ -326,6 +340,36 @@
                 });
             });
         })();
+
+        document.querySelectorAll('.toggle-answers-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var existing = this.parentElement.querySelector('.answer-popup');
+                if (existing) { existing.remove(); this.textContent = 'Xem'; return; }
+
+                var options = [], answerKeys = [];
+                try { options = JSON.parse(this.dataset.options || '[]'); } catch(e) {}
+                try { answerKeys = JSON.parse(this.dataset.answerKey || '[]'); } catch(e) {}
+
+                var div = document.createElement('div');
+                div.className = 'answer-popup mt-2';
+                div.style.cssText = 'position:absolute;z-index:10;background:#fff;border:1px solid #dee2e6;border-radius:8px;padding:8px 12px;min-width:220px;box-shadow:0 2px 8px rgba(0,0,0,.12);';
+
+                options.forEach(function(opt) {
+                    var isCorrect = answerKeys.indexOf(opt.key) >= 0;
+                    var line = document.createElement('div');
+                    line.style.cssText = 'padding:3px 0;font-size:0.875rem;';
+                    line.innerHTML = '<strong style="color:' + (isCorrect ? '#198754' : '#6c757d') + ';">'
+                        + opt.key + '.</strong> '
+                        + (opt.text || '').replace(/</g, '&lt;')
+                        + (isCorrect ? ' <span style="color:#198754;font-weight:600;">&#10003;</span>' : '');
+                    div.appendChild(line);
+                });
+
+                this.parentElement.style.position = 'relative';
+                this.parentElement.appendChild(div);
+                this.textContent = 'Ẩn';
+            });
+        });
     </script>
 </div>
 </div>
