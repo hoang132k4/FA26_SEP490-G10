@@ -1,5 +1,7 @@
 package com.jeps.modules.learningschedule.entity;
 
+import com.jeps.modules.course.entity.Course;
+import com.jeps.modules.user.entity.User;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -30,6 +32,16 @@ public class LearningRecommendation {
 
     @Column(name = "course_id", nullable = false)
     private Long courseId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", referencedColumnName = "user_id", insertable = false, updatable = false,
+            foreignKey = @ForeignKey(name = "fk_learning_recommendations_user"))
+    private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "course_id", referencedColumnName = "course_id", insertable = false, updatable = false,
+            foreignKey = @ForeignKey(name = "fk_learning_recommendations_course"))
+    private Course course;
 
     @Column(name = "week_end_date")
     private LocalDate weekEndDate;

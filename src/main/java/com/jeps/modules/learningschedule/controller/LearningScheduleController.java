@@ -752,6 +752,11 @@ public class LearningScheduleController {
             targetAdjustedNotice = "Năng lực thực tế của bạn đã vượt mức mục tiêu " + originalTarget
                     + ". AI tự động nâng mục tiêu lộ trình lên " + targetLevel + " để phù hợp hơn.";
         }
+        if (currentUser != null && userRepository != null && requestedTarget != null
+                && !targetLevel.equalsIgnoreCase(currentUser.getTargetJlptLevel())) {
+            currentUser.setTargetJlptLevel(targetLevel);
+            userRepository.save(currentUser);
+        }
         java.util.List<String> stageLevels = jlptOrder.subList(startIdx, endIdx + 1);
 
         java.util.List<com.jeps.modules.course.entity.Course> publishedCourses = courseRepository.findAll().stream()
