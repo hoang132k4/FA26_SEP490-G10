@@ -56,6 +56,16 @@ public class PublicCatalogService {
                 .toList();
     }
 
+    public void populateRegisteredLearnerCounts(List<Course> courses) {
+        if (courses == null || courses.isEmpty()) {
+            return;
+        }
+
+        Map<Long, Long> registrationCounts = countEligibleRegistrations(courses);
+        courses.forEach(course -> course.setRegisteredLearnerCount(
+                course.getId() == null ? 0L : registrationCounts.getOrDefault(course.getId(), 0L)));
+    }
+
     public List<Course> getFeaturedCourses() {
         return sortByEligibleEnrollment(courseRepository.findAll());
     }
@@ -76,19 +86,7 @@ public class PublicCatalogService {
         }
 
         List<Course> publicCourses = courses.stream().filter(this::isPublic).toList();
-        Set<Long> courseIds = publicCourses.stream()
-                .map(Course::getId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<Long, Long> registrationCounts = new HashMap<>();
-        if (!courseIds.isEmpty()) {
-            for (Object[] row : registrationRepository.countEligibleByCourseIds(courseIds)) {
-                if (row != null && row.length >= 2 && row[0] instanceof Number courseId
-                        && row[1] instanceof Number count) {
-                    registrationCounts.put(courseId.longValue(), count.longValue());
-                }
-            }
-        }
+        Map<Long, Long> registrationCounts = countEligibleRegistrations(publicCourses);
 
         List<Course> rankedCourses = publicCourses.stream()
                 .sorted(Comparator
@@ -101,6 +99,24 @@ public class PublicCatalogService {
         rankedCourses.forEach(course -> course.setRegisteredLearnerCount(
                 course.getId() == null ? 0L : registrationCounts.getOrDefault(course.getId(), 0L)));
         return rankedCourses;
+    }
+
+    private Map<Long, Long> countEligibleRegistrations(List<Course> courses) {
+        Set<Long> courseIds = courses.stream()
+                .map(Course::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, Long> registrationCounts = new HashMap<>();
+        if (courseIds.isEmpty()) {
+            return registrationCounts;
+        }
+        for (Object[] row : registrationRepository.countEligibleByCourseIds(courseIds)) {
+            if (row != null && row.length >= 2 && row[0] instanceof Number courseId
+                    && row[1] instanceof Number count) {
+                registrationCounts.put(courseId.longValue(), count.longValue());
+            }
+        }
+        return registrationCounts;
     }
 
     @Cacheable(value = "courseDetails", key = "#id")

@@ -180,6 +180,19 @@ class PublicCatalogServiceTest {
     }
 
     @Test
+    void populateRegisteredLearnerCountsUsesEligibleRegistrationsAndDefaultsToZero() {
+        Course enrolled = course(24L, "Enrolled", "N4", "PUBLISHED", null);
+        Course notEnrolled = course(25L, "Not enrolled", "N5", "PUBLISHED", null);
+        when(registrationRepository.countEligibleByCourseIds(anyCollection()))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{24L, 7L}));
+
+        catalogService.populateRegisteredLearnerCounts(List.of(enrolled, notEnrolled));
+
+        assertThat(enrolled.getRegisteredLearnerCount()).isEqualTo(7L);
+        assertThat(notEnrolled.getRegisteredLearnerCount()).isZero();
+    }
+
+    @Test
     void findCoursesLevelFilterIsCaseInsensitiveAndTrimmed() {
         Course n4 = course(24L, "N4", "n4", "ACTIVE", null);
         Course n5 = course(25L, "N5", "N5", "PUBLISHED", null);
