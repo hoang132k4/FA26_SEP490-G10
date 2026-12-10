@@ -17,6 +17,16 @@ import java.util.Set;
 public interface QuestionRepository extends JpaRepository<Question, Long> {
 
     @Query("""
+            select (count(q) > 0) from Question q
+            where lower(trim(q.content)) = :content and q.questionType = :type
+              and coalesce(q.jlptLevel, '') = :level and coalesce(q.skillType, '') = :skill
+              and (q.parentId = :parentId or (q.parentId is null and :parentId is null))
+            """)
+    boolean existsImportedQuestion(@Param("content") String content, @Param("type") String type,
+                                   @Param("level") String level, @Param("skill") String skill,
+                                   @Param("parentId") Long parentId);
+
+    @Query("""
             select q from Question q
             where (:search = '' or lower(q.content) like lower(concat('%', :search, '%')))
               and (:questionType = '' or q.questionType = :questionType)
@@ -53,6 +63,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     List<String> findDistinctCategories();
 
     List<Question> findByParentIdOrderById(Long parentId);
+    List<Question> findByStatusOrderByIdAsc(String status);
 
     @Query("select count(q) from Question q where q.parentId is null")
     long countTopLevel();
@@ -89,7 +100,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     @Query(value = "SELECT COUNT(*) FROM exam_questions WHERE question_id = :questionId", nativeQuery = true)
     long countExamUsages(@Param("questionId") Long questionId);
 
-    @Query(value = "SELECT COUNT(*) FROM exercise_questions WHERE question_id = :questionId", nativeQuery = true)
+    @Query(value = "SELECT COUNT(*) FROM quiz_questions WHERE question_id = :questionId", nativeQuery = true)
     long countQuizUsages(@Param("questionId") Long questionId);
 
     @Query(value = """
@@ -100,19 +111,19 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     long countActiveExamUsages(@Param("questionId") Long questionId);
 
     @Query(value = """
-            SELECT COUNT(*) FROM exercise_questions eq
-            JOIN exercises e ON e.exercise_id = eq.exercise_id
+            SELECT COUNT(*) FROM quiz_questions eq
+            JOIN quizzes e ON e.quiz_id = eq.quiz_id
             WHERE eq.question_id = :questionId AND UPPER(e.status) = 'PUBLISHED'
             """, nativeQuery = true)
     long countActiveQuizUsages(@Param("questionId") Long questionId);
 
-    @Query(value = "SELECT EXISTS (SELECT 1 FROM exam_questions WHERE question_id = :questionId UNION SELECT 1 FROM exercise_questions WHERE question_id = :questionId)", nativeQuery = true)
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM exam_questions WHERE question_id = :questionId UNION SELECT 1 FROM quiz_questions WHERE question_id = :questionId)", nativeQuery = true)
     boolean isUsedAnywhere(@Param("questionId") Long questionId);
 
     @Query(value = "SELECT question_id, COUNT(*) FROM exam_questions WHERE question_id IN (:ids) GROUP BY question_id", nativeQuery = true)
     List<Object[]> batchCountExamUsages(@Param("ids") List<Long> ids);
 
-    @Query(value = "SELECT question_id, COUNT(*) FROM exercise_questions WHERE question_id IN (:ids) GROUP BY question_id", nativeQuery = true)
+    @Query(value = "SELECT question_id, COUNT(*) FROM quiz_questions WHERE question_id IN (:ids) GROUP BY question_id", nativeQuery = true)
     List<Object[]> batchCountQuizUsages(@Param("ids") List<Long> ids);
 
     @Query(value = "SELECT parent_id, COUNT(*) FROM questions WHERE parent_id IN (:ids) GROUP BY parent_id", nativeQuery = true)
@@ -143,8 +154,8 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     List<Long> findIdsUsedInActiveExams(@Param("ids") List<Long> ids);
 
     @Query(value = """
-            SELECT eq.question_id FROM exercise_questions eq
-            JOIN exercises e ON e.exercise_id = eq.exercise_id
+            SELECT eq.question_id FROM quiz_questions eq
+            JOIN quizzes e ON e.quiz_id = eq.quiz_id
             WHERE eq.question_id IN (:ids) AND UPPER(e.status) = 'PUBLISHED'
             GROUP BY eq.question_id
             """, nativeQuery = true)

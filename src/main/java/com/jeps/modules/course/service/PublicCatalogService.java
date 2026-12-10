@@ -2,6 +2,7 @@ package com.jeps.modules.course.service;
 
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.repository.CourseRepository;
+import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.exam.entity.Exam;
 import com.jeps.modules.exam.reader.LearnerQuestionReader;
 import com.jeps.modules.exam.repository.ExamRepository;
@@ -10,29 +11,33 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Comparator;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class PublicCatalogService {
 
     private final CourseRepository courseRepository;
+    private final CourseRegistrationRepository registrationRepository;
     private final ExamRepository examRepository;
     private final LearnerQuestionReader questionReader;
-
-    public PublicCatalogService(CourseRepository courseRepository,
-                                ExamRepository examRepository) {
-        this(courseRepository, examRepository, null);
-    }
 
     @Autowired
     public PublicCatalogService(CourseRepository courseRepository,
                                 ExamRepository examRepository,
-                                LearnerQuestionReader questionReader) {
+                                LearnerQuestionReader questionReader,
+                                CourseRegistrationRepository registrationRepository) {
         this.courseRepository = courseRepository;
         this.examRepository = examRepository;
         this.questionReader = questionReader;
+        this.registrationRepository = registrationRepository;
     }
 
     @Cacheable(value = "courses", key = "(#level ?: '') + '_' + (#keyword ?: '')")
@@ -51,12 +56,67 @@ public class PublicCatalogService {
                 .toList();
     }
 
-    @Cacheable(value = "courses", key = "'featured'")
+    public void populateRegisteredLearnerCounts(List<Course> courses) {
+        if (courses == null || courses.isEmpty()) {
+            return;
+        }
+
+        Map<Long, Long> registrationCounts = countEligibleRegistrations(courses);
+        courses.forEach(course -> course.setRegisteredLearnerCount(
+                course.getId() == null ? 0L : registrationCounts.getOrDefault(course.getId(), 0L)));
+    }
+
     public List<Course> getFeaturedCourses() {
-        return courseRepository.findByFeaturedTrueOrderByCourseIdAsc().stream()
-                .filter(this::isPublic)
+        return sortByEligibleEnrollment(courseRepository.findAll());
+    }
+
+    public List<Course> getFeaturedCourses(String level) {
+        String normalizedLevel = normalize(level);
+
+        return sortByEligibleEnrollment(courseRepository.findAll().stream()
+                .filter(course -> normalizedLevel.isEmpty()
+                        || "ALL".equals(normalizedLevel)
+                        || normalizedLevel.equals(normalize(course.getJlptLevel())))
+                .toList());
+    }
+
+    private List<Course> sortByEligibleEnrollment(List<Course> courses) {
+        if (courses == null) {
+            return List.of();
+        }
+
+        List<Course> publicCourses = courses.stream().filter(this::isPublic).toList();
+        Map<Long, Long> registrationCounts = countEligibleRegistrations(publicCourses);
+
+        List<Course> rankedCourses = publicCourses.stream()
+                .sorted(Comparator
+                        .comparingLong((Course course) -> course.getId() == null
+                                ? 0L : registrationCounts.getOrDefault(course.getId(), 0L))
+                        .reversed()
+                        .thenComparing(Course::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .limit(6)
                 .toList();
+        rankedCourses.forEach(course -> course.setRegisteredLearnerCount(
+                course.getId() == null ? 0L : registrationCounts.getOrDefault(course.getId(), 0L)));
+        return rankedCourses;
+    }
+
+    private Map<Long, Long> countEligibleRegistrations(List<Course> courses) {
+        Set<Long> courseIds = courses.stream()
+                .map(Course::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, Long> registrationCounts = new HashMap<>();
+        if (courseIds.isEmpty()) {
+            return registrationCounts;
+        }
+        for (Object[] row : registrationRepository.countEligibleByCourseIds(courseIds)) {
+            if (row != null && row.length >= 2 && row[0] instanceof Number courseId
+                    && row[1] instanceof Number count) {
+                registrationCounts.put(courseId.longValue(), count.longValue());
+            }
+        }
+        return registrationCounts;
     }
 
     @Cacheable(value = "courseDetails", key = "#id")

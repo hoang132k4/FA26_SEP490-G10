@@ -72,6 +72,12 @@
                     <span>Báo cáo</span>
                 </a>
             </li>
+            <li>
+                <a class="nav-link" th:classappend="${activeMenu == 'manager-coins'} ? 'active' : ''" th:href="@{/manager/coins/rules}">
+                    <i class="bi bi-coin"></i>
+                    <span>Quản lý JEPS Coin</span>
+                </a>
+            </li>
         </ul>
 
         <!-- Divider -->
@@ -80,10 +86,12 @@
         <!-- Bottom Actions -->
         <ul class="kotoba-nav">
             <li>
-                <a class="nav-link" th:href="@{/auth/logout}" style="color: rgba(255,120,100,0.85);">
-                    <i class="bi bi-box-arrow-right" style="color: rgba(255,120,100,0.7);"></i>
-                    <span>Đăng xuất</span>
-                </a>
+                <form th:action="@{/auth/logout}" method="post" class="m-0">
+                    <button type="submit" class="nav-link border-0 bg-transparent w-100 text-start" style="color: rgba(255,120,100,0.85);">
+                        <i class="bi bi-box-arrow-right" style="color: rgba(255,120,100,0.7);"></i>
+                        <span>Đăng xuất</span>
+                    </button>
+                </form>
             </li>
         </ul>
 

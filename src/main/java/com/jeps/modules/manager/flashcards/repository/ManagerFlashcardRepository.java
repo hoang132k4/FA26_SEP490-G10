@@ -1,6 +1,7 @@
 package com.jeps.modules.manager.flashcards.repository;
 
 import com.jeps.modules.manager.flashcards.model.ManagerFlashcard;
+import com.jeps.modules.manager.flashcards.model.ManagerFlashcardDeck;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -50,6 +51,33 @@ public class ManagerFlashcardRepository {
         return jdbcTemplate.query("SELECT " + COLUMNS + " FROM flashcards ORDER BY flashcard_id DESC", rowMapper);
     }
 
+    public List<ManagerFlashcardDeck> findDecks() {
+        return jdbcTemplate.query("""
+                SELECT MIN(flashcard_id) AS representative_id, lesson_id, custom_deck_name,
+                       MIN(jlpt_level) AS jlpt_level, creator_id, is_custom, COUNT(*) AS card_count
+                FROM flashcards
+                GROUP BY lesson_id, custom_deck_name, creator_id, is_custom
+                ORDER BY MAX(flashcard_id) DESC
+                """, this::mapDeck);
+    }
+
+    public List<ManagerFlashcard> findDeckCards(long representativeId) {
+        Optional<ManagerFlashcard> representative = findById(representativeId);
+        if (representative.isEmpty()) {
+            return List.of();
+        }
+        ManagerFlashcard deckCard = representative.get();
+        return jdbcTemplate.query("SELECT " + COLUMNS + """
+                FROM flashcards
+                WHERE lesson_id IS NOT DISTINCT FROM ?
+                  AND custom_deck_name IS NOT DISTINCT FROM ?
+                  AND creator_id IS NOT DISTINCT FROM ?
+                  AND is_custom = ?
+                ORDER BY flashcard_id ASC
+                """, rowMapper, deckCard.getLessonId(), deckCard.getCustomDeckName(),
+                deckCard.getCreatorId(), deckCard.isCustom());
+    }
+
     public Optional<ManagerFlashcard> findById(long flashcardId) {
         List<ManagerFlashcard> results = jdbcTemplate.query(
                 "SELECT " + COLUMNS + " FROM flashcards WHERE flashcard_id = ?",
@@ -70,6 +98,14 @@ public class ManagerFlashcardRepository {
         return flashcard;
     }
 
+    public List<ManagerFlashcard> insertAll(List<ManagerFlashcard> flashcards) {
+        if (flashcards.isEmpty()) {
+            return List.of();
+        }
+        jdbcTemplate.batchUpdate(INSERT_SQL, flashcards, flashcards.size(), this::setInsertParameters);
+        return flashcards;
+    }
+
     public boolean update(ManagerFlashcard flashcard) {
         int updated = jdbcTemplate.update(UPDATE_SQL,
                 flashcard.getLessonId(),
@@ -85,6 +121,10 @@ public class ManagerFlashcardRepository {
                 flashcard.isCustom(),
                 flashcard.getFlashcardId());
         return updated > 0;
+    }
+
+    public boolean delete(long flashcardId) {
+        return jdbcTemplate.update("DELETE FROM flashcards WHERE flashcard_id = ?", flashcardId) > 0;
     }
 
     private void setInsertParameters(PreparedStatement statement, ManagerFlashcard flashcard) throws SQLException {
@@ -118,5 +158,16 @@ public class ManagerFlashcardRepository {
         flashcard.setCustomDeckName(resultSet.getString("custom_deck_name"));
         flashcard.setCustom(resultSet.getBoolean("is_custom"));
         return flashcard;
+    }
+
+    private ManagerFlashcardDeck mapDeck(ResultSet resultSet, int rowNumber) throws SQLException {
+        return new ManagerFlashcardDeck(
+                resultSet.getLong("representative_id"),
+                resultSet.getObject("lesson_id", Long.class),
+                resultSet.getString("custom_deck_name"),
+                resultSet.getString("jlpt_level"),
+                resultSet.getObject("creator_id", Long.class),
+                resultSet.getBoolean("is_custom"),
+                resultSet.getInt("card_count"));
     }
 }

@@ -51,9 +51,54 @@ public class Flashcard {
     @Column(name = "jlpt_level")
     private String jlptLevel; // N5, N4, N3, N2, N1
 
-    @Column(name = "review_status")
+    /**
+     * Cột cũ flashcards.review_status: trạng thái dùng chung cho mọi học viên (sai). Chỉ còn ghi "NEW" khi tạo thẻ
+     * để không vi phạm ràng buộc cũ; không đọc / cập nhật nữa. Có thể xóa cột sau migration V7.
+     */
+    @Column(name = "review_status", updatable = false)
     @Builder.Default
-    private String reviewStatus = "NEW"; // NEW, REVIEWING, MASTERED
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String legacyReviewStatus = "NEW";
+
+    /**
+     * Trạng thái ghi nhớ (NEW, REVIEWING, MASTERED) của học viên đang xem thẻ, lấy từ bảng user_flashcard_progress
+     * qua FlashcardService.applyUserReviewStatuses; không lưu trong bảng flashcards.
+     */
+    @Transient
+    @Builder.Default
+    private String reviewStatus = "NEW";
+
+    /**
+     * Lần cuối học viên đang xem chấm thẻ này (Đã nhớ / Chưa nhớ), lấy cùng lúc với reviewStatus; null nếu chưa chấm.
+     * Trang học bài dùng để mở lại đúng thẻ học viên đã dừng trên mọi thiết bị.
+     */
+    @Transient
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.time.OffsetDateTime lastReviewedAt;
+
+    /**
+     * Vai trò của người tạo thẻ (đọc từ bảng users, chỉ đọc). Manager/Admin tạo bộ thẻ cho bài học với creator_id = id
+     * của họ và is_custom = true, nên không thể dựa vào creator_id / is_custom để biết thẻ có phải thẻ cá nhân không.
+     */
+    @org.hibernate.annotations.Formula("(SELECT u.role FROM users u WHERE u.user_id = creator_id)")
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String creatorRole;
+
+    /**
+     * Thẻ cá nhân do học viên tự tạo: chỉ người tạo được xem / ôn. Thẻ không có người tạo hoặc do Manager/Admin tạo
+     * là thẻ chính thức của bài học, dùng chung cho mọi học viên.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isPersonalCard() {
+        return (creatorId != null || Boolean.TRUE.equals(isCustom))
+                && !"MANAGER".equalsIgnoreCase(creatorRole)
+                && !"ADMIN".equalsIgnoreCase(creatorRole);
+    }
+
+    /** Học viên userId được xem thẻ này: thẻ chính thức, hoặc thẻ cá nhân của chính học viên đó. */
+    public boolean isVisibleTo(Long userId) {
+        return !isPersonalCard() || (userId != null && userId.equals(creatorId));
+    }
 
     public Long getId() {
         return flashcardId;

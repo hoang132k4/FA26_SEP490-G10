@@ -12,6 +12,10 @@ public interface NotificationService {
 
     void markAsRead(Long notificationId);
 
+    default void markAsRead(Long notificationId, Long userId) {
+        markAsRead(notificationId);
+    }
+
     void markAllAsRead(Long userId);
 
     void resetUnreadForDemo();

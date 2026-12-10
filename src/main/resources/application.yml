@@ -23,6 +23,13 @@ spring:
         cachecontrol:
           max-age: 86400
           must-revalidate: true
+      # Gắn mã băm nội dung vào URL tĩnh (@{/js/...} -> /js/x-<md5>.js) để trình duyệt
+      # tự tải bản mới khi file đổi, thay vì dùng bản cũ cache 1 ngày.
+      chain:
+        strategy:
+          content:
+            enabled: true
+            paths: /**
 
   # Thymeleaf configuration (Cached in-memory for 10-30ms performance)
   thymeleaf:
@@ -106,6 +113,10 @@ app:
           starttls:
             enable: ${SPRING_MAIL_SMTP_STARTTLS:false}
 
+# Payment credentials must be supplied through environment variables.
+# LOCAL_* values are loaded from .env.local only when the local profile is active.
+BANK_ACCOUNT_NUMBER: ${PAYMENT_BANK_ACCOUNT_NUMBER:${LOCAL_BANK_ACCOUNT_NUMBER:0979431974}}
+SEPAY_WEBHOOK_SECRET: ${PAYMENT_SEPAY_WEBHOOK_SECRET:${LOCAL_SEPAY_WEBHOOK_SECRET:1234567890Hhh}}
 
 # Logging
 logging:
@@ -121,7 +132,9 @@ spring:
     activate:
       on-profile: supabase
   datasource:
-
+    # Direct host db.<ref>.supabase.co is IPv6-only -> UnknownHostException on IPv4 networks.
+    # Use the Supabase pooler (IPv4) instead. Port 5432 (session mode) may hang on the SSL handshake,
+    # so use 6543 (transaction mode); prepareThreshold=0 is required there (no server-side prepared statements).
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require&prepareThreshold=0&tcpKeepAlive=true}
     username: ${SPRING_DATASOURCE_USERNAME:postgres.eztcijnvnmcievogjufk}
     password: ${SPRING_DATASOURCE_PASSWORD:Cme85Dpt1b2HwrBQ}
@@ -147,7 +160,4 @@ server:
 
 app:
   base-url: ${LOCAL_APP_BASE_URL:http://localhost:8081}
-
-BANK_ACCOUNT_NUMBER: ${LOCAL_BANK_ACCOUNT_NUMBER:0979431974}
-SEPAY_WEBHOOK_SECRET: ${LOCAL_SEPAY_WEBHOOK_SECRET:1234567890Hhh}
 

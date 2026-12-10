@@ -16,6 +16,8 @@
     <!-- Unified Footer -->
     <div th:replace="~{fragments/footer :: footer}"></div>
 
+    <th:block th:replace="~{fragments/learner-chat :: widget}"></th:block>
+
     <!-- Bootstrap JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script th:src="@{/js/main.js}"></script>

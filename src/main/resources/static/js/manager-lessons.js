@@ -519,9 +519,238 @@
         exampleRowTemplate: 'examples',
         wordRowTemplate: 'words',
         compoundRowTemplate: 'compounds',
+        kanjiRowTemplate: 'kanjis',
+        grammarRowTemplate: 'grammars',
         questionRowTemplate: 'questions',
         listeningQuestionRowTemplate: 'questions'
     };
+
+    /* Bài Hán tự nhiều chữ: đánh số thẻ, đồng bộ trạng thái chọn trong thư viện. */
+    function kanjiCardsOf(container) {
+        return container ? Array.from(container.querySelectorAll('.lesson-kanji-card')) : [];
+    }
+
+    function cardCharacter(card) {
+        var input = card.querySelector('.js-kanji-character');
+        return input ? input.value.trim() : '';
+    }
+
+    function refreshKanjiCards() {
+        var container = document.querySelector('[data-repeat="kanjis"]');
+        if (!container) return;
+        var cards = kanjiCardsOf(container);
+        var present = {};
+        cards.forEach(function (card, index) {
+            var character = cardCharacter(card);
+            if (character) present[character] = true;
+            var heading = card.querySelector('.lesson-kanji-card-title');
+            if (heading) heading.textContent = 'Chữ Hán #' + (index + 1) + (character ? ' · ' + character : '');
+            var remove = card.querySelector('.lesson-remove-row');
+            if (remove) remove.style.visibility = cards.length <= 1 ? 'hidden' : '';
+        });
+        document.querySelectorAll('.lesson-library-pick-kanji').forEach(function (item) {
+            var selected = !!present[item.dataset.character || ''];
+            item.classList.toggle('is-selected', selected);
+            item.setAttribute('aria-pressed', String(selected));
+        });
+    }
+
+    function isBlankKanjiCard(card) {
+        return Array.from(card.querySelectorAll('input')).every(function (input) { return !input.value.trim(); });
+    }
+
+    function setField(scope, selector, value) {
+        var input = scope.querySelector(selector);
+        if (input) input.value = value == null ? '' : String(value);
+    }
+
+    // Thêm từ ghép lấy từ thư viện vào đúng thẻ chữ, bỏ qua từ đã có và dọn các dòng trống.
+    function addKanjiCompounds(card, compounds) {
+        var rows = card ? card.querySelector('[data-repeat="compounds"]') : null;
+        var template = document.getElementById('compoundRowTemplate');
+        if (!rows || !template || !compounds || !compounds.length) return;
+        var existing = {};
+        rows.querySelectorAll('.lesson-compound-row').forEach(function (row) {
+            var word = row.querySelector('[name="compoundWord"]');
+            var value = word ? word.value.trim() : '';
+            if (value) existing[value] = true;
+            else if (Array.from(row.querySelectorAll('input')).every(function (input) { return !input.value.trim(); })) row.remove();
+        });
+        compounds.forEach(function (compound) {
+            var word = (compound.compoundWord || '').trim();
+            if (!word || existing[word]) return;
+            existing[word] = true;
+            var fragment = template.content.cloneNode(true);
+            setField(fragment, '[name="compoundWord"]', word);
+            setField(fragment, '[name="compoundReading"]', compound.compoundReading);
+            setField(fragment, '[name="compoundMeaning"]', compound.compoundMeaning);
+            rows.appendChild(fragment);
+        });
+    }
+
+    function toggleKanjiFromLibrary(item) {
+        var container = document.querySelector('[data-repeat="kanjis"]');
+        var template = document.getElementById('kanjiRowTemplate');
+        if (!container || !template) return;
+        var character = item.dataset.character || '';
+        var cards = kanjiCardsOf(container);
+        var existing = cards.find(function (card) { return cardCharacter(card) === character; });
+        if (existing) {
+            if (cards.length > 1) {
+                existing.remove();
+            } else {
+                existing.querySelectorAll('.lesson-compound-row').forEach(function (row) { row.remove(); });
+                existing.querySelectorAll('input').forEach(function (input) { input.value = ''; });
+            }
+            refreshKanjiCards();
+            return;
+        }
+        if (cards.length >= 20) {
+            window.alert('Một bài Hán tự tối đa 20 chữ.');
+            return;
+        }
+        item.classList.add('is-loading');
+        fetch(item.dataset.url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (response) {
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                return response.json();
+            })
+            .then(function (data) {
+                var card = kanjiCardsOf(container).find(isBlankKanjiCard);
+                if (!card) {
+                    container.appendChild(template.content.cloneNode(true));
+                    card = container.lastElementChild;
+                }
+                setField(card, '.js-kanji-character', data.character || character);
+                setField(card, '.js-kanji-hanviet', data.hanviet);
+                setField(card, '.js-kanji-on', data.onReading);
+                setField(card, '.js-kanji-kun', data.kunReading);
+                setField(card, '.js-kanji-meaning', data.kanjiMeaning);
+                setField(card, '.js-kanji-strokes', data.strokeCount);
+                setField(card, '.js-kanji-radical', data.radical);
+                addKanjiCompounds(card, data.compounds);
+                refreshKanjiCards();
+            })
+            .catch(function () {
+                window.alert('Không tải được chữ “' + character + '” từ thư viện. Vui lòng thử lại.');
+            })
+            .finally(function () {
+                item.classList.remove('is-loading');
+            });
+    }
+
+    /* Bài Ngữ pháp nhiều mẫu: đánh số thẻ, đồng bộ trạng thái chọn trong thư viện. */
+    var MAX_GRAMMAR_PER_LESSON = 10;
+
+    function grammarCardsOf(container) {
+        return container ? Array.from(container.querySelectorAll('.lesson-grammar-card')) : [];
+    }
+
+    function normalizeGrammarPattern(value) {
+        return (value || '').trim().replace(/[〜～]/g, '~').replace(/\s+/g, '').toLowerCase();
+    }
+
+    function cardPattern(card) {
+        var input = card.querySelector('.js-grammar-pattern');
+        return input ? input.value.trim() : '';
+    }
+
+    function refreshGrammarCards() {
+        var container = document.querySelector('[data-repeat="grammars"]');
+        if (!container) return;
+        var cards = grammarCardsOf(container);
+        var present = {};
+        cards.forEach(function (card, index) {
+            var pattern = cardPattern(card);
+            if (pattern) present[normalizeGrammarPattern(pattern)] = true;
+            var heading = card.querySelector('.lesson-grammar-card-title');
+            if (heading) heading.textContent = 'Ngữ pháp #' + (index + 1) + (pattern ? ' · ' + pattern : '');
+            var remove = card.querySelector('.lesson-kanji-card-head .lesson-remove-row');
+            if (remove) remove.style.visibility = cards.length <= 1 ? 'hidden' : '';
+        });
+        document.querySelectorAll('.lesson-library-pick-grammar').forEach(function (item) {
+            var selected = !!present[normalizeGrammarPattern(item.dataset.pattern)];
+            item.classList.toggle('is-selected', selected);
+            item.setAttribute('aria-pressed', String(selected));
+        });
+    }
+
+    function isBlankFields(scope) {
+        return Array.from(scope.querySelectorAll('input:not([type="hidden"]), textarea'))
+            .every(function (field) { return !field.value.trim(); });
+    }
+
+    // Thay ví dụ của một thẻ ngữ pháp bằng ví dụ lấy từ thư viện (giữ các ví dụ đã nhập, dọn dòng trống).
+    function addGrammarExamples(card, examples) {
+        var rows = card ? card.querySelector('[data-repeat="examples"]') : null;
+        var template = document.getElementById('exampleRowTemplate');
+        if (!rows || !template) return;
+        rows.querySelectorAll('.lesson-example-row').forEach(function (row) {
+            if (isBlankFields(row)) row.remove();
+        });
+        (examples || []).forEach(function (example) {
+            var jp = (example.exampleJp || '').trim();
+            var vi = (example.exampleVi || '').trim();
+            if (!jp && !vi) return;
+            var fragment = template.content.cloneNode(true);
+            setField(fragment, '[name="exampleJp"]', jp);
+            setField(fragment, '[name="exampleVi"]', vi);
+            rows.appendChild(fragment);
+        });
+        if (!rows.querySelector('.lesson-example-row')) {
+            rows.appendChild(template.content.cloneNode(true));
+        }
+    }
+
+    function toggleGrammarFromLibrary(item) {
+        var container = document.querySelector('[data-repeat="grammars"]');
+        var template = document.getElementById('grammarRowTemplate');
+        if (!container || !template) return;
+        var pattern = item.dataset.pattern || '';
+        var cards = grammarCardsOf(container);
+        var existing = cards.find(function (card) {
+            return normalizeGrammarPattern(cardPattern(card)) === normalizeGrammarPattern(pattern);
+        });
+        if (existing) {
+            if (cards.length > 1) {
+                existing.remove();
+            } else {
+                existing.querySelectorAll('input:not([type="hidden"]), textarea').forEach(function (field) { field.value = ''; });
+                addGrammarExamples(existing, []);
+            }
+            refreshGrammarCards();
+            return;
+        }
+        if (cards.length >= MAX_GRAMMAR_PER_LESSON) {
+            window.alert('Một bài Ngữ pháp tối đa ' + MAX_GRAMMAR_PER_LESSON + ' mẫu.');
+            return;
+        }
+        item.classList.add('is-loading');
+        fetch(item.dataset.url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (response) {
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                return response.json();
+            })
+            .then(function (data) {
+                var card = grammarCardsOf(container).find(isBlankFields);
+                if (!card) {
+                    container.appendChild(template.content.cloneNode(true));
+                    card = container.lastElementChild;
+                }
+                setField(card, '.js-grammar-pattern', data.pattern || pattern);
+                setField(card, '.js-grammar-meaning', data.meaning);
+                setField(card, '.js-grammar-formation', data.formation);
+                setField(card, '.js-grammar-usage', data.description);
+                addGrammarExamples(card, data.examples);
+                refreshGrammarCards();
+            })
+            .catch(function () {
+                window.alert('Không tải được mẫu “' + pattern + '” từ thư viện. Vui lòng thử lại.');
+            })
+            .finally(function () {
+                item.classList.remove('is-loading');
+            });
+    }
 
     function updateListeningQuestionCount(container) {
         if (!container) return;
@@ -694,7 +923,10 @@
                 var target = source.parentElement.querySelector('.manager-markdown-rendered');
                 if (!target || !source.textContent.trim() || target.dataset.rendered === 'true') return;
                 var markdown = source.textContent.replace(/\\(?:rightarrow|to)\b/g, '→').replace(/\\(?:leftarrow)\b/g, '←');
-                target.innerHTML = window.marked.parse(markdown);
+                var sanitizeHtml = window.sanitizeSafeHtml || function (h) {
+                    return String(h || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                };
+                target.innerHTML = sanitizeHtml(window.marked.parse(markdown));
                 if (window.renderMathInElement) {
                     window.renderMathInElement(target, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});
                 }
@@ -716,7 +948,8 @@
             var text = col.textContent;
             var regex = /(あるほど|であれば|ければ|ほど|なら|ば|ではない|ではないか|てはいけない|てもいい|なくてもいい|かもしれない|ばかり|たばかり|ところ|にする|になる)/g;
             if (regex.test(text)) {
-                col.innerHTML = text.replace(regex, '<span class="grammar-accent">$1</span>');
+                var escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                col.innerHTML = escaped.replace(regex, '<span class="grammar-accent">$1</span>');
                 col.dataset.accented = 'true';
             }
         });
@@ -798,6 +1031,18 @@
             return;
         }
 
+        var kanjiPick = event.target.closest('.lesson-library-pick-kanji');
+        if (kanjiPick) {
+            toggleKanjiFromLibrary(kanjiPick);
+            return;
+        }
+
+        var grammarPick = event.target.closest('.lesson-library-pick-grammar');
+        if (grammarPick) {
+            toggleGrammarFromLibrary(grammarPick);
+            return;
+        }
+
         var libraryPick = event.target.closest('.lesson-library-pick');
         if (libraryPick) {
             var vocabRows = document.querySelector('[data-repeat="words"]');
@@ -855,14 +1100,26 @@
             var templateId = addButton.getAttribute('data-add-row');
             var template = document.getElementById(templateId);
             var repeatKey = REPEAT_TARGETS[templateId];
-            var target = repeatKey ? document.querySelector('[data-repeat="' + repeatKey + '"]') : null;
+            // Nút nằm trong thẻ chữ Hán (thêm từ ghép) thì thêm vào danh sách của chính thẻ đó.
+            var addScope = addButton.closest('.lesson-kanji-card, .lesson-grammar-card') || document;
+            var target = repeatKey ? addScope.querySelector('[data-repeat="' + repeatKey + '"]') : null;
             if (template && target) {
+                if (repeatKey === 'kanjis' && kanjiCardsOf(target).length >= 20) {
+                    window.alert('Một bài Hán tự tối đa 20 chữ.');
+                    return;
+                }
+                if (repeatKey === 'grammars' && grammarCardsOf(target).length >= MAX_GRAMMAR_PER_LESSON) {
+                    window.alert('Một bài Ngữ pháp tối đa ' + MAX_GRAMMAR_PER_LESSON + ' mẫu.');
+                    return;
+                }
                 var clone = template.content.cloneNode(true);
                 target.appendChild(clone);
                 updateListeningQuestionCount(target);
+                refreshKanjiCards();
+                refreshGrammarCards();
                 var added = target.lastElementChild;
                 if (added) {
-                    var firstField = added.querySelector('input, select');
+                    var firstField = added.querySelector('input:not([type="hidden"]), select, textarea');
                     if (firstField) {
                         firstField.focus();
                     }
@@ -874,13 +1131,19 @@
         var removeButton = event.target.closest('.lesson-remove-row');
         if (removeButton) {
             var container = removeButton.closest('[data-repeat]');
-            var row = removeButton.closest('.listening-question-card, .lesson-question, .lesson-example-row, .lesson-word-grid, .lesson-compound-row');
+            var row = removeButton.closest('.listening-question-card, .lesson-kanji-card, .lesson-grammar-card, .lesson-question, .lesson-example-row, .lesson-word-grid, .lesson-compound-row');
             if (row && row.classList.contains('listening-question-card')
                 && container.querySelectorAll('.listening-question-card').length <= 1) return;
+            if (row && row.classList.contains('lesson-kanji-card')
+                && container.querySelectorAll('.lesson-kanji-card').length <= 1) return;
+            if (row && row.classList.contains('lesson-grammar-card')
+                && container.querySelectorAll('.lesson-grammar-card').length <= 1) return;
             if (!row) row = removeButton.parentElement;
             if (container && row) {
                 container.removeChild(row);
                 updateListeningQuestionCount(container);
+                refreshKanjiCards();
+                refreshGrammarCards();
             }
         }
     });
@@ -893,6 +1156,13 @@
             item.classList.add('is-selected');
             item.setAttribute('aria-pressed', 'true');
         }
+    });
+
+    refreshKanjiCards();
+    refreshGrammarCards();
+    document.addEventListener('input', function (event) {
+        if (event.target.classList && event.target.classList.contains('js-kanji-character')) refreshKanjiCards();
+        if (event.target.classList && event.target.classList.contains('js-grammar-pattern')) refreshGrammarCards();
     });
 
     var lessonModal = document.getElementById('lessonModal');
@@ -923,7 +1193,13 @@
     var JAPANESE_REGEX = /^[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF\u3400-\u4DBFー\s\u3000-\u303F]+$/;
     var HIRAGANA_REGEX = /^[\u3040-\u309Fー\s]+$/;
     var KANJI_REGEX = /^[\u4E00-\u9FAF\u3400-\u4DBF]+$/;
-    var ON_KUN_REGEX = /^[\u3040-\u309F\u30A0-\u30FFー・\s]+$/;
+    // Âm On/Kun: kana kèm dấu tách okurigana (. ・), dấu ngăn cách (, 、 ;), gạch nối, ngoặc — giống validator phía server.
+    var ON_KUN_REGEX = /^[぀-ゟ゠-ヿ、。.,;:\/()\-－‐〜~，．；：／（）\s]+$/;
+    var KANA_REGEX = /[ぁ-ゖァ-ヺ]/;
+
+    function isValidReading(value) {
+        return ON_KUN_REGEX.test(value) && KANA_REGEX.test(value);
+    }
 
     function clearFieldFeedback(field) {
         if (!field) return;
@@ -1016,19 +1292,40 @@
                 }
             }
 
-            var kanjiInput = form.querySelector('#kanjiCharacter');
-            if (kanjiInput && kanjiInput.value.trim() === quotedText) {
+            var kanjiInput = Array.from(form.querySelectorAll('.js-kanji-character'))
+                .find(function (input) { return input.value.trim() === quotedText; });
+            if (kanjiInput && !/hán việt|nét|nghĩa|âm on|âm kun|bộ thủ/.test(msg)) {
                 showFieldError(kanjiInput);
                 kanjiInput.focus();
                 return;
             }
 
-            var grammarInput = form.querySelector('#grammarPattern');
-            if (grammarInput && grammarInput.value.trim() === quotedText) {
-                showFieldError(grammarInput);
-                grammarInput.focus();
-                return;
+        }
+
+        // Bài Ngữ pháp: thông báo của server có dạng "... (ngữ pháp thứ 2 “〜ば〜ほど”)" khi bài có nhiều mẫu.
+        var grammarCards = Array.from(form.querySelectorAll('[data-repeat="grammars"] .lesson-grammar-card'));
+        if (grammarCards.length > 0 && !msg.includes('tên bài học') && (msg.includes('ngữ pháp') || msg.includes('mẫu câu') || msg.includes('cấu trúc')
+                || msg.includes('cách dùng') || msg.includes('ví dụ'))) {
+            var grammarMatch = msg.match(/ngữ pháp thứ (\d+)/);
+            var grammarCard = grammarMatch ? grammarCards[Number(grammarMatch[1]) - 1] : null;
+            if (!grammarCard && quotedText) {
+                grammarCard = grammarCards.find(function (card) {
+                    return normalizeGrammarPattern(cardPattern(card)) === normalizeGrammarPattern(quotedText);
+                });
             }
+            if (!grammarCard) grammarCard = grammarCards[0];
+            var grammarTarget = null;
+            if (msg.includes('ý nghĩa')) grammarTarget = grammarCard.querySelector('.js-grammar-meaning');
+            else if (msg.includes('cấu trúc')) grammarTarget = grammarCard.querySelector('.js-grammar-formation');
+            else if (msg.includes('cách dùng')) grammarTarget = grammarCard.querySelector('.js-grammar-usage');
+            else if (msg.includes('ví dụ')) {
+                var exampleMatch = msg.match(/câu ví dụ (\d+)/);
+                var exampleRows = grammarCard.querySelectorAll('.lesson-example-row');
+                var exampleRow = exampleMatch ? exampleRows[Number(exampleMatch[1]) - 1] : null;
+                grammarTarget = exampleRow ? exampleRow.querySelector('input[name="exampleVi"]') : null;
+            }
+            if (!grammarTarget) grammarTarget = grammarCard.querySelector('.js-grammar-pattern');
+            if (grammarTarget) { showFieldError(grammarTarget); grammarTarget.focus(); return; }
         }
 
         if (msg.includes('tên bài học') || msg.includes('tiêu đề')) {
@@ -1051,29 +1348,27 @@
             var word = form.querySelector('input[name="word"]');
             if (word) { showFieldError(word); word.focus(); return; }
         }
-        if (msg.includes('chữ hán') || msg.includes('kanji')) {
-            var kj = form.querySelector('#kanjiCharacter');
-            if (kj) { showFieldError(kj); kj.focus(); return; }
-        }
-        if (msg.includes('hán việt')) {
-            var hv = form.querySelector('#kanjiHanviet');
-            if (hv) { showFieldError(hv); hv.focus(); return; }
-        }
-        if (msg.includes('số nét') || msg.includes('nét')) {
-            var st = form.querySelector('#kanjiStrokes');
-            if (st) { showFieldError(st); st.focus(); return; }
-        }
-        if (msg.includes('âm on') || msg.includes('âm kun')) {
-            var on = form.querySelector('#kanjiOn');
-            var kun = form.querySelector('#kanjiKun');
-            if (on && !on.value.trim()) showFieldError(on);
-            if (kun && !kun.value.trim()) showFieldError(kun);
-            if (on) on.focus();
-            return;
-        }
-        if (msg.includes('ngữ pháp') || msg.includes('mẫu câu')) {
-            var gp = form.querySelector('#grammarPattern');
-            if (gp) { showFieldError(gp); gp.focus(); return; }
+        var kanjiCards = form.querySelectorAll('[data-repeat="kanjis"] .lesson-kanji-card');
+        if (kanjiCards.length > 0 && (msg.includes('chữ hán') || msg.includes('kanji') || msg.includes('hán việt')
+                || msg.includes('nét') || msg.includes('âm on') || msg.includes('âm kun') || msg.includes('bộ thủ'))) {
+            // Thông báo của server có dạng "... (chữ thứ 2 “回”)" khi bài có nhiều chữ.
+            var cardMatch = msg.match(/chữ thứ (\d+)/);
+            var card = cardMatch ? kanjiCards[Number(cardMatch[1]) - 1] : null;
+            if (!card) card = kanjiCards[0];
+            var target = null;
+            if (msg.includes('hán việt')) target = card.querySelector('.js-kanji-hanviet');
+            else if (msg.includes('nét')) target = card.querySelector('.js-kanji-strokes');
+            else if (msg.includes('bộ thủ')) target = card.querySelector('.js-kanji-radical');
+            else if (msg.includes('âm on') || msg.includes('âm kun')) {
+                var on = card.querySelector('.js-kanji-on');
+                var kun = card.querySelector('.js-kanji-kun');
+                if (on && !on.value.trim()) showFieldError(on);
+                if (kun && !kun.value.trim()) showFieldError(kun);
+                target = msg.includes('âm kun') && !msg.includes('âm on') ? kun : on;
+            }
+            else if (msg.includes('nghĩa')) target = card.querySelector('.js-kanji-meaning');
+            else target = card.querySelector('.js-kanji-character');
+            if (target) { showFieldError(target); target.focus(); return; }
         }
         if (msg.includes('đoạn văn')) {
             var ps = form.querySelector('#readingPassage, textarea[name="passage"]');
@@ -1088,7 +1383,7 @@
             if (opt) { showFieldError(opt); opt.focus(); return; }
         }
         if (msg.includes('câu hỏi')) {
-            var qt = form.querySelector('input[name="questionText"]');
+            var qt = form.querySelector('[name="questionText"]');
             if (qt) { showFieldError(qt); qt.focus(); return; }
         }
         if (msg.includes('nội dung')) {
@@ -1118,6 +1413,18 @@
         }
 
         editorForm.addEventListener('submit', function (event) {
+            // Ghi số thứ tự thẻ chữ Hán vào từng dòng từ ghép để server biết từ ghép thuộc chữ nào.
+            editorForm.querySelectorAll('[data-repeat="kanjis"] .lesson-kanji-card').forEach(function (card, cardIndex) {
+                card.querySelectorAll('input[name="compoundOwner"]').forEach(function (input) {
+                    input.value = String(cardIndex);
+                });
+            });
+            // Tương tự: ghi số thứ tự thẻ ngữ pháp vào từng dòng ví dụ.
+            editorForm.querySelectorAll('[data-repeat="grammars"] .lesson-grammar-card').forEach(function (card, cardIndex) {
+                card.querySelectorAll('input[name="exampleOwner"]').forEach(function (input) {
+                    input.value = String(cardIndex);
+                });
+            });
             clearAllErrors(editorForm);
             var firstInvalid = null;
             var firstInvalidMessage = '';
@@ -1246,126 +1553,155 @@
                 }
             }
 
-            // 6. Validate Kỹ năng Chữ Hán (KANJI)
-            var kanjiChar = editorForm.querySelector('#kanjiCharacter');
-            if (kanjiChar) {
-                var charVal = kanjiChar.value.trim();
-                if (!charVal) {
-                    flagError(kanjiChar, 'Vui lòng nhập chữ Hán (Kanji).');
-                } else if (charVal.length !== 1) {
-                    flagError(kanjiChar, 'Chữ Hán (Kanji) phải đúng 1 ký tự.');
-                } else if (!KANJI_REGEX.test(charVal)) {
-                    flagError(kanjiChar, 'Chữ Hán “' + charVal + '” phải là chữ Kanji hợp lệ.');
+            // 6. Validate Kỹ năng Chữ Hán (KANJI): mỗi thẻ là một chữ
+            var kanjiCards = editorForm.querySelectorAll('[data-repeat="kanjis"] .lesson-kanji-card');
+            if (kanjiCards.length > 0) {
+                if (kanjiCards.length > 20) {
+                    flagError(kanjiCards[20].querySelector('.js-kanji-character'), 'Một bài Hán tự tối đa 20 chữ.');
                 }
+                var seenKanji = {};
+                kanjiCards.forEach(function (card, idx) {
+                    var label = kanjiCards.length > 1 ? ' (chữ thứ ' + (idx + 1) + ')' : '';
+                    var kanjiChar = card.querySelector('.js-kanji-character');
+                    var charVal = kanjiChar ? kanjiChar.value.trim() : '';
+                    if (!charVal) {
+                        flagError(kanjiChar, 'Vui lòng nhập chữ Hán (Kanji)' + label + '.');
+                    } else if (charVal.length !== 1) {
+                        flagError(kanjiChar, 'Mỗi ô chữ Hán chỉ được nhập đúng 1 ký tự' + label + '.');
+                    } else if (!KANJI_REGEX.test(charVal)) {
+                        flagError(kanjiChar, 'Chữ Hán “' + charVal + '” phải là chữ Kanji hợp lệ.');
+                    } else if (seenKanji[charVal]) {
+                        flagError(kanjiChar, 'Chữ Hán “' + charVal + '” bị trùng lặp trong bài học.');
+                    }
+                    if (charVal) seenKanji[charVal] = true;
 
-                var hanviet = editorForm.querySelector('#kanjiHanviet');
-                if (hanviet) {
-                    var hvVal = hanviet.value.trim();
-                    if (!hvVal) {
-                        flagError(hanviet, 'Vui lòng nhập âm Hán Việt.');
-                    } else if (hvVal.length > 50) {
-                        flagError(hanviet, 'Âm Hán Việt tối đa 50 ký tự.');
+                    var hanviet = card.querySelector('.js-kanji-hanviet');
+                    if (hanviet) {
+                        var hvVal = hanviet.value.trim();
+                        if (!hvVal) {
+                            flagError(hanviet, 'Vui lòng nhập âm Hán Việt' + label + '.');
+                        } else if (hvVal.length > 50) {
+                            flagError(hanviet, 'Âm Hán Việt tối đa 50 ký tự' + label + '.');
+                        }
                     }
-                }
 
-                var kanjiMeaning = editorForm.querySelector('#kanjiMeaning');
-                if (kanjiMeaning) {
-                    var kmVal = kanjiMeaning.value.trim();
-                    if (!kmVal) {
-                        flagError(kanjiMeaning, 'Vui lòng nhập ý nghĩa của chữ Hán.');
-                    } else if (kmVal.length > 200) {
-                        flagError(kanjiMeaning, 'Ý nghĩa chữ Hán tối đa 200 ký tự.');
+                    var kanjiMeaning = card.querySelector('.js-kanji-meaning');
+                    if (kanjiMeaning) {
+                        var kmVal = kanjiMeaning.value.trim();
+                        if (!kmVal) {
+                            flagError(kanjiMeaning, 'Vui lòng nhập ý nghĩa của chữ Hán' + label + '.');
+                        } else if (kmVal.length > 200) {
+                            flagError(kanjiMeaning, 'Ý nghĩa chữ Hán tối đa 200 ký tự' + label + '.');
+                        }
                     }
-                }
 
-                var kanjiStrokes = editorForm.querySelector('#kanjiStrokes');
-                if (kanjiStrokes) {
-                    var stVal = kanjiStrokes.value.trim();
-                    var stNum = Number(stVal);
-                    if (!stVal || isNaN(stNum) || !Number.isInteger(stNum) || stNum < 1 || stNum > 40) {
-                        flagError(kanjiStrokes, 'Số nét của chữ Hán phải từ 1 đến 40 nét.');
+                    var kanjiStrokes = card.querySelector('.js-kanji-strokes');
+                    if (kanjiStrokes) {
+                        var stVal = kanjiStrokes.value.trim();
+                        var stNum = Number(stVal);
+                        if (!stVal || isNaN(stNum) || !Number.isInteger(stNum) || stNum < 1 || stNum > 40) {
+                            flagError(kanjiStrokes, 'Số nét của chữ Hán phải từ 1 đến 40 nét' + label + '.');
+                        }
                     }
-                }
 
-                var kanjiOn = editorForm.querySelector('#kanjiOn');
-                var kanjiKun = editorForm.querySelector('#kanjiKun');
-                var onVal = kanjiOn ? kanjiOn.value.trim() : '';
-                var kunVal = kanjiKun ? kanjiKun.value.trim() : '';
-                if (kanjiOn && kanjiKun && !onVal && !kunVal) {
-                    flagError(kanjiOn, 'Chữ Hán cần có ít nhất một âm On hoặc âm Kun.');
-                } else {
-                    if (onVal && !ON_KUN_REGEX.test(onVal)) {
-                        flagError(kanjiOn, 'Âm On phải được viết bằng chữ tiếng Nhật (Katakana hoặc Hiragana).');
+                    var kanjiOn = card.querySelector('.js-kanji-on');
+                    var kanjiKun = card.querySelector('.js-kanji-kun');
+                    var onVal = kanjiOn ? kanjiOn.value.trim() : '';
+                    var kunVal = kanjiKun ? kanjiKun.value.trim() : '';
+                    if (kanjiOn && kanjiKun && !onVal && !kunVal) {
+                        flagError(kanjiOn, 'Chữ Hán cần có ít nhất một âm On hoặc âm Kun' + label + '.');
+                    } else {
+                        if (onVal && !isValidReading(onVal)) {
+                            flagError(kanjiOn, 'Âm On chỉ được gồm chữ Hiragana/Katakana và các dấu . , ・ 、 -' + label + '.');
+                        }
+                        if (kunVal && !isValidReading(kunVal)) {
+                            flagError(kanjiKun, 'Âm Kun chỉ được gồm chữ Hiragana/Katakana và các dấu . , ・ 、 -' + label + '.');
+                        }
                     }
-                    if (kunVal && !ON_KUN_REGEX.test(kunVal)) {
-                        flagError(kanjiKun, 'Âm Kun phải được viết bằng chữ tiếng Nhật (Hiragana hoặc Katakana).');
-                    }
-                }
+                });
 
-                var compoundRows = editorForm.querySelectorAll('[data-repeat="compounds"] .lesson-compound-row');
-                compoundRows.forEach(function (row, idx) {
-                    var cpWord = row.querySelector('input[name="compoundWord"]');
-                    var cpRead = row.querySelector('input[name="compoundReading"]');
-                    var cpMean = row.querySelector('input[name="compoundMeaning"]');
-                    var w = cpWord ? cpWord.value.trim() : '';
-                    var r = cpRead ? cpRead.value.trim() : '';
-                    var m = cpMean ? cpMean.value.trim() : '';
-                    if (w || r || m) {
-                        if (!w && cpWord) flagError(cpWord, 'Vui lòng nhập từ ghép (dòng #' + (idx + 1) + ').');
-                        if (!r && cpRead) flagError(cpRead, 'Vui lòng nhập cách đọc từ ghép (dòng #' + (idx + 1) + ').');
-                        if (!m && cpMean) flagError(cpMean, 'Vui lòng nhập nghĩa từ ghép (dòng #' + (idx + 1) + ').');
-                    }
+                kanjiCards.forEach(function (card, cardIdx) {
+                    var owner = kanjiCards.length > 1 ? ' của chữ thứ ' + (cardIdx + 1) : '';
+                    card.querySelectorAll('.lesson-compound-row').forEach(function (row, idx) {
+                        var cpWord = row.querySelector('input[name="compoundWord"]');
+                        var cpRead = row.querySelector('input[name="compoundReading"]');
+                        var cpMean = row.querySelector('input[name="compoundMeaning"]');
+                        var w = cpWord ? cpWord.value.trim() : '';
+                        var r = cpRead ? cpRead.value.trim() : '';
+                        var m = cpMean ? cpMean.value.trim() : '';
+                        var where = ' (dòng #' + (idx + 1) + owner + ')';
+                        if (w || r || m) {
+                            if (!w && cpWord) flagError(cpWord, 'Vui lòng nhập từ ghép' + where + '.');
+                            if (!r && cpRead) flagError(cpRead, 'Vui lòng nhập cách đọc từ ghép' + where + '.');
+                            if (!m && cpMean) flagError(cpMean, 'Vui lòng nhập nghĩa từ ghép' + where + '.');
+                        }
+                    });
                 });
             }
 
-            // 7. Validate Kỹ năng Ngữ pháp (GRAMMAR)
-            var grammarPattern = editorForm.querySelector('#grammarPattern');
-            if (grammarPattern) {
-                var gpVal = grammarPattern.value.trim();
-                if (!gpVal) {
-                    flagError(grammarPattern, 'Vui lòng nhập mẫu câu ngữ pháp.');
-                } else if (gpVal.length > 100) {
-                    flagError(grammarPattern, 'Mẫu câu không vượt quá 100 ký tự.');
+            // 7. Validate Kỹ năng Ngữ pháp (GRAMMAR): kiểm tra từng thẻ, bỏ qua thẻ trống khi bài có nhiều mẫu.
+            var grammarCards = Array.from(editorForm.querySelectorAll('[data-repeat="grammars"] .lesson-grammar-card'));
+            if (grammarCards.length > 0) {
+                var filledGrammarCards = grammarCards.filter(function (card) { return !isBlankFields(card); });
+                var checkedGrammarCards = filledGrammarCards.length > 0 ? filledGrammarCards : [grammarCards[0]];
+                if (checkedGrammarCards.length > MAX_GRAMMAR_PER_LESSON) {
+                    flagError(checkedGrammarCards[MAX_GRAMMAR_PER_LESSON].querySelector('.js-grammar-pattern'),
+                        'Một bài Ngữ pháp tối đa ' + MAX_GRAMMAR_PER_LESSON + ' mẫu.');
                 }
+                var seenGrammarPatterns = {};
+                checkedGrammarCards.forEach(function (card) {
+                    var cardIdx = grammarCards.indexOf(card);
+                    var label = grammarCards.length > 1 ? ' (ngữ pháp thứ ' + (cardIdx + 1) + ')' : '';
 
-                var grammarMeaning = editorForm.querySelector('#grammarMeaning');
-                if (grammarMeaning) {
-                    var gmVal = grammarMeaning.value.trim();
-                    if (!gmVal) {
-                        flagError(grammarMeaning, 'Vui lòng nhập ý nghĩa của ngữ pháp.');
-                    } else if (gmVal.length > 255) {
-                        flagError(grammarMeaning, 'Ý nghĩa không vượt quá 255 ký tự.');
-                    }
-                }
-
-                var grammarFormation = editorForm.querySelector('#grammarFormation');
-                if (grammarFormation) {
-                    var gfVal = grammarFormation.value.trim();
-                    if (!gfVal) {
-                        flagError(grammarFormation, 'Vui lòng nhập cấu trúc kết hợp của ngữ pháp.');
-                    } else if (gfVal.length > 500) {
-                        flagError(grammarFormation, 'Cấu trúc kết hợp không vượt quá 500 ký tự.');
-                    }
-                }
-
-                var grammarUsage = editorForm.querySelector('#grammarUsage');
-                if (grammarUsage && grammarUsage.value && grammarUsage.value.length > 1000) {
-                    flagError(grammarUsage, 'Giải thích cách dùng tối đa 1.000 ký tự.');
-                }
-
-                var exampleRows = editorForm.querySelectorAll('[data-repeat="examples"] .lesson-example-row');
-                exampleRows.forEach(function (row, idx) {
-                    var exJp = row.querySelector('input[name="exampleJp"]');
-                    var exVi = row.querySelector('input[name="exampleVi"]');
-                    if (exJp && exVi) {
-                        var jp = exJp.value.trim();
-                        var vi = exVi.value.trim();
-                        if (jp && !vi) {
-                            flagError(exVi, 'Vui lòng nhập bản dịch tiếng Việt cho ví dụ #' + (idx + 1) + '.');
-                        } else if (vi && !jp) {
-                            flagError(exJp, 'Vui lòng nhập câu ví dụ tiếng Nhật cho ví dụ #' + (idx + 1) + '.');
+                    var grammarPattern = card.querySelector('.js-grammar-pattern');
+                    var gpVal = grammarPattern ? grammarPattern.value.trim() : '';
+                    if (!gpVal) {
+                        flagError(grammarPattern, 'Vui lòng nhập mẫu câu ngữ pháp' + label + '.');
+                    } else if (gpVal.length > 100) {
+                        flagError(grammarPattern, 'Mẫu câu không vượt quá 100 ký tự' + label + '.');
+                    } else {
+                        var patternKey = normalizeGrammarPattern(gpVal);
+                        if (seenGrammarPatterns[patternKey]) {
+                            flagError(grammarPattern, 'Mẫu ngữ pháp “' + gpVal + '” bị trùng lặp trong bài học.');
                         }
+                        seenGrammarPatterns[patternKey] = true;
                     }
+
+                    var grammarMeaning = card.querySelector('.js-grammar-meaning');
+                    var gmVal = grammarMeaning ? grammarMeaning.value.trim() : '';
+                    if (!gmVal) {
+                        flagError(grammarMeaning, 'Vui lòng nhập ý nghĩa của ngữ pháp' + label + '.');
+                    } else if (gmVal.length > 255) {
+                        flagError(grammarMeaning, 'Ý nghĩa không vượt quá 255 ký tự' + label + '.');
+                    }
+
+                    var grammarFormation = card.querySelector('.js-grammar-formation');
+                    var gfVal = grammarFormation ? grammarFormation.value.trim() : '';
+                    if (!gfVal) {
+                        flagError(grammarFormation, 'Vui lòng nhập cấu trúc kết hợp của ngữ pháp' + label + '.');
+                    } else if (gfVal.length > 500) {
+                        flagError(grammarFormation, 'Cấu trúc kết hợp không vượt quá 500 ký tự' + label + '.');
+                    }
+
+                    var grammarUsage = card.querySelector('.js-grammar-usage');
+                    if (grammarUsage && grammarUsage.value && grammarUsage.value.length > 1000) {
+                        flagError(grammarUsage, 'Giải thích cách dùng tối đa 1.000 ký tự' + label + '.');
+                    }
+
+                    var owner = grammarCards.length > 1 ? ' của ngữ pháp thứ ' + (cardIdx + 1) : '';
+                    card.querySelectorAll('[data-repeat="examples"] .lesson-example-row').forEach(function (row, idx) {
+                        var exJp = row.querySelector('input[name="exampleJp"]');
+                        var exVi = row.querySelector('input[name="exampleVi"]');
+                        if (exJp && exVi) {
+                            var jp = exJp.value.trim();
+                            var vi = exVi.value.trim();
+                            if (jp && !vi) {
+                                flagError(exVi, 'Vui lòng nhập bản dịch tiếng Việt cho ví dụ #' + (idx + 1) + owner + '.');
+                            } else if (vi && !jp) {
+                                flagError(exJp, 'Vui lòng nhập câu ví dụ tiếng Nhật cho ví dụ #' + (idx + 1) + owner + '.');
+                            }
+                        }
+                    });
                 });
             }
 
@@ -1443,7 +1779,7 @@
                             }
                         }
 
-                        var qText = card.querySelector('input[name="questionText"]');
+                        var qText = card.querySelector('[name="questionText"]');
                         var optA = card.querySelector('input[name="optionA"]');
                         var optB = card.querySelector('input[name="optionB"]');
                         var optC = card.querySelector('input[name="optionC"]');
@@ -1513,5 +1849,16 @@
             event.preventDefault();
             event.returnValue = '';
         });
+    });
+})();
+
+// Nút loa ở trang chi tiết bài học: đọc chữ tiếng Nhật bằng giọng đọc của trình duyệt (giống trang học của learner).
+// Dùng window.speakJapanese trong main.js.
+(function () {
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-speak]');
+        if (!button) return;
+        event.preventDefault();
+        if (window.speakJapanese) window.speakJapanese(button.getAttribute('data-speak'));
     });
 })();

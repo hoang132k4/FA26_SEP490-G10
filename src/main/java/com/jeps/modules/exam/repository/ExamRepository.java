@@ -30,7 +30,7 @@ public interface ExamRepository extends JpaRepository<Exam, Long> {
     @Query("""
             SELECT e FROM Exam e
             WHERE (:courseId IS NOT NULL AND e.courseId = :courseId)
-               OR UPPER(e.examType) = 'MILESTONE'
+               OR (:courseId IS NULL AND UPPER(e.examType) = 'MILESTONE')
             ORDER BY e.examId ASC
             """)
     List<Exam> findMilestoneAndCourseExams(@Param("courseId") Long courseId);

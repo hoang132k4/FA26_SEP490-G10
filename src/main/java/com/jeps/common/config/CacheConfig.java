@@ -14,7 +14,6 @@ public class CacheConfig {
     public static final String CACHE_COURSE_DETAILS = "courseDetails";
     public static final String CACHE_LESSONS = "lessons";
     public static final String CACHE_EXAMS = "exams";
-    public static final String CACHE_STUDY_MATERIALS = "studyMaterials";
 
     @Bean
     public CacheManager cacheManager() {
@@ -22,8 +21,7 @@ public class CacheConfig {
                 CACHE_COURSES,
                 CACHE_COURSE_DETAILS,
                 CACHE_LESSONS,
-                CACHE_EXAMS,
-                CACHE_STUDY_MATERIALS
+                CACHE_EXAMS
         );
     }
 }

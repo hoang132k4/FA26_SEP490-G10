@@ -1,0 +1,2614 @@
+<div th:replace="~{layouts/learner-layout :: html(
+    pageTitle='JEPS Battle Arena',
+    activeMenu='battle',
+    content=~{::#mainContent}
+)}">
+    <div id="mainContent">
+        <link rel="stylesheet" th:href="@{/css/battle-arena.css(v='20261210-0010')}">
+        <div class="battle-arena-page">
+        <input type="hidden" id="battleCsrfToken" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+        <div id="battleAlert" class="alert d-none" role="alert"></div>
+        <section class="arena-hero text-white p-4 p-lg-5 mb-4">
+            <div class="arena-hero-content row align-items-center g-4">
+                <div class="col-lg-8">
+                    <span class="badge rounded-pill text-bg-light text-dark mb-3">
+                        <i class="bi bi-stars me-1"></i> JEPS COMPETITIVE QUIZ
+                    </span>
+                    <h1 class="display-5 fw-bold mb-2">BATTLE ARENA</h1>
+                    <p class="lead text-white-50 mb-4">
+                        Thử thách kiến thức JLPT, so tài cùng người học khác hoặc chinh phục đối thủ AI.
+                    </p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-light fw-bold px-4" href="#battleSetup">
+                            <i class="bi bi-lightning-charge-fill me-1"></i> Bắt đầu trận
+                        </a>
+                        <a class="btn btn-outline-light px-4" th:href="@{/battle/leaderboard}">
+                            <i class="bi bi-trophy me-1"></i> Bảng xếp hạng
+                        </a>
+                    </div>
+                </div>
+                <div class="col-lg-4 text-center d-none d-lg-block" aria-hidden="true">
+                    <i class="bi bi-shield-shaded" style="font-size:7rem;opacity:.28"></i>
+                </div>
+            </div>
+        </section>
+
+        <section id="arenaOverview" class="mb-5">
+            <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+                <div>
+                    <h2 class="h4 arena-section-title mb-1">Hồ sơ thi đấu</h2>
+                    <p class="text-muted mb-0">Thống kê PvP và lịch sử trận đã hoàn tất.</p>
+                </div>
+                <div class="text-end">
+                    <span id="statRank" class="badge rounded-pill text-bg-light border text-dark">Hạng: —</span>
+                    <div id="overviewState" class="small text-muted mt-1" role="status">Đang tải dữ liệu...</div>
+                </div>
+            </div>
+            <div class="row g-3 mb-4 arena-overview-stats">
+                <div class="col-6 col-md-4">
+                    <div class="arena-stat-card"><span class="arena-stat-icon"><i class="bi bi-controller"></i></span>
+                        <span id="statMatches" class="arena-stat-value">—</span><span class="small text-muted">Trận PvP</span></div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="arena-stat-card"><span class="arena-stat-icon text-success"><i class="bi bi-trophy"></i></span>
+                        <span id="statWins" class="arena-stat-value">—</span><span class="small text-muted">Chiến thắng</span></div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="arena-stat-card"><span class="arena-stat-icon text-danger"><i class="bi bi-x-circle"></i></span>
+                        <span id="statLosses" class="arena-stat-value">—</span><span class="small text-muted">Thất bại</span></div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="arena-stat-card"><span class="arena-stat-icon text-warning"><i class="bi bi-arrow-left-right"></i></span>
+                        <span id="statDraws" class="arena-stat-value">—</span><span class="small text-muted">Hòa</span></div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="arena-stat-card"><span class="arena-stat-icon"><i class="bi bi-percent"></i></span>
+                        <span id="statWinRate" class="arena-stat-value">—</span><span class="small text-muted">Tỉ lệ thắng</span></div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="arena-stat-card"><span class="arena-stat-icon"><i class="bi bi-lightning"></i></span>
+                        <span id="statTotalScore" class="arena-stat-value">—</span><span class="small text-muted">Tổng điểm PvP</span></div>
+                </div>
+            </div>
+            <div class="row g-3">
+                <div class="col-lg-7">
+                    <div class="arena-panel p-3 p-lg-4 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h3 class="h5 arena-section-title mb-0">Trận gần đây</h3>
+                            <span class="small text-muted">AI và PvP</span>
+                        </div>
+                        <div id="recentBattles">
+                            <div class="text-center text-muted py-4">Đang tải lịch sử...</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <div class="arena-panel p-3 p-lg-4 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h3 class="h5 arena-section-title mb-0">Top 5 · 1V1</h3>
+                            <a class="small text-decoration-none" th:href="@{/battle/leaderboard}">Xem tất cả</a>
+                        </div>
+                        <div id="leaderboardPreview">
+                            <div class="text-center text-muted py-4">Đang tải bảng xếp hạng...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="battleSetup" class="mb-5">
+            <div class="mb-3">
+                <h2 class="h4 arena-section-title mb-1">Chọn thử thách</h2>
+                <p class="text-muted mb-0">Chọn đối thủ và chế độ phù hợp với mục tiêu luyện tập.</p>
+            </div>
+            <div class="row g-4">
+                <div class="col-xl-6">
+                    <section class="battle-mode-card pvp-mode" id="pvpSetup">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <span class="mode-icon"><i class="bi bi-people-fill"></i></span>
+                            <div><h3 class="h4 mb-1">Player vs Player</h3>
+                                <p class="text-muted mb-0">Thi đấu trực tiếp cùng người học JLPT khác.</p></div>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-sm-6"><div class="mode-feature"><i class="bi bi-check-circle-fill me-2"></i>Ghép trận tự động</div></div>
+                            <div class="col-sm-6"><div class="mode-feature"><i class="bi bi-check-circle-fill me-2"></i>Phòng riêng có mã mời</div></div>
+                        </div>
+                        <div class="arena-network-note mb-3">
+                            <i class="bi bi-globe2" aria-hidden="true"></i>
+                            <span>Muốn bạn bè từ máy khác cùng chơi? Hãy dùng địa chỉ server mà cả hai đều truy cập được và có hỗ trợ WebSocket.</span>
+                        </div>
+                        <div id="battleModeConfig" class="battle-config-card">
+                            <h4 class="h6 fw-bold"><i class="bi bi-sliders me-2"></i>Chọn chế độ</h4>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="createMode" class="form-label">Kiểu thi đấu</label>
+                                    <select id="createMode" class="form-select">
+                                        <option value="1V1">1 VS 1 · 2 người</option>
+                                        <option value="TEAM">Team Battle</option>
+                                    </select>
+                                </div>
+                                <div id="teamSizeControl" class="col-md-6 d-none">
+                                    <label for="teamMaxPlayers" class="form-label">Số người trong trận</label>
+                                    <select id="teamMaxPlayers" class="form-select">
+                                        <option value="2">2 người</option>
+                                        <option value="4" selected>4 người</option>
+                                        <option value="6">6 người</option>
+                                        <option value="8">8 người</option>
+                                    </select>
+                                    <div class="form-text">Người chơi được chia đều thành hai đội.</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="battle-config-card matchmaking-card">
+                            <h4 class="h6 fw-bold"><i class="bi bi-lightning-charge me-2"></i>Chơi ngay</h4>
+                            <p class="small text-muted mb-3">Tự động ghép bạn với người chơi khác cùng chế độ. Trận bắt đầu khi đủ người.</p>
+                            <button id="findMatch" class="btn btn-primary w-100">
+                                <i class="bi bi-search me-1"></i> Tìm trận
+                            </button>
+                        </div>
+                        <div class="battle-config-card private-room-card">
+                            <h4 class="h6 fw-bold"><i class="bi bi-shield-lock me-2"></i>Phòng riêng</h4>
+                            <p class="small text-muted mb-3">Tạo phòng riêng rồi gửi mã 6 ký tự cho bạn bè.</p>
+                            <button id="createRoom" class="btn btn-outline-primary w-100">
+                                <i class="bi bi-plus-circle me-1"></i> Tạo phòng riêng
+                            </button>
+                            <div class="private-room-join border-top mt-3 pt-3">
+                                <label for="roomCode" class="form-label">Đã có mã phòng?</label>
+                                <div class="input-group">
+                                    <input id="roomCode" class="form-control text-uppercase" maxlength="6"
+                                           autocomplete="off" aria-describedby="joinRoom">
+                                    <button id="joinRoom" class="btn btn-outline-primary">
+                                        <i class="bi bi-box-arrow-in-right me-1"></i> Tham gia
+                                    </button>
+                                </div>
+                                <div class="form-text">Nhập mã do chủ phòng chia sẻ.</div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+                <div class="col-xl-6">
+                    <section class="battle-mode-card ai-mode" id="aiSetup">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <span class="mode-icon ai"><i class="bi bi-robot"></i></span>
+                            <div><h3 class="h4 mb-1">AI Challenge</h3>
+                                <p class="text-muted mb-0">Luyện tập bất cứ lúc nào với đối thủ máy.</p></div>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-sm-6"><div class="mode-feature"><i class="bi bi-check-circle-fill me-2"></i>Chọn cấp độ JLPT</div></div>
+                            <div class="col-sm-6"><div class="mode-feature"><i class="bi bi-check-circle-fill me-2"></i>4 mức thử thách</div></div>
+                        </div>
+                        <div class="battle-config-card">
+                            <h4 class="h6 fw-bold">1. Chọn cấp độ JLPT</h4>
+                            <div class="ai-level-grid mb-4" role="group" aria-label="Chọn cấp độ JLPT">
+                                <button type="button" class="selection-card selected" data-ai-level="N5" aria-pressed="true"><strong>N5</strong><small class="d-block text-muted">Sơ cấp</small></button>
+                                <button type="button" class="selection-card" data-ai-level="N4" aria-pressed="false"><strong>N4</strong><small class="d-block text-muted">Cơ bản</small></button>
+                                <button type="button" class="selection-card" data-ai-level="N3" aria-pressed="false"><strong>N3</strong><small class="d-block text-muted">Trung cấp</small></button>
+                                <button type="button" class="selection-card" data-ai-level="N2" aria-pressed="false"><strong>N2</strong><small class="d-block text-muted">Trên trung cấp</small></button>
+                                <button type="button" class="selection-card" data-ai-level="N1" aria-pressed="false"><strong>N1</strong><small class="d-block text-muted">Nâng cao</small></button>
+                            </div>
+                            <h4 class="h6 fw-bold">2. Chọn đối thủ</h4>
+                            <div class="row row-cols-2 g-2 mb-3" role="group" aria-label="Chọn độ khó AI">
+                                <div class="col"><button type="button" class="selection-card difficulty-easy w-100 text-start" data-ai-difficulty="EASY" aria-pressed="false">
+                                    <span class="difficulty-icon mb-2"><i class="bi bi-emoji-smile"></i></span><strong class="d-block">EASY</strong><small>Khởi động nhẹ nhàng</small></button></div>
+                                <div class="col"><button type="button" class="selection-card difficulty-normal w-100 text-start selected" data-ai-difficulty="NORMAL" aria-pressed="true">
+                                    <span class="difficulty-icon mb-2"><i class="bi bi-robot"></i></span><strong class="d-block">NORMAL</strong><small>Thử thách cân bằng</small></button></div>
+                                <div class="col"><button type="button" class="selection-card difficulty-hard w-100 text-start" data-ai-difficulty="HARD" aria-pressed="false">
+                                    <span class="difficulty-icon mb-2"><i class="bi bi-lightning-charge"></i></span><strong class="d-block">HARD</strong><small>Đối thủ phản xạ tốt</small></button></div>
+                                <div class="col"><button type="button" class="selection-card difficulty-expert w-100 text-start" data-ai-difficulty="EXPERT" aria-pressed="false">
+                                    <span class="difficulty-icon mb-2"><i class="bi bi-stars"></i></span><strong class="d-block">EXPERT</strong><small>Thử thách chuyên sâu</small></button></div>
+                            </div>
+                            <div id="aiOpponentPreview" class="alert alert-light border d-flex align-items-center gap-3 mb-3">
+                                <span class="mode-icon ai"><i class="bi bi-robot"></i></span>
+                                <div><strong id="aiPreviewName">JEPS Challenger</strong>
+                                    <div class="small text-muted">Đối thủ nội bộ · NORMAL · N5</div></div>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-12">
+                                    <label for="aiBattleCharacter" class="form-label">Nhân vật của bạn</label>
+                                    <select id="aiBattleCharacter" class="form-select">
+                                        <option value="samurai-warrior">Samurai Warrior</option>
+                                        <option value="ronin">Ronin</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label for="aiQuestionCount" class="form-label">Số câu hỏi</label>
+                                    <select id="aiQuestionCount" class="form-select">
+                                        <option value="10" selected>10 câu</option>
+                                        <option value="15">15 câu</option>
+                                        <option value="20">20 câu</option>
+                                        <option value="30">30 câu</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label for="aiDuration" class="form-label">Thời lượng</label>
+                                    <select id="aiDuration" class="form-select">
+                                        <option value="180" selected>3 phút</option>
+                                        <option value="300">5 phút</option>
+                                        <option value="600">10 phút</option>
+                                        <option value="900">15 phút</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button id="startAiMatch" class="btn btn-danger btn-lg w-100 mt-3">
+                                <i class="bi bi-lightning-charge-fill me-1"></i> Bắt đầu AI Challenge
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </section>
+
+        <section id="roomPanel" class="arena-panel p-3 p-lg-4 mt-4 d-none">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+                <div>
+                    <span id="roomTypeBadge" class="badge text-bg-primary mb-2">PHÒNG RIÊNG</span>
+                    <h2 id="roomPanelTitle" class="h4 fw-bold mb-2">Phòng chờ</h2>
+                    <div id="roomCodeBlock" class="room-code-display">
+                        <span id="roomCodeDisplay"></span>
+                        <button id="copyRoomCode" type="button" class="btn btn-sm btn-light"
+                                aria-label="Sao chép mã phòng" title="Sao chép mã phòng">
+                            <i class="bi bi-clipboard"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="text-end">
+                    <span id="roomStatus" class="badge text-bg-secondary"></span>
+                    <div id="roomContextHelp" class="small text-muted mt-2">Chia sẻ mã để mời người chơi</div>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 my-3">
+                <span id="roomModeDisplay" class="badge rounded-pill text-bg-light border text-dark">Chế độ</span>
+                <span id="roomCapacityDisplay" class="badge rounded-pill text-bg-light border text-dark">Sức chứa</span>
+                <span id="roomVisibilityDisplay" class="badge rounded-pill text-bg-light border text-dark">Phòng</span>
+            </div>
+            <div class="room-character-choice row align-items-end g-2 mb-3">
+                <div class="col-sm-6 col-lg-4">
+                    <label for="battleCharacter" class="form-label fw-semibold">Chọn nhân vật cho trận đấu</label>
+                    <select id="battleCharacter" class="form-select">
+                        <option value="samurai-warrior">Samurai Warrior</option>
+                        <option value="ronin">Ronin</option>
+                    </select>
+                </div>
+                <div class="col-sm-6 col-lg-8 small text-muted">
+                    Đấu trường sẽ được chọn ngẫu nhiên khi trận bắt đầu. Nhân vật chỉ thay đổi phần hiển thị.
+                </div>
+            </div>
+            <div id="roomConnectionState" class="alert alert-secondary py-2 mb-3" role="status" aria-live="polite">
+                Đang kết nối...
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2 border-top pt-3">
+                <button id="readyButton" class="btn btn-outline-success">
+                    <i class="bi bi-check2-circle me-1"></i> Sẵn sàng
+                </button>
+                <button id="startButton" class="btn btn-primary d-none">
+                    <i class="bi bi-play-fill me-1"></i> Bắt đầu trận
+                </button>
+                <button id="leaveButton" class="btn btn-outline-danger ms-sm-auto">
+                    <i class="bi bi-box-arrow-left me-1"></i> Rời phòng
+                </button>
+                <span id="roomStartStatus" class="small text-muted" role="status"></span>
+            </div>
+            <div class="mt-4">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h3 class="h6 fw-bold mb-0">Người chơi</h3>
+                    <span id="roomPlayerCount" class="small text-muted"></span>
+                </div>
+                <div id="roomPlayers" class="room-player-grid"></div>
+                <div id="roomEmptySlots" class="room-player-grid mt-2"></div>
+            </div>
+        </section>
+
+        <div id="matchPanel" class="battle-match-shell card border-0 shadow-sm rounded-4 p-4 p-lg-5 mt-4 d-none">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                <div>
+                    <span class="badge rounded-pill text-bg-danger mb-2"><i class="bi bi-broadcast me-1"></i>LIVE MATCH</span>
+                    <h2 class="h4 fw-bold mb-1">JEPS Battle</h2>
+                    <div id="matchContextLabel" class="small text-muted">Đang đồng bộ trận đấu...</div>
+                </div>
+            </div>
+            <div id="connectionState" class="alert alert-secondary py-2" role="status" aria-live="polite">
+                Đang kết nối realtime...
+            </div>
+            <div class="battle-progress-hud mb-4" aria-live="polite">
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                    <span id="matchProgressLabel" class="small fw-bold">ĐANG ĐỒNG BỘ</span>
+                    <span id="matchProgressCount" class="small">— / —</span>
+                </div>
+                <div class="battle-progress-track" role="progressbar" aria-label="Tiến độ trận đấu"
+                     aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div id="matchProgressBar" class="battle-progress-fill"></div>
+                </div>
+            </div>
+            <style>
+                .battle-match-shell {
+                    container-type: inline-size;
+                    color: #f5f7ff;
+                    background:
+                        radial-gradient(ellipse at 92% 0%, rgba(80, 83, 190, .22), transparent 36%),
+                        linear-gradient(155deg, #10172d, #151d38 58%, #1d2143);
+                    border: 1px solid #344365 !important;
+                    box-shadow: 0 22px 55px rgba(11, 17, 37, .25) !important;
+                }
+                body.battle-match-active {
+                    overflow: hidden;
+                }
+                body.battle-match-active #jlptChat {
+                    display: none !important;
+                }
+                .battle-match-shell:not(.d-none) {
+                    display: flex;
+                    flex-direction: column;
+                    position: fixed;
+                    inset: 0;
+                    z-index: 1050;
+                    width: 100vw;
+                    max-width: none;
+                    overflow: hidden;
+                    height: 100vh;
+                    height: 100dvh;
+                    min-height: 0;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                    border-radius: 0 !important;
+                    border: 0 !important;
+                    background: transparent;
+                    box-shadow: none !important;
+                }
+                .battle-match-shell:not(.d-none) > :nth-child(1) {
+                    display: none !important;
+                }
+                .battle-match-shell:not(.d-none) > #connectionState {
+                    display: none;
+                    order: 2;
+                }
+                .battle-match-shell:not(.d-none) > .battle-progress-hud {
+                    display: none;
+                }
+                .battle-match-shell:not(.d-none) > #samuraiArena {
+                    order: 1;
+                    flex: 0 0 auto;
+                    width: 100%;
+                    height: 100%;
+                    min-height: 0;
+                    margin: 0 !important;
+                    border-radius: 0;
+                }
+                .battle-match-shell:not(.d-none) > #aiDuelBoard {
+                    display: none !important;
+                }
+                .battle-match-shell:not(.d-none) > #questionContent {
+                    position: absolute;
+                    z-index: 8;
+                    left: .85rem;
+                    bottom: 4.15rem;
+                    width: min(39%, 470px);
+                    max-height: 24vh;
+                    min-height: 0;
+                    overflow: auto;
+                    margin: 0;
+                    padding: .65rem .85rem;
+                    background: rgba(248, 250, 255, .96);
+                    color: #172033;
+                    border: 2px solid rgba(26, 35, 58, .8);
+                    box-shadow: 0 14px 34px rgba(10, 18, 36, .26);
+                    font-size: .96rem;
+                    line-height: 1.4;
+                }
+                .battle-match-shell:not(.d-none) > #answerOptions {
+                    position: absolute;
+                    z-index: 9;
+                    right: .85rem;
+                    bottom: .85rem;
+                    width: min(58%, 760px);
+                    margin: 0;
+                    grid-auto-rows: minmax(2.7rem, auto);
+                    gap: .45rem;
+                }
+                .battle-match-shell:not(.d-none) > #answerFeedback {
+                    position: absolute;
+                    z-index: 10;
+                    left: .9rem;
+                    bottom: .45rem;
+                    width: min(38%, 465px);
+                    margin: 0;
+                    min-height: 0;
+                    color: #fff;
+                    text-align: left;
+                    text-shadow: 0 2px 6px #0b1020;
+                    font-size: .85rem;
+                }
+                .battle-match-shell:not(.d-none) > #standardScoreboard {
+                    order: 8;
+                    display: none !important;
+                }
+                .battle-match-shell:not(.d-none) > #resultPanel {
+                    order: 9;
+                }
+                .battle-match-shell > .battle-result-in-game {
+                    width: 100%;
+                    border: 1px solid #344365;
+                    border-radius: 1rem;
+                    background: rgba(13, 21, 43, .96);
+                }
+                .battle-match-shell > .battle-result-in-game:not(.d-none) {
+                    position: absolute;
+                    z-index: 20;
+                    left: 50%;
+                    top: 44%;
+                    width: min(520px, calc(100% - 2rem));
+                    transform: translate(-50%, -50%);
+                    margin: 0 !important;
+                    padding: .85rem !important;
+                    border: 2px solid rgba(245, 247, 255, .82);
+                    border-radius: 1rem;
+                    background: rgba(248, 250, 255, .96);
+                    color: #18213a;
+                    box-shadow: 0 18px 55px rgba(5, 10, 25, .48);
+                }
+                .battle-match-shell:not(.d-none) > #answerOptions .battle-answer-option {
+                    min-height: 2.7rem;
+                    padding: .42rem .65rem;
+                    color: #20283a;
+                    border: 2px solid #26324a;
+                    background: rgba(248, 250, 255, .96);
+                    box-shadow: 0 8px 18px rgba(10, 18, 36, .18);
+                }
+                .battle-match-shell:not(.d-none) > #answerOptions .battle-answer-option:hover:not(:disabled) {
+                    color: #111827;
+                    border-color: #5f6f91;
+                    background: #fff;
+                }
+                .battle-match-shell:not(.d-none) > #samuraiSceneStatus {
+                    display: none;
+                }
+                .battle-match-shell:not(.d-none) .samurai-match-timer {
+                    display: block;
+                    min-width: 7.5rem;
+                    padding: .45rem .7rem;
+                    border: 1px solid rgba(255,255,255,.42);
+                    border-radius: 999px;
+                    color: #fff;
+                    background: rgba(15, 23, 42, .84);
+                    box-shadow: 0 5px 16px rgba(5, 10, 25, .3);
+                    font-size: .9rem;
+                    font-variant-numeric: tabular-nums;
+                    text-align: center;
+                    white-space: nowrap;
+                }
+                .battle-match-shell > .battle-result-in-game:not(.d-none) .row.g-3 {
+                    display: grid;
+                    grid-template-columns: repeat(3, minmax(0, 1fr));
+                    gap: .5rem !important;
+                    margin: 0 0 .65rem;
+                }
+                .battle-match-shell > .battle-result-in-game:not(.d-none) .row.g-3 > div {
+                    width: auto;
+                }
+                .battle-match-shell > .battle-result-in-game:not(.d-none) #matchResult {
+                    margin-bottom: .65rem !important;
+                }
+                .battle-match-shell > .battle-result-in-game .result-hero {
+                    min-height: auto;
+                    margin-bottom: .75rem !important;
+                    padding: 1rem 1.25rem !important;
+                }
+                .battle-match-shell > .battle-result-in-game .arena-stat-card {
+                    min-height: 4.5rem;
+                    margin: 0;
+                    padding: .75rem;
+                }
+                .battle-match-shell .text-muted {
+                    color: #a9b5d0 !important;
+                }
+                .battle-match-shell .battle-answer-feedback.text-primary {
+                    color: #91b5ff !important;
+                }
+                .battle-match-shell .battle-answer-feedback.text-success {
+                    color: #65e8ae !important;
+                }
+                .battle-match-shell .battle-answer-feedback.text-danger {
+                    color: #ff8d9f !important;
+                }
+                .battle-match-shell .ai-attack-notice.text-success {
+                    color: #65e8ae !important;
+                }
+                .battle-match-shell .ai-attack-notice.text-danger {
+                    color: #ff8d9f !important;
+                }
+                .battle-match-shell h2,
+                .battle-match-shell h6 {
+                    color: #f8faff;
+                }
+                .battle-question-card {
+                    min-height: 5rem;
+                    padding: 1rem 1.2rem;
+                    color: #f3f5ff;
+                    border: 1px solid #39466a;
+                    border-left: 4px solid #40d9ff;
+                    border-radius: 1rem;
+                    background:
+                        radial-gradient(ellipse at 100% 0%, rgba(64, 217, 255, .09), transparent 45%),
+                        linear-gradient(120deg, #1a2544, #172039);
+                    box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 10px 24px rgba(3,8,24,.16);
+                    font-size: 1.1rem;
+                    line-height: 1.65;
+                }
+                .battle-answer-grid {
+                    display: grid;
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                    grid-auto-rows: minmax(3.7rem, auto);
+                    gap: .75rem;
+                    margin-top: 1rem;
+                }
+                .battle-answer-option {
+                    display: flex;
+                    align-items: center;
+                    width: 100%;
+                    min-width: 0;
+                    min-height: 3.7rem;
+                    padding: .65rem .85rem;
+                    gap: .85rem;
+                    color: #e7edff;
+                    border: 1px solid #39496d;
+                    border-radius: .85rem;
+                    background: linear-gradient(135deg, #202c4d, #1a2542);
+                    text-align: left;
+                    white-space: normal;
+                    overflow-wrap: anywhere;
+                    transition: transform .15s ease, box-shadow .15s ease, color .15s ease,
+                        border-color .15s ease, background-color .15s ease;
+                }
+                .battle-answer-option:hover:not(:disabled) {
+                    transform: translateY(-2px) scale(1.005);
+                    border-color: #54d9ff;
+                    background: linear-gradient(135deg, #26385f, #202e50);
+                    box-shadow: 0 0 0 2px rgba(64, 217, 255, .09), 0 9px 22px rgba(3, 8, 24, .22);
+                }
+                .battle-answer-option:disabled {
+                    opacity: .82;
+                    cursor: not-allowed;
+                }
+                .battle-answer-option.is-selected {
+                    color: #fff;
+                    border-color: #40d9ff;
+                    background: linear-gradient(115deg, #344ce3, #5262fb);
+                    box-shadow: 0 0 0 3px rgba(64, 217, 255, .12), 0 8px 24px rgba(63, 91, 237, .25);
+                    opacity: 1;
+                }
+                .battle-answer-option.is-unselected {
+                    opacity: .82;
+                }
+                .battle-answer-feedback {
+                    min-height: 1.75rem;
+                    margin-top: .75rem;
+                    font-weight: 600;
+                }
+                .battle-scoreboard {
+                    padding: 1rem;
+                    border: 1px solid #303d5d;
+                    border-radius: 1rem;
+                    background: rgba(25, 35, 63, .82);
+                }
+                .battle-scoreboard #scoreboard > .badge {
+                    border: 1px solid #3b4c71 !important;
+                    border-radius: .75rem;
+                    background: #222f50 !important;
+                    color: #e8edff !important;
+                }
+                .battle-scoreboard #scoreboard > .badge.text-bg-primary {
+                    border-color: rgba(64, 217, 255, .45) !important;
+                    background: linear-gradient(110deg, #3c4fe3, #5358d8) !important;
+                    color: #fff !important;
+                }
+                .battle-progress-hud {
+                    padding: .85rem 1rem;
+                    border: 1px solid #303e61;
+                    border-radius: .9rem;
+                    color: #c9d4f1;
+                    background: rgba(17, 26, 49, .76);
+                }
+                .battle-progress-track {
+                    height: .55rem;
+                    overflow: hidden;
+                    border-radius: 99px;
+                    background: #2c3858;
+                }
+                .battle-progress-fill {
+                    width: 0;
+                    height: 100%;
+                    border-radius: inherit;
+                    background: linear-gradient(90deg, #40d9ff, #665cff, #be69ff);
+                    box-shadow: 0 0 15px rgba(64, 217, 255, .4);
+                    transition: width .35s ease;
+                }
+                .samurai-arena {
+                    position: relative;
+                    isolation: isolate;
+                    height: clamp(270px, 38vw, 410px);
+                    overflow: hidden;
+                    border: 1px solid rgba(255,255,255,.2);
+                    border-radius: 1.15rem;
+                    background:
+                        radial-gradient(ellipse at 50% 25%, rgba(213, 233, 229, .38), transparent 48%),
+                        linear-gradient(180deg, #83b9c2 0%, #b4c5b0 55%, #526e50 100%);
+                    box-shadow: 0 18px 34px rgba(5, 10, 25, .3);
+                }
+                #samuraiArenaCanvas {
+                    display: block;
+                    width: 100%;
+                    height: 100%;
+                }
+                .samurai-arena::after {
+                    position: absolute;
+                    z-index: 1;
+                    inset: 45% 0 0;
+                    background: linear-gradient(180deg, transparent, rgba(10, 17, 30, .32));
+                    content: "";
+                    pointer-events: none;
+                }
+                .samurai-scene-hud {
+                    position: absolute;
+                    z-index: 2;
+                    inset: 1rem 1rem auto;
+                    display: grid;
+                    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+                    align-items: start;
+                    gap: .75rem;
+                    pointer-events: none;
+                }
+                .samurai-center-hud {
+                    display: grid;
+                    justify-items: center;
+                    gap: .4rem;
+                }
+                .samurai-match-actions {
+                    position: absolute;
+                    z-index: 4;
+                    top: 6.75rem;
+                    left: .8rem;
+                    pointer-events: auto;
+                }
+                .samurai-opponent-tag {
+                    margin-right: 4.5rem;
+                }
+                .samurai-exit-button {
+                    border: 1px solid rgba(255,255,255,.42);
+                    color: #fff;
+                    background: rgba(15, 23, 42, .78);
+                    pointer-events: auto;
+                }
+                .samurai-exit-button:hover {
+                    color: #172033;
+                    background: #fff;
+                }
+                .samurai-fighter-tag {
+                    display: flex;
+                    flex-direction: column;
+                    width: fit-content;
+                    min-width: 8.5rem;
+                    max-width: 100%;
+                    padding: .65rem .85rem;
+                    gap: .1rem;
+                    border: 1px solid rgba(255,255,255,.3);
+                    border-radius: .8rem;
+                    color: #fff;
+                    background: rgba(15, 23, 42, .72);
+                    box-shadow: 0 6px 18px rgba(8, 14, 30, .2);
+                    backdrop-filter: blur(7px);
+                }
+                .samurai-opponent-tag {
+                    justify-self: end;
+                    text-align: right;
+                }
+                .samurai-side-label {
+                    color: #b7dff0;
+                    font-size: .64rem;
+                    font-weight: 850;
+                    letter-spacing: .12em;
+                }
+                .samurai-fighter-tag strong {
+                    overflow: hidden;
+                    font-size: .95rem;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                }
+                .samurai-fighter-tag span:last-child {
+                    color: #e6ecf5;
+                    font-size: .78rem;
+                }
+                .samurai-health-track {
+                    width: 100%;
+                    height: .38rem;
+                    margin-top: .28rem;
+                    overflow: hidden;
+                    border-radius: 99px;
+                    background: rgba(255,255,255,.22);
+                }
+                .samurai-health-fill {
+                    width: 100%;
+                    height: 100%;
+                    border-radius: inherit;
+                    background: linear-gradient(90deg, #39dfa1, #c5ed56);
+                    transition: width .22s ease;
+                }
+                .samurai-health-fill.low {
+                    background: linear-gradient(90deg, #ff7b91, #f59e0b);
+                }
+                .samurai-round-label {
+                    justify-self: center;
+                    padding: .55rem .9rem;
+                    border: 1px solid rgba(255,255,255,.35);
+                    border-radius: 999px;
+                    color: #fff;
+                    background: rgba(87, 37, 45, .8);
+                    font-size: .72rem;
+                    font-weight: 900;
+                    letter-spacing: .08em;
+                    white-space: nowrap;
+                }
+                .samurai-scene-status {
+                    position: absolute;
+                    z-index: 3;
+                    right: .75rem;
+                    bottom: .55rem;
+                    left: .75rem;
+                    color: #fff;
+                    font-size: .75rem;
+                    text-align: center;
+                    text-shadow: 0 1px 5px #111827;
+                }
+                .samurai-webgl-fallback #samuraiArenaCanvas {
+                    visibility: hidden;
+                }
+                .samurai-scene-error #samuraiArenaCanvas {
+                    visibility: hidden;
+                }
+                @media (max-width: 575.98px) {
+                    .samurai-arena { height: 100%; }
+                    .samurai-scene-hud { inset: .65rem .55rem auto; gap: .35rem; }
+                    .samurai-fighter-tag { min-width: 0; padding: .5rem .55rem; }
+                    .samurai-fighter-tag strong { max-width: 6.5rem; font-size: .8rem; }
+                    .samurai-fighter-tag span:last-child { font-size: .7rem; }
+                    .samurai-side-label { font-size: .55rem; }
+                    .samurai-round-label { padding: .45rem .55rem; font-size: .61rem; }
+                    .samurai-opponent-tag { margin-right: 0; }
+                    .samurai-match-actions { top: 5.3rem; left: .55rem; }
+                    .samurai-match-timer { min-width: 5.4rem !important; padding: .35rem .45rem !important; font-size: .72rem !important; }
+                    .battle-match-shell:not(.d-none) > #questionContent {
+                        right: .55rem;
+                        bottom: 7.25rem;
+                        left: .55rem;
+                        width: auto;
+                        max-height: 23vh;
+                        padding: .55rem .7rem;
+                        font-size: .9rem;
+                    }
+                    .battle-match-shell:not(.d-none) > #answerOptions {
+                        right: .55rem;
+                        bottom: .55rem;
+                        left: .55rem;
+                        width: auto;
+                        grid-template-columns: repeat(2, minmax(0, 1fr));
+                        grid-auto-rows: minmax(2.45rem, auto);
+                        gap: .35rem;
+                    }
+                    .battle-match-shell:not(.d-none) > #answerOptions .battle-answer-option {
+                        min-height: 2.45rem;
+                        padding: .35rem .45rem;
+                        gap: .4rem;
+                        font-size: .78rem;
+                    }
+                    .battle-match-shell:not(.d-none) > #answerOptions .battle-option-key {
+                        flex-basis: 1.55rem;
+                        width: 1.55rem;
+                        height: 1.55rem;
+                    }
+                    .battle-match-shell:not(.d-none) > #answerFeedback {
+                        right: .65rem;
+                        bottom: 6.7rem;
+                        left: .65rem;
+                        width: auto;
+                        text-align: center;
+                        font-size: .75rem;
+                    }
+                }
+                .battle-option-key {
+                    display: grid;
+                    place-items: center;
+                    flex: 0 0 2rem;
+                    width: 2rem;
+                    height: 2rem;
+                    border: 1px solid rgba(133, 155, 218, .35);
+                    border-radius: .55rem;
+                    color: #9cecff;
+                    background: rgba(64, 217, 255, .08);
+                    font-size: .78rem;
+                    font-weight: 850;
+                }
+                .battle-answer-option.is-selected .battle-option-key {
+                    color: #fff;
+                    border-color: rgba(255,255,255,.48);
+                    background: rgba(255,255,255,.12);
+                }
+                .battle-scoreboard #scoreboard {
+                    display: grid !important;
+                    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+                }
+                .battle-scoreboard #scoreboard > .badge {
+                    display: flex;
+                    align-items: center;
+                    min-width: 0;
+                    min-height: 3rem;
+                    white-space: normal;
+                    overflow-wrap: anywhere;
+                    text-align: left;
+                    line-height: 1.35;
+                }
+                @media (max-width: 575.98px) {
+                    .battle-answer-grid { grid-template-columns: 1fr; }
+                }
+                .ai-duel-board {
+                    color: #fff;
+                    background: linear-gradient(135deg, #24205b, #4a37a5 58%, #713d79);
+                    border-radius: 1rem;
+                    padding: 1.25rem;
+                }
+                .ai-duel-grid {
+                    display: grid;
+                    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+                    align-items: center;
+                    gap: 1rem;
+                }
+                .ai-duel-fighter {
+                    display: flex;
+                    align-items: center;
+                    gap: .85rem;
+                    min-width: 0;
+                    padding: 1rem;
+                    border: 1px solid rgba(255,255,255,.24);
+                    border-radius: .9rem;
+                    background: rgba(15, 23, 42, .38);
+                }
+                .ai-duel-fighter.ai-hit-flash {
+                    animation: ai-hit-flash .42s ease-out;
+                }
+                @keyframes ai-hit-flash {
+                    0%, 100% { transform: translateX(0); filter: brightness(1); }
+                    30% { transform: translateX(-6px); filter: brightness(1.8); }
+                    65% { transform: translateX(5px); filter: brightness(1.25); }
+                }
+                .ai-duel-avatar {
+                    display: grid;
+                    place-items: center;
+                    flex: 0 0 3.5rem;
+                    height: 3.5rem;
+                    border-radius: 50%;
+                    color: #241f55;
+                    background: linear-gradient(135deg, #fff, #b8c5ff);
+                    font-size: 1.65rem;
+                }
+                .ai-duel-avatar.opponent {
+                    color: #4c1d4f;
+                    background: linear-gradient(135deg, #ffd8a8, #ff8ea1);
+                }
+                .ai-duel-health-track {
+                    height: .8rem;
+                    overflow: hidden;
+                    border-radius: 99px;
+                    background: rgba(255,255,255,.2);
+                }
+                .ai-duel-health-fill {
+                    width: 100%;
+                    height: 100%;
+                    border-radius: inherit;
+                    background: linear-gradient(90deg, #36d399, #a3e635);
+                    transition: width .45s ease, background-color .3s ease;
+                }
+                .ai-duel-health-fill.low {
+                    background: linear-gradient(90deg, #fb7185, #f97316);
+                }
+                .ai-duel-center {
+                    min-width: 5.2rem;
+                    text-align: center;
+                }
+                .ai-duel-clock {
+                    display: grid;
+                    place-items: center;
+                    width: 4.2rem;
+                    height: 4.2rem;
+                    margin: .35rem auto;
+                    border: 3px solid #ff8eb2;
+                    border-radius: 50%;
+                    color: #fff;
+                    background: #251d60;
+                    font-size: 1.65rem;
+                    font-weight: 800;
+                    box-shadow: 0 0 18px rgba(255,142,178,.4);
+                }
+                .ai-duel-question {
+                    color: #f5efff;
+                    border: 1px solid #8e7ae4;
+                    background: linear-gradient(130deg, #29234f, #362252);
+                }
+                .ai-duel-option {
+                    min-height: 3rem;
+                    color: #f1eaff;
+                    border: 1px solid #665b9b;
+                    background: linear-gradient(135deg, #2b2851, #32264d);
+                    font-weight: 600;
+                }
+                .ai-duel-option:hover:not(:disabled) {
+                    color: #fff;
+                    border-color: #cf8bff;
+                    background: linear-gradient(135deg, #4a3b8f, #693f91);
+                }
+                @media (max-width: 575.98px) {
+                    .ai-duel-grid { grid-template-columns: 1fr 1fr; }
+                    .ai-duel-center { grid-column: 1 / -1; grid-row: 1; }
+                    .ai-duel-fighter { padding: .7rem; }
+                    .ai-duel-avatar { flex-basis: 2.8rem; height: 2.8rem; }
+                }
+                @container (max-width: 660px) {
+                    .battle-answer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+                    .ai-duel-grid { grid-template-columns: 1fr 1fr; }
+                    .ai-duel-center { grid-column: 1 / -1; grid-row: 1; }
+                }
+                @container (max-width: 420px) {
+                    .ai-duel-grid { grid-template-columns: 1fr; }
+                    .ai-duel-center { grid-column: 1; grid-row: 1; }
+                    .ai-duel-fighter { padding: .7rem; }
+                    .ai-duel-avatar { flex-basis: 2.8rem; height: 2.8rem; }
+                }
+            </style>
+            <section id="samuraiArena" class="samurai-arena mb-4 d-none" aria-label="Đấu trường samurai Nhật Bản">
+                <canvas id="samuraiArenaCanvas" aria-hidden="true"></canvas>
+                <div class="samurai-scene-hud">
+                    <div class="samurai-fighter-tag samurai-player-tag">
+                        <span class="samurai-side-label">BÊN BẠN</span>
+                        <strong id="samuraiPlayerName">Bạn</strong>
+                        <span id="samuraiPlayerScore">0 điểm</span>
+                        <div id="samuraiPlayerHealthTrack" class="samurai-health-track d-none">
+                            <div id="samuraiPlayerHealthBar" class="samurai-health-fill"></div>
+                        </div>
+                    </div>
+                    <div class="samurai-center-hud">
+                        <strong id="matchTimer" class="samurai-match-timer">--:--</strong>
+                        <span id="samuraiRoundLabel" class="samurai-round-label">SẴN SÀNG</span>
+                    </div>
+                    <div class="samurai-fighter-tag samurai-opponent-tag">
+                        <span class="samurai-side-label">ĐỐI THỦ</span>
+                        <strong id="samuraiOpponentName">Đối thủ</strong>
+                        <span id="samuraiOpponentScore">0 điểm</span>
+                        <div id="samuraiOpponentHealthTrack" class="samurai-health-track d-none">
+                            <div id="samuraiOpponentHealthBar" class="samurai-health-fill"></div>
+                        </div>
+                    </div>
+                    <div class="samurai-match-actions">
+                        <button id="exitBattle" type="button" class="btn btn-sm samurai-exit-button">
+                            <i class="bi bi-box-arrow-left me-1"></i> Rời trận
+                        </button>
+                    </div>
+                </div>
+                <span id="samuraiSceneStatus" class="samurai-scene-status" role="status" aria-live="polite"></span>
+            </section>
+            <section id="aiDuelBoard" class="ai-duel-board d-none mb-4" aria-live="polite">
+                <div class="ai-duel-grid">
+                    <div id="humanFighter" class="ai-duel-fighter">
+                        <div class="ai-duel-avatar"><i class="bi bi-person-fill"></i></div>
+                        <div class="flex-grow-1 min-w-0">
+                            <div id="humanFighterName" class="fw-bold text-truncate">Bạn</div>
+                            <div id="humanHealthLabel" class="small mb-1">100 / 100 HP</div>
+                            <div class="ai-duel-health-track" role="progressbar" aria-label="Máu của bạn">
+                                <div id="humanHealthBar" class="ai-duel-health-fill"></div>
+                            </div>
+                            <div id="humanFightScore" class="small mt-1 text-white-50">0 điểm</div>
+                        </div>
+                    </div>
+                    <div class="ai-duel-center">
+                        <div id="aiRoundLabel" class="small fw-bold">CÂU 1</div>
+                        <div id="aiDuelClock" class="ai-duel-clock">--</div>
+                        <div class="badge rounded-pill text-bg-warning text-dark">VS</div>
+                    </div>
+                    <div id="aiFighter" class="ai-duel-fighter">
+                        <div class="ai-duel-avatar opponent"><i class="bi bi-robot"></i></div>
+                        <div class="flex-grow-1 min-w-0">
+                            <div id="aiFighterName" class="fw-bold text-truncate">JEPS AI</div>
+                            <div id="aiHealthLabel" class="small mb-1">100 / 100 HP</div>
+                            <div class="ai-duel-health-track" role="progressbar" aria-label="Máu của đối thủ">
+                                <div id="aiHealthBar" class="ai-duel-health-fill"></div>
+                            </div>
+                            <div id="aiFightScore" class="small mt-1 text-white-50">0 điểm</div>
+                        </div>
+                    </div>
+                </div>
+                <div id="aiAttackNotice" class="text-center fw-bold mt-3" aria-live="polite">
+                    Trả lời đúng để tấn công đối thủ.
+                </div>
+            </section>
+            <div id="questionContent" class="battle-question-card"></div>
+            <div id="answerOptions" class="battle-answer-grid"></div>
+            <div id="answerFeedback" class="battle-answer-feedback" aria-live="polite"></div>
+            <div id="standardScoreboard" class="battle-scoreboard mt-4">
+                <h6 class="fw-bold">Bảng điểm</h6>
+                <div id="scoreboard" class="d-flex flex-wrap gap-2"></div>
+            </div>
+            <section id="resultPanel" class="battle-result-in-game p-3 p-lg-4 mt-3 d-none">
+            <div id="resultHero" class="result-hero p-4 p-lg-5 mb-4">
+                <span id="resultMode" class="badge rounded-pill text-bg-light text-dark mb-2">BATTLE RESULT</span>
+                <h2 id="resultHeading" class="display-6 fw-bold mb-2">Kết quả trận đấu</h2>
+                <p id="resultSubheading" class="mb-0 text-white-50"></p>
+            </div>
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-4">
+                    <div class="arena-stat-card"><span id="resultScore" class="arena-stat-value">—</span><span class="small text-muted">Điểm của bạn</span></div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="arena-stat-card"><span id="resultCorrect" class="arena-stat-value">—</span><span class="small text-muted">Trả lời đúng</span></div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="arena-stat-card"><span id="resultWrong" class="arena-stat-value">—</span><span class="small text-muted">Trả lời sai</span></div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="arena-stat-card"><span id="resultUnanswered" class="arena-stat-value">—</span><span class="small text-muted">Chưa trả lời</span></div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="arena-stat-card"><span id="resultAccuracy" class="arena-stat-value">—</span><span class="small text-muted">Độ chính xác</span></div>
+                </div>
+            </div>
+            <div id="matchResult" class="mb-4"></div>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-primary" th:href="@{/battle}"><i class="bi bi-arrow-repeat me-1"></i> Chơi trận mới</a>
+                <a class="btn btn-outline-primary" th:href="@{/battle/leaderboard}"><i class="bi bi-trophy me-1"></i> Bảng xếp hạng</a>
+            </div>
+            </section>
+        </div>
+        </div>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+        <script type="importmap">
+            {"imports":{"three":"/vendor/three/0.180.0/build/three.module.js","three/addons/":"/vendor/three/0.180.0/examples/jsm/"}}
+        </script>
+        <script th:src="@{/js/samurai-battle-scene.js(v='20261210-0306')}"></script>
+    <script th:inline="javascript">
+        let roomId = /*[[${roomId}]]*/ null;
+        let matchId = /*[[${matchId}]]*/ null;
+        const currentUserId = /*[[${currentUserId}]]*/ null;
+        let roomHost = false;
+        let roomIsMatchmaking = false;
+        let ready = false;
+        let stompClient = null;
+        let roomPoll = null;
+        let statePoll = null;
+        let timerPoll = null;
+        let reconnectTimer = null;
+        let pvpResultRetryTimer = null;
+        let subscribedMatchId = null;
+        let displayedQuestionId = null;
+        let displayedAiQuestionId = null;
+        let loadingMatchState = false;
+        let matchStateRefreshPending = false;
+        let lastPvpWrongAnimationKey = null;
+        let pvpSceneMatchId = null;
+        let preparedSceneMatchId = null;
+        const pvpSceneCorrectCounts = new Map();
+        const pvpSceneTeams = new Map();
+        const pendingAnswerIds = new Set();
+        const acceptedAnswerIds = new Set();
+        const submittedAnswerLabels = new Map();
+        let aiMode = new URLSearchParams(location.search).get('mode') === 'AI';
+        let selectedAiLevel='N5';
+        let selectedAiDifficulty='NORMAL';
+        let lastAiWrongAnimationKey=null;
+        let latestRoomState=null;
+
+        const aiOpponentNames={
+            EASY:'JEPS Rookie',
+            NORMAL:'JEPS Challenger',
+            HARD:'JEPS Expert',
+            EXPERT:'JEPS Master'
+        };
+        const battleCharacterSelect=document.getElementById('battleCharacter');
+        const aiBattleCharacterSelect=document.getElementById('aiBattleCharacter');
+        const arenaPresets=['temple','sakura','bamboo','castle','cyberpunk'];
+        let selectedBattleCharacter=battleCharacterSelect.value;
+
+        function getAutomaticGraphicsQuality() {
+            const cores=navigator.hardwareConcurrency||4;
+            const memory=Number(navigator.deviceMemory)||4;
+            return cores>=8 && memory>=8?'high':'medium';
+        }
+
+        function updateSamuraiPreferences(mode) {
+            const scene=window.JepsSamuraiScene;
+            if(!scene) return;
+            const selected=selectedBattleCharacter;
+            scene.setCharacters(selected,selected==='samurai-warrior'?'ronin':'samurai-warrior');
+            scene.setQuality(getAutomaticGraphicsQuality());
+            if(mode) scene.setBattleMode(mode);
+        }
+
+        function chooseArenaForMatch(matchKey) {
+            let hash=0;
+            for(let index=0;index<matchKey.length;index++) {
+                hash=(Math.imul(hash,31)+matchKey.charCodeAt(index))|0;
+            }
+            return arenaPresets[Math.abs(hash)%arenaPresets.length];
+        }
+
+        function prepareSamuraiMatch(mode) {
+            const scene=window.JepsSamuraiScene;
+            const matchKey=matchId?'match:'+matchId:roomId?'room:'+roomId:null;
+            if(!scene||!matchKey||preparedSceneMatchId===matchKey) return;
+            preparedSceneMatchId=matchKey;
+            updateSamuraiPreferences(mode);
+            scene.setArena(chooseArenaForMatch(matchKey));
+        }
+
+        function setBattleCharacter(value) {
+            if(!['samurai-warrior','ronin'].includes(value)) return;
+            selectedBattleCharacter=value;
+            battleCharacterSelect.value=value;
+            aiBattleCharacterSelect.value=value;
+            updateSamuraiPreferences();
+        }
+
+        battleCharacterSelect.addEventListener('change',()=>setBattleCharacter(battleCharacterSelect.value));
+        aiBattleCharacterSelect.addEventListener('change',()=>setBattleCharacter(aiBattleCharacterSelect.value));
+
+        function hideArenaLanding() {
+            document.querySelector('.arena-hero')?.classList.add('d-none');
+            document.getElementById('arenaOverview').classList.add('d-none');
+            document.getElementById('battleSetup').classList.add('d-none');
+        }
+
+        function enterMatchView() {
+            hideArenaLanding();
+            document.body.classList.add('battle-match-active');
+            document.getElementById('matchPanel').classList.remove('d-none');
+        }
+
+        function setButtonBusy(button,busy,label) {
+            if(busy) {
+                if(!button.dataset.originalContent) button.dataset.originalContent=button.innerHTML;
+                button.disabled=true;
+                button.innerHTML='<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>'+label;
+            } else {
+                button.disabled=false;
+                if(button.dataset.originalContent) button.innerHTML=button.dataset.originalContent;
+            }
+        }
+
+        function renderOverview(overview) {
+            const stats=overview.statistics||{};
+            document.getElementById('statMatches').textContent=Number(stats.matchesPlayed||0).toLocaleString();
+            document.getElementById('statWins').textContent=Number(stats.wins||0).toLocaleString();
+            document.getElementById('statLosses').textContent=Number(stats.losses||0).toLocaleString();
+            document.getElementById('statDraws').textContent=Number(stats.draws||0).toLocaleString();
+            document.getElementById('statWinRate').textContent=Number(stats.winRate||0).toFixed(1)+'%';
+            document.getElementById('statTotalScore').textContent=Number(stats.totalScore||0).toLocaleString();
+            document.getElementById('statRank').textContent='Hạng 1V1: '+
+                (stats.rank1v1?'#'+stats.rank1v1:'—')+' · Team: '+
+                (stats.rankTeam?'#'+stats.rankTeam:'—');
+            const recent=document.getElementById('recentBattles');
+            recent.replaceChildren();
+            if(!(overview.recentBattles||[]).length) {
+                const empty=document.createElement('div');
+                empty.className='text-center text-muted py-4';
+                empty.textContent='Chưa có trận đấu đã hoàn tất.';
+                recent.appendChild(empty);
+            } else {
+                overview.recentBattles.forEach(match=>{
+                    const row=document.createElement('div');
+                    row.className='recent-battle-row';
+                    const details=document.createElement('div');
+                    const opponent=document.createElement('div');
+                    opponent.className='fw-semibold text-truncate';
+                    opponent.textContent=match.opponentName||'Đối thủ';
+                    const meta=document.createElement('div');
+                    meta.className='small text-muted';
+                    meta.textContent=(match.gameType==='AI'?'AI':'PvP '+(match.battleMode||''))+
+                        ' · '+(match.jlptLevel||'—')+(match.difficulty?' · '+match.difficulty:'');
+                    details.append(opponent,meta);
+                    const badge=document.createElement('span');
+                    badge.className='badge '+(match.result==='WIN'?'text-bg-success':
+                        match.result==='LOSE'?'text-bg-danger':'text-bg-secondary');
+                    badge.textContent=match.result==='WIN'?'THẮNG':match.result==='LOSE'?'THUA':'HÒA';
+                    const date=document.createElement('span');
+                    date.className='small text-muted recent-battle-date';
+                    date.textContent=match.playedAt
+                        ?new Date(match.playedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})
+                        :'';
+                    row.append(details,badge,date);
+                    recent.appendChild(row);
+                });
+            }
+            const preview=document.getElementById('leaderboardPreview');
+            preview.replaceChildren();
+            if(!(overview.leaderboardPreview||[]).length) {
+                const empty=document.createElement('div');
+                empty.className='text-center text-muted py-4';
+                empty.textContent='Chưa có dữ liệu xếp hạng 1V1.';
+                preview.appendChild(empty);
+            } else {
+                overview.leaderboardPreview.forEach(row=>{
+                    const item=document.createElement('div');
+                    item.className='d-flex align-items-center gap-2 py-2 border-bottom';
+                    const rank=document.createElement('span');
+                    rank.className='badge '+(row.rank===1?'text-bg-warning':'text-bg-light text-dark');
+                    rank.textContent='#'+row.rank;
+                    const avatar=document.createElement('span');
+                    avatar.className='leaderboard-avatar';
+                    avatar.textContent=(row.displayName||'J').trim().charAt(0).toUpperCase();
+                    const name=document.createElement('span');
+                    name.className='flex-grow-1 text-truncate';
+                    name.textContent=row.displayName||('Người chơi #'+row.userId);
+                    const score=document.createElement('span');
+                    score.className='small fw-bold text-nowrap';
+                    score.textContent=Number(row.totalScore||0).toLocaleString();
+                    item.append(rank,avatar,name,score);
+                    preview.appendChild(item);
+                });
+            }
+            document.getElementById('overviewState').textContent='Thống kê PvP · AI hiển thị trong lịch sử riêng.';
+        }
+
+        async function loadArenaOverview() {
+            try {
+                const overview=await api('/api/battle/me/overview');
+                renderOverview(overview);
+            } catch(error) {
+                document.getElementById('overviewState').textContent='Không thể tải thống kê thi đấu.';
+                document.getElementById('recentBattles').textContent='Không thể tải lịch sử trận đấu.';
+                document.getElementById('leaderboardPreview').textContent='Không thể tải bảng xếp hạng.';
+            }
+        }
+
+        async function api(url, method='GET', params=null) {
+            const csrf=document.getElementById('battleCsrfToken');
+            let options = {method, headers:{
+                'X-Requested-With':'XMLHttpRequest',
+                'X-CSRF-TOKEN':csrf ? csrf.value : ''
+            }};
+            if (params) {
+                const body = new URLSearchParams(params);
+                options.body = body;
+                options.headers['Content-Type']='application/x-www-form-urlencoded';
+            }
+            const response = await fetch(url, options);
+            if (response.redirected && new URL(response.url).pathname.startsWith('/auth/login')) {
+                const error = new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+                error.status = 401;
+                throw error;
+            }
+            if (!response.ok) {
+                const text = await response.text();
+                let message = text;
+                try {
+                    const body = JSON.parse(text);
+                    message = body.detail || body.message || body.error || text;
+                } catch (ignored) {}
+                const error = new Error(message || 'Yêu cầu không thành công.');
+                error.status = response.status;
+                throw error;
+            }
+            return response.status === 204 ? null : response.json();
+        }
+
+        function showBattleMessage(message, type='danger') {
+            const alert = document.getElementById('battleAlert');
+            alert.textContent = message;
+            alert.className = 'alert alert-' + type;
+        }
+
+        function clearBattleMessage() {
+            const alert = document.getElementById('battleAlert');
+            alert.textContent = '';
+            alert.className = 'alert d-none';
+        }
+
+        function setAnswerFeedback(message,status,questionId) {
+            const feedback=document.getElementById('answerFeedback');
+            feedback.replaceChildren();
+            feedback.dataset.status=status;
+            feedback.dataset.questionId=String(questionId);
+            feedback.className='battle-answer-feedback '+({
+                pending:'text-primary',
+                accepted:'text-muted',
+                correct:'text-success',
+                wrong:'text-danger',
+                error:'text-danger'
+            }[status]||'text-muted');
+            if(status==='pending') {
+                const spinner=document.createElement('span');
+                spinner.className='spinner-border spinner-border-sm me-2';
+                spinner.setAttribute('aria-hidden','true');
+                feedback.appendChild(spinner);
+            }
+            const text=document.createElement('span');
+            text.textContent=message;
+            feedback.appendChild(text);
+        }
+
+        function clearAnswerFeedback() {
+            const feedback=document.getElementById('answerFeedback');
+            feedback.replaceChildren();
+            feedback.dataset.status='';
+            feedback.dataset.questionId='';
+        }
+
+        function setAnswerOptionsLocked(selectedLabel) {
+            Array.from(document.getElementById('answerOptions').children).forEach(button=>{
+                const hasSelection=selectedLabel!==null && selectedLabel!==undefined && String(selectedLabel)!=='';
+                const selected=hasSelection && button.dataset.answerLabel===String(selectedLabel);
+                button.disabled=true;
+                if(hasSelection) {
+                    button.classList.toggle('is-selected',selected);
+                    button.classList.toggle('is-unselected',!selected);
+                } else {
+                    button.classList.remove('is-unselected');
+                }
+            });
+        }
+
+        function unlockAnswerOptions() {
+            Array.from(document.getElementById('answerOptions').children).forEach(button=>{
+                button.disabled=false;
+                button.classList.remove('is-selected','is-unselected');
+            });
+        }
+
+        function setRoomUrl() {
+            const query = new URLSearchParams();
+            if (roomId) query.set('roomId', roomId);
+            if (matchId) query.set('matchId', matchId);
+            if (aiMode && matchId) query.set('mode', 'AI');
+            history.replaceState(null, '', '/battle' + (query.toString() ? '?' + query.toString() : ''));
+        }
+
+        function setConnectionState(message,type) {
+            const className='alert alert-'+type+' py-2';
+            const gameplayState=document.getElementById('connectionState');
+            const roomState=document.getElementById('roomConnectionState');
+            if(gameplayState) {
+                gameplayState.textContent=message;
+                gameplayState.className=className;
+            }
+            if(roomState) {
+                roomState.textContent=message;
+                roomState.className=className+' mb-3';
+            }
+        }
+
+        function showBattleResultInGame() {
+            ['battle-progress-hud','aiDuelBoard','questionContent','answerOptions','answerFeedback','standardScoreboard']
+                .forEach(id=>{
+                    const element=document.querySelector(id==='battle-progress-hud'
+                        ?'.battle-progress-hud'
+                        :'#'+id);
+                    if(element) element.classList.add('d-none');
+                });
+            document.querySelector('#matchPanel > div:first-child')?.classList.add('d-none');
+            document.getElementById('connectionState')?.classList.add('d-none');
+            document.getElementById('matchTimer')?.classList.add('d-none');
+            document.getElementById('samuraiArena')?.classList.remove('d-none');
+            document.getElementById('resultPanel')?.classList.remove('d-none');
+        }
+
+        function updateMatchProgress(questionIndex,questionCount) {
+            const total=Math.max(0,Number(questionCount)||0);
+            const current=total?Math.min(total,Math.max(0,Number(questionIndex)||0)+1):0;
+            const percentage=total?Math.round(current*100/total):0;
+            document.getElementById('matchProgressLabel').textContent='ARENA PROGRESS';
+            document.getElementById('matchProgressCount').textContent=current+' / '+(total||'—');
+            document.getElementById('matchProgressBar').style.width=percentage+'%';
+            document.querySelector('.battle-progress-track').setAttribute('aria-valuenow',String(percentage));
+            document.getElementById('samuraiRoundLabel').textContent=total
+                ?'VÒNG '+current+' / '+total:'ĐANG ĐỒNG BỘ';
+        }
+
+        function setSamuraiStage(mode,leftName,leftScore,rightName,rightScore) {
+            const stage=document.getElementById('samuraiArena');
+            stage.classList.remove('d-none');
+            stage.dataset.battleMode=mode.toLowerCase();
+            document.getElementById('samuraiPlayerName').textContent=leftName||'Bạn';
+            document.getElementById('samuraiPlayerScore').textContent=(Number(leftScore)||0)+' điểm';
+            document.getElementById('samuraiOpponentName').textContent=rightName||'Đối thủ';
+            document.getElementById('samuraiOpponentScore').textContent=(Number(rightScore)||0)+' điểm';
+            if(mode!=='AI') {
+                document.getElementById('samuraiPlayerHealthTrack').classList.add('d-none');
+                document.getElementById('samuraiOpponentHealthTrack').classList.add('d-none');
+            }
+            prepareSamuraiMatch(mode);
+        }
+
+        function animatePvpSamuraiAttack(userId,eventId) {
+            const attackerTeam=pvpSceneTeams.get(String(userId));
+            const playerTeam=pvpSceneTeams.get(String(currentUserId));
+            const isPlayerSide=attackerTeam!=null && playerTeam!=null
+                ?String(attackerTeam)===String(playerTeam)
+                :Number(userId)===Number(currentUserId);
+            if(window.JepsSamuraiScene) {
+                window.JepsSamuraiScene.attack(
+                    isPlayerSide?'PLAYER':'OPPONENT',null,eventId);
+            }
+        }
+
+        function connectRealtime() {
+            if (stompClient && stompClient.connected) return;
+            if (!window.SockJS || !window.Stomp) {
+                setConnectionState('Không tải được thư viện realtime — đang dùng REST dự phòng.','warning');
+                startRoomPolling();
+                if(matchId && !aiMode && !statePoll) statePoll=setInterval(loadServerQuestion,500);
+                return;
+            }
+            const socket = new SockJS('/ws/battle');
+            stompClient = Stomp.over(socket);
+            stompClient.debug = null;
+            subscribedMatchId = null;
+            stompClient.connect({}, () => {
+                if(reconnectTimer) {
+                    clearTimeout(reconnectTimer);
+                    reconnectTimer=null;
+                }
+                setConnectionState('Realtime đã kết nối','success');
+                if(roomPoll) {
+                    clearInterval(roomPoll);
+                    roomPoll=null;
+                }
+                if(statePoll) {
+                    clearInterval(statePoll);
+                    statePoll=null;
+                }
+                if (roomId) {
+                    stompClient.subscribe('/topic/battle/room.'+roomId+'.event', message => {
+                        const event=JSON.parse(message.body);
+                        if (event.type==='ROOM_READY_CHANGED' || event.type==='ROOM_PLAYER_JOINED' || event.type==='ROOM_PLAYER_LEFT') loadRoomPlayers();
+                        if (event.type==='MATCH_STARTED' && event.matchId) {
+                            matchId=event.matchId;
+                            setRoomUrl();
+                            loadQuestions();
+                        }
+                    });
+                }
+                if(matchId) {
+                    subscribeMatch();
+                    loadServerQuestion();
+                }
+            }, () => {
+                setConnectionState('Realtime chưa kết nối — đang dùng REST dự phòng và sẽ tự thử lại.','warning');
+                startRoomPolling();
+                if(matchId && !aiMode && !statePoll) statePoll=setInterval(loadServerQuestion,500);
+                if(!reconnectTimer) reconnectTimer=setTimeout(()=>{
+                    reconnectTimer=null;
+                    connectRealtime();
+                },3000);
+            });
+        }
+
+        function renderRoomState(roomState) {
+            latestRoomState=roomState;
+            roomHost=Number(roomState.hostUserId)===Number(currentUserId);
+            roomIsMatchmaking=Boolean(roomState.matchmaking);
+            document.getElementById('roomTypeBadge').textContent=roomIsMatchmaking?'GHÉP TRẬN':'PHÒNG RIÊNG';
+            document.getElementById('roomPanelTitle').textContent=
+                roomIsMatchmaking?'Đang tìm trận':'Phòng riêng';
+            document.getElementById('roomCodeBlock').classList.toggle('d-none',roomIsMatchmaking);
+            document.getElementById('roomContextHelp').textContent=roomIsMatchmaking
+                ?'Tự ghép trận khi đủ người.':'Chia sẻ mã để mời người chơi';
+            document.getElementById('roomCodeDisplay').textContent=roomState.roomCode||'';
+            document.getElementById('roomStatus').textContent=({
+                WAITING:roomIsMatchmaking?'Đang tìm đối thủ':'Đang chờ người chơi',
+                IN_PROGRESS:'Đang thi đấu',
+                FINISHED:'Đã kết thúc',
+                CANCELLED:'Đã đóng'
+            }[roomState.roomStatus]||roomState.roomStatus||'');
+            document.getElementById('roomModeDisplay').textContent=
+                roomState.battleMode==='TEAM'?'Team Battle':'1 VS 1';
+            document.getElementById('roomCapacityDisplay').textContent=
+                (roomState.players||[]).length+' / '+(roomState.maxPlayers||0)+' người';
+            document.getElementById('roomVisibilityDisplay').textContent=
+                roomIsMatchmaking?'Ghép trận tự động':'Phòng riêng';
+            document.getElementById('readyButton').classList.toggle('d-none',roomIsMatchmaking);
+            document.getElementById('startButton').classList.toggle('d-none',roomIsMatchmaking||!roomHost);
+            document.getElementById('leaveButton').innerHTML=roomIsMatchmaking
+                ?'<i class="bi bi-x-circle me-1"></i> Hủy tìm trận'
+                :'<i class="bi bi-box-arrow-left me-1"></i> Rời phòng';
+            const players=roomState.players||[];
+            const roomPlayers=document.getElementById('roomPlayers');
+            roomPlayers.replaceChildren();
+            players.forEach(player=>{
+                const card=document.createElement('div');
+                card.className='room-player-card'+(player.ready?' is-ready':'');
+                const avatar=document.createElement('span');
+                avatar.className='room-player-avatar';
+                avatar.textContent=(player.displayName||'J').trim().charAt(0).toUpperCase();
+                const details=document.createElement('div');
+                details.className='min-w-0 flex-grow-1';
+                const name=document.createElement('div');
+                name.className='fw-semibold text-truncate';
+                name.textContent=player.displayName||('Người chơi #'+player.userId);
+                const status=document.createElement('div');
+                status.className='small '+(player.ready?'text-success':'text-muted');
+                status.textContent=player.ready?'Sẵn sàng':'Chưa sẵn sàng';
+                details.append(name,status);
+                card.append(avatar,details);
+                if(player.host && !roomIsMatchmaking) {
+                    const host=document.createElement('span');
+                    host.className='badge text-bg-warning';
+                    host.textContent='Host';
+                    card.appendChild(host);
+                }
+                roomPlayers.appendChild(card);
+            });
+            document.getElementById('roomPlayerCount').textContent=roomIsMatchmaking
+                ?players.length+' / '+roomState.maxPlayers+' người đang tìm trận'
+                :players.length+' người đã vào';
+            const emptySlots=document.getElementById('roomEmptySlots');
+            emptySlots.replaceChildren();
+            const emptyCount=Math.max(0,Number(roomState.maxPlayers||0)-players.length);
+            for(let index=0;index<emptyCount;index++) {
+                const slot=document.createElement('div');
+                slot.className='empty-player-slot';
+                slot.textContent='Đang chờ người chơi...';
+                emptySlots.appendChild(slot);
+            }
+            const allReady=players.length>=2 && players.every(player=>player.ready);
+            const canStart=!roomIsMatchmaking && roomHost && allReady && roomState.roomStatus==='WAITING';
+            document.getElementById('startButton').disabled=!canStart;
+            document.getElementById('roomStartStatus').textContent=roomIsMatchmaking
+                ?'Đang tìm '+Math.max(0,Number(roomState.maxPlayers||0)-players.length)+' người chơi...'
+                :roomState.matchId?'Trận đấu đang được đồng bộ...'
+                    :players.length<2?'Cần thêm người chơi để bắt đầu.'
+                        :allReady?'Phòng đã sẵn sàng.':'Đang chờ tất cả người chơi sẵn sàng.';
+            const currentPlayer=players.find(player=>Number(player.userId)===Number(currentUserId));
+            ready=Boolean(currentPlayer&&currentPlayer.ready);
+            document.getElementById('readyButton').textContent=ready?'Hủy sẵn sàng':'Sẵn sàng';
+            document.getElementById('readyButton').disabled=roomState.roomStatus!=='WAITING';
+        }
+
+        async function loadRoomPlayers() {
+            if (!roomId) return;
+            try {
+                const roomState=await api('/api/battle/rooms/'+roomId+'/state');
+                renderRoomState(roomState);
+                if (roomState.matchId && roomState.matchId !== matchId) {
+                    matchId=roomState.matchId;
+                    setRoomUrl();
+                    if (roomPoll) clearInterval(roomPoll);
+                    document.getElementById('roomPanel').classList.add('d-none');
+                    hideArenaLanding();
+                    subscribeMatch();
+                    await loadServerQuestion();
+                }
+            } catch (error) {
+                if (error.status === 401 || error.status === 403) {
+                    showBattleMessage('Phiên đăng nhập đã hết hạn hoặc tài khoản không có quyền tham gia. Hãy đăng nhập lại.');
+                }
+            }
+        }
+
+        function startRoomPolling() {
+            if (roomPoll) {
+                clearInterval(roomPoll);
+                roomPoll=null;
+            }
+            if(stompClient && stompClient.connected) return;
+            if (roomId && !matchId) roomPoll=setInterval(loadRoomPlayers,2500);
+        }
+
+        const teamMode = document.getElementById('createMode');
+        teamMode.addEventListener('change', () => {
+            document.getElementById('teamSizeControl').classList.toggle('d-none', teamMode.value !== 'TEAM');
+        });
+
+        function updateAiPreview() {
+            document.getElementById('aiPreviewName').textContent=aiOpponentNames[selectedAiDifficulty];
+            document.querySelector('#aiOpponentPreview .small').textContent=
+                'Đối thủ nội bộ · '+selectedAiDifficulty+' · '+selectedAiLevel;
+        }
+
+        document.querySelectorAll('[data-ai-level]').forEach(button=>{
+            button.addEventListener('click',()=>{
+                selectedAiLevel=button.dataset.aiLevel;
+                document.querySelectorAll('[data-ai-level]').forEach(option=>{
+                    const selected=option===button;
+                    option.classList.toggle('selected',selected);
+                    option.setAttribute('aria-pressed',String(selected));
+                });
+                updateAiPreview();
+            });
+        });
+
+        document.querySelectorAll('[data-ai-difficulty]').forEach(button=>{
+            button.addEventListener('click',()=>{
+                selectedAiDifficulty=button.dataset.aiDifficulty;
+                document.querySelectorAll('[data-ai-difficulty]').forEach(option=>{
+                    const selected=option===button;
+                    option.classList.toggle('selected',selected);
+                    option.setAttribute('aria-pressed',String(selected));
+                });
+                updateAiPreview();
+            });
+        });
+
+        document.getElementById('findMatch').addEventListener('click', async event => {
+            clearBattleMessage();
+            const button=event.currentTarget;
+            setButtonBusy(button,true,'Đang tìm người chơi...');
+            try {
+                const mode=teamMode.value;
+                const maxPlayers=mode==='1V1'?2:Number(document.getElementById('teamMaxPlayers').value);
+                const room=await api('/api/battle/matchmaking','POST',{mode,maxPlayers});
+                roomId=room.roomId;
+                roomHost=Number(room.hostUserId)===Number(currentUserId);
+                roomIsMatchmaking=true;
+                ready=true;
+                hideArenaLanding();
+                document.getElementById('roomPanel').classList.remove('d-none');
+                setRoomUrl();
+                connectRealtime();
+                await loadRoomPlayers();
+                startRoomPolling();
+                if(!matchId) {
+                    showBattleMessage('Đang tìm đối thủ. Trận đấu sẽ tự bắt đầu khi đủ người chơi.','info');
+                }
+            } catch(error) {
+                showBattleMessage(error.message||'Không thể tìm trận. Vui lòng thử lại.');
+            } finally {
+                setButtonBusy(button,false);
+            }
+        });
+        document.getElementById('createRoom').addEventListener('click', async event => {
+            clearBattleMessage();
+            const button=event.currentTarget;
+            setButtonBusy(button,true,'Đang tạo phòng...');
+            try {
+                const mode = teamMode.value;
+                const maxPlayers = mode === '1V1' ? 2 : Number(document.getElementById('teamMaxPlayers').value);
+                const room = await api('/api/battle/rooms','POST',{mode,maxPlayers});
+                roomId=room.roomId;
+                roomHost=Number(room.hostUserId)===Number(currentUserId);
+                roomIsMatchmaking=false;
+                ready=false;
+                hideArenaLanding();
+                document.getElementById('roomPanel').classList.remove('d-none');
+                setRoomUrl();
+                connectRealtime();
+                await loadRoomPlayers();
+                startRoomPolling();
+                showBattleMessage('Đã tạo phòng riêng. Chia sẻ mã phòng và chờ mọi người sẵn sàng.','success');
+            } catch (error) {
+                showBattleMessage(error.message || 'Không thể tạo phòng. Vui lòng thử lại.');
+            } finally {
+                setButtonBusy(button,false);
+            }
+        });
+        document.getElementById('joinRoom').addEventListener('click', async event => {
+            clearBattleMessage();
+            const button=event.currentTarget;
+            const code=document.getElementById('roomCode').value.trim().toUpperCase();
+            if (!/^[A-Z0-9]{6}$/.test(code)) {
+                showBattleMessage('Mã phòng cần gồm đúng 6 ký tự chữ hoặc số.');
+                document.getElementById('roomCode').focus();
+                return;
+            }
+            setButtonBusy(button,true,'Đang kết nối...');
+            try {
+                const room=await api('/api/battle/rooms/'+encodeURIComponent(code)+'/join','POST');
+                roomId=room.roomId;
+                roomHost=Number(room.hostUserId)===Number(currentUserId);
+                roomIsMatchmaking=false;
+                ready=false;
+                hideArenaLanding();
+                document.getElementById('roomPanel').classList.remove('d-none');
+                setRoomUrl();
+                connectRealtime();
+                await loadRoomPlayers();
+                startRoomPolling();
+                showBattleMessage('Đã vào phòng. Chọn “Sẵn sàng” để host bắt đầu trận.','success');
+            } catch (error) {
+                showBattleMessage(error.message || 'Không thể tham gia phòng. Kiểm tra mã phòng và thử lại.');
+            } finally {
+                setButtonBusy(button,false);
+            }
+        });
+        document.getElementById('startAiMatch').addEventListener('click', async event => {
+            clearBattleMessage();
+            const button=event.currentTarget;
+            setBattleCharacter(aiBattleCharacterSelect.value);
+            setButtonBusy(button,true,'Đang tạo trận...');
+            try {
+                const data=await api('/api/battle/ai/matches','POST',{
+                    jlptLevel:selectedAiLevel,
+                    difficulty:selectedAiDifficulty,
+                    questionCount:Number(document.getElementById('aiQuestionCount').value),
+                    durationSeconds:Number(document.getElementById('aiDuration').value)
+                });
+                matchId=data.matchId;
+                aiMode=true;
+                setRoomUrl();
+                enterMatchView();
+                prepareSamuraiMatch('AI');
+                document.getElementById('connectionState').textContent='AI Battle · '+data.aiName+' · '+selectedAiDifficulty;
+                document.getElementById('connectionState').className='alert alert-info py-2';
+                await loadAiState();
+            } catch (error) {
+                showBattleMessage(error.message || 'Không thể tạo trận AI.');
+            } finally {
+                setButtonBusy(button,false);
+            }
+        });
+        document.getElementById('readyButton').addEventListener('click', async () => {
+            const nextReady=!ready;
+            try {
+                await api('/api/battle/rooms/'+roomId+'/ready','POST',{ready:nextReady});
+                ready=nextReady;
+                document.getElementById('readyButton').textContent=ready?'Hủy sẵn sàng':'Sẵn sàng';
+                await loadRoomPlayers();
+            } catch(error) {
+                showBattleMessage(error.message || 'Không thể cập nhật trạng thái sẵn sàng.');
+            }
+        });
+        document.getElementById('startButton').addEventListener('click', async () => {
+            clearBattleMessage();
+            const button=document.getElementById('startButton');
+            setButtonBusy(button,true,'Đang bắt đầu...');
+            try {
+                const match=await api('/api/battle/rooms/'+roomId+'/start','POST');
+                matchId=match.matchId;
+                setRoomUrl();
+                hideArenaLanding();
+                document.getElementById('roomPanel').classList.add('d-none');
+                subscribeMatch();
+                await loadQuestions();
+            } catch(error) {
+                showBattleMessage(error.message || 'Không thể bắt đầu trận đấu.');
+            } finally {
+                setButtonBusy(button,false);
+            }
+        });
+        document.getElementById('leaveButton').addEventListener('click', async () => {
+            const isQueue=roomIsMatchmaking;
+            if(!window.confirm(isQueue?'Hủy tìm trận và rời hàng chờ?':'Bạn muốn rời phòng Battle này?')) return;
+            try {
+                await api('/api/battle/rooms/'+roomId+'/leave','POST');
+                roomIsMatchmaking=false;
+                location.href='/battle';
+            } catch(error) {
+                showBattleMessage(error.message || 'Không thể rời phòng.');
+            }
+        });
+        document.getElementById('copyRoomCode').addEventListener('click',async ()=>{
+            const code=document.getElementById('roomCodeDisplay').textContent;
+            try {
+                await navigator.clipboard.writeText(code);
+                showBattleMessage('Đã sao chép mã phòng '+code+'.','success');
+            } catch(error) {
+                showBattleMessage('Không thể tự sao chép. Hãy chọn và sao chép mã phòng.','warning');
+            }
+        });
+        document.getElementById('exitBattle').addEventListener('click',async event=>{
+            event.preventDefault();
+            event.stopPropagation();
+            if(!window.confirm('Rời trận đang diễn ra có thể bị xử thua. Bạn có chắc muốn rời?')) return;
+            const button=event.currentTarget;
+            setButtonBusy(button,true,'Đang rời trận...');
+            try {
+                if(matchId && aiMode) {
+                    await api('/api/battle/ai/matches/'+matchId+'/leave','POST');
+                } else if(roomId) {
+                    await api('/api/battle/rooms/'+roomId+'/leave','POST');
+                } else if(matchId) {
+                    await api('/api/battle/matches/'+matchId+'/leave','POST');
+                }
+                window.location.href='/battle';
+            } catch(error) {
+                setButtonBusy(button,false);
+                showBattleMessage(error.message||'Không thể rời trận. Hãy thử lại.');
+            }
+        });
+
+        function subscribeMatch() {
+            if (!stompClient || !stompClient.connected || !matchId || subscribedMatchId===matchId) return;
+            subscribedMatchId=matchId;
+            stompClient.subscribe('/topic/battle/match.'+matchId+'.scores', message => {
+                const event=JSON.parse(message.body);
+                const existing=document.getElementById('score-user-'+event.userId);
+                if (existing) {
+                    existing.dataset.score=event.score;
+                    existing.dataset.correctAnswers=event.correctAnswers;
+                    existing.textContent=(existing.dataset.teamName?existing.dataset.teamName+' · ':'')+
+                        (existing.dataset.displayName||'Người chơi')+' · '+event.score+
+                        ' điểm · đúng '+event.correctAnswers+
+                        (existing.dataset.answered==='true'?' · Đã trả lời':' · Đang chọn');
+                }
+                if(event.teamId && event.teamScore!=null) {
+                    const teamBadge=document.getElementById('team-score-'+event.teamId);
+                    if(teamBadge) teamBadge.textContent=event.teamName+' · '+event.teamScore+' điểm';
+                }
+            });
+            stompClient.subscribe('/topic/battle/match.'+matchId+'.event', message => {
+                const event=JSON.parse(message.body);
+                if (event.type==='ANSWER_RESULT') {
+                    if(!aiMode && event.isCorrect) {
+                        animatePvpSamuraiAttack(event.userId,
+                            matchId+':'+event.battleQuestionId+':'+event.userId);
+                        const answerer=String(event.userId);
+                        if(pvpSceneCorrectCounts.has(answerer)) {
+                            pvpSceneCorrectCounts.set(answerer,pvpSceneCorrectCounts.get(answerer)+1);
+                        }
+                    }
+                    const answerBadge=document.getElementById('score-user-'+event.userId);
+                    if(answerBadge) {
+                        answerBadge.dataset.answered='true';
+                        answerBadge.textContent=(answerBadge.dataset.teamName?answerBadge.dataset.teamName+' · ':'')+
+                            (answerBadge.dataset.displayName||'Người chơi')+' · '+answerBadge.dataset.score+
+                            ' điểm · đúng '+answerBadge.dataset.correctAnswers+' · Đã trả lời';
+                    }
+                    if(Number(event.userId)===Number(currentUserId)) {
+                        acceptedAnswerIds.add(Number(event.battleQuestionId));
+                        setAnswerFeedback(
+                            event.isCorrect?'Chính xác · +'+event.points+' điểm':'Đáp án chưa chính xác',
+                            event.isCorrect?'correct':'wrong',event.battleQuestionId);
+                    }
+                }
+                if (event.type==='QUESTION_STARTED' || event.type==='QUESTION_CHANGED' || event.type==='QUESTION_TIMEOUT') {
+                    loadServerQuestion();
+                }
+                if (event.type==='MATCH_FINISHED') showResult();
+            });
+        }
+
+        async function loadQuestions() {
+            await loadServerQuestion();
+        }
+
+        let aiPoll=null;
+        let aiTimerPoll=null;
+        let aiQuestionDeadlineMonotonic=0;
+        let loadingAiState=false;
+        let aiStateRefreshDelay=450;
+        let lastAiAttackKey=null;
+        let showingAiResult=false;
+        let showingPvpResult=false;
+        function scheduleAiStateRefresh(delay) {
+            if(aiPoll) clearTimeout(aiPoll);
+            aiPoll=setTimeout(()=>{
+                aiPoll=null;
+                loadAiState();
+            },delay);
+        }
+
+        function renderAnswerOptions(question,variant) {
+            const options=document.getElementById('answerOptions');
+            const fragment=document.createDocumentFragment();
+            (question.options||[]).forEach(option=>{
+                const button=document.createElement('button');
+                button.className='btn battle-answer-option'+(variant==='ai'?' ai-duel-option':'');
+                button.dataset.answerLabel=option.label;
+                const key=document.createElement('span');
+                key.className='battle-option-key';
+                key.textContent=option.label;
+                const text=document.createElement('span');
+                text.className='flex-grow-1';
+                text.textContent=option.text;
+                button.append(key,text);
+                button.onclick=()=>submitAnswer(question.battleQuestionId,option.label);
+                fragment.appendChild(button);
+            });
+            options.replaceChildren(fragment);
+        }
+
+        function setAiAttackNotice(message,tone) {
+            const notice=document.getElementById('aiAttackNotice');
+            notice.textContent=message;
+            notice.classList.remove('text-warning','text-success','text-danger','text-info');
+            if(tone) notice.classList.add(tone);
+        }
+
+        function playAiAttackFromState(data,expectedQuestionId) {
+            const attack=data.lastAttack||{};
+            if(!attack.questionOrder || !attack.attacker) return false;
+            const questionId=Number(attack.battleQuestionId);
+            if(expectedQuestionId!=null && questionId!==Number(expectedQuestionId)) return false;
+            const attackKey=matchId+':'+
+                (Number.isFinite(questionId)&&questionId>0?questionId:attack.questionOrder)+
+                ':'+attack.attacker;
+            if(attackKey===lastAiAttackKey) return true;
+            lastAiAttackKey=attackKey;
+            if(window.JepsSamuraiScene) {
+                window.JepsSamuraiScene.attack(attack.attacker,null,attackKey);
+            }
+            const attackTone=attack.attacker==='PLAYER'?'text-success'
+                :attack.attacker==='AI'?'text-danger':'text-warning';
+            setAiAttackNotice(attack.message,attackTone);
+            const hitTargets=attack.attacker==='PLAYER'?['aiFighter']
+                :attack.attacker==='AI'?['humanFighter']
+                :attack.attacker==='BOTH'?['humanFighter','aiFighter']:[];
+            hitTargets.forEach(id=>{
+                const target=document.getElementById(id);
+                target.classList.remove('ai-hit-flash');
+                void target.offsetWidth;
+                target.classList.add('ai-hit-flash');
+                setTimeout(()=>target.classList.remove('ai-hit-flash'),500);
+            });
+            return true;
+        }
+
+        async function loadAiState() {
+            if (!matchId || loadingAiState) return;
+            loadingAiState=true;
+            let refreshDelay=450;
+            try {
+                const data=await api('/api/battle/ai/matches/'+matchId+'/state');
+                if(data.matchStatus && data.matchStatus!== 'IN_PROGRESS'){
+                    await showAiResult();
+                    return;
+                }
+                enterMatchView();
+                document.getElementById('aiDuelBoard').classList.remove('d-none');
+                document.getElementById('standardScoreboard').classList.add('d-none');
+                document.getElementById('matchTimer').classList.remove('d-none');
+                setSamuraiStage('AI','Bạn',data.humanScore,data.aiName||'JEPS AI',data.aiScore);
+                document.getElementById('connectionState').textContent='Đấu AI · Máu và sát thương được máy chủ tính toán.';
+                document.getElementById('matchContextLabel').textContent=
+                    'AI Challenge · '+(data.jlptLevel||'—')+' · '+(data.difficulty||'NORMAL');
+                const q=data.question||{};
+                if(data.playerFinished) {
+                    displayedAiQuestionId=null;
+                    clearAnswerFeedback();
+                    document.getElementById('questionContent').textContent=
+                        'Bạn đã hoàn thành câu hỏi. Đang chờ trận đấu kết thúc.';
+                    document.getElementById('questionContent').className='battle-question-card ai-duel-question';
+                    renderAnswerOptions({},'ai');
+                } else if(q.battleQuestionId!==displayedAiQuestionId) {
+                    displayedAiQuestionId=q.battleQuestionId;
+                    document.getElementById('questionContent').textContent=(q.prompt&&q.prompt.content)?q.prompt.content:'Đang chờ câu hỏi...';
+                    document.getElementById('questionContent').className='battle-question-card ai-duel-question';
+                    clearAnswerFeedback();
+                    renderAnswerOptions(q,'ai');
+                }
+                if(data.answeredCurrentQuestion) {
+                    acceptedAnswerIds.add(Number(q.battleQuestionId));
+                    setAnswerOptionsLocked(submittedAnswerLabels.get(Number(q.battleQuestionId))||'');
+                    if (data.humanAnswerCorrect === true) {
+                        setAnswerFeedback('Đáp án đúng — đang chờ phân xử đòn đánh.','correct',q.battleQuestionId);
+                    } else if (data.humanAnswerCorrect === false) {
+                        setAnswerFeedback('Đáp án chưa chính xác.','wrong',q.battleQuestionId);
+                        const wrongKey=matchId+':'+q.battleQuestionId+':wrong';
+                        if(wrongKey!==lastAiWrongAnimationKey) {
+                            lastAiWrongAnimationKey=wrongKey;
+                            if(window.JepsSamuraiScene) {
+                                window.JepsSamuraiScene.playAnimation('player','Defend',wrongKey);
+                            }
+                        }
+                    }
+                }
+                refreshDelay=data.answeredCurrentQuestion&&!data.aiAnsweredCurrentQuestion?180:450;
+                document.getElementById('aiFighterName').textContent=data.aiName||'JEPS AI';
+                document.getElementById('humanFightScore').textContent=(data.humanScore||0)+' điểm';
+                document.getElementById('aiFightScore').textContent=(data.aiScore||0)+' điểm';
+                updateDuelHealth('human',data.humanHealth,data.maxHealth);
+                updateDuelHealth('ai',data.aiHealth,data.maxHealth);
+                document.getElementById('aiRoundLabel').textContent=data.playerFinished
+                    ?'ĐANG CHỜ KẾT QUẢ'
+                    :'CÂU '+(Math.min(Number(data.questionCount)||0,(Number(data.currentQuestionIndex)||0)+1))+
+                        ' / '+(data.questionCount||'—');
+                updateMatchProgress(data.currentQuestionIndex,data.questionCount);
+                const attackRendered=playAiAttackFromState(data);
+                if(!attackRendered && data.playerFinished) {
+                    setAiAttackNotice('Bạn đã hoàn thành câu hỏi — đang chờ kết quả trận đấu.','text-info');
+                } else if(!attackRendered && data.lastAnswer && data.lastAnswer.battleQuestionId) {
+                    setAiAttackNotice(data.lastAnswer.isCorrect
+                        ?'Chính xác — bạn ra đòn và đã chuyển câu.':'Đáp án chưa chính xác — đã chuyển câu.','text-info');
+                } else if(!attackRendered) {
+                    setAiAttackNotice('Chọn đáp án; trả lời đúng sẽ tạo đòn và chuyển sang câu tiếp theo.');
+                }
+                if(data.playerFinished) {
+                    aiQuestionDeadlineMonotonic=performance.now();
+                    document.getElementById('aiDuelClock').textContent='--';
+                    document.getElementById('matchTimer').textContent='--:--';
+                    if(aiTimerPoll) {
+                        clearInterval(aiTimerPoll);
+                        aiTimerPoll=null;
+                    }
+                } else {
+                    aiQuestionDeadlineMonotonic=performance.now()+Math.max(0,Number(data.questionRemainingMs)||0);
+                    updateAiClock();
+                    if(!aiTimerPoll) aiTimerPoll=setInterval(updateAiClock,100);
+                }
+            } catch (error) {
+                document.getElementById('connectionState').textContent='Đang đồng bộ trận AI...';
+                refreshDelay=2000;
+            } finally {
+                loadingAiState=false;
+                aiStateRefreshDelay=refreshDelay;
+                if(!showingAiResult) scheduleAiStateRefresh(aiStateRefreshDelay);
+            }
+        }
+
+        function updateAiClock() {
+            const seconds=Math.max(0,Math.ceil((aiQuestionDeadlineMonotonic-performance.now())/1000));
+            document.getElementById('aiDuelClock').textContent=String(seconds).padStart(2,'0');
+            document.getElementById('matchTimer').textContent=
+                String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+            if(seconds<=0) {
+                Array.from(document.getElementById('answerOptions').children)
+                    .forEach(button=>button.disabled=true);
+            }
+        }
+
+        function updateDuelHealth(side,health,maxHealth) {
+            const safeMax=Math.max(1,Number(maxHealth)||100);
+            const safeHealth=Math.max(0,Math.min(safeMax,Number(health)||0));
+            const percentage=(safeHealth/safeMax)*100;
+            const bar=document.getElementById(side+'HealthBar');
+            bar.style.width=percentage+'%';
+            bar.classList.toggle('low',percentage<=30);
+            document.getElementById(side+'HealthLabel').textContent=safeHealth+' / '+safeMax+' HP';
+            const arenaSide=side==='human'?'Player':'Opponent';
+            const arenaTrack=document.getElementById('samurai'+arenaSide+'HealthTrack');
+            const arenaBar=document.getElementById('samurai'+arenaSide+'HealthBar');
+            if(arenaTrack&&arenaBar) {
+                arenaTrack.classList.remove('d-none');
+                arenaBar.style.width=percentage+'%';
+                arenaBar.classList.toggle('low',percentage<=30);
+            }
+        }
+
+        async function showAiResult(){
+            if (showingAiResult) return;
+            showingAiResult=true;
+            if(aiPoll) {
+                clearTimeout(aiPoll);
+                aiPoll=null;
+            }
+            if(aiTimerPoll) {
+                clearInterval(aiTimerPoll);
+                aiTimerPoll=null;
+            }
+            try {
+                const result=await api('/api/battle/ai/matches/'+matchId+'/result');
+                showBattleResultInGame();
+                renderResult({
+                    outcome:result.result,
+                    modeLabel:'AI Challenge · '+(result.jlptLevel||'—')+' · '+(result.aiDifficulty||'NORMAL'),
+                    opponentName:result.aiName||'JEPS AI',
+                    score:result.humanScore,
+                    opponentScore:result.aiScore,
+                    correct:result.humanCorrect,
+                    wrong:result.humanWrong,
+                    unanswered:result.humanUnanswered,
+                    questionCount:result.questionCount,
+                    durationSeconds:result.durationSeconds,
+                    healthText:'Bạn '+result.humanHealth+' / '+result.maxHealth+' HP · '+
+                        (result.aiName||'JEPS AI')+' '+result.aiHealth+' / '+result.maxHealth+' HP'
+                });
+            } catch (error) {
+                showingAiResult=false;
+                if (!aiPoll) scheduleAiStateRefresh(2000);
+                showBattleMessage(error.message || 'Kết quả chưa sẵn sàng. Đang thử đồng bộ lại.', 'warning');
+            }
+        }
+
+        initializeBattle();
+
+        async function loadServerQuestion() {
+            if (!matchId) return;
+            if(loadingMatchState) {
+                matchStateRefreshPending=true;
+                return;
+            }
+            loadingMatchState=true;
+            try {
+                const data=await api('/api/battle/matches/'+matchId+'/state');
+                enterMatchView();
+                document.getElementById('roomPanel').classList.add('d-none');
+                document.getElementById('battleSetup').classList.add('d-none');
+                if(!aiMode) {
+                    prepareSamuraiMatch('PVP');
+                }
+                subscribeMatch();
+                if (['FINISHED','CANCELLED','ABORTED'].includes(data.matchStatus)) {
+                    if(statePoll) clearInterval(statePoll);
+                    if(timerPoll) clearInterval(timerPoll);
+                    await showResult();
+                    return;
+                }
+                if (data.matchStatus !== 'IN_PROGRESS') {
+                    document.getElementById('questionContent').textContent='Đang chờ server bắt đầu trận...';
+                    return;
+                }
+                const q=data.question || {};
+                document.getElementById('matchContextLabel').textContent=
+                    (data.battleMode==='TEAM'?'Team Battle':'1 VS 1')+' · '+
+                    (data.jlptLevel||'—')+' · '+(roomId?'Phòng '+roomId:'Trận #'+matchId);
+                if(data.playerFinished) {
+                    displayedQuestionId=null;
+                    clearAnswerFeedback();
+                    document.getElementById('questionContent').textContent=
+                        'Bạn đã hoàn thành câu hỏi. Đang chờ những người chơi còn lại.';
+                    document.getElementById('questionContent').className='battle-question-card';
+                    renderAnswerOptions({},'pvp');
+                    document.getElementById('matchTimer').textContent='--:--';
+                    if(timerPoll) {
+                        clearInterval(timerPoll);
+                        timerPoll=null;
+                    }
+                } else {
+                    if (q.battleQuestionId !== displayedQuestionId) {
+                        displayedQuestionId=q.battleQuestionId;
+                        clearAnswerFeedback();
+                        document.getElementById('questionContent').textContent=(q.prompt && q.prompt.content)
+                            ? q.prompt.content : 'Đang tải câu hỏi...';
+                        document.getElementById('questionContent').className='battle-question-card';
+                        renderAnswerOptions(q,'pvp');
+                    }
+                    if(data.answeredCurrentQuestion) {
+                        acceptedAnswerIds.add(Number(q.battleQuestionId));
+                        setAnswerOptionsLocked(submittedAnswerLabels.get(Number(q.battleQuestionId))||'');
+                        if(data.myAnswer && typeof data.myAnswer.isCorrect==='boolean') {
+                            const points=Number(data.myAnswer.pointsAwarded)||0;
+                            setAnswerFeedback(
+                                data.myAnswer.isCorrect?'Chính xác · +'+points+' điểm':'Đáp án chưa chính xác',
+                                data.myAnswer.isCorrect?'correct':'wrong',q.battleQuestionId);
+                            if(!data.myAnswer.isCorrect) {
+                                const wrongKey=matchId+':'+q.battleQuestionId+':wrong';
+                                if(wrongKey!==lastPvpWrongAnimationKey) {
+                                    lastPvpWrongAnimationKey=wrongKey;
+                                    if(window.JepsSamuraiScene) {
+                                        window.JepsSamuraiScene.playAnimation('player','Defend',wrongKey);
+                                    }
+                                }
+                            }
+                        } else {
+                            const feedback=document.getElementById('answerFeedback');
+                            if(feedback.dataset.status!=='correct' && feedback.dataset.status!=='wrong') {
+                                setAnswerFeedback('Đáp án đã được ghi nhận.','accepted',q.battleQuestionId);
+                            }
+                        }
+                    }
+                }
+                renderScoreboard(data.scores || []);
+                updateMatchProgress(data.currentQuestionIndex,data.questionCount);
+                if(!data.playerFinished) {
+                    const questionDeadlineMonotonic=performance.now()+Math.max(0,Number(data.questionRemainingMs)||0);
+                    if(timerPoll) clearInterval(timerPoll);
+                    const updateTimer=()=>{
+                        const seconds=Math.max(0,Math.ceil((questionDeadlineMonotonic-performance.now())/1000));
+                        document.getElementById('matchTimer').textContent=
+                            String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+                        if(seconds<=0) {
+                            Array.from(document.getElementById('answerOptions').children)
+                                .forEach(button=>button.disabled=true);
+                        }
+                    };
+                    updateTimer();
+                    timerPoll=setInterval(updateTimer,100);
+                }
+                if(!statePoll && !(stompClient&&stompClient.connected)) {
+                    statePoll=setInterval(loadServerQuestion,500);
+                }
+                clearBattleMessage();
+            } catch (error) {
+                document.getElementById('questionContent').textContent =
+                    error.status===409 ? 'Đang chờ server hoàn tất trận đấu...' : 'Đang đồng bộ câu hỏi từ server...';
+                if(error.status===401 || error.status===403) {
+                    showBattleMessage('Phiên đăng nhập đã hết hạn hoặc bạn không còn là thành viên trận đấu.');
+                } else if(!statePoll && !(stompClient&&stompClient.connected)) {
+                    statePoll=setInterval(loadServerQuestion,500);
+                }
+            } finally {
+                loadingMatchState=false;
+                if(matchStateRefreshPending) {
+                    matchStateRefreshPending=false;
+                    loadServerQuestion();
+                }
+            }
+        }
+
+        function renderScoreboard(scores) {
+            const scoreboard=document.getElementById('scoreboard');
+            scoreboard.replaceChildren();
+            updatePvpSamuraiStage(scores);
+            const teams=new Map();
+            scores.forEach(player=>{
+                if(player.teamId!=null) {
+                    teams.set(player.teamId,{teamName:player.teamName,teamScore:player.teamScore});
+                }
+            });
+            teams.forEach(team=>{
+                const badge=document.createElement('span');
+                badge.id='team-score-'+team.teamId;
+                badge.className='badge text-bg-info px-3 py-2';
+                badge.textContent=(team.teamName||'Đội')+' · '+(team.teamScore||0)+' điểm';
+                scoreboard.appendChild(badge);
+            });
+            scores.forEach(player=>{
+                const badge=document.createElement('span');
+                badge.id='score-user-'+player.userId;
+                badge.className='badge '+(Number(player.userId)===Number(currentUserId)
+                    ?'text-bg-primary':'text-bg-light border text-dark')+' px-3 py-2';
+                badge.dataset.teamName=player.teamName||'';
+                badge.dataset.displayName=player.displayName||('Người chơi #'+player.userId);
+                badge.dataset.score=player.score||0;
+                badge.dataset.correctAnswers=player.correctAnswers||0;
+                badge.dataset.answered=String(Boolean(player.answeredCurrentQuestion));
+                badge.textContent=(player.teamName ? player.teamName+' · ' : '')+
+                    badge.dataset.displayName+' · '+(player.score||0)+' điểm · đúng '+(player.correctAnswers||0)+
+                    (player.answeredCurrentQuestion?' · Đã trả lời':' · Đang chọn');
+                scoreboard.appendChild(badge);
+            });
+        }
+
+        function updatePvpSamuraiStage(scores) {
+            const matchKey=String(matchId);
+            if(pvpSceneMatchId!==matchKey) {
+                pvpSceneMatchId=matchKey;
+                pvpSceneCorrectCounts.clear();
+                pvpSceneTeams.clear();
+            }
+            const participants=Array.isArray(scores)?scores:[];
+            const self=participants.find(player=>Number(player.userId)===Number(currentUserId));
+            participants.forEach(player=>{
+                const userKey=String(player.userId);
+                pvpSceneTeams.set(userKey,player.teamId==null?null:player.teamId);
+                const correctCount=Number(player.correctAnswers)||0;
+                const previous=pvpSceneCorrectCounts.get(userKey);
+                if(previous!==undefined && correctCount>previous) {
+                    const missedAttacks=Math.min(correctCount-previous,3);
+                    for(let count=0;count<missedAttacks;count++) {
+                        const attackNumber=previous+count+1;
+                        animatePvpSamuraiAttack(player.userId,
+                            matchId+':'+userKey+':correct:'+attackNumber);
+                    }
+                }
+                pvpSceneCorrectCounts.set(userKey,correctCount);
+            });
+            if(!self) {
+                setSamuraiStage('PVP','Bạn',0,'Đối thủ',0);
+                return;
+            }
+            const teamMatch=self.teamId!=null;
+            const opponent=participants.find(player=>teamMatch
+                ?player.teamId!=null && String(player.teamId)!==String(self.teamId)
+                :Number(player.userId)!==Number(currentUserId));
+            const ownName=teamMatch?(self.teamName||'Đội của bạn')
+                :(self.displayName||'Bạn');
+            const opponentName=teamMatch
+                ?opponent?(opponent.teamName||'Đội đối thủ'):'Đội đối thủ'
+                :opponent?(opponent.displayName||'Đối thủ'):'Đối thủ';
+            const ownScore=teamMatch?self.teamScore:self.score;
+            const opponentScore=opponent?(teamMatch?opponent.teamScore:opponent.score):0;
+            setSamuraiStage('PVP',ownName,ownScore,opponentName,opponentScore);
+        }
+
+        async function initializeBattle() {
+            loadArenaOverview();
+            if (aiMode && matchId) {
+                enterMatchView();
+                prepareSamuraiMatch('AI');
+                await loadAiState();
+                return;
+            }
+            if (roomId) {
+                try {
+                    const room=await api('/api/battle/rooms/'+roomId+'/state');
+                    hideArenaLanding();
+                    renderRoomState(room);
+                    document.getElementById('roomPanel').classList.remove('d-none');
+                    await loadRoomPlayers();
+                    startRoomPolling();
+                    connectRealtime();
+                    if (room.matchId) {
+                        matchId=room.matchId;
+                        setRoomUrl();
+                        if (roomPoll) clearInterval(roomPoll);
+                        document.getElementById('roomPanel').classList.add('d-none');
+                        await loadServerQuestion();
+                    }
+                    return;
+                } catch (error) {
+                    showBattleMessage(error.message || 'Không thể khôi phục phòng. Có thể phòng đã đóng hoặc bạn đã rời phòng.');
+                }
+            }
+            if (matchId) {
+                enterMatchView();
+                prepareSamuraiMatch('PVP');
+                await loadServerQuestion();
+                connectRealtime();
+            }
+        }
+
+        function renderConfirmedAnswer(state,questionId) {
+            const answer=state.lastAnswer||{};
+            if(Number(answer.battleQuestionId)!==Number(questionId)) return null;
+            if(aiMode) {
+                playAiAttackFromState(state,questionId);
+            } else if(answer.isCorrect===true) {
+                animatePvpSamuraiAttack(currentUserId,
+                    matchId+':'+questionId+':'+currentUserId);
+            }
+            const message=answer.isCorrect===true
+                ?'Chính xác — máy chủ đã xác nhận.'
+                :'Đáp án chưa chính xác.';
+            const status=answer.isCorrect===true?'correct':'wrong';
+            return {message:message,status:status};
+        }
+
+        async function confirmAnswerSubmission(questionId,label,submitError) {
+            const numericQuestionId=Number(questionId);
+            let lastSyncError=null;
+            for(let attempt=0;attempt<6;attempt++) {
+                try {
+                    const state=await api(aiMode
+                        ?'/api/battle/ai/matches/'+matchId+'/state'
+                        :'/api/battle/matches/'+matchId+'/state');
+                    const currentQuestionId=Number(state.question&&state.question.battleQuestionId);
+                    if(currentQuestionId===numericQuestionId && state.answeredCurrentQuestion) {
+                        acceptedAnswerIds.add(numericQuestionId);
+                        setAnswerOptionsLocked(submittedAnswerLabels.get(numericQuestionId)||label);
+                        const confirmed=renderConfirmedAnswer(state,numericQuestionId);
+                        if(state.myAnswer && typeof state.myAnswer.isCorrect==='boolean') {
+                            setAnswerFeedback(
+                                state.myAnswer.isCorrect?'Chính xác — máy chủ đã xác nhận.':'Đáp án chưa chính xác.',
+                                state.myAnswer.isCorrect?'correct':'wrong',
+                                numericQuestionId);
+                        } else if(state.humanAnswerCorrect===true) {
+                            setAnswerFeedback('Chính xác — máy chủ đã xác nhận.','correct',numericQuestionId);
+                        } else if(state.humanAnswerCorrect===false) {
+                            setAnswerFeedback('Đáp án chưa chính xác.','wrong',numericQuestionId);
+                        } else {
+                            setAnswerFeedback('Đáp án đã được ghi nhận.','accepted',numericQuestionId);
+                        }
+                        if(aiMode) await loadAiState();
+                        else await loadServerQuestion();
+                        if(confirmed) {
+                            setAnswerFeedback(confirmed.message,confirmed.status,numericQuestionId);
+                        }
+                        return true;
+                    }
+                    if(Number(state.lastAnswer&&state.lastAnswer.battleQuestionId)===numericQuestionId) {
+                        acceptedAnswerIds.add(numericQuestionId);
+                        const confirmed=renderConfirmedAnswer(state,numericQuestionId);
+                        if(aiMode) await loadAiState();
+                        else await loadServerQuestion();
+                        if(confirmed) {
+                            setAnswerFeedback(confirmed.message,confirmed.status,numericQuestionId);
+                        }
+                        return true;
+                    }
+                    if(state.playerFinished || currentQuestionId!==numericQuestionId) {
+                        break;
+                    }
+                } catch (syncError) {
+                    lastSyncError=syncError;
+                    if(syncError.status===401 || syncError.status===403) break;
+                }
+                await new Promise(resolve=>setTimeout(resolve,120*(attempt+1)));
+            }
+            const sameQuestionStillActive=Number(aiMode
+                ?displayedAiQuestionId
+                :displayedQuestionId)===numericQuestionId;
+            if(sameQuestionStillActive) {
+                setAnswerOptionsLocked(label);
+                setAnswerFeedback('Đang chờ máy chủ xác nhận đáp án.','pending',numericQuestionId);
+                if(lastSyncError && (lastSyncError.status===401 || lastSyncError.status===403)) {
+                    showBattleMessage('Không thể xác nhận đáp án do phiên đăng nhập hoặc quyền truy cập đã thay đổi.');
+                }
+            } else {
+                showBattleMessage(submitError&&submitError.message
+                    ?submitError.message
+                    :'Câu hỏi đã hết thời gian trước khi máy chủ xác nhận đáp án.');
+            }
+            return false;
+        }
+
+        async function submitAnswer(questionId,label) {
+            const numericQuestionId=Number(questionId);
+            if(pendingAnswerIds.has(numericQuestionId)||acceptedAnswerIds.has(numericQuestionId)) return;
+            const displayedId=aiMode?displayedAiQuestionId:displayedQuestionId;
+            if(Number(displayedId)!==numericQuestionId) return;
+            pendingAnswerIds.add(numericQuestionId);
+            submittedAnswerLabels.set(numericQuestionId,label);
+            setAnswerOptionsLocked(label);
+            setAnswerFeedback('Đang gửi đáp án...','pending',questionId);
+            try {
+                await api('/api/battle/matches/'+matchId+'/answers','POST',{
+                    battleQuestionId:questionId,
+                    answer:label
+                });
+                pendingAnswerIds.delete(numericQuestionId);
+                const feedback=document.getElementById('answerFeedback');
+                if(feedback.dataset.questionId===String(questionId) && feedback.dataset.status==='pending') {
+                    setAnswerFeedback('Đã ghi nhận — chờ kết quả từ máy chủ.','accepted',questionId);
+                }
+                await confirmAnswerSubmission(numericQuestionId,label);
+            } catch (error) {
+                pendingAnswerIds.delete(numericQuestionId);
+                await confirmAnswerSubmission(numericQuestionId,label,error);
+            }
+        }
+        async function finishMatch() {
+            await api('/api/battle/matches/'+matchId+'/finish','POST');
+            showResult();
+        }
+        async function showResult() {
+            if(showingPvpResult) return;
+            showingPvpResult=true;
+            try {
+                const result=await api('/api/battle/matches/'+matchId+'/result');
+                if(statePoll) {
+                    clearInterval(statePoll);
+                    statePoll=null;
+                }
+                if(timerPoll) {
+                    clearInterval(timerPoll);
+                    timerPoll=null;
+                }
+                showBattleResultInGame();
+                const self=(result.players||[]).find(player=>Number(player.userId)===Number(currentUserId))||{};
+                const isTeam=result.battleMode==='TEAM';
+                const ownTeam=(result.teams||[]).find(team=>Number(team.teamId)===Number(self.teamId));
+                const outcome=isTeam
+                    ?!result.winnerTeamId||!ownTeam?'DRAW'
+                        :Number(result.winnerTeamId)===Number(ownTeam.teamId)?'WIN':'LOSE'
+                    :!result.winnerUserId?'DRAW'
+                        :Number(result.winnerUserId)===Number(currentUserId)?'WIN':'LOSE';
+                const opponent=isTeam
+                    ?(result.teams||[]).find(team=>!ownTeam||Number(team.teamId)!==Number(ownTeam.teamId))
+                    :((result.players||[]).find(player=>Number(player.userId)!==Number(currentUserId))||null);
+                renderResult({
+                    outcome:['CANCELLED','ABORTED'].includes(result.matchStatus)?'CANCELLED':outcome,
+                    modeLabel:(isTeam?'Team Battle':'1 VS 1')+' · '+(result.questionCount||0)+' câu',
+                    opponentName:isTeam?(opponent?opponent.teamName:'Đội đối thủ')
+                        :opponent?(opponent.displayName||('Người chơi #'+opponent.userId)):'Đối thủ',
+                    score:self.score||0,
+                    opponentScore:opponent?(isTeam?opponent.totalScore:opponent.score):0,
+                    correct:self.correctAnswers||0,
+                    wrong:self.wrongAnswers||0,
+                    unanswered:self.unansweredQuestions||0,
+                    questionCount:result.questionCount,
+                    durationSeconds:result.actualDurationSeconds
+                });
+                renderPvpResultDetails(result);
+            } catch (error) {
+                showingPvpResult=false;
+                if(error.status===409 && !pvpResultRetryTimer) {
+                    pvpResultRetryTimer=setTimeout(()=>{
+                        pvpResultRetryTimer=null;
+                        showResult();
+                    },1000);
+                }
+                showBattleMessage(error.message||'Không thể tải kết quả trận đấu.','warning');
+            }
+        }
+
+        function renderResult(summary) {
+            const scene=window.JepsSamuraiScene;
+            if(scene) {
+                document.getElementById('samuraiArena').classList.remove('d-none');
+                updateSamuraiPreferences(String(summary.modeLabel||'').startsWith('AI ')
+                    ?'AI':'PVP');
+                scene.setResult(summary.outcome);
+            }
+            const resultLabels={WIN:'VICTORY',LOSE:'DEFEAT',DRAW:'DRAW',CANCELLED:'MATCH CANCELLED'};
+            const descriptions={
+                WIN:'Bạn đã giành chiến thắng!',
+                LOSE:'Trận đấu kết thúc. Hãy thử lại ở trận tiếp theo.',
+                DRAW:'Hai bên có kết quả hòa.',
+                CANCELLED:'Trận đấu đã bị hủy và không được tính kết quả.'
+            };
+            const hero=document.getElementById('resultHero');
+            hero.className='result-hero p-4 p-lg-5 mb-4 '+(summary.outcome==='WIN'?'victory':
+                summary.outcome==='LOSE'?'defeat':'draw');
+            document.getElementById('resultHeading').textContent=resultLabels[summary.outcome]||'BATTLE RESULT';
+            document.getElementById('resultMode').textContent=summary.modeLabel||'BATTLE';
+            const duration=Number(summary.durationSeconds||0);
+            const durationLabel=Math.floor(duration/60)+' phút '+(duration%60)+' giây';
+            document.getElementById('resultSubheading').textContent=
+                (descriptions[summary.outcome]||'Trận đấu đã hoàn tất.')+' Đối thủ: '+
+                (summary.opponentName||'—')+' · '+(summary.questionCount||0)+' câu · '+durationLabel;
+            const correct=Number(summary.correct||0);
+            const wrong=Number(summary.wrong||0);
+            const answered=correct+wrong;
+            document.getElementById('resultScore').textContent=Number(summary.score||0).toLocaleString();
+            document.getElementById('resultCorrect').textContent=correct;
+            document.getElementById('resultWrong').textContent=wrong;
+            document.getElementById('resultUnanswered').textContent=Number(summary.unanswered||0);
+            document.getElementById('resultAccuracy').textContent=(answered?Math.round(correct*100/answered):0)+'%';
+            const details=document.getElementById('matchResult');
+            details.replaceChildren();
+            const comparison=document.createElement('div');
+            comparison.className='row g-3';
+            [
+                {name:'Bạn',score:summary.score},
+                {name:summary.opponentName||'Đối thủ',score:summary.opponentScore}
+            ].forEach(entry=>{
+                const column=document.createElement('div');
+                column.className='col-md-6';
+                const card=document.createElement('div');
+                card.className='arena-stat-card d-flex justify-content-between align-items-center';
+                const label=document.createElement('span');
+                label.className='fw-semibold';
+                label.textContent=entry.name;
+                const score=document.createElement('strong');
+                score.className='fs-4';
+                score.textContent=Number(entry.score||0).toLocaleString()+' điểm';
+                card.append(label,score);
+                column.appendChild(card);
+                comparison.appendChild(column);
+            });
+            details.appendChild(comparison);
+            if(summary.healthText) {
+                const health=document.createElement('p');
+                health.className='text-center fw-semibold mt-3 mb-0';
+                health.textContent='Máu cuối trận · '+summary.healthText;
+                details.appendChild(health);
+            }
+        }
+
+        function renderPvpResultDetails(result) {
+            const details=document.getElementById('matchResult');
+            if((result.teams||[]).length) {
+                const heading=document.createElement('h3');
+                heading.className='h6 fw-bold mt-4';
+                heading.textContent='Kết quả các đội';
+                details.appendChild(heading);
+                const teams=document.createElement('div');
+                teams.className='d-flex flex-wrap gap-2';
+                result.teams.forEach(team=>{
+                    const badge=document.createElement('span');
+                    badge.className='badge text-bg-info px-3 py-2';
+                    badge.textContent=(team.teamName||'Đội')+' · '+team.totalScore+' điểm';
+                    teams.appendChild(badge);
+                });
+                details.appendChild(teams);
+            }
+            const heading=document.createElement('h3');
+            heading.className='h6 fw-bold mt-4';
+            heading.textContent='Bảng điểm người chơi';
+            details.appendChild(heading);
+            const tableWrap=document.createElement('div');
+            tableWrap.className='table-responsive';
+            const table=document.createElement('table');
+            table.className='table align-middle';
+            const header=document.createElement('thead');
+            header.innerHTML='<tr><th>Hạng</th><th>Người chơi</th><th>Điểm</th><th>Đúng</th><th>Sai</th><th>Bỏ qua</th><th>Kết nối</th></tr>';
+            const body=document.createElement('tbody');
+            (result.players||[]).forEach(player=>{
+                const row=document.createElement('tr');
+                [
+                    player.rankPosition||'—',
+                    player.displayName||('Người chơi #'+player.userId),
+                    player.score||0,
+                    player.correctAnswers||0,
+                    player.wrongAnswers||0,
+                    player.unansweredQuestions||0,
+                    player.playerStatus==='DISCONNECTED'?'Mất kết nối':
+                        player.playerStatus==='FINISHED'?'Hoàn thành':'Đã kết nối'
+                ].forEach(value=>{
+                    const cell=document.createElement('td');
+                    cell.textContent=String(value);
+                    row.appendChild(cell);
+                });
+                body.appendChild(row);
+            });
+            table.append(header,body);
+            tableWrap.appendChild(table);
+            details.appendChild(tableWrap);
+        }
+
+        window.addEventListener('beforeunload',()=>{
+            [roomPoll,statePoll,timerPoll,aiPoll,aiTimerPoll].forEach(timer=>{
+                if(timer) clearInterval(timer);
+            });
+            if(reconnectTimer) clearTimeout(reconnectTimer);
+            if(pvpResultRetryTimer) clearTimeout(pvpResultRetryTimer);
+            if(stompClient && stompClient.connected) {
+                stompClient.disconnect(()=>{});
+            }
+        });
+    </script>
+    </div>
+</div>

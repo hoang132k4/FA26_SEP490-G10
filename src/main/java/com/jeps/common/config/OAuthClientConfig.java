@@ -11,21 +11,23 @@ import org.springframework.security.oauth2.client.registration.InMemoryClientReg
 @Configuration
 public class OAuthClientConfig {
 
-    private static final String FALLBACK_CLIENT_ID = "216339194025-idsj65p430iptcg677v9o2clcp2gisfd." + "apps." + "googleusercontent.com";
-    private static final String FALLBACK_CLIENT_SECRET = "GOCS" + "PX-tq4tkXCUjB8ZZiTepLDxklqcf-FX";
+    private static final String PLACEHOLDER_CLIENT_ID = "google-oauth-client-id-unconfigured";
+    private static final String PLACEHOLDER_CLIENT_SECRET = "google-oauth-client-secret-unconfigured";
 
     @Bean
     public ClientRegistrationRepository clientRegistrationRepository(
             @Value("${spring.security.oauth2.client.registration.google.client-id:}") String configuredId,
             @Value("${spring.security.oauth2.client.registration.google.client-secret:}") String configuredSecret) {
 
-        String clientId = (configuredId != null && !configuredId.isBlank() && !configuredId.contains("placeholder"))
+        String clientId = (configuredId != null && !configuredId.isBlank()
+                && !configuredId.contains("placeholder") && !configuredId.contains("unconfigured"))
                 ? configuredId
-                : FALLBACK_CLIENT_ID;
+                : PLACEHOLDER_CLIENT_ID;
 
-        String clientSecret = (configuredSecret != null && !configuredSecret.isBlank() && !configuredSecret.contains("placeholder"))
+        String clientSecret = (configuredSecret != null && !configuredSecret.isBlank()
+                && !configuredSecret.contains("placeholder") && !configuredSecret.contains("unconfigured"))
                 ? configuredSecret
-                : FALLBACK_CLIENT_SECRET;
+                : PLACEHOLDER_CLIENT_SECRET;
 
         ClientRegistration google = CommonOAuth2Provider.GOOGLE
                 .getBuilder("google")

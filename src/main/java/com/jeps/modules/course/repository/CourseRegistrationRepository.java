@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,6 +41,15 @@ public interface CourseRegistrationRepository extends JpaRepository<CourseRegist
             """)
     boolean existsEligibleByUserIdAndCourseId(
             @Param("userId") Long userId, @Param("courseId") Long courseId);
+
+    @Query("""
+            SELECT r.course.id, COUNT(r)
+            FROM CourseRegistration r
+            WHERE r.course.id IN :courseIds
+              AND UPPER(TRIM(r.status)) IN ('ACTIVE', 'COMPLETED')
+            GROUP BY r.course.id
+            """)
+    List<Object[]> countEligibleByCourseIds(@Param("courseIds") Collection<Long> courseIds);
 
     boolean existsByUserIdAndCourseId(Long userId, Long courseId);
 

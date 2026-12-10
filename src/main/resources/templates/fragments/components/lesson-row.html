@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<body>
+    <!-- Một dòng bài học trong trang danh sách bài học của learner.
+         rowIndex: vị trí (0-based) của bài trong chương, dùng khi bài chưa có orderIndex. -->
+        <div th:fragment="lessonRow(lesson, rowIndex)"
+            class="list-group-item p-3.5 px-4 d-flex align-items-center justify-content-between gap-3 lesson-row"
+            th:data-type="${lesson.lessonType}"
+            th:with="isExamRow=${lesson.isExam() or lesson.examId != null or (lesson.title != null and (lesson.title.contains('Bài thi') or lesson.title.contains('kiểm tra')))},
+                     isExamUnlocked=${isExamRow and unlockedExamIds != null and lesson.examId != null and unlockedExamIds.contains(lesson.examId)}">
+
+            <!-- Left: Status Icon & Title -->
+            <div class="d-flex align-items-center gap-3 flex-grow-1 min-w-0">
+                <!-- Status Icon: "đã học" dựa vào danh sách bài đã hoàn thành thật (bài luyện tập phải nộp đạt);
+                     chỉ dùng vị trí theo % tiến độ khi chưa có dữ liệu hoàn thành chi tiết (dữ liệu cũ). -->
+                <div class="flex-shrink-0"
+                    th:with="rowPos=${lesson.orderIndex != null ? lesson.orderIndex : rowIndex + 1},
+                             rowDone=${completedLessonIds != null and !completedLessonIds.isEmpty() ? completedLessonIds.contains(lesson.id) : rowPos <= completedCount},
+                             rowCurrent=${!rowDone and rowPos == completedCount + 1}">
+                    <i th:if="${rowDone}"
+                        class="bi bi-check-circle-fill text-success fs-5" title="Đã hoàn thành"></i>
+                    <i th:if="${rowCurrent}"
+                        class="bi bi-play-circle-fill text-primary fs-5" title="Đang học"></i>
+                    <i th:if="${!rowDone and !rowCurrent}"
+                        class="bi bi-circle text-muted fs-5 opacity-50" title="Chưa học"></i>
+                </div>
+
+                <!-- Lesson Details -->
+                <div class="min-w-0 flex-grow-1">
+                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                        <th:block th:if="${isExamRow}">
+                            <a th:if="${isExamUnlocked}"
+                                th:href="${lesson.examId != null} ? @{/exams/{id}/start(id=${lesson.examId})} : @{/learning/lessons/{id}(id=${lesson.id})}"
+                                class="fw-semibold text-decoration-none hover-primary text-truncate d-inline-block text-danger fw-bold"
+                                style="max-width: 580px;" th:text="${lesson.title}">
+                                Bài 1: Giới thiệu tổng quan lộ trình JLPT N4
+                            </a>
+                            <span th:unless="${isExamUnlocked}"
+                                class="fw-semibold text-muted text-truncate d-inline-block"
+                                style="max-width: 580px;" th:text="${lesson.title}"
+                                th:title="${examPrereqMap != null and examPrereqMap.get(lesson.examId) != null ? examPrereqMap.get(lesson.examId).message : 'Cần hoàn thành các bài học trước đó'}">
+                                Bài 1: Giới thiệu tổng quan lộ trình JLPT N4
+                            </span>
+                            <span th:if="${isExamUnlocked}"
+                                class="badge bg-danger text-white border border-danger-subtle small px-2.5 py-1 fw-bold shadow-sm">
+                                <i class="bi bi-clipboard2-check me-1"></i>Bài thi đánh giá
+                            </span>
+                            <span th:unless="${isExamUnlocked}"
+                                class="badge bg-secondary-subtle text-secondary border border-secondary-subtle small px-2.5 py-1"
+                                th:title="${examPrereqMap != null and examPrereqMap.get(lesson.examId) != null ? examPrereqMap.get(lesson.examId).message : 'Cần hoàn thành các bài học trước đó'}">
+                                <i class="bi bi-lock-fill me-1"></i>Chưa mở khóa
+                            </span>
+                        </th:block>
+                        <th:block th:unless="${isExamRow}">
+                            <a th:href="@{/learning/lessons/{id}(id=${lesson.id})}"
+                                class="fw-semibold text-decoration-none hover-primary text-truncate d-inline-block text-dark"
+                                style="max-width: 580px;" th:text="${lesson.title}">
+                                Bài 1: Giới thiệu tổng quan lộ trình JLPT N4
+                            </a>
+                        </th:block>
+                        <span
+                            th:if="${!isExamRow && (lesson.isFreePreview != null && lesson.isFreePreview)}"
+                            class="badge bg-info-subtle text-info border border-info-subtle small px-2">Học
+                            thử miễn phí</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-3 text-muted small"
+                        style="font-size: 0.78rem;">
+                        <span class="badge" th:classappend="${lesson.typeBadgeClass}"
+                            th:text="${lesson.typeDisplayName}">VIDEO</span>
+                        <span><i class="bi bi-clock me-1"></i><span
+                                th:text="${lesson.durationMinutes != null ? lesson.durationMinutes : 20}">20</span>
+                            phút</span>
+                        <span th:if="${lesson.description != null && !lesson.description.isBlank()}"
+                            class="text-truncate d-none d-md-inline" style="max-width: 250px;"
+                            th:text="${lesson.description}">Ghi chú bài học</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Actions -->
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <th:block th:if="${isExamRow}">
+                    <a th:if="${isExamUnlocked}"
+                        th:href="${lesson.examId != null} ? @{/exams/{id}/start(id=${lesson.examId})} : @{/learning/lessons/{id}(id=${lesson.id})}"
+                        class="btn btn-sm btn-danger px-3.5 py-1.5 rounded-pill d-flex align-items-center gap-1.5 text-white fw-bold shadow-sm">
+                        <i class="bi bi-pencil-square"></i>
+                        <span>Vào phòng thi</span>
+                    </a>
+                    <button th:unless="${isExamUnlocked}"
+                        type="button"
+                        class="btn btn-sm btn-secondary px-3.5 py-1.5 rounded-pill d-flex align-items-center gap-1.5 text-white opacity-75"
+                        disabled
+                        th:title="${examPrereqMap != null and examPrereqMap.get(lesson.examId) != null ? examPrereqMap.get(lesson.examId).message : 'Cần hoàn thành các bài học trước đó'}">
+                        <i class="bi bi-lock-fill"></i>
+                        <span>Chưa mở khóa</span>
+                    </button>
+                </th:block>
+                <a th:unless="${isExamRow}" th:href="@{/learning/lessons/{id}(id=${lesson.id})}"
+                    class="btn btn-sm btn-outline-primary px-3 rounded-pill d-flex align-items-center gap-1.5">
+                    <span>Vào học</span>
+                    <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+</body>
+</html>

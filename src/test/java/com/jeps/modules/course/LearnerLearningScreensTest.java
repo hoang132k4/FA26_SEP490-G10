@@ -3,12 +3,9 @@ package com.jeps.modules.course;
 import com.jeps.common.constants.RoleEnum;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.CourseRegistration;
-import com.jeps.modules.course.entity.Lesson;
-import com.jeps.modules.course.entity.StudyMaterial;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
-import com.jeps.modules.course.repository.StudyMaterialRepository;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,9 +45,6 @@ public class LearnerLearningScreensTest {
 
     @Autowired
     private CourseRegistrationRepository registrationRepository;
-
-    @Autowired
-    private StudyMaterialRepository studyMaterialRepository;
 
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
@@ -101,28 +95,6 @@ public class LearnerLearningScreensTest {
                 .progressPercent(50)
                 .build());
 
-        studyMaterialRepository.save(StudyMaterial.builder()
-                .lessonId(lesson1Id)
-                .materialTitle("Tài liệu bài 1 PDF")
-                .materialType("PDF")
-                .jlptLevel("N4")
-                .skillType("GRAMMAR")
-                .status("ACTIVE")
-                .fileUrl("https://example.com/mat1.pdf")
-                .build());
-    }
-
-    @Test
-    @DisplayName("UC: View Learner Dashboard - thành công với dữ liệu thực tế")
-    @WithMockUser(username = "test_learner@jeps.edu.vn", roles = {"LEARNER"})
-    void testViewLearnerDashboard() throws Exception {
-        mockMvc.perform(get("/learning/dashboard"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("pages/learning/dashboard"))
-                .andExpect(model().attributeExists("learner"))
-                .andExpect(model().attributeExists("registrations"))
-                .andExpect(model().attributeExists("activeCourse"))
-                .andExpect(model().attribute("totalRegisteredCourses", greaterThanOrEqualTo(1)));
     }
 
     @Test
@@ -139,20 +111,7 @@ public class LearnerLearningScreensTest {
     }
 
     @Test
-    @DisplayName("UC: Study Materials - tìm kiếm và hiển thị tài liệu học tập")
-    @WithMockUser(username = "test_learner@jeps.edu.vn", roles = {"LEARNER"})
-    void testViewStudyMaterials() throws Exception {
-        mockMvc.perform(get("/learning/materials")
-                        .param("level", "N4")
-                        .param("type", "PDF"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("pages/learning/materials"))
-                .andExpect(model().attributeExists("materials"))
-                .andExpect(model().attribute("totalCount", greaterThanOrEqualTo(1)));
-    }
-
-    @Test
-    @DisplayName("UC: Study Lesson - tải chi tiết bài học và tài liệu liên quan")
+    @DisplayName("UC: Study Lesson - tải chi tiết bài học và flashcard liên quan")
     @WithMockUser(username = "test_learner@jeps.edu.vn", roles = {"LEARNER"})
     void testStudyLesson() throws Exception {
         mockMvc.perform(get("/learning/lessons/{lessonId}", lesson1Id))
@@ -161,7 +120,7 @@ public class LearnerLearningScreensTest {
                 .andExpect(model().attributeExists("lesson"))
                 .andExpect(model().attributeExists("course"))
                 .andExpect(model().attributeExists("courseLessons"))
-                .andExpect(model().attributeExists("attachedMaterials"));
+                .andExpect(model().attributeExists("lessonFlashcards"));
     }
 
     @Test

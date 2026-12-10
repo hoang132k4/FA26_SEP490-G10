@@ -29,4 +29,9 @@ public class InvoiceResponseDTO {
     private String transactionId;
     private String referenceCode;
     private String registrationStatus;
+    private BigDecimal originalAmount;
+    private Long coinAmountUsed;
+    private BigDecimal discountAmount;
+    private BigDecimal finalAmount;
+    private String coinReservationStatus;
 }

@@ -8,7 +8,7 @@
         <nav aria-label="breadcrumb" class="mb-4">
             <ol class="breadcrumb small">
                 <li class="breadcrumb-item">
-                    <a th:if="${learner != null or currentUser != null}" th:href="@{/learning/dashboard}"
+                    <a th:if="${learner != null or currentUser != null}" th:href="@{/learning/courses}"
                         class="text-decoration-none text-muted">Học tập</a>
                     <a th:unless="${learner != null or currentUser != null}" th:href="@{/}"
                         class="text-decoration-none text-muted">Trang chủ</a>
@@ -52,8 +52,6 @@
                                 th:text="${(course.durationHours != null ? course.durationHours : 30) + ' giờ đào tạo'}">40 giờ</span></div>
                         <div><i class="bi bi-journal-text me-1 text-white"></i> <span
                                 th:text="${(lessons != null ? lessons.size() : (course.lessonCount != null ? course.lessonCount : 0)) + ' bài học'}">30 bài</span></div>
-                        <div><i class="bi bi-star-fill text-warning me-1"></i> <span
-                                th:text="${(course.rating != null ? course.rating : 5.0) + '/5.0 đánh giá'}">4.9/5.0</span></div>
                     </div>
                 </div>
 
@@ -95,11 +93,11 @@
                             <span class="text-muted small text-uppercase fw-semibold">Học phí</span>
                             <div class="mt-1 mb-3">
                                 <h3 class="fw-bold mb-0"
-                                    th:classappend="${!isFreeCourse and course.discountPrice != null and course.discountPrice > 0 ? ' text-danger' : ''}"
+                                    th:classappend="${isFreeCourse ? ' text-success' : (course.discountPrice != null ? ' text-danger' : '')}"
                                     th:text="${isFreeCourse ? 'Miễn phí' : #numbers.formatDecimal(finalCoursePrice, 0, 'COMMA', 0, 'POINT') + ' đ'}">
                                     199,000 đ</h3>
                                 <small class="text-muted text-decoration-line-through"
-                                    th:if="${!isFreeCourse and course.discountPrice != null and course.discountPrice > 0}"
+                                    th:if="${course.discountPrice != null and course.price != null and course.price > 0}"
                                     th:text="${#numbers.formatDecimal(course.price, 0, 'COMMA', 0, 'POINT') + ' đ'}">299,000 đ</small>
                             </div>
 

@@ -3,6 +3,10 @@ package com.jeps.modules.payment;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.common.constants.RoleEnum;
+import com.jeps.modules.coin.entity.CoinReservation;
+import com.jeps.modules.coin.entity.CoinTransaction;
+import com.jeps.modules.coin.entity.CoinWallet;
+import com.jeps.modules.coin.service.CoinRecordStore;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.entity.Lesson;
@@ -18,11 +22,13 @@ import com.jeps.modules.payment.dto.InvoiceResponseDTO;
 import com.jeps.modules.payment.entity.Payment;
 import com.jeps.modules.payment.entity.PaymentTransaction;
 import com.jeps.modules.payment.entity.PaymentWebhookLog;
+import com.jeps.modules.payment.exception.PaymentConfigurationException;
 import com.jeps.modules.payment.service.PaymentExpiryService;
 import com.jeps.modules.payment.repository.PaymentRepository;
 import com.jeps.modules.payment.repository.PaymentTransactionRepository;
 import com.jeps.modules.payment.repository.PaymentWebhookLogRepository;
 import com.jeps.modules.payment.security.SepayAccountNumberCryptoService;
+import com.jeps.modules.payment.security.SepayWebhookSignatureVerifier;
 import com.jeps.modules.payment.service.PaymentReconciliationService;
 import com.jeps.modules.payment.service.PaymentOrderCodeGenerator;
 import com.jeps.modules.payment.service.PaymentService;
@@ -36,8 +42,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -45,6 +56,11 @@ import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -54,6 +70,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.time.Instant;
+import java.util.HexFormat;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -68,9 +90,12 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -102,7 +127,13 @@ class PaymentServiceIdempotencyTest {
     private PaymentTransactionRepository paymentTransactionRepository;
 
     @Autowired
+    private CoinRecordStore coinRecordStore;
+
+    @Autowired
     private PaymentWebhookLogRepository paymentWebhookLogRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @SpyBean
     private CourseRegistrationRepository courseRegistrationRepository;
@@ -113,8 +144,11 @@ class PaymentServiceIdempotencyTest {
     @Autowired
     private LessonRepository lessonRepository;
 
-    @Autowired
+    @SpyBean
     private UserRepository userRepository;
+
+    @SpyBean
+    private SepayWebhookSignatureVerifier webhookSignatureVerifier;
 
     @Autowired
     private SepayAccountNumberCryptoService accountNumberCryptoService;
@@ -181,6 +215,102 @@ class PaymentServiceIdempotencyTest {
     }
 
     @Test
+    void createPaymentRejectsNullRequestAndMissingRegistrationBeforeGeneratingOrderCode() {
+        assertEquals("Thiếu mã đăng ký cần thanh toán.",
+                assertThrows(IllegalArgumentException.class,
+                        () -> paymentService.createPayment(user.getId(), null)).getMessage());
+        assertEquals("Thiếu mã đăng ký cần thanh toán.",
+                assertThrows(IllegalArgumentException.class,
+                        () -> paymentService.createPayment(user.getId(), PaymentRequestDTO.builder()
+                                .courseId(course.getId()).build())).getMessage());
+
+        verify(orderCodeGenerator, times(0)).generateOrderCode();
+        assertEquals(0, paymentRepository.findAll().stream()
+                .filter(payment -> payment.getUser().getId().equals(user.getId())).count());
+    }
+
+    @Test
+    void createPaymentUsesRegistrationCourseAndCustomDescriptionWhenCourseIdIsOmitted() {
+        CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
+                CourseRegistrationRequest.builder().courseId(course.getId()).paymentMethod("SEPAY").build());
+
+        PaymentResponseDTO response = paymentService.createPayment(user.getId(), PaymentRequestDTO.builder()
+                .registrationId(registration.getId())
+                .description("Học phí N4")
+                .paymentMethod("SEPAY")
+                .build());
+
+        assertEquals(course.getId(), response.getCourseId());
+        assertEquals(registration.getId(), response.getRegistrationId());
+        assertEquals("Học phí N4", findPayment(response.getId()).getDescription());
+    }
+
+    @Test
+    void createPaymentRejectsCourseIdThatDoesNotMatchItsRegistration() {
+        CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
+                CourseRegistrationRequest.builder().courseId(course.getId()).paymentMethod("SEPAY").build());
+
+        assertEquals("Khóa học không khớp với đăng ký cần thanh toán.",
+                assertThrows(IllegalArgumentException.class, () -> paymentService.createPayment(user.getId(),
+                        PaymentRequestDTO.builder()
+                                .courseId(course.getId() + 1)
+                                .registrationId(registration.getId())
+                                .build())).getMessage());
+        assertEquals(0, paymentRepository.findAll().stream()
+                .filter(payment -> payment.getUser().getId().equals(user.getId())).count());
+    }
+
+    @Test
+    void createPaymentRejectsUnknownUserBeforeLoadingRegistration() {
+        doReturn(java.util.Optional.empty()).when(userRepository).findByIdForUpdate(Long.MAX_VALUE);
+
+        assertEquals("Không tìm thấy người dùng.",
+                assertThrows(IllegalArgumentException.class,
+                        () -> paymentService.createPayment(Long.MAX_VALUE, PaymentRequestDTO.builder()
+                                .registrationId(500L).build())).getMessage());
+        verify(orderCodeGenerator, times(1)).generateOrderCode();
+    }
+
+    @Test
+    void retriesMysqlDuplicateKeyCollisionOnTransferContent() throws Exception {
+        String collidedCode = "JLPP" + UUID.randomUUID().toString().replace("-", "");
+        String retryCode = "JLPP" + UUID.randomUUID().toString().replace("-", "");
+        paymentRepository.saveAndFlush(Payment.builder()
+                .orderCode("EXISTING-" + UUID.randomUUID())
+                .user(user)
+                .course(course)
+                .amount(new BigDecimal("250000"))
+                .currency("VND")
+                .paymentMethod("SEPAY")
+                .status("FAILED")
+                .transferContent(collidedCode)
+                .build());
+        doReturn(collidedCode, retryCode).when(orderCodeGenerator).generateOrderCode();
+        DataIntegrityViolationException duplicate = new DataIntegrityViolationException(
+                "Duplicate transfer content", new SQLException("Duplicate entry", "23000", 1062));
+        doThrow(duplicate)
+                .doAnswer(invocation -> invocation.getArgument(0))
+                .when(paymentRepository).save(any(Payment.class));
+
+        PaymentResponseDTO response = createPayment();
+
+        assertEquals(retryCode, response.getOrderCode());
+        verify(orderCodeGenerator, times(2)).generateOrderCode();
+    }
+
+    @Test
+    void doesNotRetryUniqueConstraintViolationOnUnrelatedColumn() throws Exception {
+        String orderCode = "JLPP" + UUID.randomUUID().toString().replace("-", "");
+        doReturn(orderCode).when(orderCodeGenerator).generateOrderCode();
+        DataIntegrityViolationException unrelatedUniqueViolation = new DataIntegrityViolationException(
+                "Duplicate unrelated column", new SQLException("duplicate key", "23505"));
+        doThrow(unrelatedUniqueViolation).when(paymentRepository).save(any(Payment.class));
+
+        assertSame(unrelatedUniqueViolation, assertThrows(DataIntegrityViolationException.class, this::createPayment));
+        verify(orderCodeGenerator, times(1)).generateOrderCode();
+    }
+
+    @Test
     void createsNewPaymentAfterExpiredOrFailedPayment() {
         PaymentResponseDTO expired = createPayment();
         setPaymentState(expired.getId(), "PENDING", LocalDateTime.now().minusMinutes(1));
@@ -222,9 +352,13 @@ class PaymentServiceIdempotencyTest {
         Payment paid = savePayment("PAID", cutoff.minusMinutes(1));
         Payment failed = savePayment("FAILED", cutoff.minusMinutes(1));
 
+        long eligibleBeforeSweep = paymentRepository.findAll().stream()
+                .filter(payment -> "PENDING".equals(payment.getStatus())
+                        && (payment.getExpiresAt() == null || !payment.getExpiresAt().isAfter(cutoff)))
+                .count();
         int expiredCount = paymentExpiryService.expirePendingPaymentsBefore(cutoff);
 
-        assertEquals(2, expiredCount);
+        assertEquals(eligibleBeforeSweep, expiredCount);
         assertEquals("EXPIRED", findPayment(overduePending.getId()).getStatus());
         assertEquals("EXPIRED", findPayment(pendingWithoutExpiry.getId()).getStatus());
         assertEquals("PENDING", findPayment(futurePending.getId()).getStatus());
@@ -341,7 +475,60 @@ class PaymentServiceIdempotencyTest {
         assertDoesNotThrow(() -> {
             createPayment();
         });
+        course.setStatus("");
+        courseRepository.saveAndFlush(course);
+        assertThrows(IllegalStateException.class, this::createPayment);
+        course.setStatus(null);
+        courseRepository.saveAndFlush(course);
+        assertThrows(IllegalStateException.class, this::createPayment);
         assertThrows(RuntimeException.class, () -> createPayment(Long.MAX_VALUE));
+    }
+
+    @Test
+    void acceptsCaseAndWhitespaceVariantsOfSellableCourseStatuses() {
+        for (String sellableStatus : new String[] {" published ", "active", "PUBLIC"}) {
+            course.setStatus(sellableStatus);
+            courseRepository.saveAndFlush(course);
+
+            assertEquals("PENDING", createPayment().getStatus(), sellableStatus);
+        }
+    }
+
+    @Test
+    void freeCourseCannotCreatePayment() {
+        CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
+                CourseRegistrationRequest.builder().courseId(course.getId()).paymentMethod("SEPAY").build());
+        course.setPrice(0.0);
+        course.setDiscountPrice(null);
+        courseRepository.saveAndFlush(course);
+
+        assertEquals("Khóa học miễn phí không cần tạo thanh toán.",
+                assertThrows(IllegalArgumentException.class,
+                        () -> paymentService.createPayment(user.getId(), PaymentRequestDTO.builder()
+                                .courseId(course.getId())
+                                .registrationId(registration.getId())
+                                .paymentMethod("SEPAY")
+                                .build())).getMessage());
+        assertTrue(paymentRepository.findAll().stream()
+                .noneMatch(payment -> payment.getUser().getId().equals(user.getId())));
+    }
+
+    @Test
+    void bankAccountConfigurationAcceptsSixDigitsAndRejectsFive() {
+        Object target = AopTestUtils.getUltimateTargetObject(paymentService);
+        Object originalAccount = ReflectionTestUtils.getField(target, "bankAccountNumber");
+        try {
+            ReflectionTestUtils.setField(target, "bankAccountNumber", "123456");
+            PaymentResponseDTO payment = createPayment();
+            assertEquals("123456", payment.getBankAccountNumber());
+
+            ReflectionTestUtils.setField(target, "bankAccountNumber", "12345");
+            PaymentConfigurationException exception = assertThrows(
+                    PaymentConfigurationException.class, this::createPayment);
+            assertTrue(exception.getMessage().contains("BANK_ACCOUNT_NUMBER"));
+        } finally {
+            ReflectionTestUtils.setField(target, "bankAccountNumber", originalAccount);
+        }
     }
 
     @Test
@@ -519,6 +706,203 @@ class PaymentServiceIdempotencyTest {
     }
 
     @Test
+    void checkoutMissingCourseAndUnregisteredCourseRedirectToTheExpectedNextStep() throws Exception {
+        mockMvc.perform(get("/checkout")
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/courses"));
+
+        mockMvc.perform(get("/checkout").param("courseId", course.getId().toString())
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/learning/courses/" + course.getId() + "/register"));
+    }
+
+    @Test
+    void checkoutRejectsAnotherLearnersRegistrationAndExpiredRegistrationReturnsToRegister() throws Exception {
+        CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
+                CourseRegistrationRequest.builder().courseId(course.getId()).paymentMethod("SEPAY").build());
+        User otherUser = userRepository.saveAndFlush(User.builder()
+                .email("payment-checkout-" + UUID.randomUUID() + "@example.test")
+                .username("payment-checkout-" + UUID.randomUUID())
+                .fullName("Other Checkout Learner")
+                .password("unused")
+                .role(RoleEnum.LEARNER)
+                .status("ACTIVE")
+                .build());
+
+        mockMvc.perform(get("/checkout/{courseId}", course.getId())
+                        .param("registrationId", registration.getId().toString())
+                        .with(user(otherUser.getEmail()).roles("LEARNER")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/checkout/{courseId}", course.getId())
+                        .param("registrationId", registration.getId().toString())
+                        .with(user(otherUser.getEmail()).roles("LEARNER"))
+                        .with(csrf()))
+                .andExpect(status().isNotFound());
+
+        registration.setStatus(CourseRegistration.STATUS_EXPIRED);
+        courseRegistrationRepository.saveAndFlush(registration);
+        mockMvc.perform(get("/checkout/{courseId}", course.getId())
+                        .param("registrationId", registration.getId().toString())
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/learning/courses/" + course.getId() + "/register"));
+    }
+
+    @Test
+    void checkoutSubmissionWithoutRegistrationRedirectsWithoutCreatingPayment() throws Exception {
+        mockMvc.perform(post("/checkout")
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/courses"));
+
+        mockMvc.perform(post("/checkout")
+                        .param("courseId", course.getId().toString())
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/learning/courses/" + course.getId() + "/register"));
+        assertTrue(paymentRepository.findAll().stream()
+                .noneMatch(payment -> payment.getUser().getId().equals(user.getId())));
+    }
+
+    @Test
+    void checkoutSubmissionRequiresLoginAndCsrfProtection() throws Exception {
+        CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
+                CourseRegistrationRequest.builder().courseId(course.getId()).paymentMethod("SEPAY").build());
+
+        mockMvc.perform(post("/checkout/{courseId}", course.getId())
+                        .param("registrationId", registration.getId().toString())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/auth/login?continue=/courses"));
+
+        mockMvc.perform(post("/checkout/{courseId}", course.getId())
+                        .param("registrationId", registration.getId().toString())
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().isForbidden());
+
+        assertTrue(paymentRepository.findAll().stream()
+                .noneMatch(payment -> payment.getUser().getId().equals(user.getId())));
+    }
+
+    @Test
+    void paymentPageAndInvoicePageRedirectAnonymousVisitorsToLogin() throws Exception {
+        mockMvc.perform(get("/payment/77"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", org.hamcrest.Matchers.containsString("/auth/login")));
+        mockMvc.perform(get("/invoice/77"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", org.hamcrest.Matchers.containsString("/auth/login")));
+    }
+
+    @Test
+    void checkoutDisplaysPendingRegistrationAndRejectsMismatchedRegistrationCourse() throws Exception {
+        CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
+                CourseRegistrationRequest.builder().courseId(course.getId()).paymentMethod("SEPAY").build());
+        course.setPrice(500000.0);
+        course.setDiscountPrice(175000.0);
+        courseRepository.saveAndFlush(course);
+
+        mockMvc.perform(get("/checkout/{courseId}", course.getId())
+                        .param("registrationId", registration.getId().toString())
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(course.getTitle())))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("175,000 VND")));
+
+        mockMvc.perform(get("/checkout/{courseId}", Long.MAX_VALUE)
+                        .param("registrationId", registration.getId().toString())
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void checkoutUsesBasePriceAndSupportsSessionLearnerIdentity() throws Exception {
+        CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
+                CourseRegistrationRequest.builder().courseId(course.getId()).paymentMethod("SEPAY").build());
+        course.setPrice(500000.0);
+        course.setDiscountPrice(null);
+        courseRepository.saveAndFlush(course);
+
+        mockMvc.perform(get("/checkout/{courseId}", course.getId())
+                        .param("registrationId", registration.getId().toString())
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("500,000 VND")));
+
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("CURRENT_LEARNER_ID", user.getId());
+        mockMvc.perform(get("/checkout").param("courseId", course.getId().toString())
+                        .session(session))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/learning/courses/" + course.getId() + "/register"));
+    }
+
+    @Test
+    void checkoutUnknownRegistrationAndMismatchedSubmissionReturnNotFound() throws Exception {
+        mockMvc.perform(get("/checkout/{courseId}", course.getId())
+                        .param("registrationId", Long.toString(Long.MAX_VALUE))
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().isNotFound());
+
+        CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
+                CourseRegistrationRequest.builder().courseId(course.getId()).paymentMethod("SEPAY").build());
+        mockMvc.perform(post("/checkout/{courseId}", Long.MAX_VALUE)
+                        .param("registrationId", registration.getId().toString())
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void checkoutSubmissionShowsDraftAndFreeCourseValidationErrors() throws Exception {
+        CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
+                CourseRegistrationRequest.builder().courseId(course.getId()).paymentMethod("SEPAY").build());
+        course.setStatus("DRAFT");
+        courseRepository.saveAndFlush(course);
+
+        mockMvc.perform(post("/checkout/{courseId}", course.getId())
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf())
+                        .param("registrationId", registration.getId().toString()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/checkout/" + course.getId()
+                        + "?registrationId=" + registration.getId()))
+                .andExpect(flash().attribute("paymentError", "Khóa học hiện không mở bán."));
+
+        course.setStatus("PUBLISHED");
+        course.setPrice(0.0);
+        course.setDiscountPrice(null);
+        courseRepository.saveAndFlush(course);
+        mockMvc.perform(post("/checkout/{courseId}", course.getId())
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf())
+                        .param("registrationId", registration.getId().toString()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("paymentError", "Khóa học miễn phí không cần tạo thanh toán."));
+    }
+
+    @Test
+    void checkoutSubmissionForAlreadyPaidCourseReturnsWithPaymentError() throws Exception {
+        CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
+                CourseRegistrationRequest.builder().courseId(course.getId()).paymentMethod("SEPAY").build());
+        PaymentResponseDTO payment = createPayment();
+        setPaymentState(payment.getId(), "PAID", LocalDateTime.now().plusMinutes(10));
+
+        mockMvc.perform(post("/checkout/{courseId}", course.getId())
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf())
+                        .param("registrationId", registration.getId().toString()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/checkout/" + course.getId()
+                        + "?registrationId=" + registration.getId()))
+                .andExpect(flash().attribute("paymentError", "Khóa học này đã được thanh toán."));
+    }
+
+    @Test
     void checkoutCreatesPaymentOnlyAfterExplicitConfirmation() throws Exception {
         CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
                 CourseRegistrationRequest.builder()
@@ -543,6 +927,132 @@ class PaymentServiceIdempotencyTest {
 
         assertEquals(1, paymentRepository.findByUser_IdAndCourse_IdAndStatusOrderByCreatedAtDesc(
                 user.getId(), course.getId(), "PENDING").size());
+    }
+
+    @Test
+    void submittingCheckoutTwiceReusesTheSamePendingPayment() throws Exception {
+        CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
+                CourseRegistrationRequest.builder().courseId(course.getId()).paymentMethod("SEPAY").build());
+
+        String firstRedirect = mockMvc.perform(post("/checkout/{courseId}", course.getId())
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf())
+                        .param("registrationId", registration.getId().toString()))
+                .andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+        String secondRedirect = mockMvc.perform(post("/checkout/{courseId}", course.getId())
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf())
+                        .param("registrationId", registration.getId().toString()))
+                .andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+
+        assertEquals(firstRedirect, secondRedirect);
+        assertEquals(1, paymentRepository.findByUser_IdAndCourse_IdAndStatusOrderByCreatedAtDesc(
+                user.getId(), course.getId(), "PENDING").size());
+    }
+
+    @Test
+    void paymentApiCreatesPendingPaymentForItsOwner() throws Exception {
+        CourseRegistration registration = courseRegistrationService.createPendingRegistration(user.getId(),
+                CourseRegistrationRequest.builder().courseId(course.getId()).paymentMethod("SEPAY").build());
+
+        mockMvc.perform(post("/api/payments")
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf())
+                        .param("courseId", course.getId().toString())
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"registrationId\":" + registration.getId() + "}"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"courseId\":" + course.getId()
+                        + ",\"registrationId\":" + registration.getId()
+                        + ",\"status\":\"PENDING\",\"amount\":250000}", false));
+
+        assertEquals(1, paymentRepository.findByUser_IdAndCourse_IdAndStatusOrderByCreatedAtDesc(
+                user.getId(), course.getId(), "PENDING").size());
+    }
+
+    @Test
+    void paymentApiWithoutRegistrationReturnsValidationError() throws Exception {
+        mockMvc.perform(post("/api/payments")
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf())
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"courseId\":" + course.getId() + "}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().json(
+                        "{\"error\":\"Thiếu mã đăng ký cần thanh toán.\"}", true));
+
+        mockMvc.perform(post("/api/payments")
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf())
+                        .param("courseId", course.getId().toString())
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().json(
+                        "{\"error\":\"Thiếu mã đăng ký cần thanh toán.\"}", true));
+    }
+
+    @Test
+    void paymentPageWithoutExpiryUsesThirtyMinutePollingFallback() throws Exception {
+        PaymentResponseDTO payment = createPayment();
+        setPaymentState(payment.getId(), "PENDING", null);
+        long lowerBound = Instant.now().plusSeconds(30 * 60L).toEpochMilli();
+
+        var result = mockMvc.perform(get("/payment/{paymentId}", payment.getId())
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        long deadline = ((Number) result.getModelAndView().getModel()
+                .get("paymentPollingDeadlineEpochMillis")).longValue();
+        long upperBound = Instant.now().plusSeconds(30 * 60L).toEpochMilli();
+        assertTrue(deadline >= lowerBound && deadline <= upperBound);
+    }
+
+    @Test
+    void ownerPaymentPageAndStatusApiExposePendingPaymentWhileOtherLearnerGetsNotFound() throws Exception {
+        PaymentResponseDTO payment = createPayment();
+        User otherUser = userRepository.saveAndFlush(User.builder()
+                .email("payment-owner-" + UUID.randomUUID() + "@example.test")
+                .username("payment-owner-" + UUID.randomUUID())
+                .fullName("Other Payment Learner")
+                .password("unused")
+                .role(RoleEnum.LEARNER)
+                .status("ACTIVE")
+                .build());
+
+        mockMvc.perform(get("/payment/{paymentId}", payment.getId())
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(payment.getOrderCode())))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(payment.getTransferContent())))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("123456789")))
+                .andExpect(model().attribute("paymentPollingDeadlineEpochMillis",
+                        payment.getExpiresAt().atZone(ZoneId.systemDefault()).plusMinutes(10)
+                                .toInstant().toEpochMilli()));
+        mockMvc.perform(get("/api/payments/{paymentId}/status", payment.getId())
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"paymentId\":" + payment.getId()
+                        + ",\"status\":\"PENDING\"}", false));
+        mockMvc.perform(get("/api/payments/{paymentId}/status", payment.getId())
+                        .with(user(otherUser.getEmail()).roles("LEARNER")))
+                .andExpect(status().isNotFound())
+                .andExpect(content().json("{\"error\":\"PAYMENT_NOT_FOUND\"}", true));
+        mockMvc.perform(get("/api/payments/{paymentId}", payment.getId())
+                        .with(user(otherUser.getEmail()).roles("LEARNER")))
+                .andExpect(status().isNotFound())
+                .andExpect(content().json("{\"error\":\"PAYMENT_NOT_FOUND\"}", true));
+        mockMvc.perform(get("/api/payments/{paymentId}/invoice", payment.getId())
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().isConflict())
+                .andExpect(content().json("{\"error\":\"INVOICE_NOT_AVAILABLE\"}", true));
+        mockMvc.perform(get("/invoice/{paymentId}", payment.getId())
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/payment/" + payment.getId()))
+                .andExpect(flash().attributeExists("paymentNotice"));
     }
 
     @Test
@@ -689,6 +1199,70 @@ class PaymentServiceIdempotencyTest {
     @Test
     void cancelledPaymentWebhookIsRejectedWithoutTransactionOrRegistration() {
         assertRejectedTerminalPaymentWebhook("CANCELLED");
+    }
+
+    @Test
+    void cancellingPendingPaymentReturnsReservedCoinToWallet() throws Exception {
+        PaymentResponseDTO pending = createPayment();
+        Payment payment = paymentRepository.findById(pending.getId()).orElseThrow();
+        payment.setCoinAmountUsed(10L);
+        payment.setCoinReservationStatus("RESERVED");
+        payment.setDiscountAmount(new BigDecimal("1000"));
+        paymentRepository.saveAndFlush(payment);
+
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        CoinWallet wallet = coinRecordStore.findAllByUser("WALLET", user.getId(), CoinWallet.class)
+                .stream().findFirst().orElseThrow();
+        wallet.setAvailableBalance(0L);
+        wallet.setReservedBalance(10L);
+        wallet.setLifetimeEarned(10L);
+        wallet.setUpdatedAt(now);
+        coinRecordStore.saveAndFlush("WALLET", wallet.getWalletId(), user.getId(), null, wallet);
+        CoinReservation reservation = CoinReservation.builder()
+                .reservationId(coinRecordStore.nextBusinessId("RESERVATION"))
+                .paymentId(pending.getId())
+                .userId(user.getId())
+                .coinAmount(10L)
+                .coinToVndRate(new BigDecimal("100"))
+                .discountAmount(new BigDecimal("1000"))
+                .status("RESERVED")
+                .expiresAt(now.plusMinutes(15))
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        coinRecordStore.saveAndFlush(
+                "RESERVATION", reservation.getReservationId(), user.getId(), pending.getId(), reservation);
+
+        mockMvc.perform(post("/api/payments/{paymentId}/cancel", pending.getId())
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "\"coinReservationStatus\":\"RELEASED\"")));
+
+        mockMvc.perform(post("/api/payments/{paymentId}/cancel", pending.getId())
+                        .with(user(user.getEmail()).roles("LEARNER"))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "\"coinReservationStatus\":\"RELEASED\"")));
+
+        assertEquals("CANCELLED", findPayment(pending.getId()).getStatus());
+        CoinWallet releasedWallet = coinRecordStore.findAllByUser("WALLET", user.getId(), CoinWallet.class)
+                .stream().findFirst().orElseThrow();
+        assertEquals(10L, releasedWallet.getAvailableBalance());
+        assertEquals(0L, releasedWallet.getReservedBalance());
+        CoinReservation releasedReservation = coinRecordStore.findAllByPayment(
+                        "RESERVATION", pending.getId(), CoinReservation.class)
+                .stream().findFirst().orElseThrow();
+        assertEquals("RELEASED", releasedReservation.getStatus());
+        CoinTransaction release = coinRecordStore.findAllByUser(
+                        "TRANSACTION", user.getId(), CoinTransaction.class).stream()
+                .filter(transaction -> ("release-payment-" + pending.getId())
+                        .equals(transaction.getIdempotencyKey()))
+                .findFirst().orElseThrow();
+        assertEquals(10L, release.getAvailableDelta());
+        assertEquals(-10L, release.getReservedDelta());
     }
 
     @Test
@@ -866,36 +1440,463 @@ class PaymentServiceIdempotencyTest {
                 () -> paymentService.getInvoice(otherUser.getId(), pending.getId()));
         assertThrows(SecurityException.class,
                 () -> paymentService.getInvoice(user.getId(), Long.MAX_VALUE));
+        assertThrows(SecurityException.class,
+                () -> paymentService.getPaymentStatus(otherUser.getId(), pending.getId()));
     }
 
     @Test
-    void successfulPaymentAndInvoicePagesShowActivatedAccessAndTransactionDetails() throws Exception {
+    void paymentResponseHidesBankDetailsWhenWebhookAuthenticationIsUnavailable() {
         PaymentResponseDTO payment = createPayment();
+        doReturn(false).when(webhookSignatureVerifier).isConfigured();
+
+        PaymentResponseDTO hiddenDetails = paymentService.getPaymentForUser(user.getId(), payment.getId());
+
+        assertNull(hiddenDetails.getQrCodeUrl());
+        assertNull(hiddenDetails.getBankCode());
+        assertNull(hiddenDetails.getBankAccountNumber());
+        assertNull(hiddenDetails.getBankAccountName());
+    }
+
+    @Test
+    void paymentResponseHasNullRegistrationIdWhenNoRegistrationExists() {
+        Payment payment = savePayment("PENDING", LocalDateTime.now().plusMinutes(5));
+
+        PaymentResponseDTO response = paymentService.getPaymentForUser(user.getId(), payment.getId());
+
+        assertEquals(payment.getId(), response.getId());
+        assertNull(response.getRegistrationId());
+    }
+
+    @Test
+    void rejectsNullAndInvalidWebhookTransactionIdsBeforeMatchingPayment() {
+        long logsBeforeNull = paymentWebhookLogRepository.count();
+        assertEquals(SePayWebhookResult.Outcome.INVALID_PAYLOAD,
+                paymentService.processSePayWebhook(null).outcome());
+        assertEquals(logsBeforeNull, paymentWebhookLogRepository.count());
+
+        PaymentResponseDTO pending = createPayment();
+        Map<String, Object> invalidId = new HashMap<>(webhookPayload(
+                pending, "0"));
+
+        assertEquals(SePayWebhookResult.Outcome.INVALID_TRANSACTION_ID,
+                paymentService.processSePayWebhook(invalidId).outcome());
+        assertEquals("PENDING", findPayment(pending.getId()).getStatus());
+        assertEquals(0, paymentTransactionRepository.countByPayment_Id(pending.getId()));
+    }
+
+    @Test
+    void webhookRejectsPayloadWithoutEitherTransactionIdField() {
+        PaymentResponseDTO pending = createPayment();
+        Map<String, Object> payload = new HashMap<>(webhookPayload(
+                pending, "TX-WILL-BE-REMOVED-" + UUID.randomUUID()));
+        payload.remove("transactionId");
+
+        assertEquals(SePayWebhookResult.Outcome.INVALID_TRANSACTION_ID,
+                paymentService.processSePayWebhook(payload).outcome());
+        assertEquals("PENDING", findPayment(pending.getId()).getStatus());
+        assertEquals(0, paymentTransactionRepository.countByPayment_Id(pending.getId()));
+        assertTrue(paymentWebhookLogRepository.findAll().stream()
+                .anyMatch(log -> "REJECTED".equals(log.getProcessingStatus())
+                        && "Thiếu gateway_transaction_id".equals(log.getProcessingMessage())));
+    }
+
+    @Test
+    void webhookRejectsMissingRegistrationAndMissingPaymentAfterUserLookup() {
+        PaymentResponseDTO pending = createPayment();
+        Map<String, Object> registrationPayload = webhookPayload(
+                pending, "TX-REG-MISSING-" + UUID.randomUUID());
+        doReturn(null).when(courseRegistrationService).getRegistration(user.getId(), course.getId());
+
+        assertEquals(SePayWebhookResult.Outcome.PAYMENT_STATE_REJECTED,
+                paymentService.processSePayWebhook(registrationPayload).outcome());
+
+        Map<String, Object> noPaymentPayload = new HashMap<>(webhookPayload(
+                pending, "TX-PAYMENT-DISAPPEARED-" + UUID.randomUUID()));
+        noPaymentPayload.put("content", "UNMATCHED-CONTENT-" + UUID.randomUUID());
+        doReturn(java.util.Optional.of(user.getId()))
+                .when(paymentRepository).findUserIdByTransferContent((String) noPaymentPayload.get("content"));
+        doReturn(java.util.Optional.empty())
+                .when(paymentRepository).findByTransferContentForUpdate((String) noPaymentPayload.get("content"));
+
+        assertEquals(SePayWebhookResult.Outcome.PAYMENT_NOT_FOUND,
+                paymentService.processSePayWebhook(noPaymentPayload).outcome());
+        assertEquals("PENDING", findPayment(pending.getId()).getStatus());
+        assertEquals(0, paymentTransactionRepository.countByPayment_Id(pending.getId()));
+    }
+
+    @Test
+    void webhookThrowsWhenResolvedPaymentUserCannotBeLocked() {
+        PaymentResponseDTO pending = createPayment();
+        Map<String, Object> payload = webhookPayload(
+                pending, "TX-USER-MISSING-" + UUID.randomUUID());
+        String transferContent = (String) payload.get("content");
+        doReturn(java.util.Optional.of(user.getId()))
+                .when(paymentRepository).findUserIdByTransferContent(transferContent);
+        doReturn(java.util.Optional.empty()).when(userRepository).findByIdForUpdate(user.getId());
+
+        assertEquals("Không tìm thấy người dùng của payment.",
+                assertThrows(IllegalStateException.class,
+                        () -> paymentService.processSePayWebhook(payload)).getMessage());
+        assertEquals("PENDING", findPayment(pending.getId()).getStatus());
+        assertEquals(0, paymentTransactionRepository.countByPayment_Id(pending.getId()));
+    }
+
+    @Test
+    void webhookForReconciliationPaymentRecordsAdditionalTransaction() {
+        PaymentResponseDTO payment = createPayment();
+        setPaymentState(payment.getId(), "RECONCILIATION_REQUIRED", LocalDateTime.now().plusMinutes(5));
+        String transactionId = "TX-RECONCILIATION-ADDITIONAL-" + UUID.randomUUID();
+
+        assertEquals(SePayWebhookResult.Outcome.RECONCILIATION_REQUIRED,
+                paymentService.processSePayWebhook(webhookPayload(payment, transactionId)).outcome());
+
+        assertTrue(paymentTransactionRepository.existsByGatewayTransactionId(transactionId));
+        assertEquals("RECONCILIATION_REQUIRED", findPayment(payment.getId()).getStatus());
+        assertEquals(CourseRegistration.STATUS_PENDING_PAYMENT,
+                courseRegistrationRepository.findByUserIdAndCourseId(user.getId(), course.getId())
+                        .orElseThrow().getStatus());
+    }
+
+    @Test
+    void webhookForPendingPaymentIsReconciledWhenAnotherPaymentAlreadyPaidTheCourse() {
+        PaymentResponseDTO pending = createPayment();
+        Payment otherPaidPayment = savePayment("PAID", LocalDateTime.now().plusMinutes(5));
+        String transactionId = "TX-OTHER-PAID-" + UUID.randomUUID();
+
+        assertEquals(SePayWebhookResult.Outcome.RECONCILIATION_REQUIRED,
+                paymentService.processSePayWebhook(webhookPayload(pending, transactionId)).outcome());
+
+        assertEquals("RECONCILIATION_REQUIRED", findPayment(pending.getId()).getStatus());
+        assertEquals("PAID", findPayment(otherPaidPayment.getId()).getStatus());
+        assertTrue(paymentTransactionRepository.existsByGatewayTransactionId(transactionId));
+        assertRegistrationStatus(CourseRegistration.STATUS_PENDING_PAYMENT);
+    }
+
+    @Test
+    void rejectsAccountAndDirectionMismatchWithoutChangingPaymentState() {
+        PaymentResponseDTO pending = createPayment();
+
+        Map<String, Object> wrongAccount = new HashMap<>(webhookPayload(
+                pending, "TX-WRONG-ACCOUNT-" + UUID.randomUUID()));
+        wrongAccount.put("bankAccountNumber", "000000000");
+        assertEquals(SePayWebhookResult.Outcome.ACCOUNT_MISMATCH,
+                paymentService.processSePayWebhook(wrongAccount).outcome());
+
+        Map<String, Object> outgoing = new HashMap<>(webhookPayload(
+                pending, "TX-OUT-" + UUID.randomUUID()));
+        outgoing.put("direction", "OUT");
+        assertEquals(SePayWebhookResult.Outcome.INVALID_DIRECTION,
+                paymentService.processSePayWebhook(outgoing).outcome());
+
+        assertEquals("PENDING", findPayment(pending.getId()).getStatus());
+        assertEquals(0, paymentTransactionRepository.countByPayment_Id(pending.getId()));
+        assertRegistrationStatus(CourseRegistration.STATUS_PENDING_PAYMENT);
+    }
+
+    @Test
+    void signedWebhookEndpointProcessesPaymentAndUnlocksItsInvoice() throws Exception {
+        PaymentResponseDTO payment = createPayment();
+        String transactionId = "TX-HTTP-SETTLE-" + UUID.randomUUID();
+        Map<String, Object> payload = webhookPayload(payment, transactionId);
+
+        signedWebhook(payload)
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"success\":true}", true));
+
+        assertEquals("PAID", findPayment(payment.getId()).getStatus());
+        assertRegistrationStatus(CourseRegistration.STATUS_ACTIVE);
+        assertTrue(paymentTransactionRepository.existsByGatewayTransactionId(transactionId));
+        mockMvc.perform(get("/invoice/{paymentId}", payment.getId())
+                        .with(user(user.getEmail()).roles("LEARNER")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(transactionId)));
+    }
+
+    @Test
+    void signedDuplicateWebhookIsAcknowledgedWithoutCreatingAnotherTransaction() throws Exception {
+        PaymentResponseDTO payment = createPayment();
+        Map<String, Object> payload = webhookPayload(payment, "TX-HTTP-DUP-" + UUID.randomUUID());
+
+        signedWebhook(payload).andExpect(status().isOk());
+        signedWebhook(payload).andExpect(status().isOk())
+                .andExpect(content().json("{\"success\":true}", true));
+
+        assertEquals(1, paymentTransactionRepository.countByPayment_Id(payment.getId()));
+        assertEquals(1, courseRegistrationRepository.countByCourseId(course.getId()));
+        assertRegistrationStatus(CourseRegistration.STATUS_ACTIVE);
+    }
+
+    @Test
+    void signedWebhookOutcomeResponsesKeepMismatchAndUnknownPaymentsUnsettled() throws Exception {
+        PaymentResponseDTO pending = createPayment();
+        Map<String, Object> zeroAmount = new HashMap<>(webhookPayload(
+                pending, "TX-HTTP-ZERO-" + UUID.randomUUID()));
+        zeroAmount.put("amount", BigDecimal.ZERO);
+        signedWebhook(zeroAmount)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().json("{\"success\":false,\"code\":\"AMOUNT_MISMATCH\"}", true));
+        assertEquals("PENDING", findPayment(pending.getId()).getStatus());
+        assertRegistrationStatus(CourseRegistration.STATUS_PENDING_PAYMENT);
+
+        Map<String, Object> wrongDirection = new HashMap<>(webhookPayload(
+                pending, "TX-HTTP-OUT-" + UUID.randomUUID()));
+        wrongDirection.put("direction", "OUT");
+        signedWebhook(wrongDirection)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().json("{\"success\":false,\"code\":\"INVALID_DIRECTION\"}", true));
+        assertEquals("PENDING", findPayment(pending.getId()).getStatus());
+
+        Map<String, Object> wrongAmount = new HashMap<>(webhookPayload(
+                pending, "TX-HTTP-WRONG-AMOUNT-" + UUID.randomUUID()));
+        wrongAmount.put("amount", BigDecimal.ONE);
+        signedWebhook(wrongAmount)
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"success\":true}", true));
+        assertEquals("RECONCILIATION_REQUIRED", findPayment(pending.getId()).getStatus());
+        assertRegistrationStatus(CourseRegistration.STATUS_PENDING_PAYMENT);
+
+        Map<String, Object> unknownPayment = new HashMap<>(webhookPayload(
+                pending, "TX-HTTP-UNKNOWN-" + UUID.randomUUID()));
+        unknownPayment.put("content", "JEPSNOTEXIST999");
+        signedWebhook(unknownPayment)
+                .andExpect(status().isNotFound())
+                .andExpect(content().json("{\"success\":false,\"code\":\"PAYMENT_NOT_FOUND\"}", true));
+    }
+
+    @Test
+    void badSignatureCannotSettleExistingPayment() throws Exception {
+        PaymentResponseDTO payment = createPayment();
+        String rawBody = objectMapper.writeValueAsString(
+                webhookPayload(payment, "TX-HTTP-BAD-SIGNATURE-" + UUID.randomUUID()));
+        String timestamp = Long.toString(Instant.now().getEpochSecond());
+
+        mockMvc.perform(post("/api/webhooks/sepay")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .header("X-SePay-Timestamp", timestamp)
+                        .header("X-SePay-Signature", "sha256=" + "0".repeat(64))
+                        .content(rawBody))
+                .andExpect(status().isUnauthorized());
+
+        assertEquals("PENDING", findPayment(payment.getId()).getStatus());
+        assertEquals(0, paymentTransactionRepository.countByPayment_Id(payment.getId()));
+        assertRegistrationStatus(CourseRegistration.STATUS_PENDING_PAYMENT);
+    }
+
+    @Test
+    void paymentStatusReturnsTheOwnersCurrentPaymentFields() {
+        PaymentResponseDTO response = createPayment();
+        LocalDateTime paidAt = LocalDateTime.now().minusMinutes(1).truncatedTo(ChronoUnit.MICROS);
+        setPaymentState(response.getId(), "PAID", LocalDateTime.now().plusMinutes(5));
+        Payment payment = findPayment(response.getId());
+        payment.setPaidAt(paidAt);
+        paymentRepository.saveAndFlush(payment);
+
+        var status = paymentService.getPaymentStatus(user.getId(), response.getId());
+
+        assertEquals(response.getId(), status.getPaymentId());
+        assertEquals(response.getOrderCode(), status.getOrderCode());
+        assertEquals("PAID", status.getStatus());
+        assertEquals(0, response.getAmount().compareTo(status.getAmount()));
+        assertEquals(paidAt, status.getPaidAt());
+        assertEquals(payment.getExpiresAt(), status.getExpiresAt());
+        assertEquals(response.getTransferContent(), status.getTransferContent());
+    }
+
+    @Test
+    void invoiceFallsBackToLatestTransactionWhenNoPaidAmountMatchExists() {
+        PaymentResponseDTO response = createPayment();
+        Payment payment = findPayment(response.getId());
+        payment.setStatus("PAID");
+        paymentRepository.saveAndFlush(payment);
+        PaymentTransaction older = PaymentTransaction.builder()
+                .payment(payment)
+                .gatewayTransactionId("TX-INVOICE-OLD-" + UUID.randomUUID())
+                .amountIn(response.getAmount().subtract(BigDecimal.ONE))
+                .referenceCode("OLD-REFERENCE")
+                .build();
+        paymentTransactionRepository.saveAndFlush(older);
+        PaymentTransaction latest = PaymentTransaction.builder()
+                .payment(payment)
+                .gatewayTransactionId("TX-INVOICE-LATEST-" + UUID.randomUUID())
+                .amountIn(response.getAmount().subtract(BigDecimal.TEN))
+                .referenceCode("LATEST-REFERENCE")
+                .build();
+        paymentTransactionRepository.saveAndFlush(latest);
+        jdbcTemplate.update("UPDATE payment_transactions SET created_at = ? WHERE id = ?",
+                Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), older.getId());
+        jdbcTemplate.update("UPDATE payment_transactions SET created_at = ? WHERE id = ?",
+                Timestamp.valueOf(LocalDateTime.now()), latest.getId());
+
+        InvoiceResponseDTO invoice = paymentService.getInvoice(user.getId(), response.getId());
+
+        assertEquals(latest.getGatewayTransactionId(), invoice.getTransactionId());
+        assertEquals("LATEST-REFERENCE", invoice.getReferenceCode());
+    }
+
+    @Test
+    void invoiceLeavesTransactionAndRegistrationDetailsEmptyWhenNoneExist() {
+        Payment payment = savePayment("PAID", LocalDateTime.now().plusMinutes(5));
+
+        InvoiceResponseDTO invoice = paymentService.getInvoice(user.getId(), payment.getId());
+
+        assertEquals(payment.getId(), invoice.getPaymentId());
+        assertEquals("PAID", invoice.getStatus());
+        assertNull(invoice.getTransactionId());
+        assertNull(invoice.getReferenceCode());
+        assertNull(invoice.getRegistrationStatus());
+    }
+
+    @Test
+    void webhookRejectsMissingAccountAndMalformedTransactionDate() {
+        PaymentResponseDTO pending = createPayment();
+        Map<String, Object> missingAccount = new HashMap<>(webhookPayload(
+                pending, "TX-NO-ACCOUNT-" + UUID.randomUUID()));
+        missingAccount.remove("bankAccountNumber");
+        assertEquals(SePayWebhookResult.Outcome.ACCOUNT_MISMATCH,
+                paymentService.processSePayWebhook(missingAccount).outcome());
+
+        Map<String, Object> invalidDate = new HashMap<>(webhookPayload(
+                pending, "TX-BAD-DATE-" + UUID.randomUUID()));
+        invalidDate.put("transactionDate", "15/11/2026");
+        assertEquals(SePayWebhookResult.Outcome.INVALID_TRANSACTION_DATE,
+                paymentService.processSePayWebhook(invalidDate).outcome());
+
+        assertEquals("PENDING", findPayment(pending.getId()).getStatus());
+        assertEquals(0, paymentTransactionRepository.countByPayment_Id(pending.getId()));
+    }
+
+    @Test
+    void webhookRejectsNegativeAndNonNumericSePayIdsAndInvalidAmounts() {
+        PaymentResponseDTO pending = createPayment();
+        for (String invalidId : new String[] {"-5", "abc"}) {
+            Map<String, Object> payload = new HashMap<>(webhookPayload(
+                    pending, "TX-ID-" + UUID.randomUUID()));
+            payload.put("id", invalidId);
+            assertEquals(SePayWebhookResult.Outcome.INVALID_TRANSACTION_ID,
+                    paymentService.processSePayWebhook(payload).outcome(), invalidId);
+        }
+
+        String[] invalidAmounts = {"0", "-1000", "abc", " "};
+        for (int i = 0; i < invalidAmounts.length; i++) {
+            Map<String, Object> payload = new HashMap<>(webhookPayload(
+                    pending, "TX-AMOUNT-" + UUID.randomUUID()));
+            payload.put("amount", invalidAmounts[i]);
+            payload.remove("transferAmount");
+            assertEquals(SePayWebhookResult.Outcome.AMOUNT_MISMATCH,
+                    paymentService.processSePayWebhook(payload).outcome(), invalidAmounts[i]);
+        }
+
+        Map<String, Object> missingAmount = new HashMap<>(webhookPayload(
+                pending, "TX-AMOUNT-MISSING-" + UUID.randomUUID()));
+        missingAmount.remove("amount");
+        assertEquals(SePayWebhookResult.Outcome.AMOUNT_MISMATCH,
+                paymentService.processSePayWebhook(missingAmount).outcome());
+        assertEquals("PENDING", findPayment(pending.getId()).getStatus());
+        assertEquals(0, paymentTransactionRepository.countByPayment_Id(pending.getId()));
+    }
+
+    @Test
+    void webhookMasksAccountNumbersShorterThanFourDigitsCompletely() {
+        PaymentResponseDTO pending = createPayment();
+        Object target = AopTestUtils.getUltimateTargetObject(paymentService);
+        Object originalAccount = ReflectionTestUtils.getField(target, "bankAccountNumber");
+        try {
+            ReflectionTestUtils.setField(target, "bankAccountNumber", "1234");
+            Map<String, Object> payload = new HashMap<>(webhookPayload(
+                    pending, "TX-SHORT-ACCOUNT-" + UUID.randomUUID()));
+            payload.put("bankAccountNumber", "1234");
+
+            assertEquals(SePayWebhookResult.Outcome.PROCESSED,
+                    paymentService.processSePayWebhook(payload).outcome());
+            PaymentTransaction transaction = paymentTransactionRepository
+                    .findByGatewayTransactionId((String) payload.get("transactionId")).orElseThrow();
+            assertEquals("****", transaction.getBankAccountNumber());
+        } finally {
+            ReflectionTestUtils.setField(target, "bankAccountNumber", originalAccount);
+        }
+    }
+
+    @Test
+    void webhookAcceptsAlternateFieldNamesNumericAccountsAndIsoDates() throws Exception {
+        PaymentResponseDTO pending = createPayment();
+        String transactionId = "TX-ALTERNATE-FIELDS-" + UUID.randomUUID();
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("transactionId", transactionId);
+        payload.put("description", pending.getTransferContent());
+        payload.put("bankAccountNumber", 123456789);
+        payload.put("direction", "INCOMING");
+        payload.put("amount", "250,000");
+        payload.put("transactionDate", "2026-11-15T02:00:00");
+
+        assertEquals(SePayWebhookResult.Outcome.PROCESSED,
+                paymentService.processSePayWebhook(payload).outcome());
+
+        PaymentTransaction transaction = paymentTransactionRepository
+                .findByGatewayTransactionId(transactionId).orElseThrow();
+        assertEquals(LocalDateTime.of(2026, 11, 15, 2, 0), transaction.getTransactionDate());
+        assertEquals(0, new BigDecimal("250000").compareTo(transaction.getAmountIn()));
+        assertEquals("****6789", transaction.getBankAccountNumber());
+
+        PaymentWebhookLog log = paymentWebhookLogRepository.findAll().stream()
+                .filter(item -> transactionId.equals(item.getGatewayTransactionId()))
+                .findFirst().orElseThrow();
+        String encryptedAccount = readStoredJson(log.getRequestPayload())
+                .path("bankAccountNumber").asText();
+        assertTrue(encryptedAccount.startsWith("v1."));
+        assertEquals("123456789", accountNumberCryptoService.decrypt(encryptedAccount));
+    }
+
+    @Test
+    void webhookRejectsRegistrationThatIsNoLongerPendingPayment() {
+        PaymentResponseDTO pending = createPayment();
+        CourseRegistration registration = courseRegistrationRepository
+                .findByUserIdAndCourseId(user.getId(), course.getId()).orElseThrow();
+        registration.setStatus(CourseRegistration.STATUS_ACTIVE);
+        courseRegistrationRepository.saveAndFlush(registration);
+
+        SePayWebhookResult result = paymentService.processSePayWebhook(
+                webhookPayload(pending, "TX-REG-ACTIVE-" + UUID.randomUUID()));
+
+        assertEquals(SePayWebhookResult.Outcome.PAYMENT_STATE_REJECTED, result.outcome());
+        assertEquals("PENDING", findPayment(pending.getId()).getStatus());
+        assertEquals(0, paymentTransactionRepository.countByPayment_Id(pending.getId()));
+        assertEquals(CourseRegistration.STATUS_ACTIVE, registration.getStatus());
+    }
+
+    @Test
+    void successfulPaymentRedirectsToInvoiceAndShowsInvoiceDetails() throws Exception {
+        PaymentResponseDTO payment = createPayment();
+        Payment otherPendingPayment = savePayment("PENDING", LocalDateTime.now().plusMinutes(10));
         String transactionId = "TX-INVOICE-" + UUID.randomUUID();
         String referenceCode = "REF-" + UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(webhookPayload(payment, transactionId));
         payload.put("referenceCode", referenceCode);
+
         assertEquals(SePayWebhookResult.Outcome.PROCESSED,
                 paymentService.processSePayWebhook(payload).outcome());
+        assertEquals("PAID", findPayment(payment.getId()).getStatus());
+        assertNotNull(findPayment(payment.getId()).getPaidAt());
+        assertEquals("SUPERSEDED", findPayment(otherPendingPayment.getId()).getStatus());
+        assertEquals(1, paymentTransactionRepository.countByPayment_Id(payment.getId()));
 
         mockMvc.perform(get("/payment/{paymentId}", payment.getId())
                         .with(user(user.getEmail()).roles("LEARNER")))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString(
-                        "Thanh toán thành công. Đăng ký khóa học thành công, quyền học đã được kích hoạt.")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Vào học ngay")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Xem hóa đơn")));
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/invoice/" + payment.getId()));
 
         mockMvc.perform(get("/invoice/{paymentId}", payment.getId())
                         .with(user(user.getEmail()).roles("LEARNER")))
                 .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "Thanh toán thành công. Đăng ký khóa học thành công và quyền học đã được kích hoạt.")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(payment.getOrderCode())))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(transactionId)))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(referenceCode)))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(course.getTitle())))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(user.getEmail())))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Vào học ngay")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Xem đơn hàng")));
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("Xem đơn hàng"))));
     }
 
     @Test
@@ -1163,6 +2164,28 @@ class PaymentServiceIdempotencyTest {
         paymentService.processSePayWebhook(payload);
     }
 
+    private ResultActions signedWebhook(Map<String, Object> payload) throws Exception {
+        String rawBody = objectMapper.writeValueAsString(payload);
+        String timestamp = Long.toString(Instant.now().getEpochSecond());
+        return mockMvc.perform(post("/api/webhooks/sepay")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .header("X-SePay-Timestamp", timestamp)
+                .header("X-SePay-Signature", signWebhook(timestamp, rawBody))
+                .content(rawBody));
+    }
+
+    private String signWebhook(String timestamp, String rawBody) throws Exception {
+        byte[] prefix = (timestamp + ".").getBytes(StandardCharsets.UTF_8);
+        byte[] body = rawBody.getBytes(StandardCharsets.UTF_8);
+        byte[] message = new byte[prefix.length + body.length];
+        System.arraycopy(prefix, 0, message, 0, prefix.length);
+        System.arraycopy(body, 0, message, prefix.length, body.length);
+
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(TEST_WEBHOOK_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return "sha256=" + HexFormat.of().formatHex(mac.doFinal(message));
+    }
+
     private Map<String, Object> webhookPayload(PaymentResponseDTO payment, String transactionId) {
         return Map.of(
                 "transactionId", transactionId,
@@ -1178,8 +2201,10 @@ class PaymentServiceIdempotencyTest {
         setPaymentState(payment.getId(), status, LocalDateTime.now().plusMinutes(10));
         String transactionId = "TX-" + status + "-" + UUID.randomUUID();
 
-        paymentService.processSePayWebhook(webhookPayload(payment, transactionId));
+        SePayWebhookResult result = paymentService.processSePayWebhook(
+                webhookPayload(payment, transactionId));
 
+        assertEquals(SePayWebhookResult.Outcome.PAYMENT_STATE_REJECTED, result.outcome());
         assertEquals(status, findPayment(payment.getId()).getStatus());
         assertFalse(paymentTransactionRepository.existsByGatewayTransactionId(transactionId));
         assertRegistrationStatus(CourseRegistration.STATUS_PENDING_PAYMENT);

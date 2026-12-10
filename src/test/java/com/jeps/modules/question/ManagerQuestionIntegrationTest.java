@@ -52,12 +52,54 @@ class ManagerQuestionIntegrationTest {
 
     private static final String MARK = "IT-QUESTION ";
 
+    @Test
+    void importRejectsQuestionAlreadyInBank() throws Exception {
+        Question existing = saveChoice("Câu đã có trước import", "DRAFT");
+        var file = QuestionExcel.xlsx(
+                List.of("content", "jlpt_level", "skill_type", "option_a", "option_b", "answer"),
+                List.of(List.of(existing.getContent(), "", "", "A", "B", "A")));
+        long before = questionRepository.count();
+        mockMvc.perform(multipart("/manager/questions/import").file(file).with(csrf()))
+                .andExpect(flash().attributeExists("importErrors"));
+        assertEquals(before, questionRepository.count());
+    }
+
     @Autowired private MockMvc mockMvc;
     @Autowired private QuestionRepository questionRepository;
     @Autowired private ExamRepository examRepository;
     @Autowired private ExamQuestionRepository examQuestionRepository;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private EntityManager entityManager;
+
+    @Test
+    void editListeningQuestionShowsLinkedChildrenEvenForOlderQuestionType() throws Exception {
+        Question parent = questionRepository.save(Question.builder()
+                .questionType("MULTI_CHOICE")
+                .content("Bài nghe cũ")
+                .audioUrl("/audio/listening.mp3")
+                .jlptLevel("N2")
+                .skillType("LISTENING")
+                .status("ACTIVE")
+                .options("[{\"key\":\"A\",\"text\":\"はい\"},{\"key\":\"B\",\"text\":\"いいえ\"}]")
+                .answerKey("[\"A\"]")
+                .build());
+        Question child = questionRepository.save(Question.builder()
+                .questionType("MULTI_CHOICE")
+                .content(MARK + "Câu nghe con")
+                .parentId(parent.getId())
+                .jlptLevel("N2")
+                .skillType("LISTENING")
+                .status("ACTIVE")
+                .options("[{\"key\":\"A\",\"text\":\"はい\"},{\"key\":\"B\",\"text\":\"いいえ\"}]")
+                .answerKey("[\"A\"]")
+                .build());
+
+        mockMvc.perform(get("/manager/questions/{id}/edit", parent.getId()))
+                .andExpect(status().isOk())
+                .andExpect(model().attributeExists("children"))
+                .andExpect(content().string(containsString(MARK + "Câu nghe con")))
+                .andExpect(content().string(containsString("/manager/questions/" + child.getId() + "/edit")));
+    }
 
     @Test
     @WithMockUser(username = "learner@jeps.edu.vn", roles = "LEARNER")

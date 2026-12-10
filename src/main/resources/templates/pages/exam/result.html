@@ -4,7 +4,7 @@
     content=~{::#mainContent}
 )}">
 
-    <div id="mainContent">
+    <div id="mainContent" th:with="milestoneOnly=${isMilestoneExam == true or result.examType == 'MIDTERM' or result.examType == 'FINAL' or result.examType == 'MILESTONE'}">
         <!-- Breadcrumb Navigation (Image 4 Style) -->
         <nav aria-label="breadcrumb" class="mb-3">
             <ol class="breadcrumb mb-1 small">
@@ -42,7 +42,7 @@
 
                     <h2 class="fw-bold mb-2 text-white" th:text="${result.examTitle}"></h2>
                     <p class="text-white-50 mb-4 small" style="max-width: 650px; line-height: 1.5;">
-                        Điểm số thực tế được tính toán tự động từ ngân hàng đề thi và phương án chính xác trong cơ sở dữ liệu Supabase.
+                        Điểm số thực tế được tính toán tự động từ ngân hàng đề thi và phương án chính xác trên hệ thống JEPS.
                     </p>
 
                     <!-- 4 Statistics in Banner Row -->
@@ -84,7 +84,7 @@
         <!-- Metric Counters Row (Image 1 Style) -->
         <div class="row g-3 mb-4">
             <!-- Số câu đúng -->
-            <div class="col-sm-6 col-lg-3">
+            <div class="col-md-4">
                 <div class="card p-3 border-0 shadow-sm text-start bg-white rounded-4 h-100">
                     <span class="small text-secondary fw-medium d-block mb-1">Số câu đúng</span>
                     <h3 class="fw-bold text-success mb-0 d-flex align-items-center gap-1">
@@ -93,28 +93,18 @@
                 </div>
             </div>
 
-            <!-- Số câu sai -->
-            <div class="col-sm-6 col-lg-3">
+            <!-- Số câu sai (bao gồm cả câu chưa trả lời) -->
+            <div class="col-md-4">
                 <div class="card p-3 border-0 shadow-sm text-start bg-white rounded-4 h-100">
                     <span class="small text-secondary fw-medium d-block mb-1">Số câu sai</span>
                     <h3 class="fw-bold text-danger mb-0 d-flex align-items-center gap-1">
-                        <i class="bi bi-x-lg fs-4"></i> <span th:text="${result.incorrectCount}"></span>
-                    </h3>
-                </div>
-            </div>
-
-            <!-- Chưa trả lời -->
-            <div class="col-sm-6 col-lg-3">
-                <div class="card p-3 border-0 shadow-sm text-start bg-white rounded-4 h-100">
-                    <span class="small text-secondary fw-medium d-block mb-1">Chưa trả lời</span>
-                    <h3 class="fw-bold text-secondary mb-0 d-flex align-items-center gap-1">
-                        <span class="fs-4">&mdash;</span> <span th:text="${result.unansweredCount}"></span>
+                        <i class="bi bi-x-lg fs-4"></i> <span th:text="${result.incorrectCount + result.unansweredCount}"></span>
                     </h3>
                 </div>
             </div>
 
             <!-- Thời gian làm bài -->
-            <div class="col-sm-6 col-lg-3">
+            <div class="col-md-4">
                 <div class="card p-3 border-0 shadow-sm text-start bg-white rounded-4 h-100">
                     <span class="small text-secondary fw-medium d-block mb-1">Thời gian làm bài</span>
                     <h3 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
@@ -125,8 +115,17 @@
             </div>
         </div>
 
-        <!-- Middle Section (2 Columns: Skill Breakdown & AI Evaluation) -->
-        <div class="row g-4 mb-4">
+        <!-- Nút Tiếp tục bài học tiếp theo (dành riêng cho Thi giữa kì / cuối kì / cột mốc) -->
+        <div th:if="${milestoneOnly}" class="d-flex justify-content-end mb-4">
+            <a th:href="${nextLessonUrl != null ? nextLessonUrl : '/learning/courses'}"
+               class="btn btn-primary rounded-pill px-4 py-2 fw-semibold shadow-sm">
+                <span th:text="${nextLessonLabel != null ? nextLessonLabel : 'Tiếp tục bài học tiếp theo'}">Tiếp tục bài học tiếp theo</span>
+                <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+        </div>
+
+        <!-- Middle Section (2 Columns: Skill Breakdown & AI Evaluation - Ẩn cho Midterm/Final) -->
+        <div class="row g-4 mb-4" th:unless="${milestoneOnly}">
             <!-- Column 1: Skill Breakdown -->
             <div class="col-lg-6">
                 <div class="card h-100 p-4 border-0 shadow-sm bg-white rounded-4 d-flex flex-column">
@@ -202,20 +201,20 @@
         </div>
 
         <!-- ============================================================== -->
-        <!-- RECOMMENDATION SECTION: Đề xuất khóa học thông minh đa tầng     -->
         <!-- ============================================================== -->
-        <div th:if="${recommendationData != null or recommendedCourse != null or result.examType == 'PLACEMENT_TEST' or activeMenu == 'placement'}" 
+        <!-- PLACEMENT CTA: Chuyển sang tạo AI Learning Roadmap             -->
+        <!-- ============================================================== -->
+        <div th:if="${!milestoneOnly and (result.examType == 'PLACEMENT_TEST' or activeMenu == 'placement')}" 
              class="card p-4 p-lg-4 border-0 shadow-sm mb-4 rounded-4" 
-             style="background: linear-gradient(180deg, #F8FAFC 0%, #FFFFFF 100%); border-left: 6px solid #173B57 !important;">
+             style="background: linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 100%); border-left: 6px solid #16A34A !important;">
             
-            <!-- Header banner with badges -->
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-3 border-bottom">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3 pb-3 border-bottom">
                 <div>
-                    <span class="badge px-3 py-1.5 rounded-pill fw-bold text-white mb-2" style="background: linear-gradient(135deg, #173B57 0%, #315C78 100%); font-size: 0.85rem;">
-                        <i class="bi bi-stars me-1 text-warning"></i> ĐỀ XUẤT KHÓA HỌC &amp; LỊCH TRÌNH HỌC TẬP THÔNG MINH
+                    <span class="badge px-3 py-1.5 rounded-pill fw-bold text-white mb-2" style="background: linear-gradient(135deg, #15803D 0%, #16A34A 100%); font-size: 0.85rem;">
+                        <i class="bi bi-signpost-split me-1"></i> BƯỚC TIẾP THEO · TẠO LỘ TRÌNH HỌC CÁ NHÂN HÓA
                     </span>
-                    <h4 class="fw-bold text-dark mb-1">Khóa học được hệ thống JEPS đề xuất riêng cho bạn</h4>
-                    <p class="text-muted small mb-0">Căn cứ vào kết quả bài thi, phân tích kỹ năng và mục tiêu JLPT bạn đã chọn.</p>
+                    <h4 class="fw-bold text-dark mb-1">Sẵn sàng tạo Lộ trình học cá nhân hóa từ bài đánh giá đầu vào</h4>
+                    <p class="text-muted small mb-0">Hệ thống sẽ phân tích các câu bạn làm sai và mức độ từng kỹ năng để chọn chuỗi khóa học phù hợp nhất.</p>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
                     <span th:if="${targetLevel != null or (recommendationData != null and recommendationData.targetLevel != null)}" 
@@ -238,153 +237,44 @@
                 </div>
             </div>
 
-            <!-- Intelligent AI / Rule Evaluation Message Box -->
-            <div class="alert border-0 rounded-4 p-3.5 mb-4 shadow-sm"
+            <div class="alert border-0 rounded-4 p-3.5 mb-3 shadow-sm"
                  th:style="${recommendationData != null and recommendationData.percentage >= 60 ? 'background: #ECFDF5; border-left: 5px solid #10B981 !important;' : 'background: #FFFBEB; border-left: 5px solid #F59E0B !important;'}">
                 <div class="d-flex align-items-start gap-3">
                     <i th:class="${recommendationData != null and recommendationData.percentage >= 80 ? 'bi bi-patch-check-fill fs-2 text-success' : (recommendationData != null and recommendationData.percentage >= 60 ? 'bi bi-check-circle-fill fs-2 text-success' : 'bi bi-exclamation-triangle-fill fs-2 text-warning')}"></i>
                     <div>
-                        <h6 class="fw-bold mb-1 text-dark" th:text="${recommendationData != null ? recommendationData.evaluationTitle : 'Đánh giá năng lực học tập'}">
+                        <h6 class="fw-bold mb-1 text-dark" th:text="${recommendationData != null ? recommendationData.evaluationTitle : 'Đã ghi nhận kết quả đánh giá đầu vào'}">
                             Kết quả đánh giá năng lực
                         </h6>
-                        <p class="mb-2 text-dark small" style="line-height: 1.6;" th:text="${recommendationData != null ? recommendationData.evaluationSummary : 'Hệ thống đã phân tích kết quả bài làm và đề xuất các khóa học phù hợp nhất bên dưới.'}">
+                        <p class="mb-0 text-dark small" style="line-height: 1.6;" th:text="${recommendationData != null ? recommendationData.evaluationSummary : 'Kết quả bài thi đầu vào đã được lưu. Hãy bấm nút bên dưới để hệ thống phân tích và tạo Lộ trình học cá nhân hóa cho bạn.'}">
                             Nội dung đánh giá năng lực...
                         </p>
-                        <div class="small fw-semibold text-primary">
-                            👉 <strong>Lời khuyên học tập:</strong> Bạn nên tập trung hoàn thiện khóa học trọng tâm bên dưới và bồi dưỡng thêm kỹ năng còn yếu để đạt điểm tuyệt đối trong kỳ thi JLPT.
-                        </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Multi-Tier Recommended Courses Grid -->
-            <div class="mb-4" th:if="${recommendationData != null and recommendationData.allRecommendations != null and !recommendationData.allRecommendations.isEmpty()}">
-                <h5 class="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
-                    <i class="bi bi-collection-play-fill text-primary"></i> 
-                    <span>Danh sách khóa học phù hợp nhất với năng lực của bạn</span>
-                </h5>
-
-                <div class="row g-4">
-                    <div th:each="recItem, iterStat : ${recommendationData.allRecommendations}" 
-                         class="col-12 col-md-6 col-lg-4 d-flex align-items-stretch">
-                        <div class="card w-100 kotoba-course-card border-0 shadow-sm d-flex flex-column overflow-hidden position-relative"
-                             th:style="${iterStat.first ? 'border: 2px solid var(--steel-blue) !important;' : ''}">
-                            
-                            <!-- Thumbnail Container -->
-                            <div class="position-relative overflow-hidden" style="height: 195px; background-color: #E2E8F0;">
-                                <img th:src="${recItem.course.thumbnailUrl != null and !#strings.isEmpty(recItem.course.thumbnailUrl) ? recItem.course.thumbnailUrl : 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=800&auto=format&fit=crop'}" 
-                                     onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=800&auto=format&fit=crop';"
-                                     class="w-100 h-100 object-fit-cover course-thumb-img" 
-                                     th:alt="${recItem.course.title}">
-                                
-                                <div class="position-absolute top-0 start-0 w-100 h-100" 
-                                     style="background: linear-gradient(180deg, rgba(23, 59, 87, 0.45) 0%, rgba(23, 59, 87, 0) 45%, rgba(23, 59, 87, 0.6) 100%); pointer-events: none;"></div>
-
-                                <!-- Level Badge -->
-                                <span class="position-absolute top-0 start-0 m-3 badge px-3 py-1.5 rounded-pill shadow-sm"
-                                      th:classappend="${recItem.course.level == 'N1' ? 'badge-jlpt-n1' : (recItem.course.level == 'N2' ? 'badge-jlpt-n2' : (recItem.course.level == 'N3' ? 'badge-jlpt-n3' : (recItem.course.level == 'N4' ? 'badge-jlpt-n4' : 'badge-jlpt-n5')))}"
-                                      style="font-weight: 700; font-size: 0.8rem;">
-                                    <i class="bi bi-award-fill me-1 text-warning"></i><span th:text="${recItem.course.level}">N4</span>
-                                </span>
-
-                                <!-- Tier Badge (Hero, Skill-gap, Practice) -->
-                                <span class="position-absolute top-0 end-0 m-3 badge px-3 py-1.5 rounded-pill shadow-sm text-white"
-                                      th:classappend="${iterStat.first ? 'badge-featured-glow' : 'bg-dark bg-opacity-75'}"
-                                      style="font-weight: 600; font-size: 0.76rem;"
-                                      th:text="${recItem.tag != null ? recItem.tag : 'Đề xuất'}">Lộ trình tối ưu</span>
-
-                                <!-- Bottom Chips: Match Percentage -->
-                                <div class="position-absolute bottom-0 start-0 end-0 px-3 py-2 d-flex justify-content-between align-items-center" style="pointer-events: none;">
-                                    <span class="badge bg-success text-white backdrop-blur-sm rounded-pill px-2.5 py-1 small fw-bold">
-                                        <i class="bi bi-bullseye me-1"></i><span th:text="${recItem.matchPercentage + '% Phù hợp'}">98% Phù hợp</span>
-                                    </span>
-                                    <span class="badge bg-dark bg-opacity-75 text-white backdrop-blur-sm rounded-pill px-2.5 py-1 small fw-normal">
-                                        <i class="bi bi-journal-text me-1 text-info"></i><span th:text="${recItem.course.lessonCount != null ? recItem.course.lessonCount + ' bài' : '30 bài'}">30 bài</span>
-                                    </span>
-                                </div>
-                            </div>
-
-                            <!-- Card Body -->
-                            <div class="card-body d-flex flex-column p-3.5 flex-grow-1">
-                                <!-- Title -->
-                                <h5 class="card-title fw-bold mb-2" style="font-size: 1.05rem; line-height: 1.45; min-height: 2.9rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
-                                    <a th:href="@{/courses/{id}(id=${recItem.course.id})}" class="text-decoration-none text-dark hover-primary" th:text="${recItem.course.title}">
-                                        Tên khóa học
-                                    </a>
-                                </h5>
-
-                                <!-- Match Reason -->
-                                <div class="p-2.5 rounded-3 mb-2.5 small" style="background-color: #F8FAFC; border: 1px dashed #CBD5E1; color: #334155; line-height: 1.5;">
-                                    <i class="bi bi-chat-square-quote-fill text-primary me-1"></i>
-                                    <span th:text="${recItem.matchReason}">Lý do phù hợp...</span>
-                                </div>
-
-                                <!-- Footer: Price & CTA -->
-                                <div class="d-flex justify-content-between align-items-center mt-auto pt-3 border-top" style="border-color: #F1EDE4 !important;">
-                                    <div>
-                                        <div th:if="${recItem.isEnrolled}">
-                                            <span class="badge bg-success-subtle text-success px-2.5 py-1.5 rounded-pill small fw-semibold">
-                                                <i class="bi bi-check-circle-fill me-1"></i>Đã sở hữu
-                                            </span>
-                                        </div>
-                                        <div th:unless="${recItem.isEnrolled}">
-                                            <span class="fw-bold fs-5" style="color: var(--navy-dark)" 
-                                                  th:if="${recItem.course.price != null && recItem.course.price > 0}"
-                                                  th:text="${#numbers.formatDecimal(recItem.course.price, 0, 'COMMA', 0, 'POINT') + ' đ'}">
-                                                299,000 đ
-                                            </span>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill fw-bold" 
-                                                  style="font-size: 0.82rem;"
-                                                  th:unless="${recItem.course.price != null && recItem.course.price > 0}">
-                                                <i class="bi bi-gift-fill me-1"></i>Miễn phí
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <a th:if="${recItem.isEnrolled}" 
-                                           th:href="@{/learning/courses/{id}/lessons(id=${recItem.course.id})}" 
-                                           class="btn btn-sakura btn-sm px-3.5 py-1.5 rounded-pill shadow-sm fw-semibold text-nowrap d-inline-flex align-items-center gap-1">
-                                            <span>Vào học</span>
-                                            <i class="bi bi-arrow-right btn-cta-arrow"></i>
-                                        </a>
-                                        <a th:unless="${recItem.isEnrolled}" 
-                                           th:href="@{/learning/courses/{id}/register(id=${recItem.course.id})}" 
-                                           class="btn btn-steel btn-sm px-3.5 py-1.5 rounded-pill shadow-sm fw-semibold text-nowrap d-inline-flex align-items-center gap-1">
-                                            <span>Đăng ký học</span>
-                                            <i class="bi bi-arrow-right btn-cta-arrow"></i>
-                                        </a>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="small text-secondary">
+                    <i class="bi bi-cpu text-success me-1"></i> AI sẽ phân tích trực tiếp từng câu làm sai và kỹ năng yếu của bạn để dựng lộ trình &amp; đề xuất khóa học.
+                </span>
+                <div class="d-flex flex-wrap align-items-center gap-2"
+                     th:with="defaultTarget=${recommendationData != null and recommendationData.targetLevel != null ? recommendationData.targetLevel : (targetLevel != null ? targetLevel : 'N3')}">
+                    <div class="d-flex align-items-center gap-1 bg-white border rounded-pill px-2 py-1 shadow-sm">
+                        <label for="resultTargetLevelSelect" class="small fw-semibold text-secondary mb-0 ps-1 text-nowrap">Mục tiêu:</label>
+                        <select id="resultTargetLevelSelect" class="form-select form-select-sm border-0 bg-transparent fw-bold text-success py-0 ps-1 pe-4 shadow-none" style="width: auto;">
+                            <option value="N5" th:selected="${defaultTarget == 'N5'}">JLPT N5</option>
+                            <option value="N4" th:selected="${defaultTarget == 'N4'}">JLPT N4</option>
+                            <option value="N3" th:selected="${defaultTarget == 'N3'}">JLPT N3</option>
+                            <option value="N2" th:selected="${defaultTarget == 'N2'}">JLPT N2</option>
+                            <option value="N1" th:selected="${defaultTarget == 'N1'}">JLPT N1</option>
+                        </select>
                     </div>
+                    <button type="button"
+                            class="btn btn-success rounded-pill px-4 py-2 fw-semibold shadow-sm"
+                            onclick="(function(){ var sel = document.getElementById('resultTargetLevelSelect'); var lvl = sel ? sel.value : 'N3'; window.location.href = '/learning/courses/recommended?autoGenerateRoadmap=true&targetLevel=' + encodeURIComponent(lvl); })()">
+                        <i class="bi bi-signpost-split me-1"></i> Tạo Roadmap &amp; Gợi ý khóa học AI <i class="bi bi-arrow-right ms-1"></i>
+                    </button>
                 </div>
             </div>
-
-            <!-- Single Fallback Card if recommendationData not available but recommendedCourse exists -->
-            <div th:if="${(recommendationData == null or recommendationData.allRecommendations == null or recommendationData.allRecommendations.isEmpty()) and recommendedCourse != null}">
-                <div class="card border rounded-4 overflow-hidden shadow-sm p-4 bg-white">
-                    <div class="row align-items-center">
-                        <div class="col-md-8">
-                            <h5 class="fw-bold text-dark mb-1" th:text="${recommendedCourse.title}">Khóa học đề xuất</h5>
-                            <p class="text-muted small mb-0" th:text="${recommendedCourse.shortDescription}">Mô tả khóa học</p>
-                        </div>
-                        <div class="col-md-4 text-md-end mt-3 mt-md-0">
-                            <a th:href="@{/learning/courses/{id}/register(id=${recommendedCourse.id})}" class="btn btn-steel rounded-pill px-4 py-2 fw-semibold">
-                                Đăng ký khóa học ngay
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="text-end mt-3">
-                <a th:href="@{/learning/courses/recommended}" class="btn btn-outline-primary rounded-pill px-4 py-2 fw-semibold">
-                    <i class="bi bi-stars me-1 text-warning"></i> Xem trang Gợi ý Khóa học &amp; Lộ trình chi tiết <i class="bi bi-arrow-right ms-1"></i>
-                </a>
-            </div>
-
         </div>
 
         <!-- Review Answers & Detailed Solutions Section (Image 3 Style) -->
@@ -406,7 +296,7 @@
                 <i class="bi bi-info-circle text-primary fs-1 mb-2"></i>
                 <h6 class="fw-bold text-dark mt-2">Thông tin bài thi</h6>
                 <p class="text-secondary mx-auto mb-0 small" style="max-width: 600px;">
-                    Điểm số tổng quan và thời gian hoàn thành đã được lưu trữ vĩnh viễn trong hệ thống Supabase.
+                    Điểm số tổng quan và thời gian hoàn thành đã được lưu trữ trên hệ thống JEPS.
                     Nội dung câu hỏi của bài thi này hiện đang được cập nhật.
                 </p>
             </div>
@@ -415,25 +305,21 @@
             <div th:if="${result.questions != null and !#lists.isEmpty(result.questions)}" class="d-flex flex-column gap-4">
                 <div th:each="q, stat : ${result.questions}" 
                      class="card p-4 border rounded-4 shadow-none question-review-box"
-                     style="border-color: #E2E8F0 !important; background-color: #FFFFFF;">
+                     th:style="${q.userAnswerId == null ? 'border-color: #FCA5A5 !important; background-color: #FFF5F5;' : 'border-color: #E2E8F0 !important; background-color: #FFFFFF;'}">
                     
                     <!-- Question Top Header: Number, Points, Skill Category, Answer Status -->
                     <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-light flex-wrap gap-2">
                         <div class="d-flex align-items-center gap-2">
                             <span class="fw-bold fs-6" style="color: #E11D48;" th:text="'Câu hỏi ' + ${stat.count}"></span>
                             <span class="badge text-secondary fw-normal px-2 py-1" style="background-color: #F1F5F9;" th:text="${q.points != null ? q.points + ' điểm' : '2 điểm'}"></span>
-                            <!-- Trạng thái làm bài của thí sinh -->
+                            <!-- Trạng thái làm bài của thí sinh (Chưa trả lời tính là Sai) -->
                             <span th:if="${q.userAnswerId != null and q.isUserCorrect == true}" 
                                   class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill small fw-bold">
                                 <i class="bi bi-check-circle-fill me-1"></i> Chính xác
                             </span>
-                            <span th:if="${q.userAnswerId != null and (q.isUserCorrect == null or !q.isUserCorrect)}" 
+                            <span th:if="${q.userAnswerId == null or q.isUserCorrect == null or !q.isUserCorrect}" 
                                   class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-pill small fw-bold">
                                 <i class="bi bi-x-circle-fill me-1"></i> Sai
-                            </span>
-                            <span th:if="${q.userAnswerId == null}" 
-                                  class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1 rounded-pill small fw-medium">
-                                <i class="bi bi-dash-circle me-1"></i> Chưa trả lời
                             </span>
                         </div>
                         <span class="text-secondary small fw-medium" th:text="${q.category != null ? q.category : (q.skillGroupLabel != null ? q.skillGroupLabel : 'Tổng hợp')}"></span>
@@ -465,9 +351,9 @@
                                 <span th:if="${q.userAnswerId != null && q.userAnswerId == opt.id && !opt.correct}" class="text-danger d-flex align-items-center">
                                     <i class="bi bi-x-circle-fill fs-5"></i>
                                 </span>
-                                <!-- Đáp án đúng nhưng thí sinh không chọn (hoặc bỏ trống): Hiện vòng tròn xanh không tích -->
+                                <!-- Đáp án đúng theo lời giải (khi thí sinh không chọn hoặc chọn đáp án khác): Chỉ tích 1 dấu check xanh vào đáp án đúng -->
                                 <span th:if="${opt.correct == true && (q.userAnswerId == null || q.userAnswerId != opt.id)}" class="text-success d-flex align-items-center">
-                                    <i class="bi bi-record-circle fs-5"></i>
+                                    <i class="bi bi-check-circle-fill fs-5"></i>
                                 </span>
                                 <!-- Option sai thông thường: Vòng tròn xám rỗng -->
                                 <span th:if="${!opt.correct && (q.userAnswerId == null || q.userAnswerId != opt.id)}" class="d-inline-block rounded-circle border me-1" style="width: 18px; height: 18px; border-color: #CBD5E1;"></span>
@@ -487,7 +373,7 @@
                                 <span th:if="${q.userAnswerId != null && q.userAnswerId == opt.id && !opt.correct}" class="badge bg-danger text-white px-2.5 py-1.5 rounded-pill small fw-semibold">
                                     <i class="bi bi-x-lg me-1"></i> Đáp án của bạn
                                 </span>
-                                <span th:if="${opt.correct == true && (q.userAnswerId == null || q.userAnswerId != opt.id)}" class="badge bg-success text-white px-2.5 py-1.5 rounded-pill small fw-semibold">
+                                <span th:if="${opt.correct == true && (q.userAnswerId == null || q.userAnswerId != opt.id)}" class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 rounded-pill small fw-semibold">
                                     <i class="bi bi-check-lg me-1"></i> Đáp án đúng
                                 </span>
                             </div>
@@ -496,11 +382,32 @@
 
                     <!-- Detailed Explanation Box (Image 3 Style) -->
                     <div class="p-3 rounded-3" style="background-color: #ECFDF5; border: 1px solid #A7F3D0;">
-                        <div class="d-flex align-items-center gap-1 text-success fw-bold small mb-1">
-                            <i class="bi bi-check-circle-fill"></i> Giải thích chi tiết:
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-1 flex-wrap">
+                            <div class="d-flex align-items-center gap-1 text-success fw-bold small">
+                                <i class="bi bi-check-circle-fill"></i> Giải thích chi tiết:
+                            </div>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 fw-semibold ai-explain-btn"
+                                    th:data-question-id="${q.id}"
+                                    th:data-jlpt-level="${result.jlptLevel}"
+                                    th:data-skill-type="${q.category != null ? q.category : q.skillGroupLabel}"
+                                    th:data-csrf-header="${_csrf != null ? _csrf.headerName : ''}"
+                                    th:data-csrf-token="${_csrf != null ? _csrf.token : ''}"
+                                    th:data-needs-ai="${q.explanation == null or q.explanation.isBlank()}"
+                                    onclick="explainWithAi(this)">
+                                <i class="bi bi-stars me-1"></i><span th:text="${q.explanation != null and !q.explanation.isBlank()} ? 'AI giải thích lại' : 'AI giải thích đáp án'">AI giải thích đáp án</span>
+                            </button>
                         </div>
-                        <p class="mb-0 text-dark small" style="line-height: 1.6;" 
-                           th:text="${q.explanation != null and !q.explanation.isBlank() ? q.explanation : 'Cụm từ hoặc kiến thức ngữ pháp này được sử dụng theo cấu trúc chuẩn trong tiếng Nhật.'}"></p>
+                        <p th:if="${q.explanation != null and !q.explanation.isBlank()}"
+                           class="mb-0 text-dark small base-explanation-text" style="line-height: 1.6; white-space: pre-line;"
+                           th:text="${q.explanation}"></p>
+                        <div class="ai-explain-output mt-1 small text-dark"
+                             th:classappend="${q.explanation != null and !q.explanation.isBlank()} ? 'd-none pt-2 border-top border-success-subtle' : ''"
+                             style="line-height: 1.65;">
+                            <span th:if="${q.explanation == null or q.explanation.isBlank()}" class="text-muted">
+                                <span class="spinner-border spinner-border-sm me-1"></span>Đang tạo lời giải AI...
+                            </span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -512,15 +419,10 @@
                 </a>
 
                 <div class="d-flex gap-2 flex-wrap align-items-center">
-                    <a th:if="${recommendedCourse != null and !isRecommendedCourseEnrolled}" 
-                       th:href="@{/learning/courses/{id}/register(id=${recommendedCourse.id})}"
-                       class="btn rounded-pill px-4 shadow-sm fw-bold text-white" style="background-color: #E11D48;">
-                        <i class="bi bi-cart-check-fill me-1"></i> Chuyển qua khóa học đề xuất để mua
-                    </a>
                     <a th:if="${isRecommendedCourseEnrolled}" 
                        th:href="@{/learning-schedule}"
                        class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold text-white">
-                        <i class="bi bi-diagram-3-fill me-1"></i> Xem Lịch trình học tập
+                        <i class="bi bi-stars me-1"></i> Xem Gói ôn bổ trợ
                     </a>
                     <a th:if="${result.examType == 'PLACEMENT_TEST'}" th:href="@{/exams/placement}"
                        class="btn rounded-pill px-4 shadow-sm fw-bold text-white" style="background-color: #173B57;">
@@ -541,5 +443,99 @@
             </div>
         </div>
 
+        <script>
+        async function explainWithAi(btn) {
+            const box = btn.closest('.question-review-box');
+            const out = box.querySelector('.ai-explain-output');
+            const content = (box.querySelector('.question-content')?.innerText || '').trim();
+
+            const options = [];
+            let correctAnswer = '';
+            let userAnswer = null;
+
+            box.querySelectorAll('.options-container > div').forEach(row => {
+                const textEl = row.querySelector('.text-dark > span:last-child');
+                const optText = (textEl ? textEl.innerText : '').trim();
+                if (optText) options.push(optText);
+
+                const badgesText = Array.from(row.querySelectorAll('.badge')).map(b => b.innerText).join(' ');
+                if (badgesText.includes('Đáp án đúng') || badgesText.includes('(Đúng)')) {
+                    correctAnswer = optText;
+                }
+                if (badgesText.includes('Đáp án của bạn')) {
+                    userAnswer = optText;
+                }
+            });
+
+            btn.disabled = true;
+            const origHtml = btn.innerHTML;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang phân tích...';
+            out.classList.remove('d-none');
+            out.innerHTML = '<span class="text-muted">AI đang phân tích câu hỏi và các đáp án...</span>';
+
+            try {
+                const headers = { 'Content-Type': 'application/json' };
+                const csrfHeader = btn.dataset.csrfHeader;
+                const csrfToken = btn.dataset.csrfToken;
+                if (csrfHeader && csrfToken) {
+                    headers[csrfHeader] = csrfToken;
+                }
+
+                const resp = await fetch('/exams/ai-explain', {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        questionId: btn.dataset.questionId ? Number(btn.dataset.questionId) : null,
+                        content,
+                        options,
+                        correctAnswer,
+                        userAnswer,
+                        jlptLevel: btn.dataset.jlptLevel || 'N5',
+                        skillType: btn.dataset.skillType || 'VOCABULARY'
+                    })
+                });
+                const data = await resp.json();
+                if (data.ok) {
+                    out.innerHTML = '<div class="fw-bold text-primary mb-1"><i class="bi bi-cpu me-1"></i>Giải thích từ AI:</div>'
+                        + '<div style="white-space: pre-line;">' + escapeHtml(data.explanation) + '</div>';
+                } else {
+                    out.innerHTML = '<span class="text-danger">' + escapeHtml(data.message || 'Không thể tạo lời giải AI.') + '</span>';
+                }
+            } catch (e) {
+                out.innerHTML = '<span class="text-danger">Lỗi kết nối tới server khi gọi AI giải thích.</span>';
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        async function autoRunExamAiExplanations() {
+            const pendingBtns = Array.from(document.querySelectorAll('.ai-explain-btn[data-needs-ai="true"]'));
+            if (pendingBtns.length === 0) return;
+            let cursor = 0;
+            const concurrency = Math.min(2, pendingBtns.length);
+            async function worker() {
+                while (cursor < pendingBtns.length) {
+                    const idx = cursor++;
+                    await explainWithAi(pendingBtns[idx]);
+                }
+            }
+            await Promise.all(Array.from({ length: concurrency }, () => worker()));
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', autoRunExamAiExplanations);
+        } else {
+            autoRunExamAiExplanations();
+        }
+    </script>
     </div>
 </div>

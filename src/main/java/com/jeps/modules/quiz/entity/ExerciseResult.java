@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.time.ZonedDateTime;
 
 @Entity
-@Table(name = "exercise_results")
+@Table(name = "quiz_results")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -17,13 +17,13 @@ public class ExerciseResult {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "exercise_result_id")
+    @Column(name = "quiz_result_id")
     private Long exerciseResultId;
 
     @Column(name = "user_id")
     private Long userId;
 
-    @Column(name = "exercise_id")
+    @Column(name = "quiz_id")
     private Long exerciseId;
 
     @Column(name = "attempt_number")

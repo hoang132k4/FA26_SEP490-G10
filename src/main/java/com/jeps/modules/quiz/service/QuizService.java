@@ -19,5 +19,23 @@ public interface QuizService {
 
     QuizResultDto getResult(Long resultId);
 
+    /** Kết quả nộp gần nhất của learner cho bài tập; null nếu chưa nộp lần nào. */
+    QuizResultDto getLatestResult(Long exerciseId, Long userId);
+
+    /**
+     * Bản nhẹ của {@link #getLatestResult}: chỉ số câu đúng / tổng / % / đạt và đáp án đã chọn của từng câu
+     * (questions chỉ có questionId + userSelectedLabel), không nạp nội dung câu hỏi. Chưa nộp lần nào thì trả về null.
+     */
+    QuizResultDto getLatestResultSummary(Long exerciseId, Long userId);
+
+    /**
+     * Bài luyện tập của bài học mà learner phải nộp đạt mới được tính là đã học
+     * (bài tập có câu hỏi; không tính bài tập do nút "Làm bài trắc nghiệm" tự sinh).
+     */
+    List<Long> getRequiredPracticeExerciseIds(Long lessonId);
+
+    /** true nếu bài học không có bài luyện tập bắt buộc, hoặc learner đã nộp đạt tất cả. */
+    boolean hasPassedRequiredPractice(Long lessonId, Long userId);
+
     void seedQuizQuestionsForLesson(Long lessonId);
 }

@@ -1,5 +1,6 @@
 package com.jeps.modules.order.service.impl;
 
+import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.order.dto.OrderDetailResponse;
 import com.jeps.modules.order.dto.OrderHistoryItemResponse;
 import com.jeps.modules.order.dto.OrderItemDetailResponse;
@@ -20,8 +21,11 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -37,6 +41,21 @@ public class OrderServiceImpl implements OrderService {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy/MM/dd");
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm");
+
+    @Override
+    @Transactional
+    public void createForRegistration(CourseRegistration registration) {
+        if (registration == null || registration.getId() == null
+                || registration.getUser() == null || registration.getCourse() == null) {
+            throw new IllegalArgumentException("Thông tin đăng ký khóa học không hợp lệ để tạo đơn hàng.");
+        }
+
+        if (orderRepository.findByRegistrationId(registration.getId()).isPresent()) {
+            return;
+        }
+
+        orderRepository.save(buildOrderForRegistration(registration));
+    }
 
     @Override
     @Transactional
@@ -93,6 +112,47 @@ public class OrderServiceImpl implements OrderService {
         return mapToDetailResponse(order);
     }
 
+    private Order buildOrderForRegistration(CourseRegistration registration) {
+        BigDecimal amount = registration.getPaidAmount() == null
+                ? BigDecimal.ZERO
+                : BigDecimal.valueOf(registration.getPaidAmount());
+        String paymentMethod = registration.getPaymentMethod();
+        if (paymentMethod == null || paymentMethod.isBlank()) {
+            paymentMethod = amount.signum() == 0 ? "FREE" : "UNKNOWN";
+        }
+
+        Order order = Order.builder()
+                .orderNumber("ORD-" + UUID.randomUUID())
+                .registrationId(registration.getId())
+                .registeredAt(registration.getRegisteredAt())
+                .user(registration.getUser())
+                .totalAmount(amount)
+                .orderStatus(OrderStatus.COMPLETED)
+                .paymentMethod(paymentMethod)
+                .paymentStatus(amount.signum() == 0 ? "FREE" : "PAID")
+                .build();
+        order.addItem(OrderItem.builder()
+                .courseId(registration.getCourse().getId())
+                .itemName(registration.getCourse().getTitle())
+                .price(amount)
+                .quantity(1)
+                .subtotal(amount)
+                .build());
+        if (registration.getRegisteredAt() != null) {
+            order.setCreatedAt(registration.getRegisteredAt());
+        }
+        return order;
+    }
+
+    private boolean isSettledRegistrationEligibleForOrderSync(CourseRegistration reg) {
+        if (reg == null || reg.getCourse() == null || reg.getCourse().getId() == null) {
+            return false;
+        }
+        String status = reg.getStatus();
+        return CourseRegistration.STATUS_ACTIVE.equalsIgnoreCase(status)
+                || CourseRegistration.STATUS_COMPLETED.equalsIgnoreCase(status);
+    }
+
     private void syncOrdersFromRegistrations(User user) {
         if (registrationRepository == null || user == null) {
             return;
@@ -104,9 +164,13 @@ public class OrderServiceImpl implements OrderService {
             }
 
             var existingOrders = orderRepository.findByUserIdOrderByCreatedAtDescIdDesc(user.getId());
-            java.util.Set<Long> orderedCourseIds = new java.util.HashSet<>();
+            Set<Long> orderedCourseIds = new HashSet<>();
+            Set<Long> existingRegistrationIds = new HashSet<>();
             if (existingOrders != null) {
                 for (Order o : existingOrders) {
+                    if (o.getRegistrationId() != null) {
+                        existingRegistrationIds.add(o.getRegistrationId());
+                    }
                     if (o.getItems() != null) {
                         for (OrderItem item : o.getItems()) {
                             if (item.getCourseId() != null) {
@@ -118,38 +182,26 @@ public class OrderServiceImpl implements OrderService {
             }
 
             for (var reg : registrations) {
-                if (reg.getCourse() != null && !orderedCourseIds.contains(reg.getCourse().getId())) {
-                    java.math.BigDecimal amount = java.math.BigDecimal.valueOf(reg.getPaidAmount() != null ? reg.getPaidAmount() : 0.0);
-                    String orderNumber = "ORD-" + (reg.getRegisteredAt() != null ? reg.getRegisteredAt().format(DateTimeFormatter.ofPattern("yyyyMMdd")) : "2026")
-                            + "-" + reg.getId() + String.format("%03d", (int)(Math.random() * 900 + 100));
-
-                    Order order = Order.builder()
-                            .orderNumber(orderNumber)
-                            .user(user)
-                            .totalAmount(amount)
-                            .orderStatus(OrderStatus.COMPLETED)
-                            .paymentMethod(reg.getPaymentMethod() != null ? reg.getPaymentMethod() : "FREE")
-                            .paymentStatus("PAID")
-                            .transactionReference("TXN-" + reg.getId())
-                            .build();
-
-                    OrderItem item = OrderItem.builder()
-                            .order(order)
-                            .courseId(reg.getCourse().getId())
-                            .itemName(reg.getCourse().getTitle())
-                            .price(amount)
-                            .quantity(1)
-                            .subtotal(amount)
-                            .build();
-
-                    order.addItem(item);
-                    if (reg.getRegisteredAt() != null) {
-                        order.setCreatedAt(reg.getRegisteredAt());
-                    }
-                    orderRepository.save(order);
-                    orderedCourseIds.add(reg.getCourse().getId());
-                    log.info("Synced missing order {} for user {} and registered course {}", orderNumber, user.getId(), reg.getCourse().getId());
+                // DEF-NFR-015 fix: never synthesize COMPLETED/PAID orders from PENDING_PAYMENT, CANCELLED, or EXPIRED registrations
+                if (!isSettledRegistrationEligibleForOrderSync(reg)) {
+                    continue;
                 }
+                Long courseId = reg.getCourse().getId();
+                boolean alreadyHasOrderForReg = reg.getId() != null
+                        && (existingRegistrationIds.contains(reg.getId())
+                        || orderRepository.findByRegistrationId(reg.getId()).isPresent());
+                if (alreadyHasOrderForReg || orderedCourseIds.contains(courseId)) {
+                    continue;
+                }
+
+                Order order = buildOrderForRegistration(reg);
+                orderRepository.save(order);
+                orderedCourseIds.add(courseId);
+                if (reg.getId() != null) {
+                    existingRegistrationIds.add(reg.getId());
+                }
+                log.info("Synced missing order {} for user {} and settled registration {}",
+                        order.getOrderNumber(), user.getId(), reg.getId());
             }
         } catch (Exception ex) {
             log.warn("Could not sync orders from course registrations: {}", ex.getMessage());
@@ -166,8 +218,9 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private OrderHistoryItemResponse mapToHistoryItem(Order order) {
-        String dateFormatted = order.getCreatedAt() != null
-                ? order.getCreatedAt().format(DATE_FORMATTER)
+        var registrationDate = order.getRegisteredAt() != null ? order.getRegisteredAt() : order.getCreatedAt();
+        String dateFormatted = registrationDate != null
+                ? registrationDate.format(DATE_FORMATTER)
                 : "N/A";
 
         String itemSummary = "Khóa học trực tuyến";
@@ -198,8 +251,9 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private OrderDetailResponse mapToDetailResponse(Order order) {
-        String dateTimeFormatted = order.getCreatedAt() != null
-                ? order.getCreatedAt().format(DATE_TIME_FORMATTER)
+        var registrationDate = order.getRegisteredAt() != null ? order.getRegisteredAt() : order.getCreatedAt();
+        String dateTimeFormatted = registrationDate != null
+                ? registrationDate.format(DATE_TIME_FORMATTER)
                 : "N/A";
 
         List<OrderItemDetailResponse> itemResponses = order.getItems() != null

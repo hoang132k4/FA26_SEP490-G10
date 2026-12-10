@@ -1,0 +1,118 @@
+<div th:replace="~{layouts/learner-layout :: html(
+    pageTitle='Ví JEPS Coin - JEPS',
+    activeMenu='coins',
+    content=~{::#mainContent}
+)}">
+    <div id="mainContent" class="coin-wallet-page">
+        <style>
+            .coin-wallet-page {
+                color: #1f2937;
+            }
+            .coin-wallet-page .text-muted {
+                color: #475569 !important;
+            }
+            .coin-wallet-page .table {
+                --bs-table-color: #1f2937;
+            }
+            .coin-wallet-page .table thead th {
+                color: #334155;
+                font-weight: 700;
+            }
+        </style>
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h3 class="fw-bold mb-1" style="color: var(--navy-dark)">Ví JEPS Coin</h3>
+                <p class="text-muted mb-0">Theo dõi số dư, Coin đang giữ và lịch sử giao dịch.</p>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm rounded-4 p-3">
+                    <span class="text-muted small">Khả dụng</span>
+                    <h4 class="fw-bold mb-0" th:text="${wallet.availableBalance}">0</h4>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm rounded-4 p-3">
+                    <span class="text-muted small">Đang giữ cho thanh toán</span>
+                    <h4 class="fw-bold mb-0" th:text="${wallet.reservedBalance}">0</h4>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm rounded-4 p-3">
+                    <span class="text-muted small">Tổng đã nhận</span>
+                    <h4 class="fw-bold mb-0" th:text="${wallet.lifetimeEarned}">0</h4>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm rounded-4 p-3">
+                    <span class="text-muted small">Tổng đã sử dụng</span>
+                    <h4 class="fw-bold mb-0" th:text="${wallet.lifetimeSpent}">0</h4>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+            <h5 class="fw-bold mb-3">Quy tắc thưởng hiện hành</h5>
+            <div th:if="${#lists.isEmpty(rewardRules)}" class="text-muted">
+                Hiện chưa có quy tắc thưởng hoạt động.
+            </div>
+            <div th:unless="${#lists.isEmpty(rewardRules)}" class="table-responsive">
+                <table class="table align-middle">
+                    <thead><tr><th>Hoạt động</th><th>Điểm thưởng</th><th>Điều kiện</th></tr></thead>
+                    <tbody>
+                        <tr th:each="rule : ${rewardRules}">
+                            <td>
+                                <strong th:text="${rule.displayName}"></strong>
+                                <div class="text-muted small" th:text="${rule.description}"></div>
+                            </td>
+                            <td th:text="${rule.rewardAmount}"></td>
+                            <td>
+                                <span th:if="${rule.minimumScore != null}" th:text="${'Tối thiểu ' + rule.minimumScore + '%'}"></span>
+                                <span th:if="${rule.firstCompletionOnly}" class="ms-2">Hoàn thành lần đầu</span>
+                                <span th:if="${rule.dailyLimit != null}" class="ms-2" th:text="${rule.dailyLimit + '/ngày'}"></span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4">
+            <h5 class="fw-bold mb-3">Lịch sử giao dịch</h5>
+            <div th:if="${transactions.empty}" class="text-muted">Chưa có giao dịch Coin.</div>
+            <div th:unless="${transactions.empty}" class="table-responsive">
+                <table class="table align-middle">
+                    <thead><tr><th>Thời gian</th><th>Loại</th><th>Biến động khả dụng</th><th>Biến động giữ</th><th>Số dư sau</th><th>Mô tả</th></tr></thead>
+                    <tbody>
+                        <tr th:each="tx : ${transactions.content}">
+                            <td th:text="${#temporals.format(tx.createdAt, 'dd/MM/yyyy HH:mm')}"></td>
+                            <td th:text="${tx.transactionType}"></td>
+                            <td th:text="${tx.availableDelta != null ? tx.availableDelta : 0}"></td>
+                            <td th:text="${tx.reservedDelta != null ? tx.reservedDelta : 0}"></td>
+                            <td>
+                                <span th:text="${tx.availableBalanceAfter}"></span>
+                                <span class="text-muted"> khả dụng</span>
+                                <span class="text-muted"> / </span>
+                                <span th:text="${tx.reservedBalanceAfter}"></span>
+                                <span class="text-muted"> giữ</span>
+                            </td>
+                            <td th:text="${tx.description != null ? tx.description : 'Giao dịch Coin'}"></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <nav th:if="${transactions.totalPages > 1}">
+                <ul class="pagination mb-0">
+                    <li class="page-item" th:classappend="${transactions.first} ? 'disabled'">
+                        <a class="page-link" th:href="@{/coins(page=${transactions.number - 1})}">Trước</a>
+                    </li>
+                    <li class="page-item" th:classappend="${transactions.last} ? 'disabled'">
+                        <a class="page-link" th:href="@{/coins(page=${transactions.number + 1})}">Sau</a>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    </div>
+</div>

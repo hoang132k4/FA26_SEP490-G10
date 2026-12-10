@@ -1,5 +1,5 @@
 <div th:replace="~{layouts/learner-layout :: html(
-    pageTitle='Lịch trình học tập cá nhân hóa - JEPS',
+    pageTitle='Gói ôn bổ trợ - JEPS',
     activeMenu='learning-schedule',
     content=~{::#mainContent}
 )}">
@@ -12,7 +12,7 @@
                 <ol class="breadcrumb mb-0 small">
                     <li class="breadcrumb-item">
                         <a th:href="@{/learning-schedule(courseId=${path.courseId})}" class="text-decoration-none fw-semibold" style="color: #64748B;">
-                            <i class="bi bi-house-door me-1"></i> Lịch trình học tập
+                            <i class="bi bi-stars me-1"></i> Gói ôn bổ trợ
                         </a>
                     </li>
                     <li class="breadcrumb-item active fw-medium text-muted" aria-current="page"></li>
@@ -73,7 +73,7 @@
                     </div>
                     <div>
                         <h2 class="fw-bold mb-0 text-dark" style="letter-spacing: -0.5px; font-size: 26px;">
-                            Lịch trình học tập cá nhân
+                            Gói ôn bổ trợ cá nhân
                         </h2>
                         <p class="small mb-0 text-secondary mt-1">
                             Lịch học được thiết kế linh hoạt theo mục tiêu JLPT và thời gian của bạn.
@@ -83,29 +83,9 @@
 
                 <!-- Action Buttons & Prominent Course Dropdown Bar -->
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-2">
-                    <!-- Left: 3 Action Buttons -->
+                    <!-- Left: Action Button -->
                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <!-- 1. Thiết lập lịch học cá nhân (Đã hoàn thành 100% -> hiển thị thông báo khóa) -->
-                        <button th:if="${hasPath and path != null and path.allLessonsCompleted}"
-                                type="button"
-                                class="btn btn-light border px-3 py-2 rounded-3 shadow-sm fw-semibold d-flex align-items-center gap-2 text-secondary"
-                                data-bs-toggle="modal" data-bs-target="#courseCompletedRecalibrateModal"
-                                style="background-color: #F8FAFC; border-color: #CBD5E1 !important; font-size: 14px;"
-                                title="Khóa học đã hoàn thành 100% tất cả các bài học">
-                            <i class="bi bi-calendar-check text-success"></i>
-                            <span>Thiết lập lịch học cá nhân</span>
-                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill ms-1" style="font-size: 11px;">Đã xong</span>
-                        </button>
-
-                        <a th:if="${hasPath and (path == null or !path.allLessonsCompleted)}"
-                           th:href="@{/learning-schedule/recalibrate(courseId=${path != null ? path.courseId : ''})}"
-                           class="btn btn-outline-primary px-3 py-2 rounded-3 shadow-sm fw-semibold d-flex align-items-center gap-2"
-                           style="border-color: #3B82F6; color: #1D4ED8; background-color: #EFF6FF; font-size: 14px;">
-                            <i class="bi bi-calendar-event"></i>
-                            <span>Thiết lập lịch học cá nhân</span>
-                        </a>
-
-                        <!-- 2. Làm bài kiểm tra năng lực -->
+                        <!-- Làm bài kiểm tra năng lực -->
                         <a th:href="@{/exams/placement}"
                            class="btn btn-outline-warning px-3 py-2 rounded-3 shadow-sm fw-semibold d-flex align-items-center gap-2"
                            style="background-color: #FEFCE8; border-color: #F59E0B; color: #B45309; font-size: 14px;"
@@ -113,14 +93,6 @@
                             <i class="bi bi-bullseye" style="color: #173B57;"></i>
                             <span>Làm bài kiểm tra năng lực</span>
                         </a>
-
-                        <!-- 3. Báo nghỉ -->
-                        <button th:if="${hasPath and path.scheduleConfigured}" type="button" class="btn btn-outline-secondary px-3 py-2 rounded-3 shadow-sm fw-semibold d-flex align-items-center gap-2"
-                                data-bs-toggle="modal" data-bs-target="#leaveModal"
-                                style="background-color: #FFFFFF; border-color: #64748B; color: #334155; font-size: 14px;">
-                            <i class="bi bi-calendar-x"></i>
-                            <span>Báo nghỉ</span>
-                        </button>
                     </div>
 
                     <!-- Right: Thanh Dropdown Khóa Học (Course Switcher) -->
@@ -185,7 +157,7 @@
                     <i class="bi bi-compass fs-1"></i>
                 </div>
             </div>
-            <h4 class="fw-bold mb-2" style="color: #173B57">Bạn chưa có lịch trình học tập</h4>
+            <h4 class="fw-bold mb-2" style="color: #173B57">Bạn chưa có dữ liệu cho Gói ôn bổ trợ</h4>
             <p class="text-secondary mx-auto mb-4" style="max-width: 580px; line-height: 1.6;"
                th:text="${emptyMessage != null ? emptyMessage : 'Hệ thống chưa tìm thấy dữ liệu lịch trình học tập được kích hoạt cho tài khoản của bạn. Để xây dựng lộ trình cá nhân hóa tối ưu nhất, bạn có thể thực hiện bài đánh giá năng lực hoặc tham gia một khóa học JLPT.'}">
                 Hệ thống chưa tìm thấy dữ liệu lịch trình học tập...
@@ -216,74 +188,8 @@
             </div>
         </div>
 
-        <!-- STATE 3: KHÓA HỌC CHƯA THIẾT LẬP LỊCH TRÌNH -->
-        <!-- Không tự xếp lịch mặc định. Thông báo gắn cố định trên trang (không dùng pop-up) để học viên vẫn
-             đổi được khóa học bằng Course Switcher ở phía trên. -->
-        <div th:if="${hasPath and !path.scheduleConfigured}" class="card border-0 shadow-sm rounded-4 p-4 p-md-5 text-center bg-white my-4"
-             style="border: 1px solid #E2E8F0 !important;">
-            <div class="mb-3">
-                <div class="rounded-circle d-inline-flex align-items-center justify-content-center shadow-sm"
-                     style="width: 88px; height: 88px; background-color: #EBF3F8; color: #173B57;">
-                    <i class="bi bi-calendar-plus fs-1"></i>
-                </div>
-            </div>
-            <h4 class="fw-bold mb-2" style="color: #173B57">Bạn cần thiết lập lịch trình học</h4>
-            <p class="text-secondary mx-auto mb-2" style="max-width: 600px; line-height: 1.6;">
-                Khóa học <strong class="text-dark" th:text="${path.courseTitle}">Khóa học JLPT</strong> chưa có lịch trình học.
-                Hãy chọn số giờ học mỗi ngày, các ngày học trong tuần và ngày bắt đầu để hệ thống xếp bài học cho bạn.
-            </p>
-            <p class="text-secondary small mx-auto mb-4" style="max-width: 600px; line-height: 1.6;">
-                Bạn cần thiết lập lịch trình trước khi xem lịch học, báo nghỉ hoặc bật chế độ bù bài.
-                <th:block th:if="${path.enrolledCourses != null and path.enrolledCourses.size() > 1}">
-                    Bạn cũng có thể chọn khóa học khác ở mục <strong>Khóa học</strong> phía trên.
-                </th:block>
-            </p>
-            <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
-                <button type="button" id="scheduleSetupBackBtn"
-                        class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold d-flex align-items-center justify-content-center gap-2">
-                    <i class="bi bi-arrow-left"></i>
-                    <span>Quay lại</span>
-                </button>
-                <a th:href="@{/learning-schedule/recalibrate(courseId=${path.courseId})}"
-                   class="btn text-white rounded-pill px-4 py-2 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2"
-                   style="background-color: #173B57; border: none;">
-                    <i class="bi bi-calendar-plus"></i>
-                    <span>Thiết lập lịch trình ngay</span>
-                </a>
-            </div>
-
-            <script th:inline="javascript">
-                (function () {
-                    // Trang dự phòng khi không có trang trước để quay lại (mở trực tiếp bằng đường dẫn)
-                    var fallbackUrl = /*[[@{/learning/my-courses}]]*/ '/learning/my-courses';
-                    var scheduleBase = /*[[@{/learning-schedule}]]*/ '/learning-schedule';
-                    var backBtn = document.getElementById('scheduleSetupBackBtn');
-                    if (!backBtn) return;
-                    backBtn.addEventListener('click', function () {
-                        var cameFromThisSite = false;
-                        var cameFromSchedulePages = false;
-                        try {
-                            if (document.referrer) {
-                                var refUrl = new URL(document.referrer);
-                                cameFromThisSite = refUrl.origin === window.location.origin;
-                                cameFromSchedulePages = refUrl.pathname.indexOf(scheduleBase) === 0;
-                            }
-                        } catch (ignored) {
-                        }
-                        // Trang trước thuộc chính lịch trình học (vd. màn hình thiết lập) thì quay về sẽ lại gặp
-                        // thông báo này, nên chuyển sang trang dự phòng thay vì quay vòng.
-                        if (cameFromThisSite && !cameFromSchedulePages && window.history.length > 1) {
-                            window.history.back();
-                        } else {
-                            window.location.href = fallbackUrl;
-                        }
-                    });
-                })();
-            </script>
-        </div>
-
-        <!-- STATE 2: POPULATED STATE -->
-        <div th:if="${hasPath and path.scheduleConfigured}">
+        <!-- STATE 2: VÀO THẲNG GÓI ÔN BỔ TRỢ (KHÔNG CẦN QUA BƯỚC THIẾT LẬP LỊCH) -->
+        <div th:if="${hasPath}">
 
             <!-- Thông báo thành công/lỗi đã được layout chung hiển thị ở đầu trang (fragments/components/alert.html) -->
 
@@ -297,16 +203,16 @@
                         <i class="bi bi-calendar2-range-fill fs-4"></i>
                     </div>
                     <div>
-                        <h6 class="fw-bold mb-1 text-dark">Bạn đang trong kỳ báo nghỉ học</h6>
+                        <h6 class="fw-bold mb-1 text-dark">Lịch học đang được tạm dừng (Pause Plan)</h6>
                         <p class="small text-secondary mb-0">
-                            Nghỉ đến hết ngày <strong class="text-dark" th:text="${path.currentLeaveEndDateFormatted}">20/11/2026</strong>. Các bài học đã tự động dời lại và chuỗi ngày học liên tục được bảo lưu an toàn.
+                            Tạm dừng đến hết ngày <strong class="text-dark" th:text="${path.currentLeaveEndDateFormatted}">20/11/2026</strong>. Các bài học đã tự động dời lại và chuỗi ngày học liên tục được bảo lưu an toàn.
                         </p>
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <button type="button" class="btn btn-light btn-sm rounded-pill px-3 fw-bold border shadow-sm text-primary"
                             data-bs-toggle="modal" data-bs-target="#leaveModal">
-                        <i class="bi bi-list-check me-1"></i> Quản lý ngày nghỉ
+                        <i class="bi bi-list-check me-1"></i> Quản lý ngày tạm dừng
                     </button>
                 </div>
             </div>
@@ -361,11 +267,19 @@
                             <span class="text-danger fw-bolder" th:text="${path.baselineDaysVariance} + ' ngày'">34 ngày</span>
                         </h6>
                         <p class="small text-secondary mb-0">
-                            Kích hoạt <strong>Chế độ Bù bài</strong> để tự động tăng nhẹ 15–30 phút/ngày hoặc mở thêm ngày học cuối tuần!
+                            Bạn có thể <strong>Đặt lại lịch từ hôm nay</strong> (giữ nguyên nhịp độ tuần) hoặc bật <strong>Chế độ Bù bài</strong> để kịp ngày thi mục tiêu!
                         </p>
                     </div>
                 </div>
-                <div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <form th:action="@{/learning-schedule/reset-deadlines}" method="post" class="d-inline">
+                        <input type="hidden" name="courseId" th:value="${path.courseId}">
+                        <button type="submit" class="btn btn-outline-dark bg-white rounded-3 px-3 py-2 fw-bold shadow-sm d-flex align-items-center gap-2"
+                                style="font-size: 13.5px;">
+                            <i class="bi bi-arrow-clockwise text-primary"></i>
+                            <span>Đặt lại lịch từ hôm nay</span>
+                        </button>
+                    </form>
                     <button type="button" class="btn rounded-3 px-3 py-2 fw-bold text-dark shadow-sm d-flex align-items-center gap-2"
                             data-bs-toggle="modal" data-bs-target="#catchUpModal"
                             style="background-color: #FBBF24; border: 1px solid #F59E0B; font-size: 13.5px;">
@@ -407,8 +321,8 @@
                 </div>
             </div>
 
-            <!-- Navigation Tabs Bar (3 tabs: Tổng quan, Tiến trình bài học, Lịch học) -->
-            <div class="card border rounded-3 shadow-none p-1.5 mb-4 bg-white" style="border-color: #E2E8F0 !important;">
+            <!-- Navigation Tabs Bar (Ẩn phần lịch học, chỉ giữ Ôn tập bổ trợ) -->
+            <div class="card border rounded-3 shadow-none p-1.5 mb-4 bg-white d-none" style="border-color: #E2E8F0 !important;">
                 <div class="d-flex align-items-center justify-content-between">
                     <button type="button" class="btn rounded-3 px-4 py-2 fw-bold tab-nav-btn active text-white text-center flex-grow-1"
                             id="tabBtnOverview" onclick="switchMainTab('OVERVIEW')"
@@ -421,7 +335,7 @@
                     <button type="button" class="btn rounded-3 px-3 py-2 fw-semibold text-secondary tab-nav-btn text-center flex-grow-1"
                             id="tabBtnCurriculum" onclick="switchMainTab('CURRICULUM')"
                             style="font-size: 14.5px;">
-                        <i class="bi bi-book me-1.5"></i> Tiến trình bài học
+                        <i class="bi bi-calendar-week me-1.5"></i> Lịch học theo tuần
                     </button>
                     
                     <div class="vr mx-2 text-muted opacity-25" style="height: 24px;"></div>
@@ -429,7 +343,15 @@
                     <button type="button" class="btn rounded-3 px-3 py-2 fw-semibold text-secondary tab-nav-btn text-center flex-grow-1"
                             id="tabBtnSchedule" onclick="switchMainTab('SCHEDULE')"
                             style="font-size: 14.5px;">
-                        <i class="bi bi-calendar3 me-1.5"></i> Lịch học
+                        <i class="bi bi-sliders me-1.5"></i> Cài đặt lịch &amp; Nghỉ phép
+                    </button>
+
+                    <div class="vr mx-2 text-muted opacity-25" style="height: 24px;"></div>
+
+                    <button type="button" class="btn rounded-3 px-3 py-2 fw-semibold text-secondary tab-nav-btn text-center flex-grow-1"
+                            id="tabBtnAiReview" onclick="switchMainTab('AI_REVIEW')"
+                            style="font-size: 14.5px;">
+                        <i class="bi bi-stars me-1.5 text-primary"></i> Ôn tập bổ trợ
                     </button>
                 </div>
             </div>
@@ -437,7 +359,7 @@
             <!-- ========================================== -->
             <!-- TAB 1: TỔNG QUAN (KHỚP HOÀN TOÀN HÌNH ẢNH) -->
             <!-- ========================================== -->
-            <div id="tabContentOverview" class="tab-pane-content">
+            <div id="tabContentOverview" class="tab-pane-content" style="display: none;">
                 <!-- Dashboard 2x2 Grid Section (Khớp hoàn toàn với Hình 1) -->
                 <div id="overviewGridSection">
                 <!-- HÀNG 1: Kế hoạch hiện tại (Trái) & Tiến độ lộ trình (Phải) -->
@@ -661,7 +583,7 @@
 
                                 <!-- Case 2: Đang trong kỳ báo nghỉ -->
                                 <div th:if="${path.todayFocus != null and !path.todayFocus.courseCompleted and path.todayFocus.onLeaveToday}" class="p-3 rounded-3 border bg-info-subtle text-info-emphasis small mb-2">
-                                    <div class="fw-bold mb-1"><i class="bi bi-shield-fill-check me-1"></i> Đang trong kỳ báo nghỉ</div>
+                                    <div class="fw-bold mb-1"><i class="bi bi-shield-fill-check me-1"></i> Đang tạm dừng lịch học</div>
                                     <div class="text-secondary" th:text="${path.todayFocus.statusMessage}">Hệ thống đang bảo lưu an toàn chuỗi ngày học của bạn. Chúc bạn kỳ nghỉ vui vẻ!</div>
                                 </div>
 
@@ -801,6 +723,592 @@
                         <span th:text="${path.skillProfile.recalibrationNote}">Hồ sơ năng lực và hệ số điều chỉnh thời lượng học đã được tự động tái hiệu chỉnh theo kết quả bài thi cột mốc gần nhất.</span>
                     </div>
                 </div>
+
+                <!-- Thông báo cập nhật lộ trình hàng tuần theo Quiz trong 7 ngày qua -->
+                <div th:if="${path.skillProfile.weeklyQuizUpdated and path.skillProfile.weeklyQuizSummary != null}"
+                     class="alert alert-info d-flex align-items-center gap-2 py-2 px-3 rounded-3 mb-3 border-0 bg-info-subtle text-info-emphasis small">
+                    <i class="bi bi-calendar2-week-fill fs-5 text-info"></i>
+                    <div>
+                        <strong class="fw-semibold">Cập nhật hàng tuần theo Quiz:</strong>
+                        <span th:text="${path.skillProfile.weeklyQuizSummary}">Đã tự động cập nhật lộ trình tuần này từ các bài quiz trong 7 ngày qua.</span>
+                    </div>
+                </div>
+
+                <!-- Biểu đồ Radar 5 kỹ năng & Biến động tuần này (Before -> After) -->
+                <div class="row g-3 mb-4">
+                    <div class="col-lg-6">
+                        <div class="p-3 rounded-4 border h-100 bg-light-subtle" style="border-color: #E2E8F0 !important;">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="fw-bold text-dark small text-uppercase">
+                                    <i class="bi bi-diagram-3-fill text-primary me-1"></i> Biểu đồ Radar 5 kỹ năng
+                                </span>
+                                <span class="badge bg-white text-secondary border" style="font-size: 11px;">
+                                    Đầu vào vs Hiện tại
+                                </span>
+                            </div>
+                            <div class="position-relative" style="height: 245px;">
+                                <canvas id="skillRadarChart"
+                                        th:data-vocab="${path.skillProfile.getSkill('VOCABULARY')?.accuracyPercentage ?: 0}"
+                                        th:data-grammar="${path.skillProfile.getSkill('GRAMMAR')?.accuracyPercentage ?: 0}"
+                                        th:data-kanji="${path.skillProfile.getSkill('KANJI')?.accuracyPercentage ?: 0}"
+                                        th:data-reading="${path.skillProfile.getSkill('READING')?.accuracyPercentage ?: 0}"
+                                        th:data-listening="${path.skillProfile.getSkill('LISTENING')?.accuracyPercentage ?: 0}"
+                                        th:data-vocab-prev="${path.skillProfile.getSkill('VOCABULARY')?.previousAccuracy ?: (path.skillProfile.getSkill('VOCABULARY')?.accuracyPercentage ?: 0)}"
+                                        th:data-grammar-prev="${path.skillProfile.getSkill('GRAMMAR')?.previousAccuracy ?: (path.skillProfile.getSkill('GRAMMAR')?.accuracyPercentage ?: 0)}"
+                                        th:data-kanji-prev="${path.skillProfile.getSkill('KANJI')?.previousAccuracy ?: (path.skillProfile.getSkill('KANJI')?.accuracyPercentage ?: 0)}"
+                                        th:data-reading-prev="${path.skillProfile.getSkill('READING')?.previousAccuracy ?: (path.skillProfile.getSkill('READING')?.accuracyPercentage ?: 0)}"
+                                        th:data-listening-prev="${path.skillProfile.getSkill('LISTENING')?.previousAccuracy ?: (path.skillProfile.getSkill('LISTENING')?.accuracyPercentage ?: 0)}"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-6">
+                        <div class="p-3 rounded-4 border h-100 bg-light-subtle d-flex flex-column justify-content-between" style="border-color: #E2E8F0 !important;">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="fw-bold text-dark small text-uppercase">
+                                        <i class="bi bi-graph-up-arrow text-success me-1"></i> Biến động &amp; Tác động lộ trình
+                                    </span>
+                                    <span th:if="${path.skillProfile.weeklyQuizUpdated}"
+                                          class="badge bg-info-subtle text-info border border-info-subtle" style="font-size: 11px;"
+                                          th:text="${path.skillProfile.weeklyQuizCount} + ' quiz tuần qua'"></span>
+                                </div>
+                                <div class="d-flex flex-column gap-2 mt-2">
+                                    <div th:each="entry : ${path.skillProfile.skills}"
+                                         th:if="${entry.key != 'VOCAB_GRAMMAR'}"
+                                         class="d-flex align-items-center justify-content-between p-2 rounded-3 bg-white border small">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="fw-semibold text-dark" th:text="${entry.value.skillName}">Từ vựng</span>
+                                            <span class="badge rounded-pill"
+                                                  th:classappend="${entry.value.proficiency.name() == 'WEAK' ? 'bg-danger-subtle text-danger' : (entry.value.proficiency.name() == 'STRONG' ? 'bg-success-subtle text-success' : (entry.value.proficiency.name() == 'MEDIUM' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-secondary-subtle text-secondary'))}"
+                                                  th:text="${entry.value.proficiency.name() == 'WEAK' ? 'Yếu (x1.5 giờ)' : (entry.value.proficiency.name() == 'STRONG' ? 'Vững (x0.75 giờ)' : (entry.value.proficiency.name() == 'MEDIUM' ? 'Trung bình (x1.0)' : 'Chuẩn'))}"></span>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span th:if="${entry.value.previousAccuracy != null and entry.value.accuracyDelta != null}"
+                                                  class="text-muted" style="font-size: 12px;"
+                                                  th:text="${entry.value.previousAccuracy + '% →'}"></span>
+                                            <span class="fw-bold text-dark"
+                                                  th:text="${entry.value.accuracyPercentage != null ? entry.value.accuracyPercentage + '%' : '--'}"></span>
+                                            <span th:if="${entry.value.accuracyDelta != null and entry.value.accuracyDelta.doubleValue() > 0}"
+                                                  class="badge bg-success text-white" style="font-size: 11px;"
+                                                  th:text="'+' + ${entry.value.accuracyDelta} + '% ↑'"></span>
+                                            <span th:if="${entry.value.accuracyDelta != null and entry.value.accuracyDelta.doubleValue() < 0}"
+                                                  class="badge bg-danger text-white" style="font-size: 11px;"
+                                                  th:text="${entry.value.accuracyDelta} + '% ↓'"></span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="small text-muted mt-2 pt-2 border-top" style="font-size: 12px;">
+                                <i class="bi bi-clock-history me-1"></i>
+                                Lịch học tuần tới tự động điều chỉnh theo <strong>40% đầu vào + 60% quiz 7 ngày qua</strong>.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Khuyến nghị gen lại gói ôn bổ trợ khi kết thúc tuần vào Thứ 7 -->
+                <div th:if="${path.aiPlanNeedsRenewal and path.aiPlanRenewalMessage != null}"
+                     class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 rounded-3 mb-3 border border-warning-subtle small">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-bell-fill fs-5 text-warning"></i>
+                        <div>
+                            <strong class="fw-semibold">Đến kỳ cập nhật tuần mới (Thứ 7):</strong>
+                            <span th:text="${path.aiPlanRenewalMessage}"></span>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-warning btn-sm rounded-pill px-3 fw-semibold"
+                            onclick="switchMainTab('AI_REVIEW'); requestAiLearningAdvice(document.getElementById('aiAdviseBtn'))">
+                        <i class="bi bi-arrow-repeat me-1"></i>Tạo gói ôn tuần mới
+                    </button>
+                </div>
+
+                <!-- Lối tắt nhanh sang Ôn tập AI (trong khóa) & Roadmap JLPT (trang Gợi ý khóa học) -->
+                <div class="p-3 rounded-4 mb-4 border bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="fw-semibold text-dark"><i class="bi bi-stars text-primary me-1"></i>Ôn tập cá nhân hóa:</span>
+                        <span th:if="${path.thresholdEvaluation != null}"
+                              class="badge rounded-pill"
+                              th:classappend="${path.thresholdEvaluation.badgeClass}"
+                              th:text="${path.thresholdEvaluation.badgeLabel}">Đạt yêu cầu</span>
+                        <span class="text-secondary">Gói ôn 15–30p/ngày &amp; Quiz Bổ Trợ 15–20 câu được tách riêng sang tab Ôn tập bổ trợ.</span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold"
+                                onclick="switchMainTab('AI_REVIEW')">
+                            <i class="bi bi-stars me-1"></i>Mở Tab Ôn tập bổ trợ &rarr;
+                        </button>
+                        <a th:href="@{/learning/courses/recommended}" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold">
+                            <i class="bi bi-signpost-split me-1"></i>Xem Roadmap JLPT &rarr;
+                        </a>
+                    </div>
+                </div>
+
+                <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+                <script>
+                    (function initSkillRadarChart() {
+                        const canvas = document.getElementById('skillRadarChart');
+                        if (!canvas || typeof Chart === 'undefined') return;
+                        const currentData = [
+                            Number(canvas.dataset.vocab || 0),
+                            Number(canvas.dataset.grammar || 0),
+                            Number(canvas.dataset.kanji || 0),
+                            Number(canvas.dataset.reading || 0),
+                            Number(canvas.dataset.listening || 0)
+                        ];
+                        const prevData = [
+                            Number(canvas.dataset.vocabPrev || 0),
+                            Number(canvas.dataset.grammarPrev || 0),
+                            Number(canvas.dataset.kanjiPrev || 0),
+                            Number(canvas.dataset.readingPrev || 0),
+                            Number(canvas.dataset.listeningPrev || 0)
+                        ];
+                        new Chart(canvas, {
+                            type: 'radar',
+                            data: {
+                                labels: ['Từ vựng', 'Ngữ pháp', 'Kanji', 'Đọc hiểu', 'Nghe hiểu'],
+                                datasets: [
+                                    {
+                                        label: 'Đánh giá đầu vào / Trước đó',
+                                        data: prevData,
+                                        fill: false,
+                                        borderColor: 'rgba(100, 116, 139, 0.75)',
+                                        borderDash: [5, 4],
+                                        borderWidth: 2,
+                                        pointRadius: 3
+                                    },
+                                    {
+                                        label: 'Hiện tại (sau Quiz tuần)',
+                                        data: currentData,
+                                        fill: true,
+                                        backgroundColor: 'rgba(37, 99, 235, 0.18)',
+                                        borderColor: 'rgba(37, 99, 235, 1)',
+                                        borderWidth: 2.5,
+                                        pointBackgroundColor: 'rgba(37, 99, 235, 1)',
+                                        pointRadius: 4
+                                    }
+                                ]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                scales: {
+                                    r: {
+                                        min: 0,
+                                        max: 100,
+                                        ticks: { stepSize: 25, font: { size: 10 } },
+                                        pointLabels: { font: { size: 12, weight: 'bold' } }
+                                    }
+                                },
+                                plugins: {
+                                    legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+                                }
+                            }
+                        });
+                    })();
+
+                    let currentPreviewAiPlan = null;
+
+                    function renderAiPlanResult(data, isPreview, weekEndFormatted) {
+                        const out = document.getElementById('aiAdviseResult');
+                        out.classList.remove('d-none');
+
+                        let html = '';
+                        if (isPreview) {
+                            html += '<div class="alert alert-primary d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 rounded-3 mb-3">'
+                                + '<div><i class="bi bi-eye-fill me-1"></i><strong>Bản xem trước (Chưa lưu):</strong> Kiểm tra lộ trình bổ trợ bên dưới rồi bấm Chấp nhận để lưu lại cho cả tuần.</div>'
+                                + '<div class="d-flex gap-2">'
+                                + '<button type="button" id="aiAcceptPlanBtn" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold" onclick="acceptAiSupplementaryPlan(this)"><i class="bi bi-check-lg me-1"></i>Chấp nhận &amp; Lưu gói ôn này</button>'
+                                + '</div></div>';
+                        } else if (weekEndFormatted) {
+                            html += '<div class="d-flex justify-content-between align-items-center mb-2">'
+                                + '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">'
+                                + '<i class="bi bi-check-circle-fill me-1"></i>Gói ôn đang áp dụng · Kết thúc chu kỳ vào Thứ 7 (' + escapeAiHtml(weekEndFormatted) + ')'
+                                + '</span></div>';
+                        }
+
+                        const isColdStart = data.studyMode === 'PLACEMENT_COLD_START';
+                        if (data.dataSourceLabel) {
+                            html += '<div class="mb-2">'
+                                + '<span class="badge rounded-pill px-3 py-1 '
+                                + (isColdStart ? 'bg-info-subtle text-info-emphasis border border-info-subtle' : 'bg-primary-subtle text-primary border border-primary-subtle') + '">'
+                                + '<i class="bi bi-database-check me-1"></i>' + escapeAiHtml(data.dataSourceLabel)
+                                + '</span></div>';
+                        }
+
+                        if (data.summary || (Array.isArray(data.actionSteps) && data.actionSteps.length > 0)) {
+                            html += '<div class="p-3 rounded-3 bg-white border mb-3">';
+                            if (data.summary) {
+                                html += '<div class="fw-semibold text-dark mb-2"><i class="bi bi-lightbulb-fill text-warning me-1"></i>' + escapeAiHtml(data.summary) + '</div>';
+                            }
+                            if (Array.isArray(data.actionSteps) && data.actionSteps.length > 0) {
+                                html += '<ul class="mb-0 ps-3 text-secondary">';
+                                data.actionSteps.forEach(s => { html += '<li class="mb-1">' + escapeAiHtml(s) + '</li>'; });
+                                html += '</ul>';
+                            }
+                            html += '</div>';
+                        }
+
+                        if (Array.isArray(data.recommendedLessons) && data.recommendedLessons.length > 0) {
+                            const lessonSectionTitle = isColdStart
+                                ? 'Bài học mở đầu hệ thống chọn để bạn đặc biệt chú ý (theo bài đầu vào):'
+                                : 'Bài học trong khóa hệ thống chọn để ôn lại (Phân tích dữ liệu học tập):';
+                            const lessonBtnLabel = isColdStart ? 'Học bài này &rarr;' : 'Ôn lại bài này &rarr;';
+                            html += '<div class="fw-bold text-primary mb-2"><i class="bi bi-bookmark-star-fill me-1"></i>' + lessonSectionTitle + '</div>';
+                            html += '<div class="d-flex flex-column gap-2 mb-3">';
+                            data.recommendedLessons.forEach(l => {
+                                html += '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2 px-3 rounded-3 bg-white border">'
+                                    + '<div class="flex-grow-1"><span class="fw-semibold text-dark">' + escapeAiHtml(l.content) + '</span>'
+                                    + (l.reason ? '<div class="text-secondary mt-1" style="font-size: 12px;"><i class="bi bi-lightbulb text-warning me-1"></i>' + escapeAiHtml(l.reason) + '</div>' : '')
+                                    + '</div>'
+                                    + '<a class="btn btn-sm btn-outline-primary rounded-pill px-3" href="/learning/lessons/' + l.id + '">' + lessonBtnLabel + '</a>'
+                                    + '</div>';
+                            });
+                            html += '</div>';
+                        }
+
+                        const hasWrong = Array.isArray(data.wrongQuestions) && data.wrongQuestions.length > 0;
+                        html += '<div class="p-3 rounded-3 bg-white border">';
+                        const quizBtnLabel = isColdStart ? 'Làm Quiz Khởi Động AI (15–20 câu)' : 'Làm Quiz Bổ Trợ AI (15–20 câu)';
+                        html += '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">'
+                            + '<span class="fw-bold text-dark"><i class="bi bi-arrow-repeat text-danger me-1"></i>'
+                            + (isColdStart ? 'Luyện tập khởi động theo lỗ hổng đầu vào:' : 'Luyện tập bổ trợ từ dữ liệu Quiz của khóa:') + '</span>'
+                            + '<div class="d-flex flex-wrap gap-2">'
+                            + '<button type="button" id="aiSuppQuizBtn" class="btn btn-sm btn-primary rounded-pill px-3" onclick="openAiSupplementaryQuiz(this)"><i class="bi bi-stars me-1"></i>' + quizBtnLabel + '</button>'
+                            + '</div>'
+                            + '</div>';
+                        if (hasWrong) {
+                            html += '<div class="d-flex flex-column gap-1">';
+                            data.wrongQuestions.forEach(wq => {
+                                const wqBadge = wq.fromPlacement ? 'Sai ở bài đầu vào' : 'Sai tuần qua';
+                                html += '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-1 border-top">'
+                                    + '<div class="text-dark" style="max-width:70%;"><span class="badge bg-danger-subtle text-danger me-1">' + wqBadge + '</span>' + escapeAiHtml(wq.content) + '</div>'
+                                    + (wq.lessonId ? '<a class="small fw-semibold text-decoration-none" href="/learning/lessons/' + wq.lessonId + '">' + (wq.fromPlacement ? 'Bắt đầu học bài nền tảng &rarr;' : 'Vào bài học &amp; Quiz gốc &rarr;') + '</a>' : '')
+                                    + '</div>';
+                            });
+                            html += '</div>';
+                        } else {
+                            html += '<div class="text-muted small">Bạn có thể bấm <strong>Làm Quiz Bổ Trợ (AI Paraphrase)</strong> để luyện tập lại các câu hỏi của khóa dưới dạng biến thể mới.</div>';
+                        }
+                        html += '</div>';
+
+                        out.innerHTML = html || '<span class="text-muted">AI đã hoàn tất phân tích.</span>';
+                    }
+
+                    function autoLoadSavedAiPlan() {
+                        const out = document.getElementById('aiAdviseResult');
+                        if (!out || !out.dataset.savedPlan) return;
+                        try {
+                            const parsed = JSON.parse(out.dataset.savedPlan);
+                            if (parsed && typeof parsed === 'object') {
+                                renderAiPlanResult(parsed, false, out.dataset.weekEnd || '');
+                            }
+                        } catch (e) {
+                        }
+                    }
+
+                    if (document.readyState === 'loading') {
+                        document.addEventListener('DOMContentLoaded', autoLoadSavedAiPlan);
+                    } else {
+                        autoLoadSavedAiPlan();
+                    }
+
+                    function toggleHistoryDetail(btn) {
+                        const card = btn.closest('.ai-history-item');
+                        const box = card ? card.querySelector('.ai-history-detail-box') : null;
+                        if (!box) return;
+                        if (!box.classList.contains('d-none')) {
+                            box.classList.add('d-none');
+                            btn.innerHTML = '<i class="bi bi-eye me-1"></i>Xem chi tiết';
+                            return;
+                        }
+                        if (!box.dataset.rendered) {
+                            let parsed = null;
+                            try {
+                                parsed = JSON.parse(box.dataset.planPayload || '{}');
+                            } catch (e) {
+                                parsed = null;
+                            }
+                            if (!parsed || typeof parsed !== 'object') {
+                                box.innerHTML = '<div class="text-muted">Không có dữ liệu chi tiết cho bản ghi này.</div>';
+                            } else {
+                                let h = '';
+                                if (parsed.summary) {
+                                    h += '<div class="mb-2"><strong class="text-dark">Tóm tắt:</strong> ' + escapeAiHtml(parsed.summary) + '</div>';
+                                }
+                                if (Array.isArray(parsed.actionSteps) && parsed.actionSteps.length > 0) {
+                                    h += '<div class="mb-2"><strong class="text-dark">Các bước ôn tập:</strong><ul class="mb-0 ps-3 mt-1">';
+                                    parsed.actionSteps.forEach(s => { h += '<li>' + escapeAiHtml(s) + '</li>'; });
+                                    h += '</ul></div>';
+                                }
+                                if (Array.isArray(parsed.recommendedLessons) && parsed.recommendedLessons.length > 0) {
+                                    h += '<div class="mb-2"><strong class="text-dark">Bài học gợi ý:</strong><div class="d-flex flex-column gap-1 mt-1">';
+                                    parsed.recommendedLessons.forEach(l => {
+                                        h += '<div class="d-flex justify-content-between align-items-center gap-2 p-1 px-2 rounded bg-light border">'
+                                            + '<span>' + escapeAiHtml(l.content || '')
+                                            + (l.reason ? '<br><span class="text-secondary" style="font-size:11px;">' + escapeAiHtml(l.reason) + '</span>' : '')
+                                            + '</span>'
+                                            + (l.id ? '<a class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0" style="font-size:11px;" href="/learning/lessons/' + l.id + '">Mở bài &rarr;</a>' : '')
+                                            + '</div>';
+                                    });
+                                    h += '</div></div>';
+                                }
+                                if (Array.isArray(parsed.weeklyPlan) && parsed.weeklyPlan.length > 0) {
+                                    h += '<div><strong class="text-dark">Lịch ôn trong tuần:</strong>'
+                                        + '<div class="table-responsive mt-1"><table class="table table-sm table-bordered bg-white mb-0">'
+                                        + '<thead><tr class="table-light"><th>Ngày</th><th>Kỹ năng</th><th>Thời lượng</th><th>Nội dung</th></tr></thead><tbody>';
+                                    parsed.weeklyPlan.forEach(w => {
+                                        h += '<tr><td class="fw-semibold">' + escapeAiHtml(w.day) + '</td>'
+                                            + '<td>' + escapeAiHtml(w.focus_skill) + '</td>'
+                                            + '<td>' + escapeAiHtml(w.duration_minutes) + 'p</td>'
+                                            + '<td>' + escapeAiHtml(w.task) + '</td></tr>';
+                                    });
+                                    h += '</tbody></table></div></div>';
+                                }
+                                box.innerHTML = h || '<div class="text-muted">Không có dữ liệu chi tiết.</div>';
+                            }
+                            box.dataset.rendered = 'true';
+                        }
+                        box.classList.remove('d-none');
+                        btn.innerHTML = '<i class="bi bi-eye-slash me-1"></i>Ẩn chi tiết';
+                    }
+
+                    async function requestAiLearningAdvice(btn) {
+                        const out = document.getElementById('aiAdviseResult');
+                        btn.disabled = true;
+                        const origHtml = btn.innerHTML;
+                        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>AI đang phân tích...';
+                        out.classList.remove('d-none');
+                        out.innerHTML = '<span class="text-muted">Đang phân tích dữ liệu để lập bản xem trước gói ôn bổ trợ 7 ngày...</span>';
+
+                        try {
+                            const headers = { 'Content-Type': 'application/json' };
+                            if (btn.dataset.csrfHeader && btn.dataset.csrfToken) {
+                                headers[btn.dataset.csrfHeader] = btn.dataset.csrfToken;
+                            }
+                            const resp = await fetch('/learning-schedule/ai-advise', {
+                                method: 'POST',
+                                headers,
+                                body: JSON.stringify({ courseId: btn.dataset.courseId || null })
+                            });
+                            const data = await resp.json();
+                            if (!data.ok) {
+                                if (data.requirePlacement || data.studyMode === 'NO_DATA') {
+                                    const courseLink = data.firstLessonId
+                                        ? '<a href="/learning/lessons/' + data.firstLessonId + '" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold"><i class="bi bi-play-circle me-1"></i>Vào học &amp; làm Quiz trong khóa &rarr;</a>'
+                                        : '<a href="/learning/my-courses" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold"><i class="bi bi-book me-1"></i>Vào khóa học của tôi &rarr;</a>';
+                                    out.innerHTML = '<div class="alert alert-warning border-warning-subtle rounded-3 mb-0">'
+                                        + '<div class="fw-bold mb-1"><i class="bi bi-info-circle-fill me-1"></i>Chưa có dữ liệu để tạo Gói ôn bổ trợ</div>'
+                                        + '<p class="small mb-2">Vui lòng làm <strong>bài đánh giá đầu vào</strong> hoặc <strong>học và làm Quiz trong khóa đủ 1 tuần</strong> để hệ thống có dữ liệu phân tích điểm yếu và tạo gói ôn phù hợp.</p>'
+                                        + '<div class="d-flex flex-wrap gap-2">'
+                                        + '<a href="/exams/placement" class="btn btn-sm btn-warning text-dark rounded-pill px-3 fw-semibold"><i class="bi bi-card-checklist me-1"></i>Làm bài đánh giá đầu vào &rarr;</a>'
+                                        + courseLink
+                                        + '</div></div>';
+                                    return;
+                                }
+                                out.innerHTML = '<span class="text-danger">' + escapeAiHtml(data.message || 'Không thể lấy tư vấn AI.') + '</span>';
+                                return;
+                            }
+                            currentPreviewAiPlan = data;
+                            renderAiPlanResult(data, true, '');
+                        } catch (e) {
+                            out.innerHTML = '<span class="text-danger">Lỗi kết nối tới server khi gọi cố vấn AI.</span>';
+                        } finally {
+                            btn.disabled = false;
+                            btn.innerHTML = origHtml;
+                        }
+                    }
+
+                    async function acceptAiSupplementaryPlan(acceptBtn) {
+                        if (!currentPreviewAiPlan) return;
+                        const adviseBtn = document.getElementById('aiAdviseBtn');
+                        acceptBtn.disabled = true;
+                        acceptBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu...';
+                        try {
+                            const headers = { 'Content-Type': 'application/json' };
+                            if (adviseBtn && adviseBtn.dataset.csrfHeader && adviseBtn.dataset.csrfToken) {
+                                headers[adviseBtn.dataset.csrfHeader] = adviseBtn.dataset.csrfToken;
+                            }
+                            const resp = await fetch('/learning-schedule/ai-advise/accept', {
+                                method: 'POST',
+                                headers,
+                                body: JSON.stringify({
+                                    courseId: adviseBtn ? adviseBtn.dataset.courseId : null,
+                                    planToken: currentPreviewAiPlan.planToken || null,
+                                    plan: currentPreviewAiPlan
+                                })
+                            });
+                            const res = await resp.json();
+                            if (res.ok) {
+                                renderAiPlanResult(currentPreviewAiPlan, false, res.weekEndFormatted || '');
+                                const badge = document.getElementById('aiPlanStatusBadge');
+                                if (badge) {
+                                    badge.textContent = 'Đã lưu · Đến Thứ 7 (' + (res.weekEndFormatted || '') + ')';
+                                }
+                                if (Array.isArray(res.history)) {
+                                    renderAiHistoryList(res.history);
+                                }
+                            } else {
+                                alert(res.message || 'Không thể lưu gói ôn bổ trợ.');
+                                acceptBtn.disabled = false;
+                                acceptBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Chấp nhận & Lưu gói ôn này';
+                            }
+                        } catch (e) {
+                            alert('Lỗi kết nối khi lưu gói ôn bổ trợ.');
+                            acceptBtn.disabled = false;
+                        }
+                    }
+
+                    function renderAiHistoryList(history) {
+                        const section = document.getElementById('aiHistorySection');
+                        const countText = document.getElementById('aiHistoryCountText');
+                        const listEl = document.getElementById('aiHistoryList');
+                        if (!section || !countText || !listEl) return;
+                        if (!Array.isArray(history) || history.length === 0) {
+                            section.classList.add('d-none');
+                            listEl.innerHTML = '';
+                            return;
+                        }
+                        section.classList.remove('d-none');
+                        countText.textContent = 'Xem lịch sử điều chỉnh & cập nhật AI (' + history.length + ')';
+                        let html = '';
+                        history.forEach(hist => {
+                            const statusLabel = hist.status === 'UPDATED' ? 'Đã cập nhật' : (hist.status || 'COMPLETED_WEEK');
+                            const statusBadgeClass = hist.status === 'UPDATED'
+                                ? 'bg-info-subtle text-info-emphasis'
+                                : 'bg-success-subtle text-success';
+                            const summaryText = hist.summary && hist.summary.trim() ? hist.summary : 'Gói ôn bổ trợ tuần';
+                            html += '<div class="ai-history-item p-2 px-3 rounded-3 bg-white border">'
+                                + '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2">'
+                                + '<div class="flex-grow-1">'
+                                + '<span class="badge bg-primary-subtle text-primary me-1">Tuần đến ' + escapeAiHtml(hist.weekEndDateFormatted || '-') + '</span>'
+                                + '<span class="fw-semibold text-dark">' + escapeAiHtml(summaryText) + '</span>'
+                                + '<div class="text-muted mt-1" style="font-size: 11px;">'
+                                + 'Kỹ năng ưu tiên: ' + escapeAiHtml(hist.weakSkills || 'Tổng hợp')
+                                + ' · Số bài gợi ý: ' + (hist.recommendedLessonsCount != null ? hist.recommendedLessonsCount : 0)
+                                + ' · Lưu lúc ' + escapeAiHtml(hist.createdAtFormatted || '')
+                                + '</div></div>'
+                                + '<div class="d-flex align-items-center gap-2">'
+                                + '<span class="badge ' + statusBadgeClass + ' rounded-pill">' + escapeAiHtml(statusLabel) + '</span>'
+                                + '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-1" style="font-size: 11px;" onclick="toggleHistoryDetail(this)">'
+                                + '<i class="bi bi-eye me-1"></i>Xem chi tiết</button>'
+                                + '</div></div>'
+                                + '<div class="ai-history-detail-box d-none mt-2 pt-2 border-top small text-dark" data-plan-payload="' + escapeAiHtml(hist.planPayload || '') + '"></div>'
+                                + '</div>';
+                        });
+                        listEl.innerHTML = html;
+                    }
+
+                    function escapeAiHtml(str) {
+                        return String(str || '')
+                            .replace(/&/g, '&amp;')
+                            .replace(/</g, '&lt;')
+                            .replace(/>/g, '&gt;')
+                            .replace(/"/g, '&quot;');
+                    }
+
+                    async function openAiSupplementaryQuiz(btn) {
+                        const adviseBtn = document.getElementById('aiAdviseBtn');
+                        const origHtml = btn.innerHTML;
+                        btn.disabled = true;
+                        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tạo đề AI (15–20 câu)...';
+
+                        try {
+                            const headers = { 'Content-Type': 'application/json' };
+                            if (adviseBtn && adviseBtn.dataset.csrfHeader && adviseBtn.dataset.csrfToken) {
+                                headers[adviseBtn.dataset.csrfHeader] = adviseBtn.dataset.csrfToken;
+                            }
+                            const resp = await fetch('/learning-schedule/ai-supplementary-quiz', {
+                                method: 'POST',
+                                headers,
+                                body: JSON.stringify({ courseId: adviseBtn ? adviseBtn.dataset.courseId : null })
+                            });
+                            const data = await resp.json();
+                            if (!data.ok && data.requirePlacement) {
+                                const out = document.getElementById('aiAdviseResult');
+                                if (out) {
+                                    out.classList.remove('d-none');
+                                    out.innerHTML = '<div class="alert alert-warning border-warning-subtle rounded-3 mb-0">'
+                                        + '<div class="fw-bold mb-1"><i class="bi bi-info-circle-fill me-1"></i>Chưa có dữ liệu để tạo Quiz Bổ Trợ AI</div>'
+                                        + '<p class="small mb-2">Vui lòng làm <strong>bài đánh giá đầu vào</strong> hoặc <strong>học và làm Quiz trong khóa đủ 1 tuần</strong> trước khi tạo đề luyện tập bổ trợ.</p>'
+                                        + '<a href="/exams/placement" class="btn btn-sm btn-warning text-dark rounded-pill px-3 fw-semibold"><i class="bi bi-card-checklist me-1"></i>Làm bài đánh giá đầu vào &rarr;</a>'
+                                        + '</div>';
+                                } else {
+                                    alert(data.message || 'Vui lòng làm bài đánh giá đầu vào hoặc học đủ 1 tuần trước.');
+                                }
+                                return;
+                            }
+                            if (data.ok && data.redirectUrl) {
+                                window.location.href = data.redirectUrl;
+                                return;
+                            }
+                            alert(data.message || 'Không thể tạo đề Quiz bổ trợ AI.');
+                        } catch (e) {
+                            alert('Lỗi kết nối khi tạo đề Quiz bổ trợ AI.');
+                        } finally {
+                            btn.disabled = false;
+                            btn.innerHTML = origHtml;
+                        }
+                    }
+
+                    async function requestAiRoadmap(btn) {
+                        const out = document.getElementById('aiRoadmapResult');
+                        if (!out) return;
+                        btn.disabled = true;
+                        const origHtml = btn.innerHTML;
+                        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tạo Roadmap...';
+                        out.classList.remove('d-none');
+                        out.innerHTML = '<span class="text-muted">AI đang tổng hợp chuỗi khóa học từ trình độ hiện tại đến mục tiêu JLPT...</span>';
+
+                        try {
+                            const headers = { 'Content-Type': 'application/json' };
+                            if (btn.dataset.csrfHeader && btn.dataset.csrfToken) {
+                                headers[btn.dataset.csrfHeader] = btn.dataset.csrfToken;
+                            }
+                            const resp = await fetch('/learning-schedule/ai-roadmap', {
+                                method: 'POST',
+                                headers,
+                                body: JSON.stringify({ courseId: btn.dataset.courseId || null })
+                            });
+                            const data = await resp.json();
+                            if (!data.ok) {
+                                out.innerHTML = '<div class="alert alert-warning mb-0">' + escapeAiHtml(data.message || 'Không thể tạo Roadmap.') + '</div>';
+                                return;
+                            }
+                            let html = '<div class="p-3 rounded-3 bg-white border">';
+                            html += '<div class="fw-bold text-primary mb-1"><i class="bi bi-signpost-split me-1"></i>Lộ trình học cá nhân hóa ('
+                                + escapeAiHtml(data.currentLevel) + ' &rarr; ' + escapeAiHtml(data.targetLevel) + ')</div>';
+                            if (data.roadmapSummary) {
+                                html += '<p class="mb-2 text-dark">' + escapeAiHtml(data.roadmapSummary) + '</p>';
+                            }
+                            if (Array.isArray(data.stages) && data.stages.length > 0) {
+                                html += '<div class="d-flex flex-column gap-2">';
+                                data.stages.forEach(st => {
+                                    html += '<div class="p-2 px-3 rounded-3 border bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">'
+                                        + '<div class="flex-grow-1">'
+                                        + '<span class="badge bg-primary me-1">Chặng ' + st.stageNo + ' · ' + escapeAiHtml(st.level) + '</span>'
+                                        + '<span class="fw-semibold text-dark">' + escapeAiHtml(st.title) + '</span>'
+                                        + (st.enrolled ? ' <span class="badge bg-success-subtle text-success ms-1">Đã đăng ký</span>' : '')
+                                        + '<div class="text-muted mt-1" style="font-size: 11px;">' + st.lessonCount + ' bài học · Ước tính ~' + st.estimatedWeeks + ' tuần</div>'
+                                        + (st.reason ? '<div class="text-secondary mt-1" style="font-size: 12px;">' + escapeAiHtml(st.reason) + '</div>' : '')
+                                        + '</div>'
+                                        + '<a class="btn btn-sm btn-outline-primary rounded-pill px-3" href="' + (st.enrolled ? '/learning-schedule?courseId=' + st.courseId : '/courses/' + st.courseId) + '">'
+                                        + (st.enrolled ? 'Mở lịch học &rarr;' : 'Xem khóa học &rarr;') + '</a>'
+                                        + '</div>';
+                                });
+                                html += '</div>';
+                            } else {
+                                html += '<div class="text-muted">Chưa tìm thấy khóa học PUBLISHED phù hợp trong lộ trình.</div>';
+                            }
+                            html += '</div>';
+                            out.innerHTML = html;
+                        } catch (e) {
+                            out.innerHTML = '<div class="alert alert-danger mb-0">Lỗi kết nối khi tạo lộ trình học.</div>';
+                        } finally {
+                            btn.disabled = false;
+                            btn.innerHTML = origHtml;
+                        }
+                    }
+                </script>
 
                 <div class="row g-4 align-items-stretch">
                     <!-- Khối 1: Kiến thức ngôn ngữ (Từ vựng, Ngữ pháp, Kanji) -->
@@ -978,7 +1486,100 @@
             </div>
 
             <!-- =============================================================== -->
-            <!-- TAB 2: TIẾN TRÌNH BÀI HỌC (TIẾN TRÌNH LỘ TRÌNH BÀI HỌC)         -->
+            <!-- TAB 4: ÔN TẬP AI (ĐÁNH GIÁ NGƯỠNG + GÓI ÔN + QUIZ BỔ TRỢ)      -->
+            <!-- =============================================================== -->
+            <div id="tabContentAiReview" class="tab-pane-content" style="display: block;">
+                <div class="p-3 p-md-4 rounded-4 mb-4 border" style="background: linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 100%); border-color: #BFDBFE !important;">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <div class="fw-bold text-primary d-flex align-items-center gap-2 fs-6">
+                                <i class="bi bi-cpu-fill"></i>
+                                <span>Bài tập &amp; Gói ôn Bổ trợ Tuần (Trong khóa học hiện tại)</span>
+                                <span id="aiPlanStatusBadge"
+                                      th:if="${path.savedAiPlanJson != null and !path.savedAiPlanJson.isBlank()}"
+                                      class="badge bg-success-subtle text-success border border-success-subtle rounded-pill"
+                                      style="font-size: 11px;"
+                                      th:text="'Đã lưu · Đến Thứ 7 (' + (${path.aiPlanWeekEndFormatted} ?: '') + ')'"></span>
+                            </div>
+                            <p class="small text-secondary mb-0 mt-1">
+                                Giữ nguyên tiến độ bài học chính của khóa. Hệ thống phân tích <strong>100% dữ liệu Quiz thật trong chính khóa học này</strong> (câu Quiz làm sai tuần qua &amp; các bài học khớp lỗ hổng kỹ năng) để chọn bài cần ôn, tạo Quiz Bổ Trợ 15–20 câu và gợi ý 15–30 phút ôn thêm mỗi ngày.
+                            </p>
+                        </div>
+                        <button type="button" id="aiAdviseBtn"
+                                class="btn btn-primary btn-sm rounded-pill px-3 py-2 fw-semibold shadow-sm"
+                                th:data-course-id="${path.courseId}"
+                                th:data-csrf-header="${_csrf != null ? _csrf.headerName : ''}"
+                                th:data-csrf-token="${_csrf != null ? _csrf.token : ''}"
+                                onclick="requestAiLearningAdvice(this)">
+                            <i class="bi bi-stars me-1"></i>
+                            <span th:text="${path.savedAiPlanJson != null and !path.savedAiPlanJson.isBlank()} ? 'Tạo lại / Cập nhật gói ôn tuần' : 'Xem gói ôn bổ trợ tuần'">Xem gói ôn bổ trợ tuần</span>
+                        </button>
+                    </div>
+
+                    <!-- Đánh giá ngưỡng tiến bộ (≥80% / 60-79% / <60%) -->
+                    <div th:if="${path.thresholdEvaluation != null}"
+                         class="mt-3 p-2 px-3 rounded-3 bg-white border d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="fw-semibold text-dark"><i class="bi bi-speedometer2 text-primary me-1"></i>Đánh giá ngưỡng năng lực:</span>
+                            <span class="badge rounded-pill"
+                                  th:classappend="${path.thresholdEvaluation.badgeClass}"
+                                  th:text="${path.thresholdEvaluation.badgeLabel}">Đạt yêu cầu</span>
+                            <span class="text-secondary" th:text="${path.thresholdEvaluation.recommendationMessage}"></span>
+                        </div>
+                    </div>
+
+                    <div id="aiAdviseResult"
+                         class="d-none mt-3 pt-3 border-top border-primary-subtle small"
+                         th:data-saved-plan="${path.savedAiPlanJson}"
+                         th:data-week-end="${path.aiPlanWeekEndFormatted}"></div>
+
+                    <!-- Lịch sử đề xuất & điều chỉnh AI (thu gọn mặc định, tự hiện sau mỗi lần cập nhật) -->
+                    <div id="aiHistorySection"
+                         class="mt-3 pt-3 border-top border-primary-subtle small"
+                         th:classappend="${path.recommendationHistory == null or path.recommendationHistory.isEmpty()} ? 'd-none' : ''">
+                        <button class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold"
+                                type="button"
+                                data-bs-toggle="collapse"
+                                data-bs-target="#aiHistoryCollapse"
+                                aria-expanded="false">
+                            <i class="bi bi-clock-history me-1"></i>
+                            <span id="aiHistoryCountText"
+                                  th:text="'Xem lịch sử điều chỉnh & cập nhật AI (' + ${path.recommendationHistory != null ? path.recommendationHistory.size() : 0} + ')'">Xem lịch sử điều chỉnh &amp; cập nhật AI</span>
+                        </button>
+                        <div class="collapse mt-2" id="aiHistoryCollapse">
+                            <div id="aiHistoryList" class="d-flex flex-column gap-2">
+                                <div th:each="hist : ${path.recommendationHistory}"
+                                     class="ai-history-item p-2 px-3 rounded-3 bg-white border">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                        <div class="flex-grow-1">
+                                            <span class="badge bg-primary-subtle text-primary me-1" th:text="'Tuần đến ' + ${hist.weekEndDateFormatted}"></span>
+                                            <span class="fw-semibold text-dark" th:text="${hist.summary != null and !hist.summary.isBlank() ? hist.summary : 'Gói ôn bổ trợ tuần'}"></span>
+                                            <div class="text-muted mt-1" style="font-size: 11px;"
+                                                 th:text="'Kỹ năng ưu tiên: ' + ${hist.weakSkills} + ' · Số bài gợi ý: ' + ${hist.recommendedLessonsCount} + ' · Lưu lúc ' + ${hist.createdAtFormatted}"></div>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge rounded-pill"
+                                                  th:classappend="${hist.status == 'UPDATED'} ? 'bg-info-subtle text-info-emphasis' : 'bg-success-subtle text-success'"
+                                                  th:text="${hist.status == 'UPDATED' ? 'Đã cập nhật' : hist.status}">COMPLETED_WEEK</span>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-primary rounded-pill px-2 py-1"
+                                                    style="font-size: 11px;"
+                                                    onclick="toggleHistoryDetail(this)">
+                                                <i class="bi bi-eye me-1"></i>Xem chi tiết
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="ai-history-detail-box d-none mt-2 pt-2 border-top small text-dark"
+                                         th:data-plan-payload="${hist.planPayload}"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- =============================================================== -->
+            <!-- TAB 2: LỊCH HỌC THEO TUẦN (TIẾN TRÌNH BÀI HỌC CHI TIẾT)         -->
             <!-- =============================================================== -->
             <div id="tabContentCurriculum" class="tab-pane-content" style="display: none;">
                 <!-- C. Learning Timeline Section (Bảng chi tiết theo tuần/ngày) -->
@@ -990,7 +1591,7 @@
                     style="border-color: #E2E8F0 !important;">
                     <div class="me-2 me-md-3" style="min-width: 0; flex: 1 1 auto; overflow: hidden;">
                         <h5 class="fw-bold mb-1 text-truncate" style="color: #0F172A">
-                            <i class="bi bi-signpost-split-fill me-2 text-primary"></i> Tiến trình lộ trình bài học
+                            <i class="bi bi-signpost-split-fill me-2 text-primary"></i> Lịch học &amp; Tiến trình theo tuần
                         </h5>
                         <div class="small text-secondary text-truncate">Lộ trình được chia theo từng tuần học với lịch trình và bài học cá nhân hóa.</div>
                     </div>
@@ -1459,8 +2060,8 @@
                     <div class="modal-content rounded-4 border-0 shadow">
                         <div class="modal-header border-bottom px-4 pt-4 pb-3">
                             <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2" id="leaveModalLabel">
-                                <i class="bi bi-calendar-x text-primary fs-4"></i>
-                                <span>Báo nghỉ học</span>
+                                <i class="bi bi-pause-circle text-primary fs-4"></i>
+                                <span>Tạm dừng lịch học (Pause Plan)</span>
                             </h5>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
@@ -1471,7 +2072,7 @@
                                 <input type="hidden" name="courseId" th:value="${path.courseId}">
                                 <div class="alert alert-warning small py-2 d-none" id="leaveStudyDayError" role="alert"></div>
                                 <p class="small text-secondary mb-3">
-                                    <i class="bi bi-info-circle me-1"></i> Chọn những ngày học bạn muốn nghỉ, tính từ hôm nay (hoặc từ ngày bắt đầu học nếu lịch chưa bắt đầu) đến hết lịch trình
+                                    <i class="bi bi-info-circle me-1"></i> Chọn những ngày bạn bận và muốn tạm dừng lịch học, tính từ hôm nay (hoặc từ ngày bắt đầu học) đến hết lịch trình
                                     <th:block th:if="${path.studyDaysText != null}">(lịch học: <span th:text="${path.studyDaysText}">Thứ 2, Thứ 4</span>)</th:block>.
                                 </p>
 
@@ -1486,7 +2087,7 @@
 
                                 <div th:if="${path.upcomingStudyDays == null or path.upcomingStudyDays.isEmpty()}"
                                      class="p-3 rounded-3 border text-center text-secondary small mb-3" style="background-color: #F8FAFC;">
-                                    Không còn ngày học nào trong lịch trình để báo nghỉ.
+                                    Không còn ngày học nào trong lịch trình để tạm dừng.
                                 </div>
 
                                 <th:block th:unless="${path.upcomingStudyDays == null or path.upcomingStudyDays.isEmpty()}">
@@ -1517,7 +2118,7 @@
                                                             <span th:if="${d.today}" class="badge bg-danger rounded-pill" style="font-size: 10px;">Hôm nay</span>
                                                         </span>
                                                         <span class="d-block text-secondary" style="font-size: 12px;">
-                                                            <th:block th:if="${d.onLeave}">Đã báo nghỉ</th:block>
+                                                            <th:block th:if="${d.onLeave}">Đang tạm dừng</th:block>
                                                             <th:block th:if="${!d.onLeave and d.lessonCount > 0}"
                                                                       th:text="${d.lessonCount} + ' bài • ' + ${d.totalMinutes} + ' phút'">2 bài • 45 phút</th:block>
                                                             <th:block th:if="${!d.onLeave and d.lessonCount == 0}">Không có bài dự kiến</th:block>
@@ -1545,7 +2146,7 @@
                                     <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
                                     <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm"
                                             id="leaveSubmitBtn" disabled>
-                                        <i class="bi bi-check-circle-fill me-1"></i> Xác nhận báo nghỉ
+                                        <i class="bi bi-check-circle-fill me-1"></i> Xác nhận tạm dừng
                                     </button>
                                 </div>
                             </form>
@@ -1580,7 +2181,7 @@
                                     form.addEventListener('submit', function (event) {
                                         if (selectedCount() === 0) {
                                             event.preventDefault();
-                                            errorBox.textContent = 'Vui lòng chọn ít nhất một ngày học để báo nghỉ.';
+                                            errorBox.textContent = 'Vui lòng chọn ít nhất một ngày học để tạm dừng.';
                                             errorBox.classList.remove('d-none');
                                         }
                                     });
@@ -1592,7 +2193,7 @@
                             <div th:if="${path.leaveRecords != null and !path.leaveRecords.isEmpty()}" class="mt-4 pt-4 border-top">
                                 <h6 class="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
                                     <i class="bi bi-clock-history text-secondary"></i>
-                                    <span>Danh sách các ngày đã báo nghỉ</span>
+                                    <span>Các ngày đang tạm dừng</span>
                                 </h6>
                                 <div class="table-responsive">
                                     <table class="table table-sm align-middle small mb-0">
@@ -1609,7 +2210,7 @@
                                                     <span th:text="${r.leaveDatesText}">18/11/2026</span>
                                                 </td>
                                                 <td>
-                                                    <span th:if="${r.activeNow}" class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill">Đang nghỉ</span>
+                                                    <span th:if="${r.activeNow}" class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill">Đang tạm dừng</span>
                                                     <span th:if="${r.upcoming}" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill">Sắp tới</span>
                                                     <span th:if="${!r.activeNow and !r.upcoming}" class="badge bg-light text-secondary border rounded-pill">Đã qua</span>
                                                 </td>
@@ -1619,8 +2220,8 @@
                                                         <input type="hidden" name="courseId" th:value="${path.courseId}">
                                                         <input type="hidden" name="leaveId" th:value="${r.id}">
                                                         <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-2 py-0"
-                                                                onclick="return confirm('Bạn có chắc chắn muốn hủy báo nghỉ để đi học lại bình thường?');">
-                                                            <i class="bi bi-trash me-1"></i> Hủy
+                                                                onclick="return confirm('Bạn có chắc chắn muốn hủy tạm dừng để tiếp tục học theo lịch?');">
+                                                            <i class="bi bi-play-circle me-1"></i> Học lại
                                                         </button>
                                                     </form>
                                                 </td>
@@ -1637,14 +2238,14 @@
             </div>
 
             <!-- ========================================== -->
-            <!-- TAB 3: LỊCH HỌC                            -->
+            <!-- TAB 3: CÀI ĐẶT LỊCH & NGHỈ PHÉP            -->
             <!-- ========================================== -->
             <div id="tabContentSchedule" th:if="${hasPath and path.scheduleConfigured}" class="tab-pane-content" style="display: none;">
                 <div class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4" style="border: 1px solid #E2E8F0 !important;">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 pb-3 border-bottom">
                         <div>
                             <h5 class="fw-bold mb-1" style="color: #0F172A;">
-                                <i class="bi bi-calendar3-week text-primary me-2"></i> Lịch học cá nhân & Thời gian biểu
+                                <i class="bi bi-sliders text-primary me-2"></i> Cài đặt thời gian biểu &amp; Nghỉ phép
                             </h5>
                             <p class="small text-secondary mb-0">
                                 Kế hoạch học tập được phân bổ theo lịch rảnh hàng tuần và mục tiêu JLPT của bạn.
@@ -1657,7 +2258,7 @@
                             </a>
                             <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold"
                                     data-bs-toggle="modal" data-bs-target="#leaveModal">
-                                <i class="bi bi-calendar-x me-1"></i> Báo nghỉ học
+                                <i class="bi bi-pause-circle me-1"></i> Tạm dừng lịch học
                             </button>
                         </div>
                     </div>
@@ -1684,7 +2285,7 @@
                                 <div class="small fw-semibold text-primary" th:if="${isToday}">Hôm nay</div>
                                 <span class="badge rounded-pill mt-1"
                                       th:classappend="${isLeave ? 'bg-warning text-dark' : (isActive ? 'bg-primary text-white' : 'bg-secondary-subtle text-secondary')}"
-                                      th:text="${isLeave ? 'Báo nghỉ' : (isActive ? 'Ngày học' : 'Nghỉ')}">Ngày học</span>
+                                      th:text="${isLeave ? 'Tạm dừng' : (isActive ? 'Ngày học' : 'Nghỉ')}">Ngày học</span>
                             </div>
                         </div>
                     </div>
@@ -1717,13 +2318,13 @@
                         </div>
                     </div>
 
-                    <!-- Lịch sử báo nghỉ học -->
+                    <!-- Lịch sử tạm dừng lịch học -->
                     <div>
                         <h6 class="fw-bold text-dark mb-3">
-                            <i class="bi bi-calendar-x me-1 text-secondary"></i> Lịch sử báo nghỉ học
+                            <i class="bi bi-pause-circle me-1 text-secondary"></i> Lịch sử tạm dừng lịch học
                         </h6>
                         <div th:if="${path.leaveRecords == null or path.leaveRecords.isEmpty()}" class="p-4 rounded-3 border text-center text-muted small bg-light">
-                            <i class="bi bi-info-circle me-1"></i> Bạn chưa có đợt báo nghỉ học nào. Khi cần nghỉ, bấm nút "Báo nghỉ" bên trên để hệ thống tự động bảo lưu chuỗi học tập và dời lịch học.
+                            <i class="bi bi-info-circle me-1"></i> Bạn chưa có đợt tạm dừng lịch học nào. Khi bận việc đột xuất, bạn có thể tạm dừng để hệ thống bảo lưu chuỗi học tập và tự động dời lịch.
                         </div>
                         <div th:if="${path.leaveRecords != null and !path.leaveRecords.isEmpty()}" class="table-responsive border rounded-3">
                             <table class="table table-hover align-middle mb-0 small">
@@ -1743,8 +2344,9 @@
                                             <span class="badge bg-light text-dark border" th:text="${lr.totalDays} + ' ngày'">3 ngày</span>
                                         </td>
                                         <td>
-                                            <span class="badge bg-success-subtle text-success" th:if="${lr.activeNow}">Đang nghỉ</span>
-                                            <span class="badge bg-secondary-subtle text-secondary" th:unless="${lr.activeNow}">Đã qua</span>
+                                            <span class="badge bg-success-subtle text-success" th:if="${lr.activeNow}">Đang tạm dừng</span>
+                                            <span class="badge bg-info-subtle text-info-emphasis" th:if="${!lr.activeNow and lr.upcoming}">Sắp tới</span>
+                                            <span class="badge bg-secondary-subtle text-secondary" th:if="${!lr.activeNow and !lr.upcoming}">Đã qua</span>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -1904,7 +2506,7 @@
                         </div>
                         <div class="modal-footer border-top px-4 py-3 bg-light-subtle d-flex justify-content-between">
                             <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
-                            <a th:href="@{/exams/placement}" class="btn btn-warning rounded-pill px-4 fw-bold text-dark shadow-sm">
+                            <a th:href="@{/exams/mock}" class="btn btn-warning rounded-pill px-4 fw-bold text-dark shadow-sm">
                                 <i class="bi bi-award-fill me-1"></i> Thi thử JLPT ngay
                             </a>
                         </div>
@@ -2230,17 +2832,19 @@
                 applyQuickLessonFilter();
             }
 
-            // Main Navigation Tab Switcher (Tổng quan, Tiến trình bài học, Lịch học)
+            // Main Navigation Tab Switcher (Tổng quan, Tiến trình bài học, Lịch học, Ôn tập AI)
             function switchMainTab(tab) {
                 var btnOverview = document.getElementById('tabBtnOverview');
                 var btnCurriculum = document.getElementById('tabBtnCurriculum');
                 var btnSchedule = document.getElementById('tabBtnSchedule');
+                var btnAiReview = document.getElementById('tabBtnAiReview');
                 
                 var paneOverview = document.getElementById('tabContentOverview');
                 var paneCurriculum = document.getElementById('tabContentCurriculum');
                 var paneSchedule = document.getElementById('tabContentSchedule');
+                var paneAiReview = document.getElementById('tabContentAiReview');
 
-                var allBtns = [btnOverview, btnCurriculum, btnSchedule];
+                var allBtns = [btnOverview, btnCurriculum, btnSchedule, btnAiReview];
                 allBtns.forEach(function (btn) {
                     if (btn) {
                         btn.style.backgroundColor = 'transparent';
@@ -2253,6 +2857,7 @@
                 if (paneOverview) paneOverview.style.display = 'none';
                 if (paneCurriculum) paneCurriculum.style.display = 'none';
                 if (paneSchedule) paneSchedule.style.display = 'none';
+                if (paneAiReview) paneAiReview.style.display = 'none';
 
                 if (tab === 'OVERVIEW') {
                     if (btnOverview) {
@@ -2285,6 +2890,17 @@
                     if (paneSchedule) {
                         paneSchedule.style.display = 'block';
                         paneSchedule.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                } else if (tab === 'AI_REVIEW') {
+                    if (btnAiReview) {
+                        btnAiReview.style.backgroundColor = '#173B57';
+                        btnAiReview.style.color = '#FFFFFF';
+                        btnAiReview.classList.add('active', 'text-white');
+                        btnAiReview.classList.remove('text-secondary');
+                    }
+                    if (paneAiReview) {
+                        paneAiReview.style.display = 'block';
+                        paneAiReview.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }
                 }
             }
@@ -2327,16 +2943,8 @@
                 // Khởi tạo bộ đếm và trạng thái lọc bài học ban đầu
                 applyQuickLessonFilter();
 
-                // Read URL query param ?tab= or hash #
-                var urlParams = new URLSearchParams(window.location.search);
-                var tabParam = urlParams.get('tab');
-                var hashParam = window.location.hash ? window.location.hash.replace('#', '') : null;
-                var activeTab = (tabParam || hashParam || 'OVERVIEW').toUpperCase();
-                if (activeTab === 'CURRICULUM' || activeTab === 'SCHEDULE') {
-                    switchMainTab(activeTab);
-                } else {
-                    switchMainTab('OVERVIEW');
-                }
+                // Chỉ giữ lại Gói ôn bổ trợ
+                switchMainTab('AI_REVIEW');
             });
         </script>
     </div>

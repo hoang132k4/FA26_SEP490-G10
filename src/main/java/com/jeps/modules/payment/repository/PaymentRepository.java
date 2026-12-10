@@ -55,6 +55,11 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query("SELECT p FROM Payment p JOIN FETCH p.user u JOIN FETCH p.course c WHERE p.id = :paymentId AND u.id = :userId")
     Optional<Payment> findByIdAndUserIdWithCourse(@Param("paymentId") Long paymentId, @Param("userId") Long userId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Payment p JOIN FETCH p.user u JOIN FETCH p.course c WHERE p.id = :paymentId AND u.id = :userId")
+    Optional<Payment> findByIdAndUserIdWithCourseForUpdate(
+            @Param("paymentId") Long paymentId, @Param("userId") Long userId);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE Payment p
@@ -63,4 +68,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
               AND (p.expiresAt IS NULL OR p.expiresAt <= :cutoff)
             """)
     int expirePendingPaymentsBefore(@Param("cutoff") LocalDateTime cutoff);
+
+    List<Payment> findByStatusAndExpiresAtLessThanEqual(String status, LocalDateTime cutoff);
+
+    List<Payment> findByStatusAndExpiresAtIsNull(String status);
 }

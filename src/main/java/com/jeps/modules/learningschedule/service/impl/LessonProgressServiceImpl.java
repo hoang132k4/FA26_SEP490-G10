@@ -43,6 +43,9 @@ public class LessonProgressServiceImpl implements LessonProgressService {
     @Autowired(required = false)
     private CourseRepository courseRepository;
 
+    @Autowired(required = false)
+    private com.jeps.modules.coin.service.CoinService coinService;
+
     /**
      * Lấy tiến độ từng bài học của học viên trong khóa học, kèm số bài suy ra từ dữ liệu cũ (progress_percent).
      */
@@ -56,16 +59,7 @@ public class LessonProgressServiceImpl implements LessonProgressService {
             return new LearningScheduleProgressDto();
         }
 
-        Optional<LearningSchedule> lpOpt = learningScheduleRepository
-                .findFirstByUserIdAndCourseIdOrderByScheduledDateDescIdDesc(userId, courseId)
-                .or(() -> learningScheduleRepository.findFirstByUserIdOrderByScheduledDateDescIdDesc(userId));
-
-        LearningScheduleProgressDto dto = new LearningScheduleProgressDto();
-        if (lpOpt.isPresent() && courseId.equals(lpOpt.get().getCourseId())) {
-            String json = lpOpt.get().getLessonProgress();
-            log.info("getLessonProgress raw json from lpId={}: {}", lpOpt.get().getId(), json);
-            dto = parseProgressDto(json);
-        }
+        LearningScheduleProgressDto dto = readScheduleProgress(userId, courseId);
 
         Optional<CourseRegistration> regOpt = courseRegistrationRepository.findByUserIdAndCourseId(userId, courseId);
         if (regOpt.isPresent()) {
@@ -74,6 +68,57 @@ public class LessonProgressServiceImpl implements LessonProgressService {
             applyLegacyInferredCount(dto, currentPercent, totalLessons);
         }
         return dto;
+    }
+
+    /**
+     * Đọc JSON tiến độ từng bài trong lịch trình học gần nhất của học viên cho khóa học (chưa áp dụng dữ liệu cũ).
+     */
+    private LearningScheduleProgressDto readScheduleProgress(Long userId, Long courseId) {
+        Optional<LearningSchedule> lpOpt = learningScheduleRepository
+                .findFirstByUserIdAndCourseIdOrderByScheduledDateDescIdDesc(userId, courseId)
+                .or(() -> learningScheduleRepository.findFirstByUserIdOrderByScheduledDateDescIdDesc(userId));
+
+        if (lpOpt.isPresent() && courseId.equals(lpOpt.get().getCourseId())) {
+            String json = lpOpt.get().getLessonProgress();
+            log.debug("getLessonProgress raw json from lpId={}: {}", lpOpt.get().getId(), json);
+            return parseProgressDto(json);
+        }
+        return new LearningScheduleProgressDto();
+    }
+
+    /**
+     * Bản dùng dữ liệu đã tải sẵn của {@link #getCompletedLessonIds(Long, Long)}: cùng kết quả nhưng chỉ còn
+     * truy vấn lịch trình học (không tải lại bài học, đăng ký, không đếm lại số bài).
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> getCompletedLessonIds(Long userId, Long courseId,
+            List<Lesson> allCourseLessons, CourseRegistration registration) {
+        Set<Long> completedIds = new HashSet<>();
+        if (userId == null || courseId == null || registration == null || registration.getStatus() == null
+                || !isAccessEligible(registration.getStatus().trim())) {
+            return completedIds;
+        }
+        List<Lesson> courseLessons = LearnerVisibleLessons.filter(allCourseLessons);
+        if (courseLessons.isEmpty()) {
+            return completedIds;
+        }
+
+        int progressPercent = registration.getProgressPercent() != null ? registration.getProgressPercent() : 0;
+        LearningScheduleProgressDto progressDto = readScheduleProgress(userId, courseId);
+        // Giống getLessonProgress: tổng số bài để suy ra dữ liệu cũ là toàn bộ bài của khóa (countByCourseId).
+        applyLegacyInferredCount(progressDto, progressPercent, allCourseLessons.size());
+
+        int legacyCount = resolveLegacyCompletedCount(progressDto, progressPercent, courseLessons.size());
+        for (int i = 0; i < courseLessons.size(); i++) {
+            Lesson l = courseLessons.get(i);
+            boolean isCompleted = progressDto.isLessonCompleted(l.getId())
+                    || (legacyCount > 0 && (i + 1) <= legacyCount);
+            if (isCompleted) {
+                completedIds.add(l.getId());
+            }
+        }
+        return completedIds;
     }
 
     /**
@@ -105,6 +150,8 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         } else {
             reg = regOpt.get();
         }
+        boolean wasCourseCompleted =
+                CourseRegistration.STATUS_COMPLETED.equalsIgnoreCase(reg.getStatus());
         if (!isAccessEligible(reg.getStatus())) {
             log.warn("Lesson completion denied for ineligible registration: userId={}, courseId={}, status={}",
                     userId, courseId, reg.getStatus());
@@ -190,6 +237,7 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         }
 
         // Tiến độ = hợp của bài đã xác nhận hoàn thành và bài suy ra từ dữ liệu cũ; không bao giờ giảm
+        boolean courseCompletedNow = false;
         if (totalLessons > 0) {
             int legacyCount = progressDto.getLegacyInferredCount() != null ? progressDto.getLegacyInferredCount() : 0;
             Set<Long> legacyInferredLessonIds = new HashSet<>();
@@ -209,10 +257,25 @@ public class LessonProgressServiceImpl implements LessonProgressService {
             reg.setProgressPercent(newPercent);
             if (newPercent >= 100) {
                 reg.setStatus("COMPLETED");
+                courseCompletedNow = !wasCourseCompleted;
             }
             courseRegistrationRepository.saveAndFlush(reg);
             log.info("Authoritative sync courseRegistration progressPercent={} (completedCount={}/{}) for userId={}, courseId={}",
                     newPercent, completedCount, totalLessons, userId, courseId);
+        }
+        if (coinService != null) {
+            try {
+                coinService.processVerifiedRewardByActivity(
+                        userId, "LESSON", "LESSON_COMPLETION",
+                        courseId + ":" + lessonId, BigDecimal.valueOf(100));
+                if (courseCompletedNow) {
+                    coinService.processVerifiedRewardByActivity(
+                            userId, "LESSON", "COURSE_COMPLETION",
+                            String.valueOf(courseId), BigDecimal.valueOf(100));
+                }
+            } catch (Exception ex) {
+                log.warn("Could not process lesson Coin reward: {}", ex.getMessage());
+            }
         }
         return true;
     }

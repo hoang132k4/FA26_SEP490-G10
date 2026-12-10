@@ -232,7 +232,7 @@ public class LoginAndSecurityTest {
 
         MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession();
 
-        mockMvc.perform(get("/auth/logout").session(session))
+        mockMvc.perform(post("/auth/logout").with(csrf()).session(session))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/auth/login?logout=true"));
     }
@@ -248,12 +248,40 @@ public class LoginAndSecurityTest {
 
         MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession();
 
-        mockMvc.perform(get("/auth/logout").session(session));
+        mockMvc.perform(post("/auth/logout").with(csrf()).session(session))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/auth/login?logout=true"));
 
         // Reusing the same session should be rejected / redirected to login
         mockMvc.perform(get("/learning/dashboard").session(session))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("**/auth/login"));
+    }
+
+    @Test
+    @DisplayName("FIX-NFR-009: GET /auth/logout and CSRF-less POST /auth/logout do not terminate session")
+    void testLG13_GetAndCsrfLessLogoutBlocked() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/auth/login")
+                        .with(csrf())
+                        .param("username", "learner@jeps.edu.vn")
+                        .param("password", "LearnerPass123!"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+
+        MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession();
+
+        // GET logout must not log out or redirect to logout success
+        mockMvc.perform(get("/auth/logout").session(session))
+                .andExpect(status().is4xxClientError());
+
+        // CSRF-less POST logout must be rejected (403)
+        mockMvc.perform(post("/auth/logout").session(session))
+                .andExpect(status().isForbidden());
+
+        // Session must still be authenticated
+        mockMvc.perform(get("/learning/dashboard").session(session))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/learning/my-courses"));
     }
 
     // ==================== AUTHORIZATION TESTS (RB-01 to RB-10) ====================

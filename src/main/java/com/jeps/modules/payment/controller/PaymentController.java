@@ -33,11 +33,13 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.Duration;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Controller
 @RequiredArgsConstructor
@@ -53,11 +55,14 @@ public class PaymentController {
     private final ObjectMapper objectMapper;
     private final SepayWebhookSignatureVerifier sepayWebhookSignatureVerifier;
     private final CoursePriceCalculator priceCalculator;
+    @Autowired(required=false)
+    private com.jeps.modules.coin.service.CoinService coinService;
 
     @GetMapping({"/checkout", "/checkout/{courseId}"})
     public String checkoutPage(@PathVariable(value = "courseId", required = false) Long courseId,
                               @RequestParam(value = "courseId", required = false) Long queryCourseId,
                               @RequestParam(value = "registrationId", required = false) Long registrationId,
+                              @RequestParam(value = "coinAmount", required = false) Long coinAmount,
                               Principal principal,
                               HttpSession session,
                               Model model) {
@@ -95,7 +100,23 @@ public class PaymentController {
         model.addAttribute("user", user);
         model.addAttribute("course", course);
         model.addAttribute("registration", registration);
-        model.addAttribute("checkoutAmount", priceCalculator.calculateFinalPrice(course));
+        BigDecimal originalAmount = priceCalculator.calculateFinalPrice(course);
+        com.jeps.modules.coin.dto.CoinWalletDto wallet = null;
+        com.jeps.modules.coin.service.CoinService.CheckoutCoinCalculation coinCalculation = null;
+        if (coinService != null) {
+            wallet = coinService.getWallet(userId);
+            coinCalculation = coinService.calculateCheckout(userId, originalAmount, coinAmount);
+        } else {
+            coinCalculation = new com.jeps.modules.coin.service.CoinService.CheckoutCoinCalculation(
+                    originalAmount, BigDecimal.ZERO, originalAmount, 0L, BigDecimal.valueOf(100));
+        }
+        model.addAttribute("checkoutAmount", coinCalculation.finalAmount());
+        model.addAttribute("originalAmount", coinCalculation.originalAmount());
+        model.addAttribute("discountAmount", coinCalculation.discountAmount());
+        model.addAttribute("coinAmount", coinCalculation.coinAmountUsed());
+        model.addAttribute("availableCoin", wallet != null ? wallet.getAvailableBalance() : 0L);
+        model.addAttribute("maxDiscountPercent", coinService != null
+                ? coinService.getConfig().getMaxDiscountPercent() : new java.math.BigDecimal("20"));
         model.addAttribute("activeMenu", "orders");
         model.addAttribute("pageTitle", "Checkout - JEPS");
         return "pages/payment/checkout";
@@ -105,6 +126,7 @@ public class PaymentController {
     public String createCheckout(@PathVariable(value = "courseId", required = false) Long pathCourseId,
                                  @RequestParam(value = "courseId", required = false) Long courseId,
                                  @RequestParam(value = "registrationId", required = false) Long registrationId,
+                                 @RequestParam(value = "coinAmount", required = false) Long coinAmount,
                                  Principal principal,
                                  HttpSession session,
                                  RedirectAttributes redirectAttributes) {
@@ -135,6 +157,7 @@ public class PaymentController {
                             .courseId(resolvedCourseId)
                             .registrationId(registrationId)
                             .paymentMethod("SEPAY")
+                            .coinAmountUsed(coinAmount)
                             .build());
             return "redirect:/payment/" + payment.getId();
         } catch (PaymentConfigurationException exception) {
@@ -156,7 +179,15 @@ public class PaymentController {
             return "redirect:/auth/login?continue=/payment/" + paymentId;
         }
 
-        PaymentResponseDTO payment = paymentService.getPaymentForUser(userId, paymentId);
+        PaymentResponseDTO payment;
+        try {
+            payment = paymentService.getPaymentForUser(userId, paymentId);
+        } catch (SecurityException ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        if ("PAID".equalsIgnoreCase(payment.getStatus())) {
+            return "redirect:/invoice/" + paymentId;
+        }
         model.addAttribute("payment", payment);
         model.addAttribute("paymentPollingDeadlineEpochMillis", payment.getExpiresAt() == null
                 ? Instant.now().plus(FALLBACK_POLL_WINDOW).toEpochMilli()
@@ -249,6 +280,28 @@ public class PaymentController {
             return ResponseEntity.ok(paymentService.getPaymentStatus(userId, paymentId));
         } catch (SecurityException ex) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "PAYMENT_NOT_FOUND"));
+        }
+    }
+
+    @PostMapping("/api/payments/{paymentId}/cancel")
+    @ResponseBody
+    public ResponseEntity<?> cancelPaymentApi(@PathVariable Long paymentId,
+                                              Principal principal,
+                                              HttpSession session) {
+        Long userId = resolveUserId(principal, session);
+        if (userId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "UNAUTHORIZED"));
+        }
+        try {
+            PaymentResponseDTO payment = paymentService.cancelPayment(userId, paymentId);
+            return ResponseEntity.ok(Map.of("success", true, "payment", payment));
+        } catch (SecurityException ex) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "PAYMENT_NOT_FOUND"));
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", ex.getMessage()));
         }
     }
 

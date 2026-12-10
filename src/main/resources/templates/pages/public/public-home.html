@@ -112,7 +112,7 @@
                             </div>
                             <span class="badge bg-light text-muted border rounded-pill px-2 py-0.5" style="font-size: 0.72rem;">Lộ trình</span>
                         </div>
-                        <h6 class="fw-bold mb-1" style="color: var(--navy-dark);">Lịch trình học tập</h6>
+                        <h6 class="fw-bold mb-1" style="color: var(--navy-dark);">Gói ôn bổ trợ</h6>
                         <p class="small text-muted mb-0" style="font-size: 0.8rem;">Theo dõi tiến độ và giai đoạn chinh phục tiếng Nhật</p>
                     </a>
                 </div>
@@ -225,30 +225,36 @@
             <!-- Quick JLPT Filter Pills -->
             <div class="d-flex flex-wrap align-items-center gap-2 mb-4">
                 <span class="small text-muted fw-bold me-1"><i class="bi bi-funnel me-1"></i>Lọc nhanh:</span>
-                <button type="button" class="course-filter-btn active" data-filter="ALL">
+                <a th:href="@{/(featuredLevel='ALL')}" class="course-filter-btn"
+                   th:classappend="${featuredLevel == 'ALL'} ? ' active' : ''">
                     <i class="bi bi-grid-fill me-1"></i> Tất cả
-                </button>
-                <button type="button" class="course-filter-btn" data-filter="N5">
+                </a>
+                <a th:href="@{/(featuredLevel='N5')}" class="course-filter-btn"
+                   th:classappend="${featuredLevel == 'N5'} ? ' active' : ''">
                     <span class="badge badge-jlpt-n5 rounded-pill px-2 py-0.5" style="font-size: 0.72rem;">N5</span> Nhập môn
-                </button>
-                <button type="button" class="course-filter-btn" data-filter="N4">
+                </a>
+                <a th:href="@{/(featuredLevel='N4')}" class="course-filter-btn"
+                   th:classappend="${featuredLevel == 'N4'} ? ' active' : ''">
                     <span class="badge badge-jlpt-n4 rounded-pill px-2 py-0.5" style="font-size: 0.72rem;">N4</span> Sơ cấp
-                </button>
-                <button type="button" class="course-filter-btn" data-filter="N3">
+                </a>
+                <a th:href="@{/(featuredLevel='N3')}" class="course-filter-btn"
+                   th:classappend="${featuredLevel == 'N3'} ? ' active' : ''">
                     <span class="badge badge-jlpt-n3 rounded-pill px-2 py-0.5" style="font-size: 0.72rem;">N3</span> Trung cấp
-                </button>
-                <button type="button" class="course-filter-btn" data-filter="N2">
+                </a>
+                <a th:href="@{/(featuredLevel='N2')}" class="course-filter-btn"
+                   th:classappend="${featuredLevel == 'N2'} ? ' active' : ''">
                     <span class="badge badge-jlpt-n2 rounded-pill px-2 py-0.5" style="font-size: 0.72rem;">N2</span> Nâng cao
-                </button>
-                <button type="button" class="course-filter-btn" data-filter="N1">
+                </a>
+                <a th:href="@{/(featuredLevel='N1')}" class="course-filter-btn"
+                   th:classappend="${featuredLevel == 'N1'} ? ' active' : ''">
                     <span class="badge badge-jlpt-n1 rounded-pill px-2 py-0.5" style="font-size: 0.72rem;">N1</span> Cao cấp
-                </button>
+                </a>
             </div>
 
             <!-- Featured Courses Grid (Using th:block for clean row child rendering) -->
             <div class="row g-4" id="featuredCoursesGrid">
                 <th:block th:each="course : ${featuredCourses}">
-                    <div th:replace="~{fragments/components/course-card :: courseCard(${course}, false)}"></div>
+                    <div th:replace="~{fragments/components/course-card :: courseCard(${course}, false, false)}"></div>
                 </th:block>
             </div>
         </section>
@@ -279,7 +285,7 @@
             <!-- Latest Courses Grid (Using th:block for clean row child rendering) -->
             <div class="row g-4" id="latestCoursesGrid">
                 <th:block th:each="course : ${latestCourses}">
-                    <div th:replace="~{fragments/components/course-card :: courseCard(${course}, false)}"></div>
+                    <div th:replace="~{fragments/components/course-card :: courseCard(${course}, false, true)}"></div>
                 </th:block>
             </div>
         </section>
@@ -331,32 +337,5 @@
             </div>
         </section>
 
-        <!-- Client-side Quick Level Filter Script -->
-        <script>
-            document.addEventListener('DOMContentLoaded', function() {
-                const filterBtns = document.querySelectorAll('.course-filter-btn');
-                const courseCards = document.querySelectorAll('.course-card-wrapper');
-                
-                filterBtns.forEach(function(btn) {
-                    btn.addEventListener('click', function() {
-                        filterBtns.forEach(function(b) { b.classList.remove('active'); });
-                        this.classList.add('active');
-                        
-                        const selectedLevel = this.getAttribute('data-filter');
-                        
-                        courseCards.forEach(function(card) {
-                            const cardLevel = card.getAttribute('data-level');
-                            if (selectedLevel === 'ALL' || cardLevel === selectedLevel) {
-                                card.style.display = 'flex';
-                                card.style.opacity = '1';
-                            } else {
-                                card.style.display = 'none';
-                                card.style.opacity = '0';
-                            }
-                        });
-                    });
-                });
-            });
-        </script>
     </div>
 </div>

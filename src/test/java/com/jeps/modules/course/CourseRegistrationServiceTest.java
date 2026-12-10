@@ -7,6 +7,7 @@ import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.service.impl.CourseRegistrationServiceImpl;
+import com.jeps.modules.order.service.OrderService;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import com.jeps.modules.course.service.CoursePriceCalculator;
@@ -37,6 +38,9 @@ public class CourseRegistrationServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private OrderService orderService;
+
     private CoursePriceCalculator priceCalculator;
 
     private CourseRegistrationServiceImpl registrationService;
@@ -48,7 +52,7 @@ public class CourseRegistrationServiceTest {
     void setUp() {
         priceCalculator = new CoursePriceCalculator();
         registrationService = new CourseRegistrationServiceImpl(
-                registrationRepository, courseRepository, userRepository, priceCalculator);
+                registrationRepository, courseRepository, userRepository, priceCalculator, orderService);
 
         testUser = User.builder()
                 .fullName("Nguyen Van A")
@@ -96,6 +100,7 @@ public class CourseRegistrationServiceTest {
 
         verify(registrationRepository).save(any(CourseRegistration.class));
         verify(courseRepository).save(testCourse);
+        verify(orderService).createForRegistration(result);
     }
 
     @Test
@@ -140,6 +145,7 @@ public class CourseRegistrationServiceTest {
         assertThat(registration.getPaidAmount()).isZero();
         assertThat(testCourse.getEnrollmentCount()).isEqualTo(10);
         verify(courseRepository, never()).save(testCourse);
+        verify(orderService, never()).createForRegistration(any());
     }
 
     @Test
@@ -171,6 +177,7 @@ public class CourseRegistrationServiceTest {
         assertThat(registration.getPaymentMethod()).isEqualTo("FREE");
         assertThat(testCourse.getEnrollmentCount()).isEqualTo(11);
         verify(registrationRepository, times(1)).save(any(CourseRegistration.class));
+        verify(orderService).createForRegistration(registration);
     }
 
     @Test
@@ -201,6 +208,7 @@ public class CourseRegistrationServiceTest {
         assertThat(registrationService.ensureFreeRegistrationForAccess(10L, 100L))
                 .containsSame(active);
         verify(registrationRepository, never()).save(any());
+        verify(orderService, never()).createForRegistration(any());
         assertThat(testCourse.getEnrollmentCount()).isEqualTo(10);
     }
 
@@ -249,6 +257,7 @@ public class CourseRegistrationServiceTest {
         assertThat(pending.getStatus()).isEqualTo(CourseRegistration.STATUS_ACTIVE);
         assertThat(pending.getPaidAmount()).isEqualTo(299000.0);
         verify(courseRepository, times(1)).save(testCourse);
+        verify(orderService, times(1)).createForRegistration(pending);
     }
 
     @Test

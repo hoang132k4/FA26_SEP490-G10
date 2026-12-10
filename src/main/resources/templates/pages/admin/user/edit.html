@@ -9,7 +9,9 @@
                 <i class="bi bi-arrow-left me-1"></i> Quay lại chi tiết người dùng
             </a>
             <h1 class="h3 fw-bold mt-2 mb-1">Cập nhật tài khoản</h1>
-            <p class="text-muted mb-0">Mật khẩu không được hiển thị hoặc thay đổi từ màn hình này.</p>
+            <p class="text-muted mb-0">
+                Họ tên, tên đăng nhập, email và mật khẩu chỉ được xem; tại đây chỉ có thể cập nhật vai trò và trạng thái.
+            </p>
         </div>
 
         <section class="card kotoba-card p-4">
@@ -20,25 +22,27 @@
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label for="fullName" class="form-label fw-semibold">Họ và tên</label>
-                        <input id="fullName" type="text" class="form-control" th:field="*{fullName}" required maxlength="150">
-                        <div class="small text-danger mt-1" th:if="${#fields.hasErrors('fullName')}" th:errors="*{fullName}">Lỗi</div>
+                        <input id="fullName" type="text" class="form-control" th:value="${user.fullName}" readonly>
                     </div>
                     <div class="col-md-6">
                         <label for="username" class="form-label fw-semibold">Tên đăng nhập</label>
-                        <input id="username" type="text" class="form-control" th:field="*{username}" required maxlength="100">
-                        <div class="small text-danger mt-1" th:if="${#fields.hasErrors('username')}" th:errors="*{username}">Lỗi</div>
+                        <input id="username" type="text" class="form-control" th:value="${user.username}" readonly>
                     </div>
                     <div class="col-md-6">
                         <label for="email" class="form-label fw-semibold">Email</label>
-                        <input id="email" type="email" class="form-control" th:field="*{email}" required maxlength="254">
-                        <div class="small text-danger mt-1" th:if="${#fields.hasErrors('email')}" th:errors="*{email}">Lỗi</div>
+                        <input id="email" type="email" class="form-control" th:value="${user.email}" readonly>
                     </div>
                     <div class="col-md-6">
                         <label for="role" class="form-label fw-semibold">Vai trò</label>
-                        <select id="role" class="form-select" th:field="*{role}" required>
+                        <select id="role" class="form-select" th:field="*{role}" required
+                                th:if="${user.role != 'ADMIN'}">
                             <option value="">Chọn vai trò</option>
                             <option th:each="role : ${roles}" th:value="${role}" th:text="${role}">LEARNER</option>
                         </select>
+                        <div class="form-control bg-light" th:if="${user.role == 'ADMIN'}">
+                            ADMIN (không thể gán cho tài khoản khác)
+                        </div>
+                        <input type="hidden" th:field="*{role}" th:if="${user.role == 'ADMIN'}">
                         <div class="small text-danger mt-1" th:if="${#fields.hasErrors('role')}" th:errors="*{role}">Lỗi</div>
                     </div>
                     <div class="col-md-6">

@@ -20,6 +20,7 @@ public class CustomUserDetails implements UserDetails {
     private final String password;
     private final RoleEnum role;
     private final String status;
+    private final String accountStatus;
     private final String avatarUrl;
     private final Collection<? extends GrantedAuthority> authorities;
 
@@ -31,6 +32,7 @@ public class CustomUserDetails implements UserDetails {
         this.password = user.getPassword();
         this.role = user.getRole();
         this.status = user.getStatus();
+        this.accountStatus = user.getAccountStatus();
         this.avatarUrl = user.getAvatarUrl();
         this.authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
     }
@@ -57,7 +59,7 @@ public class CustomUserDetails implements UserDetails {
 
     @Override
     public boolean isAccountNonLocked() {
-        return !"LOCKED".equalsIgnoreCase(status);
+        return !"LOCKED".equalsIgnoreCase(status) && !"LOCKED".equalsIgnoreCase(accountStatus);
     }
 
     @Override
@@ -67,8 +69,6 @@ public class CustomUserDetails implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return !"DISABLED".equalsIgnoreCase(status)
-                && !"LOCKED".equalsIgnoreCase(status)
-                && !"UNVERIFIED".equalsIgnoreCase(status);
+        return User.isAccountEnabled(status, accountStatus);
     }
 }

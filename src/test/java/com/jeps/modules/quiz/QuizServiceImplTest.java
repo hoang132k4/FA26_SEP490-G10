@@ -1,5 +1,6 @@
 package com.jeps.modules.quiz;
 
+import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.quiz.dto.QuizQuestionDto;
@@ -33,7 +34,6 @@ class QuizServiceImplTest {
     @Mock private ExerciseResultRepository exerciseResultRepository;
     @Mock private ExerciseResultDetailRepository exerciseResultDetailRepository;
     @Mock private LessonRepository lessonRepository;
-    @Mock private QuestionBankRepository questionBankRepository;
 
     @InjectMocks
     private QuizServiceImpl quizService;
@@ -89,7 +89,6 @@ class QuizServiceImplTest {
             q.setId(99L);
             return q;
         });
-        when(questionBankRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseQuestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -144,7 +143,6 @@ class QuizServiceImplTest {
 
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
 
         List<QuizQuestionDto> result = quizService.getQuestionsForExercise(1L);
 
@@ -155,19 +153,16 @@ class QuizServiceImplTest {
     }
 
     @Test
-    @DisplayName("getQuestionsForExercise - question null nhưng có questionBank → fallback nội dung")
-    void getQuestions_fallbackToQuestionBank() {
+    @DisplayName("getQuestionsForExercise - bỏ liên kết nếu không có câu hỏi trong questions")
+    void getQuestions_missingCanonicalQuestionIsSkipped() {
         ExerciseQuestion eq = new ExerciseQuestion(1L, 10L, 1);
-        QuestionBank qb = QuestionBank.builder().questionId(10L).questionText("Từ bank").category("Vocab").jlptLevel("N3").build();
 
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(Collections.emptyList());
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(List.of(qb));
 
         List<QuizQuestionDto> result = quizService.getQuestionsForExercise(1L);
 
-        assertEquals(1, result.size());
-        assertEquals("Từ bank", result.get(0).getContent());
+        assertTrue(result.isEmpty());
     }
 
     // ── submitQuiz ──
@@ -194,7 +189,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(1L)).thenReturn(Optional.of(exercise));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq1, eq2));
         when(questionRepository.findByIdIn(List.of(10L, 11L))).thenReturn(List.of(q1, q2));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L, 11L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(1L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> {
             ExerciseResult r = inv.getArgument(0);
@@ -223,7 +217,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(1L)).thenReturn(Optional.of(exercise));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(1L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> {
             ExerciseResult r = inv.getArgument(0);
@@ -249,7 +242,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(1L)).thenReturn(Optional.of(exercise));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(1L, 5L)).thenReturn(2L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> {
             ExerciseResult r = inv.getArgument(0);
@@ -305,7 +297,6 @@ class QuizServiceImplTest {
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson(100L, "Hiragana")));
         when(exerciseResultDetailRepository.findByExerciseResultId(77L)).thenReturn(List.of(detail));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
 
         QuizResultDto result = quizService.getResult(77L);
 
@@ -339,7 +330,6 @@ class QuizServiceImplTest {
             q.setId(99L);
             return q;
         });
-        when(questionBankRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseQuestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Exercise result = quizService.getOrCreateExerciseForLesson(200L);
@@ -365,7 +355,6 @@ class QuizServiceImplTest {
         lenient().when(exerciseRepository.findByLessonId(200L)).thenReturn(Optional.empty());
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(50L)).thenReturn(Collections.emptyList());
         when(questionRepository.save(any())).thenAnswer(inv -> { Question q = inv.getArgument(0); q.setId(99L); return q; });
-        when(questionBankRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseQuestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Exercise result = quizService.getOrCreateExerciseForLesson(200L);
@@ -385,7 +374,6 @@ class QuizServiceImplTest {
         });
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(60L)).thenReturn(Collections.emptyList());
         when(questionRepository.save(any())).thenAnswer(inv -> { Question q = inv.getArgument(0); q.setId(99L); return q; });
-        when(questionBankRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseQuestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Exercise result = quizService.getOrCreateExerciseForLesson(300L);
@@ -412,7 +400,6 @@ class QuizServiceImplTest {
         });
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(50L)).thenReturn(Collections.emptyList());
         when(questionRepository.save(any())).thenAnswer(inv -> { Question q = inv.getArgument(0); q.setId(99L); return q; });
-        when(questionBankRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseQuestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         quizService.getOrCreateExerciseForLesson(200L);
@@ -432,7 +419,6 @@ class QuizServiceImplTest {
 
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(Collections.emptyList());
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
 
         List<QuizQuestionDto> result = quizService.getQuestionsForExercise(1L);
 
@@ -451,7 +437,6 @@ class QuizServiceImplTest {
 
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq1, eq2, eq3));
         when(questionRepository.findByIdIn(List.of(10L, 11L, 12L))).thenReturn(List.of(q1, q2, q3));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L, 11L, 12L))).thenReturn(Collections.emptyList());
 
         List<QuizQuestionDto> result = quizService.getQuestionsForExercise(1L);
 
@@ -471,7 +456,6 @@ class QuizServiceImplTest {
 
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
 
         List<QuizQuestionDto> result = quizService.getQuestionsForExercise(1L);
 
@@ -479,19 +463,17 @@ class QuizServiceImplTest {
     }
 
     @Test
-    @DisplayName("getQuestionsForExercise - audioUrl fallback sang QuestionBank")
-    void getQuestions_audioUrlFallbackToBank() {
+    @DisplayName("getQuestionsForExercise - không tự bổ sung audio ngoài questions")
+    void getQuestions_audioUrlComesOnlyFromQuestion() {
         ExerciseQuestion eq = new ExerciseQuestion(1L, 10L, 1);
         Question q = Question.builder().id(10L).content("Q1").audioUrl(null).build();
-        QuestionBank qb = QuestionBank.builder().questionId(10L).questionText("Q1 bank").audioUrl("/audio/bank.mp3").build();
 
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(List.of(qb));
 
         List<QuizQuestionDto> result = quizService.getQuestionsForExercise(1L);
 
-        assertEquals("/audio/bank.mp3", result.get(0).getAudioUrl());
+        assertNull(result.get(0).getAudioUrl());
     }
 
     @Test
@@ -504,7 +486,6 @@ class QuizServiceImplTest {
 
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
 
         List<QuizQuestionDto> result = quizService.getQuestionsForExercise(1L);
 
@@ -522,7 +503,6 @@ class QuizServiceImplTest {
 
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
 
         List<QuizQuestionDto> result = quizService.getQuestionsForExercise(1L);
 
@@ -530,19 +510,17 @@ class QuizServiceImplTest {
     }
 
     @Test
-    @DisplayName("getQuestionsForExercise - explanation fallback sang QuestionBank")
-    void getQuestions_explanationFallbackToBank() {
+    @DisplayName("getQuestionsForExercise - không tự bổ sung giải thích ngoài questions")
+    void getQuestions_explanationComesOnlyFromQuestion() {
         ExerciseQuestion eq = new ExerciseQuestion(1L, 10L, 1);
         Question q = Question.builder().id(10L).content("Q1").explanation(null).build();
-        QuestionBank qb = QuestionBank.builder().questionId(10L).questionText("Q1").explanation("Giải thích từ bank").build();
 
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(List.of(qb));
 
         List<QuizQuestionDto> result = quizService.getQuestionsForExercise(1L);
 
-        assertEquals("Giải thích từ bank", result.get(0).getExplanation());
+        assertNull(result.get(0).getExplanation());
     }
 
     // ── submitQuiz — additional tests ──
@@ -561,7 +539,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(2L)).thenReturn(Optional.of(ex3));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(2L)).thenReturn(List.of(eq1, eq2, eq3));
         when(questionRepository.findByIdIn(List.of(10L, 11L, 12L))).thenReturn(List.of(q1, q2, q3));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L, 11L, 12L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(2L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> { ExerciseResult r = inv.getArgument(0); r.setExerciseResultId(80L); return r; });
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
@@ -587,7 +564,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(2L)).thenReturn(Optional.of(ex3));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(2L)).thenReturn(List.of(eq1, eq2, eq3));
         when(questionRepository.findByIdIn(List.of(10L, 11L, 12L))).thenReturn(List.of(q1, q2, q3));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L, 11L, 12L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(2L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> { ExerciseResult r = inv.getArgument(0); r.setExerciseResultId(81L); return r; });
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
@@ -618,7 +594,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(3L)).thenReturn(Optional.of(ex5));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(3L)).thenReturn(eqs);
         when(questionRepository.findByIdIn(qIds)).thenReturn(qs);
-        when(questionBankRepository.findByQuestionIdIn(qIds)).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(3L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> { ExerciseResult r = inv.getArgument(0); r.setExerciseResultId(82L); return r; });
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
@@ -695,7 +670,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(2L)).thenReturn(Optional.of(ex3));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(2L)).thenReturn(List.of(eq1, eq2, eq3));
         when(questionRepository.findByIdIn(List.of(10L, 11L, 12L))).thenReturn(List.of(q1, q2, q3));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L, 11L, 12L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(2L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> { ExerciseResult r = inv.getArgument(0); r.setExerciseResultId(83L); return r; });
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
@@ -719,7 +693,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(2L)).thenReturn(Optional.of(ex3));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(2L)).thenReturn(List.of(eq1, eq2, eq3));
         when(questionRepository.findByIdIn(List.of(10L, 11L, 12L))).thenReturn(List.of(q1, q2, q3));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L, 11L, 12L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(2L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> { ExerciseResult r = inv.getArgument(0); r.setExerciseResultId(84L); return r; });
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
@@ -761,7 +734,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(1L)).thenReturn(Optional.of(ex1));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(1L, 5L)).thenReturn(2L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> {
             ExerciseResult r = inv.getArgument(0);
@@ -786,7 +758,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(1L)).thenReturn(Optional.of(ex1));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(1L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> { ExerciseResult r = inv.getArgument(0); r.setExerciseResultId(86L); return r; });
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
@@ -823,7 +794,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(4L)).thenReturn(Optional.of(exNoLesson));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(4L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(4L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> { ExerciseResult r = inv.getArgument(0); r.setExerciseResultId(87L); return r; });
 
@@ -840,7 +810,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(5L)).thenReturn(Optional.of(exEmpty));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(5L)).thenReturn(Collections.emptyList());
         when(questionRepository.findByIdIn(Collections.emptyList())).thenReturn(Collections.emptyList());
-        when(questionBankRepository.findByQuestionIdIn(Collections.emptyList())).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(5L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> { ExerciseResult r = inv.getArgument(0); r.setExerciseResultId(88L); return r; });
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
@@ -861,7 +830,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(6L)).thenReturn(Optional.of(exNullScore));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(6L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(6L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> { ExerciseResult r = inv.getArgument(0); r.setExerciseResultId(89L); return r; });
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
@@ -903,7 +871,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(999L)).thenReturn(Optional.empty());
         when(exerciseResultDetailRepository.findByExerciseResultId(77L)).thenReturn(Collections.emptyList());
         when(questionRepository.findByIdIn(Collections.emptyList())).thenReturn(Collections.emptyList());
-        when(questionBankRepository.findByQuestionIdIn(Collections.emptyList())).thenReturn(Collections.emptyList());
 
         QuizResultDto result = quizService.getResult(77L);
 
@@ -924,7 +891,6 @@ class QuizServiceImplTest {
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
         when(exerciseResultDetailRepository.findByExerciseResultId(77L)).thenReturn(Collections.emptyList());
         when(questionRepository.findByIdIn(Collections.emptyList())).thenReturn(Collections.emptyList());
-        when(questionBankRepository.findByQuestionIdIn(Collections.emptyList())).thenReturn(Collections.emptyList());
 
         QuizResultDto result = quizService.getResult(77L);
 
@@ -950,7 +916,6 @@ class QuizServiceImplTest {
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson(100L, "Bài")));
         when(exerciseResultDetailRepository.findByExerciseResultId(77L)).thenReturn(List.of(d1, d2, d3));
         when(questionRepository.findByIdIn(List.of(10L, 11L, 12L))).thenReturn(List.of(q1, q2, q3));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L, 11L, 12L))).thenReturn(Collections.emptyList());
 
         QuizResultDto result = quizService.getResult(77L);
 
@@ -971,7 +936,6 @@ class QuizServiceImplTest {
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson(100L, "Bài")));
         when(exerciseResultDetailRepository.findByExerciseResultId(78L)).thenReturn(Collections.emptyList());
         when(questionRepository.findByIdIn(Collections.emptyList())).thenReturn(Collections.emptyList());
-        when(questionBankRepository.findByQuestionIdIn(Collections.emptyList())).thenReturn(Collections.emptyList());
 
         QuizResultDto result = quizService.getResult(78L);
 
@@ -982,6 +946,32 @@ class QuizServiceImplTest {
     // ── seedQuizQuestionsForLesson — additional tests ──
 
     @Test
+    @DisplayName("seed - bài học N2 tạo bộ câu hỏi N2 thay vì bộ mặc định")
+    void seed_n2Lesson_usesN2QuestionSet() {
+        Lesson n2Lesson = Lesson.builder().title("Ngữ pháp N2").course(Course.builder().level("N2").build()).build();
+        n2Lesson.setId(200L);
+        when(lessonRepository.findById(200L)).thenReturn(Optional.of(n2Lesson));
+        Exercise n2Exercise = Exercise.builder().exerciseId(70L).lessonId(200L).build();
+        when(exerciseRepository.findByLessonId(200L)).thenReturn(Optional.of(n2Exercise));
+        when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(70L)).thenReturn(List.of());
+        when(questionRepository.save(any())).thenAnswer(invocation -> {
+            Question question = invocation.getArgument(0);
+            question.setId(99L);
+            return question;
+        });
+        when(exerciseQuestionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(exerciseRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        quizService.seedQuizQuestionsForLesson(200L);
+
+        var questions = org.mockito.ArgumentCaptor.forClass(Question.class);
+        verify(questionRepository, times(5)).save(questions.capture());
+        assertTrue(questions.getAllValues().get(0).getContent().contains("困難"));
+        assertTrue(questions.getAllValues().stream().allMatch(q -> "N2".equals(q.getJlptLevel())));
+        assertEquals(5, n2Exercise.getTotalQuestions());
+    }
+
+    @Test
     @DisplayName("seed - lesson null → mặc định level N4")
     void seed_lessonNull_defaultsToN4() {
         when(lessonRepository.findById(999L)).thenReturn(Optional.empty());
@@ -989,7 +979,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findByLessonId(999L)).thenReturn(Optional.of(seedExercise));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(70L)).thenReturn(Collections.emptyList());
         when(questionRepository.save(any())).thenAnswer(inv -> { Question q = inv.getArgument(0); q.setId(99L); assertEquals("N4", q.getJlptLevel()); return q; });
-        when(questionBankRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseQuestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -1020,7 +1009,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.save(any())).thenReturn(newEx);
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(80L)).thenReturn(Collections.emptyList());
         when(questionRepository.save(any())).thenAnswer(inv -> { Question q = inv.getArgument(0); q.setId(99L); return q; });
-        when(questionBankRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseQuestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         quizService.seedQuizQuestionsForLesson(400L);
@@ -1030,8 +1018,8 @@ class QuizServiceImplTest {
     }
 
     @Test
-    @DisplayName("seed - lưu 5 question với JSON options thật + 5 questionBank + 5 exerciseQuestion (không ghi question_options)")
-    void seed_savesQuestionBankAndOptionsForEachSeed() {
+    @DisplayName("seed - lưu câu hỏi với JSON options và liên kết quiz")
+    void seed_savesCanonicalQuestionsAndOptions() {
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
         when(exerciseRepository.findByLessonId(100L)).thenReturn(Optional.of(exercise));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(Collections.emptyList());
@@ -1043,14 +1031,12 @@ class QuizServiceImplTest {
             q.setId(99L);
             return q;
         });
-        when(questionBankRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseQuestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         quizService.seedQuizQuestionsForLesson(100L);
 
         verify(questionRepository, times(5)).save(any());
-        verify(questionBankRepository, times(5)).save(any());
         verify(exerciseQuestionRepository, times(5)).save(any());
     }
 
@@ -1061,7 +1047,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findByLessonId(100L)).thenReturn(Optional.of(exercise));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(Collections.emptyList());
         when(questionRepository.save(any())).thenAnswer(inv -> { Question q = inv.getArgument(0); q.setId(99L); return q; });
-        when(questionBankRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseQuestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseRepository.save(any())).thenAnswer(inv -> {
             Exercise e = inv.getArgument(0);
@@ -1087,7 +1072,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(1L)).thenReturn(Optional.of(ex1));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(1L, null)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> {
             ExerciseResult r = inv.getArgument(0);
@@ -1120,7 +1104,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(2L)).thenReturn(Optional.of(ex));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(2L)).thenReturn(List.of(eq1, eq2, eq3));
         when(questionRepository.findByIdIn(List.of(10L, 11L, 12L))).thenReturn(List.of(q1, q2, q3));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L, 11L, 12L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(2L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> { ExerciseResult r = inv.getArgument(0); r.setExerciseResultId(91L); return r; });
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson(100L, "Test")));
@@ -1141,7 +1124,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(1L)).thenReturn(Optional.of(exercise));
         when(exerciseResultDetailRepository.findByExerciseResultId(50L)).thenReturn(Collections.emptyList());
         when(questionRepository.findByIdIn(any())).thenReturn(Collections.emptyList());
-        when(questionBankRepository.findByQuestionIdIn(any())).thenReturn(Collections.emptyList());
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson(100L, "Hiragana")));
 
         QuizResultDto result = quizService.getResult(50L);
@@ -1160,7 +1142,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(1L)).thenReturn(Optional.of(exercise));
         when(exerciseResultDetailRepository.findByExerciseResultId(51L)).thenReturn(Collections.emptyList());
         when(questionRepository.findByIdIn(any())).thenReturn(Collections.emptyList());
-        when(questionBankRepository.findByQuestionIdIn(any())).thenReturn(Collections.emptyList());
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson(100L, "Hiragana")));
 
         QuizResultDto result = quizService.getResult(51L);
@@ -1169,20 +1150,16 @@ class QuizServiceImplTest {
     }
 
     @Test
-    @DisplayName("getQuestionsForExercise - category/jlptLevel fallback từ QuestionBank")
-    void getQuestions_categoryFallback_fromQuestionBank() {
+    @DisplayName("getQuestionsForExercise - không dùng metadata ngoài questions")
+    void getQuestions_missingCanonicalQuestionHasNoMetadata() {
         ExerciseQuestion eq = new ExerciseQuestion(1L, 20L, 1);
-        QuestionBank qb = QuestionBank.builder().questionId(20L).questionText("QB content").category("Kanji").jlptLevel("N3").build();
 
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(20L))).thenReturn(Collections.emptyList());
-        when(questionBankRepository.findByQuestionIdIn(List.of(20L))).thenReturn(List.of(qb));
 
         List<QuizQuestionDto> dtos = quizService.getQuestionsForExercise(1L);
 
-        assertEquals(1, dtos.size());
-        assertEquals("Kanji", dtos.get(0).getCategory());
-        assertEquals("N3", dtos.get(0).getJlptLevel());
+        assertTrue(dtos.isEmpty());
     }
 
     @Test
@@ -1197,7 +1174,6 @@ class QuizServiceImplTest {
         });
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(99L)).thenReturn(Collections.emptyList());
         when(questionRepository.save(any())).thenAnswer(inv -> { com.jeps.modules.quiz.entity.Question q = inv.getArgument(0); q.setId(50L); return q; });
-        when(questionBankRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(exerciseQuestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Exercise result = quizService.getOrCreateExerciseForLesson(200L);
@@ -1217,7 +1193,6 @@ class QuizServiceImplTest {
         when(exerciseRepository.findById(1L)).thenReturn(Optional.of(ex1));
         when(exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
-        when(questionBankRepository.findByQuestionIdIn(List.of(10L))).thenReturn(Collections.emptyList());
         when(exerciseResultRepository.countByExerciseIdAndUserId(1L, 5L)).thenReturn(0L);
         when(exerciseResultRepository.save(any())).thenAnswer(inv -> {
             ExerciseResult r = inv.getArgument(0);
