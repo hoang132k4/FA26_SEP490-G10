@@ -7,11 +7,11 @@ import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
-import com.jeps.modules.quiz.entity.Exercise;
-import com.jeps.modules.quiz.entity.ExerciseQuestion;
+import com.jeps.modules.quiz.entity.Quiz;
+import com.jeps.modules.quiz.entity.QuizQuestion;
 import com.jeps.modules.quiz.entity.Question;
-import com.jeps.modules.quiz.repository.ExerciseQuestionRepository;
-import com.jeps.modules.quiz.repository.ExerciseRepository;
+import com.jeps.modules.quiz.repository.QuizQuestionLinkRepository;
+import com.jeps.modules.quiz.repository.QuizRepository;
 import com.jeps.modules.quiz.repository.QuizQuestionRepository;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
@@ -42,9 +42,9 @@ class QuizPaidCourseAccessSecurityTest {
     @Autowired private CourseRepository courseRepository;
     @Autowired private LessonRepository lessonRepository;
     @Autowired private CourseRegistrationRepository courseRegistrationRepository;
-    @Autowired private ExerciseRepository exerciseRepository;
+    @Autowired private QuizRepository quizRepository;
     @Autowired private QuizQuestionRepository quizQuestionRepository;
-    @Autowired private ExerciseQuestionRepository exerciseQuestionRepository;
+    @Autowired private QuizQuestionLinkRepository quizQuestionLinkRepository;
     @Autowired private PasswordEncoder passwordEncoder;
 
     private User ensureLearner(String username, String email) {
@@ -68,15 +68,15 @@ class QuizPaidCourseAccessSecurityTest {
                 .course(paidCourse).title("Paid Quiz Lesson").orderIndex(1).lessonType("QUIZ")
                 .isFreePreview(false).status("ACTIVE").build());
 
-        Exercise ex = exerciseRepository.saveAndFlush(Exercise.builder()
-                .lessonId(paidLesson.getId()).exerciseTitle("Paid Exercise").totalQuestions(1)
+        Quiz ex = quizRepository.saveAndFlush(Quiz.builder()
+                .lessonId(paidLesson.getId()).quizTitle("Paid Quiz").totalQuestions(1)
                 .passingScore(60).status("PUBLISHED").build());
         Question q = quizQuestionRepository.saveAndFlush(Question.builder()
                 .content("Meaning of 本?").category("VOCABULARY").jlptLevel("N3").difficulty("MEDIUM")
                 .options("[{\"key\":\"A\",\"text\":\"Book\"},{\"key\":\"B\",\"text\":\"Pen\"}]")
                 .answerKey("[\"A\"]").build());
-        exerciseQuestionRepository.saveAndFlush(ExerciseQuestion.builder()
-                .exerciseId(ex.getExerciseId()).questionId(q.getId()).questionOrder(1).build());
+        quizQuestionLinkRepository.saveAndFlush(QuizQuestion.builder()
+                .quizId(ex.getQuizId()).questionId(q.getId()).questionOrder(1).build());
 
         CourseRegistration reg = courseRegistrationRepository.saveAndFlush(CourseRegistration.builder()
                 .user(learner).course(paidCourse).status(CourseRegistration.STATUS_PENDING_PAYMENT).build());
@@ -87,7 +87,7 @@ class QuizPaidCourseAccessSecurityTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/courses/" + paidCourse.getId()));
 
-        mockMvc.perform(get("/quiz/do").param("exerciseId", ex.getExerciseId().toString())
+        mockMvc.perform(get("/quiz/do").param("exerciseId", ex.getQuizId().toString())
                         .with(user(learner.getEmail()).roles("LEARNER")))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/courses/" + paidCourse.getId()));
@@ -96,7 +96,7 @@ class QuizPaidCourseAccessSecurityTest {
         mockMvc.perform(post("/quiz/submit")
                         .with(user(learner.getEmail()).roles("LEARNER"))
                         .with(csrf())
-                        .param("exerciseId", ex.getExerciseId().toString())
+                        .param("exerciseId", ex.getQuizId().toString())
                         .param("answer_" + q.getId(), "A"))
                 .andExpect(status().isForbidden());
 
@@ -104,7 +104,7 @@ class QuizPaidCourseAccessSecurityTest {
         reg.setStatus(CourseRegistration.STATUS_ACTIVE);
         courseRegistrationRepository.saveAndFlush(reg);
 
-        mockMvc.perform(get("/quiz/do").param("exerciseId", ex.getExerciseId().toString())
+        mockMvc.perform(get("/quiz/do").param("exerciseId", ex.getQuizId().toString())
                         .with(user(learner.getEmail()).roles("LEARNER")))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/quiz/do-quiz"));
@@ -112,7 +112,7 @@ class QuizPaidCourseAccessSecurityTest {
         mockMvc.perform(post("/quiz/submit")
                         .with(user(learner.getEmail()).roles("LEARNER"))
                         .with(csrf())
-                        .param("exerciseId", ex.getExerciseId().toString())
+                        .param("exerciseId", ex.getQuizId().toString())
                         .param("answer_" + q.getId(), "A"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("/quiz/result/*"));

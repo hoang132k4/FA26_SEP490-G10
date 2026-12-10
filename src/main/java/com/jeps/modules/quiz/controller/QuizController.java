@@ -8,7 +8,7 @@ import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.quiz.dto.QuizQuestionDto;
 import com.jeps.modules.quiz.dto.QuizResultDto;
-import com.jeps.modules.quiz.entity.Exercise;
+import com.jeps.modules.quiz.entity.Quiz;
 import com.jeps.modules.quiz.service.QuizService;
 import com.jeps.modules.user.repository.UserRepository;
 import jakarta.servlet.http.HttpSession;
@@ -49,18 +49,17 @@ public class QuizController {
         if (lesson.isFreePreview()) {
             return true;
         }
-        // FIX-NFR-014: Require PAID/eligible registration (ACTIVE or COMPLETED); block PENDING_PAYMENT, CANCELLED, EXPIRED
         return userId != null && courseRegistrationRepository.existsEligibleByUserIdAndCourseId(userId, lesson.getCourse().getId());
     }
 
-    private boolean isAccessibleExercise(Exercise exercise, Long userId) {
-        if (exercise == null) {
+    private boolean isAccessibleQuiz(Quiz quiz, Long userId) {
+        if (quiz == null) {
             return false;
         }
-        if (exercise.getOwnerUserId() != null) {
-            return userId != null && exercise.getOwnerUserId().equals(userId);
+        if (quiz.getOwnerUserId() != null) {
+            return userId != null && quiz.getOwnerUserId().equals(userId);
         }
-        String status = exercise.getStatus();
+        String status = quiz.getStatus();
         if ("AI_PRIVATE".equalsIgnoreCase(status)) {
             return false;
         }
@@ -72,19 +71,23 @@ public class QuizController {
     @GetMapping("/do")
     public String doQuiz(
             @RequestParam(required = false) Long lessonId,
+            @RequestParam(required = false) Long quizId,
             @RequestParam(required = false) Long exerciseId,
             @AuthenticationPrincipal CustomUserDetails userDetails,
             Principal principal,
             HttpSession session,
             Model model
     ) {
-        if (lessonId == null && exerciseId == null) {
+        if (exerciseId != null && quizId == null) {
+            quizId = exerciseId;
+        }
+        if (lessonId == null && quizId == null) {
             return "redirect:/learning/my-courses";
         }
 
         Long userId = resolveUserId(userDetails, principal, session);
         if (userId == null) {
-            String target = exerciseId != null ? "/quiz/do?exerciseId=" + exerciseId : "/quiz/do?lessonId=" + lessonId;
+            String target = quizId != null ? "/quiz/do?quizId=" + quizId : "/quiz/do?lessonId=" + lessonId;
             return "redirect:/auth/login?continue=" + target;
         }
 
@@ -97,26 +100,26 @@ public class QuizController {
             }
         }
 
-        Exercise exercise;
-        if (exerciseId != null) {
-            exercise = quizService.getExercise(exerciseId);
+        Quiz quiz;
+        if (quizId != null) {
+            quiz = quizService.getQuiz(quizId);
         } else {
-            exercise = quizService.getOrCreateExerciseForLesson(lessonId);
+            quiz = quizService.getOrCreateQuizForLesson(lessonId);
         }
 
-        if (!isAccessibleExercise(exercise, userId)) {
+        if (!isAccessibleQuiz(quiz, userId)) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền truy cập bài tập này.");
         }
 
-        Lesson lesson = (exercise.getLessonId() != null) ? lessonRepository.findById(exercise.getLessonId()).orElse(null) : null;
+        Lesson lesson = (quiz.getLessonId() != null) ? lessonRepository.findById(quiz.getLessonId()).orElse(null) : null;
         if (lesson != null && !canAccessLessonQuiz(userId, lesson)) {
             return lesson.getCourse() != null
                     ? "redirect:/courses/" + lesson.getCourse().getId()
                     : "redirect:/learning/my-courses";
         }
 
-        List<QuizQuestionDto> questions = quizService.getQuestionsForExercise(exercise.getExerciseId());
+        List<QuizQuestionDto> questions = quizService.getQuestionsForQuiz(quiz.getQuizId());
         if (questions != null) {
             for (QuizQuestionDto q : questions) {
                 if (q != null) {
@@ -127,7 +130,7 @@ public class QuizController {
         }
         Course course = (lesson != null) ? lesson.getCourse() : null;
 
-        model.addAttribute("exercise", exercise);
+        model.addAttribute("exercise", quiz);
         model.addAttribute("questions", questions);
         model.addAttribute("totalQuestions", questions.size());
         model.addAttribute("lesson", lesson);
@@ -137,24 +140,23 @@ public class QuizController {
         return "pages/quiz/do-quiz";
     }
 
-    /**
-     * Submit quiz answers and grade
-     */
     @PostMapping("/submit")
     public String submitQuiz(
-            @RequestParam("exerciseId") Long exerciseId,
+            @RequestParam(name = "exerciseId", required = false) Long exerciseId,
+            @RequestParam(name = "quizId", required = false) Long quizId,
             @RequestParam Map<String, String> allParams,
             @AuthenticationPrincipal CustomUserDetails userDetails,
             Principal principal,
             HttpSession session
     ) {
+        if (quizId == null) quizId = exerciseId;
         Long userId = resolveUserId(userDetails, principal, session);
         if (userId == null) {
-            return "redirect:/auth/login?continue=/quiz/do?exerciseId=" + exerciseId;
+            return "redirect:/auth/login?continue=/quiz/do?quizId=" + quizId;
         }
 
-        Exercise ex = quizService.getExercise(exerciseId);
-        if (!isAccessibleExercise(ex, userId)) {
+        Quiz ex = quizService.getQuiz(quizId);
+        if (!isAccessibleQuiz(ex, userId)) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền nộp bài tập này.");
         }
@@ -166,7 +168,6 @@ public class QuizController {
             }
         }
 
-        // Parse answers from inputs named: "answer_{questionId}"
         Map<Long, String> answers = new HashMap<>();
         for (Map.Entry<String, String> entry : allParams.entrySet()) {
             String key = entry.getKey();
@@ -178,15 +179,11 @@ public class QuizController {
             }
         }
 
-        log.info("Submitting quiz for exerciseId: {}, userId: {}, answers count: {}", exerciseId, userId, answers.size());
-        QuizResultDto result = quizService.submitQuiz(exerciseId, userId, answers);
+        log.info("Submitting quiz for quizId: {}, userId: {}, answers count: {}", quizId, userId, answers.size());
+        QuizResultDto result = quizService.submitQuiz(quizId, userId, answers);
         return "redirect:/quiz/result/" + result.getResultId();
     }
 
-    /**
-     * Nộp bài luyện tập ngay trong trang học bài (AJAX). Body: {"exerciseId": 1, "answers": {"<questionId>": "<nhãn đáp án>"}}.
-     * Lưu kết quả giống /quiz/submit và trả về tóm tắt điểm để trang tự hiển thị.
-     */
     @PostMapping(value = "/api/submit", produces = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     @ResponseBody
     public org.springframework.http.ResponseEntity<Map<String, Object>> submitQuizJson(
@@ -200,19 +197,20 @@ public class QuizController {
                     .body(Map.of("message", "Vui lòng đăng nhập để nộp bài."));
         }
 
-        Long exerciseId = toLong(body == null ? null : body.get("exerciseId"));
-        if (exerciseId == null) {
+        Long quizId = toLong(body == null ? null : body.get("quizId"));
+        if (quizId == null) quizId = toLong(body == null ? null : body.get("exerciseId"));
+        if (quizId == null) {
             return org.springframework.http.ResponseEntity.badRequest().body(Map.of("message", "Thiếu mã bài tập."));
         }
 
-        Exercise exercise;
+        Quiz quiz;
         try {
-            exercise = quizService.getExercise(exerciseId);
+            quiz = quizService.getQuiz(quizId);
         } catch (IllegalArgumentException ex) {
             return org.springframework.http.ResponseEntity.status(404).body(Map.of("message", "Không tìm thấy bài tập."));
         }
-        if (exercise != null && exercise.getLessonId() != null) {
-            Lesson lesson = lessonRepository.findById(exercise.getLessonId()).orElse(null);
+        if (quiz != null && quiz.getLessonId() != null) {
+            Lesson lesson = lessonRepository.findById(quiz.getLessonId()).orElse(null);
             if (lesson != null && !canAccessLessonQuiz(userId, lesson)) {
                 return org.springframework.http.ResponseEntity.status(403)
                         .body(Map.of("message", "Bạn cần đăng ký khóa học để nộp bài tập này."));
@@ -229,7 +227,7 @@ public class QuizController {
             }
         }
 
-        QuizResultDto result = quizService.submitQuiz(exerciseId, userId, answers);
+        QuizResultDto result = quizService.submitQuiz(quizId, userId, answers);
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("resultId", result.getResultId());
         response.put("correctCount", result.getCorrectCount());
@@ -249,9 +247,6 @@ public class QuizController {
         }
     }
 
-    /**
-     * View quiz result and question review with explanations
-     */
     @GetMapping("/result/{resultId}")
     public String viewResult(@PathVariable Long resultId,
                              @AuthenticationPrincipal CustomUserDetails userDetails,

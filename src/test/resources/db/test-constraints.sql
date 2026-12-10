@@ -36,34 +36,28 @@ ALTER TABLE IF EXISTS exam_questions ADD CONSTRAINT IF NOT EXISTS chk_eq_order_i
 ALTER TABLE IF EXISTS exam_questions ADD CONSTRAINT IF NOT EXISTS chk_eq_points CHECK (points >= 0);
 ALTER TABLE IF EXISTS exam_questions ADD CONSTRAINT IF NOT EXISTS uq_eq_exam_section_order UNIQUE (exam_id, section, order_index);
 
--- exercises
-ALTER TABLE IF EXISTS exercises ADD CONSTRAINT IF NOT EXISTS exercises_status_check CHECK (status IN ('DRAFT', 'PUBLISHED'));
-ALTER TABLE IF EXISTS exercises ADD CONSTRAINT IF NOT EXISTS exercises_lesson_id_key UNIQUE (lesson_id);
-ALTER TABLE IF EXISTS exercises ALTER COLUMN exercise_title SET NOT NULL;
-ALTER TABLE IF EXISTS exercises ALTER COLUMN total_questions SET NOT NULL;
-ALTER TABLE IF EXISTS exercises ALTER COLUMN passing_score SET NOT NULL;
-ALTER TABLE IF EXISTS exercises ALTER COLUMN status SET NOT NULL;
+-- quizzes (renamed from exercises)
+ALTER TABLE IF EXISTS quizzes ADD CONSTRAINT IF NOT EXISTS quizzes_status_check CHECK (status IN ('DRAFT', 'PUBLISHED'));
+ALTER TABLE IF EXISTS quizzes ADD CONSTRAINT IF NOT EXISTS quizzes_lesson_id_key UNIQUE (lesson_id);
+ALTER TABLE IF EXISTS quizzes ALTER COLUMN quiz_title SET NOT NULL;
+ALTER TABLE IF EXISTS quizzes ALTER COLUMN total_questions SET NOT NULL;
+ALTER TABLE IF EXISTS quizzes ALTER COLUMN passing_score SET NOT NULL;
+ALTER TABLE IF EXISTS quizzes ALTER COLUMN status SET NOT NULL;
 
--- exercise_questions
-ALTER TABLE IF EXISTS exercise_questions ALTER COLUMN question_order SET DEFAULT 1;
-ALTER TABLE IF EXISTS exercise_questions ALTER COLUMN question_order SET NOT NULL;
+-- quiz_questions (renamed from exercise_questions)
+ALTER TABLE IF EXISTS quiz_questions ALTER COLUMN question_order SET DEFAULT 1;
+ALTER TABLE IF EXISTS quiz_questions ALTER COLUMN question_order SET NOT NULL;
 
-MERGE INTO coin_system_config (
-    config_id,
-    coin_to_vnd_rate,
-    max_discount_percent,
-    learning_reward_budget_percent,
-    battle_reward_budget_percent,
-    is_enabled,
+MERGE INTO jeps_coin (
+    record_type,
+    legacy_id,
+    payload,
     created_at,
     updated_at
-) KEY (config_id) VALUES (
-    1,
-    100,
-    20,
-    50,
-    50,
-    TRUE,
+) KEY (record_type, legacy_id) VALUES (
+    'SYSTEM_CONFIG',
+    '1',
+    JSON '{"config_id":1,"coin_to_vnd_rate":100,"max_discount_percent":20,"learning_reward_budget_percent":50,"battle_reward_budget_percent":50,"is_enabled":true,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}',
     CURRENT_TIMESTAMP,
     CURRENT_TIMESTAMP
 );

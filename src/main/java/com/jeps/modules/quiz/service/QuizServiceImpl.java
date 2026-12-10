@@ -31,11 +31,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 @RequiredArgsConstructor
 public class QuizServiceImpl implements QuizService {
 
-        private final ExerciseRepository exerciseRepository;
+        private final QuizRepository quizRepository;
         private final QuizQuestionRepository questionRepository;
-        private final ExerciseQuestionRepository exerciseQuestionRepository;
-        private final ExerciseResultRepository exerciseResultRepository;
-        private final ExerciseResultDetailRepository exerciseResultDetailRepository;
+        private final QuizQuestionLinkRepository quizQuestionLinkRepository;
+        private final QuizResultRepository quizResultRepository;
+        private final QuizResultDetailRepository quizResultDetailRepository;
         private final LessonRepository lessonRepository;
 
     @Autowired(required = false)
@@ -43,72 +43,71 @@ public class QuizServiceImpl implements QuizService {
 
     @Override
     @Transactional
-    public Exercise getOrCreateExerciseForLesson(Long lessonId) {
+    public Quiz getOrCreateQuizForLesson(Long lessonId) {
         if (lessonId == null) {
             throw new IllegalArgumentException("lessonId không được để trống.");
         }
 
-                Optional<Exercise> existing = exerciseRepository.findByLessonId(lessonId);
+                Optional<Quiz> existing = quizRepository.findByLessonId(lessonId);
                 if (existing.isPresent()) {
-                        Exercise ex = existing.get();
-                        List<ExerciseQuestion> eqs = exerciseQuestionRepository
-                                        .findByExerciseIdOrderByQuestionOrderAsc(ex.getExerciseId());
+                        Quiz ex = existing.get();
+                        List<QuizQuestion> eqs = quizQuestionLinkRepository
+                                        .findByQuizIdOrderByQuestionOrderAsc(ex.getQuizId());
                         if (eqs.isEmpty()) {
                                 seedQuizQuestionsForLesson(lessonId);
                         }
                         return ex;
                 }
 
-                // Create new Exercise record for this lesson
                 Lesson lesson = lessonRepository.findById(lessonId).orElse(null);
                 String title = (lesson != null)
                                 ? "Bài tập trắc nghiệm: " + lesson.getTitle()
                                 : "Bài tập trắc nghiệm bài #" + lessonId;
 
-                Exercise newExercise = Exercise.builder()
+                Quiz newQuiz = Quiz.builder()
                                 .lessonId(lessonId)
-                                .exerciseTitle(title)
+                                .quizTitle(title)
                                 .totalQuestions(5)
                                 .passingScore(60)
                                 .status("PUBLISHED")
                                 .build();
 
-                Exercise saved = exerciseRepository.save(newExercise);
+                Quiz saved = quizRepository.save(newQuiz);
                 seedQuizQuestionsForLesson(lessonId);
                 return saved;
         }
 
         @Override
         @Transactional(readOnly = true)
-        public Exercise getExercise(Long exerciseId) {
-                return exerciseRepository.findById(exerciseId)
+        public Quiz getQuiz(Long quizId) {
+                return quizRepository.findById(quizId)
                                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                                                 "Không tìm thấy bài tập."));
         }
 
         @Override
         @Transactional(readOnly = true)
-        public List<QuizQuestionDto> getQuestionsForExercise(Long exerciseId) {
-                List<ExerciseQuestion> eqs = exerciseQuestionRepository
-                                .findByExerciseIdOrderByQuestionOrderAsc(exerciseId);
+        public List<QuizQuestionDto> getQuestionsForQuiz(Long quizId) {
+                List<QuizQuestion> eqs = quizQuestionLinkRepository
+                                .findByQuizIdOrderByQuestionOrderAsc(quizId);
                 if (eqs.isEmpty()) {
                         return Collections.emptyList();
                 }
 
-                List<Long> qIds = eqs.stream().map(ExerciseQuestion::getQuestionId).collect(Collectors.toList());
+                List<Long> qIds = eqs.stream().map(QuizQuestion::getQuestionId).collect(Collectors.toList());
                 Map<Long, Question> questionMap = questionRepository.findByIdIn(qIds).stream()
                                 .collect(Collectors.toMap(Question::getId, q -> q));
 
                 List<QuizQuestionDto> result = new ArrayList<>();
                 int order = 1;
-                for (ExerciseQuestion eq : eqs) {
+                for (QuizQuestion eq : eqs) {
                         Long qId = eq.getQuestionId();
                         Question q = questionMap.get(qId);
                         if (q == null)
                                 continue;
 
                         ResolvedQuestionMeta meta = resolveQuestionMeta(q);
-                        List<QuestionOptionDto> optDtos = resolveOptionDtos(qId, q, "exercise " + exerciseId);
+                        List<QuestionOptionDto> optDtos = resolveOptionDtos(qId, q, "quiz " + quizId);
 
                         result.add(QuizQuestionDto.builder()
                                         .questionId(qId)
@@ -127,14 +126,14 @@ public class QuizServiceImpl implements QuizService {
 
         @Override
         @Transactional
-        public QuizResultDto submitQuiz(Long exerciseId, Long userId, Map<Long, String> answers) {
-                Exercise exercise = exerciseRepository.findById(exerciseId)
+        public QuizResultDto submitQuiz(Long quizId, Long userId, Map<Long, String> answers) {
+                Quiz quiz = quizRepository.findById(quizId)
                                 .orElseThrow(() -> new IllegalArgumentException(
-                                                "Không tìm thấy bài tập ID: " + exerciseId));
+                                                "Không tìm thấy bài tập ID: " + quizId));
 
-                List<ExerciseQuestion> eqs = exerciseQuestionRepository
-                                .findByExerciseIdOrderByQuestionOrderAsc(exerciseId);
-                List<Long> qIds = eqs.stream().map(ExerciseQuestion::getQuestionId).collect(Collectors.toList());
+                List<QuizQuestion> eqs = quizQuestionLinkRepository
+                                .findByQuizIdOrderByQuestionOrderAsc(quizId);
+                List<Long> qIds = eqs.stream().map(QuizQuestion::getQuestionId).collect(Collectors.toList());
 
                 Map<Long, Question> questionMap = questionRepository.findByIdIn(qIds).stream()
                                 .collect(Collectors.toMap(Question::getId, q -> q));
@@ -142,17 +141,17 @@ public class QuizServiceImpl implements QuizService {
                 int totalQuestions = eqs.size();
                 int correctCount = 0;
                 List<QuizQuestionReviewDto> reviews = new ArrayList<>();
-                List<ExerciseResultDetail> detailsToSave = new ArrayList<>();
+                List<QuizResultDetail> detailsToSave = new ArrayList<>();
 
                 int order = 1;
-                for (ExerciseQuestion eq : eqs) {
+                for (QuizQuestion eq : eqs) {
                         Long qId = eq.getQuestionId();
                         Question q = questionMap.get(qId);
                         if (q == null)
                                 continue;
 
                         ResolvedQuestionMeta meta = resolveQuestionMeta(q);
-                        List<QuestionOptionDto> optDtos = resolveOptionDtos(qId, q, "submit exercise " + exerciseId);
+                        List<QuestionOptionDto> optDtos = resolveOptionDtos(qId, q, "submit quiz " + quizId);
                         String selected = answers != null ? answers.get(qId) : null;
                         if (selected != null)
                                 selected = selected.trim();
@@ -160,7 +159,7 @@ public class QuizServiceImpl implements QuizService {
                         List<QuestionOptionDto> correctOpts = optDtos.stream()
                                         .filter(o -> Boolean.TRUE.equals(o.getIsCorrect()))
                                         .collect(Collectors.toList());
-                        String correctLabel = resolveCorrectLabel(correctOpts, qId, "submit exercise " + exerciseId);
+                        String correctLabel = resolveCorrectLabel(correctOpts, qId, "submit quiz " + quizId);
 
                         boolean isCorrect = false;
                         if (selected != null && !selected.isEmpty() && !correctOpts.isEmpty()) {
@@ -190,7 +189,7 @@ public class QuizServiceImpl implements QuizService {
                                                 RoundingMode.HALF_UP)
                                 : BigDecimal.ZERO;
 
-                int passingThreshold = exercise.getPassingScore() != null ? exercise.getPassingScore() : 60;
+                int passingThreshold = quiz.getPassingScore() != null ? quiz.getPassingScore() : 60;
                 boolean passed = percentage.doubleValue() >= passingThreshold;
                 String status = passed ? "PASSED" : "FAILED";
 
@@ -199,10 +198,10 @@ public class QuizServiceImpl implements QuizService {
                                 : "Bạn chưa đạt điểm chuẩn tối thiểu (" + passingThreshold
                                                 + "%). Hãy xem lại các câu giải thích bên dưới và thử làm lại nhé!";
 
-                int attemptNumber = (int) exerciseResultRepository.countByExerciseIdAndUserId(exerciseId, userId) + 1;
+                int attemptNumber = (int) quizResultRepository.countByQuizIdAndUserId(quizId, userId) + 1;
 
-                ExerciseResult exResult = ExerciseResult.builder()
-                                .exerciseId(exerciseId)
+                QuizResult qResult = QuizResult.builder()
+                                .quizId(quizId)
                                 .userId(userId)
                                 .attemptNumber(attemptNumber)
                                 .score(score)
@@ -212,12 +211,11 @@ public class QuizServiceImpl implements QuizService {
                                 .feedback(feedback)
                                 .build();
 
-                ExerciseResult savedResult = exerciseResultRepository.save(exResult);
+                QuizResult savedResult = quizResultRepository.save(qResult);
 
-                // Save Details
                 for (QuizQuestionReviewDto rev : reviews) {
-                        ExerciseResultDetail detail = ExerciseResultDetail.builder()
-                                        .exerciseResultId(savedResult.getExerciseResultId())
+                        QuizResultDetail detail = QuizResultDetail.builder()
+                                        .quizResultId(savedResult.getQuizResultId())
                                         .questionId(rev.getQuestionId())
                                         .selectedOption(rev.getUserSelectedLabel() != null ? rev.getUserSelectedLabel()
                                                         : "NONE")
@@ -225,28 +223,28 @@ public class QuizServiceImpl implements QuizService {
                                         .build();
                         detailsToSave.add(detail);
                 }
-                exerciseResultDetailRepository.saveAll(detailsToSave);
+                quizResultDetailRepository.saveAll(detailsToSave);
 
                 if (coinService != null) {
                         try {
                                 coinService.processVerifiedRewardByActivity(
                                                 userId, "QUIZ", "QUIZ_RESULT",
-                                                String.valueOf(savedResult.getExerciseResultId()), percentage);
+                                                String.valueOf(savedResult.getQuizResultId()), percentage);
                         } catch (Exception ex) {
                                 log.warn("Could not process quiz Coin reward: {}", ex.getMessage());
                         }
                 }
 
-                Lesson lesson = exercise.getLessonId() != null
-                                ? lessonRepository.findById(exercise.getLessonId()).orElse(null)
+                Lesson lesson = quiz.getLessonId() != null
+                                ? lessonRepository.findById(quiz.getLessonId()).orElse(null)
                                 : null;
 
                 return QuizResultDto.builder()
-                                .resultId(savedResult.getExerciseResultId())
-                                .exerciseId(exerciseId)
+                                .resultId(savedResult.getQuizResultId())
+                                .quizId(quizId)
                                 .userId(userId)
-                                .lessonId(exercise.getLessonId())
-                                .exerciseTitle(exercise.getExerciseTitle())
+                                .lessonId(quiz.getLessonId())
+                                .quizTitle(quiz.getQuizTitle())
                                 .lessonTitle(lesson != null ? lesson.getTitle() : "Bài học")
                                 .totalQuestions(totalQuestions)
                                 .correctCount(correctCount)
@@ -263,17 +261,17 @@ public class QuizServiceImpl implements QuizService {
         @Override
         @Transactional(readOnly = true)
         public QuizResultDto getResult(Long resultId) {
-                ExerciseResult result = exerciseResultRepository.findById(resultId)
+                QuizResult result = quizResultRepository.findById(resultId)
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Không tìm thấy kết quả làm bài ID: " + resultId));
 
-                Exercise exercise = exerciseRepository.findById(result.getExerciseId()).orElse(null);
-                Lesson lesson = (exercise != null && exercise.getLessonId() != null)
-                                ? lessonRepository.findById(exercise.getLessonId()).orElse(null)
+                Quiz quiz = quizRepository.findById(result.getQuizId()).orElse(null);
+                Lesson lesson = (quiz != null && quiz.getLessonId() != null)
+                                ? lessonRepository.findById(quiz.getLessonId()).orElse(null)
                                 : null;
 
-                List<ExerciseResultDetail> details = exerciseResultDetailRepository.findByExerciseResultId(resultId);
-                List<Long> qIds = details.stream().map(ExerciseResultDetail::getQuestionId)
+                List<QuizResultDetail> details = quizResultDetailRepository.findByQuizResultId(resultId);
+                List<Long> qIds = details.stream().map(QuizResultDetail::getQuestionId)
                                 .collect(Collectors.toList());
 
                 Map<Long, Question> qMap = questionRepository.findByIdIn(qIds).stream()
@@ -282,7 +280,7 @@ public class QuizServiceImpl implements QuizService {
                 List<QuizQuestionReviewDto> reviews = new ArrayList<>();
                 int order = 1;
                 int correctCount = 0;
-                for (ExerciseResultDetail d : details) {
+                for (QuizResultDetail d : details) {
                         Long qId = d.getQuestionId();
                         Question q = qMap.get(qId);
                         if (q == null)
@@ -314,11 +312,11 @@ public class QuizServiceImpl implements QuizService {
                 }
 
                 return QuizResultDto.builder()
-                                .resultId(result.getExerciseResultId())
-                                .exerciseId(result.getExerciseId())
+                                .resultId(result.getQuizResultId())
+                                .quizId(result.getQuizId())
                                 .userId(result.getUserId())
-                                .lessonId(exercise != null ? exercise.getLessonId() : null)
-                                .exerciseTitle(exercise != null ? exercise.getExerciseTitle() : "Bài tập trắc nghiệm")
+                                .lessonId(quiz != null ? quiz.getLessonId() : null)
+                                .quizTitle(quiz != null ? quiz.getQuizTitle() : "Bài tập trắc nghiệm")
                                 .lessonTitle(lesson != null ? lesson.getTitle() : "Bài học")
                                 .totalQuestions(details.size())
                                 .correctCount(correctCount)
@@ -334,35 +332,35 @@ public class QuizServiceImpl implements QuizService {
 
         @Override
         @Transactional(readOnly = true)
-        public QuizResultDto getLatestResult(Long exerciseId, Long userId) {
-                if (exerciseId == null || userId == null) {
+        public QuizResultDto getLatestResult(Long quizId, Long userId) {
+                if (quizId == null || userId == null) {
                         return null;
                 }
-                List<ExerciseResult> results = exerciseResultRepository
-                                .findByUserIdAndExerciseIdOrderBySubmittedDateDesc(userId, exerciseId);
+                List<QuizResult> results = quizResultRepository
+                                .findByUserIdAndQuizIdOrderBySubmittedDateDesc(userId, quizId);
                 if (results.isEmpty()) {
                         return null;
                 }
-                return getResult(results.get(0).getExerciseResultId());
+                return getResult(results.get(0).getQuizResultId());
         }
 
         @Override
         @Transactional(readOnly = true)
-        public QuizResultDto getLatestResultSummary(Long exerciseId, Long userId) {
-                if (exerciseId == null || userId == null) {
+        public QuizResultDto getLatestResultSummary(Long quizId, Long userId) {
+                if (quizId == null || userId == null) {
                         return null;
                 }
-                ExerciseResult result = exerciseResultRepository
-                                .findFirstByUserIdAndExerciseIdOrderBySubmittedDateDescExerciseResultIdDesc(userId, exerciseId)
+                QuizResult result = quizResultRepository
+                                .findFirstByUserIdAndQuizIdOrderBySubmittedDateDescQuizResultIdDesc(userId, quizId)
                                 .orElse(null);
                 if (result == null) {
                         return null;
                 }
-                List<ExerciseResultDetail> details = exerciseResultDetailRepository.findByExerciseResultId(result.getExerciseResultId());
+                List<QuizResultDetail> details = quizResultDetailRepository.findByQuizResultId(result.getQuizResultId());
                 List<QuizQuestionReviewDto> answers = new ArrayList<>();
                 int correctCount = 0;
                 int order = 1;
-                for (ExerciseResultDetail d : details) {
+                for (QuizResultDetail d : details) {
                         if (Boolean.TRUE.equals(d.getIsCorrect())) correctCount++;
                         answers.add(QuizQuestionReviewDto.builder()
                                         .questionId(d.getQuestionId())
@@ -372,8 +370,8 @@ public class QuizServiceImpl implements QuizService {
                                         .build());
                 }
                 return QuizResultDto.builder()
-                                .resultId(result.getExerciseResultId())
-                                .exerciseId(result.getExerciseId())
+                                .resultId(result.getQuizResultId())
+                                .quizId(result.getQuizId())
                                 .userId(result.getUserId())
                                 .totalQuestions(details.size())
                                 .correctCount(correctCount)
@@ -386,25 +384,24 @@ public class QuizServiceImpl implements QuizService {
                                 .build();
         }
 
-        /** Tiêu đề bài tập do getOrCreateExerciseForLesson tự sinh (nút "Làm bài trắc nghiệm"). */
-        private static boolean isAutoGeneratedExercise(Exercise exercise) {
-                String title = exercise.getExerciseTitle();
+        private static boolean isAutoGeneratedQuiz(Quiz quiz) {
+                String title = quiz.getQuizTitle();
                 return title != null && (title.startsWith("Bài tập trắc nghiệm: ") || title.startsWith("Bài tập trắc nghiệm bài #"));
         }
 
         @Override
         @Transactional(readOnly = true)
-        public List<Long> getRequiredPracticeExerciseIds(Long lessonId) {
+        public List<Long> getRequiredPracticeQuizIds(Long lessonId) {
                 if (lessonId == null) {
                         return List.of();
                 }
                 List<Long> ids = new ArrayList<>();
-                for (Exercise exercise : exerciseRepository.findAllByLessonId(lessonId)) {
-                        if (exercise == null || exercise.getExerciseId() == null || isAutoGeneratedExercise(exercise)) {
+                for (Quiz quiz : quizRepository.findAllByLessonId(lessonId)) {
+                        if (quiz == null || quiz.getQuizId() == null || isAutoGeneratedQuiz(quiz)) {
                                 continue;
                         }
-                        if (!exerciseQuestionRepository.findByExerciseIdOrderByQuestionOrderAsc(exercise.getExerciseId()).isEmpty()) {
-                                ids.add(exercise.getExerciseId());
+                        if (!quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(quiz.getQuizId()).isEmpty()) {
+                                ids.add(quiz.getQuizId());
                         }
                 }
                 return ids;
@@ -413,15 +410,15 @@ public class QuizServiceImpl implements QuizService {
         @Override
         @Transactional(readOnly = true)
         public boolean hasPassedRequiredPractice(Long lessonId, Long userId) {
-                List<Long> required = getRequiredPracticeExerciseIds(lessonId);
+                List<Long> required = getRequiredPracticeQuizIds(lessonId);
                 if (required.isEmpty()) {
                         return true;
                 }
                 if (userId == null) {
                         return false;
                 }
-                for (Long exerciseId : required) {
-                        if (!exerciseResultRepository.existsByUserIdAndExerciseIdAndResultStatus(userId, exerciseId, "PASSED")) {
+                for (Long quizId : required) {
+                        if (!quizResultRepository.existsByUserIdAndQuizIdAndResultStatus(userId, quizId, "PASSED")) {
                                 return false;
                         }
                 }
@@ -488,27 +485,24 @@ public class QuizServiceImpl implements QuizService {
                                 ? lesson.getCourse().getLevel()
                                 : "N4";
 
-                Exercise exercise = exerciseRepository.findByLessonId(lessonId).orElseGet(() -> {
-                        Exercise e = Exercise.builder()
+                Quiz quiz = quizRepository.findByLessonId(lessonId).orElseGet(() -> {
+                        Quiz e = Quiz.builder()
                                         .lessonId(lessonId)
-                                        .exerciseTitle(lesson != null ? "Trắc nghiệm: " + lesson.getTitle()
+                                        .quizTitle(lesson != null ? "Trắc nghiệm: " + lesson.getTitle()
                                                         : "Bài tập trắc nghiệm #" + lessonId)
                                         .totalQuestions(5)
                                         .passingScore(60)
                                         .status("PUBLISHED")
                                         .build();
-                        return exerciseRepository.save(e);
+                        return quizRepository.save(e);
                 });
 
-                // Check if exercise already has questions linked
-                List<ExerciseQuestion> existingEqs = exerciseQuestionRepository
-                                .findByExerciseIdOrderByQuestionOrderAsc(exercise.getExerciseId());
+                List<QuizQuestion> existingEqs = quizQuestionLinkRepository
+                                .findByQuizIdOrderByQuestionOrderAsc(quiz.getQuizId());
                 if (!existingEqs.isEmpty()) {
                         return;
                 }
 
-                // Create authentic questions tailored to this lesson (stored strictly in
-                // canonical questions.options + answer_key)
                 List<QuestionSeed> seeds = generateSeedsForLesson(lessonId, level,
                                 lesson != null ? lesson.getTitle() : "");
                 int order = 1;
@@ -540,12 +534,12 @@ public class QuizServiceImpl implements QuizService {
                                         .build();
                         Question savedQ = questionRepository.save(q);
 
-                        exerciseQuestionRepository
-                                        .save(new ExerciseQuestion(exercise.getExerciseId(), savedQ.getId(), order++));
+                        quizQuestionLinkRepository
+                                        .save(new QuizQuestion(quiz.getQuizId(), savedQ.getId(), order++));
                 }
 
-                exercise.setTotalQuestions(seeds.size());
-                exerciseRepository.save(exercise);
+                quiz.setTotalQuestions(seeds.size());
+                quizRepository.save(quiz);
                 log.info("Seeded {} quiz questions for lesson {}", seeds.size(), lessonId);
         }
 
@@ -553,7 +547,6 @@ public class QuizServiceImpl implements QuizService {
                 List<QuestionSeed> list = new ArrayList<>();
 
                 if ("N2".equalsIgnoreCase(level) || (title != null && title.contains("N2"))) {
-                        // N2 specific questions based on Onbin rules and vocabulary
                         list.add(new QuestionSeed(
                                         "どんな困難があっても、チーム全員の努力によって必ず____できると信じている。",
                                         "Từ vựng 克服 (こくふく - Khắc phục) mang ý nghĩa vượt qua khó khăn, trở ngại bằng ý chí và nỗ lực.",
@@ -604,7 +597,6 @@ public class QuizServiceImpl implements QuizService {
                                                         new OptionSeed("C", "克服", false),
                                                         new OptionSeed("D", "曖昧", false))));
                 } else {
-                        // N4 / N5 standard questions
                         list.add(new QuestionSeed(
                                         "来週の旅行の____はもう全部終わりましたか。",
                                         "準備（じゅんび - Chuẩn bị): Đi cùng danh từ 旅行の準備 (chuẩn bị cho chuyến du lịch).",

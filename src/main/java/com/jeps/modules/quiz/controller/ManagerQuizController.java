@@ -1,7 +1,7 @@
 package com.jeps.modules.quiz.controller;
 
 import com.jeps.common.constants.SkillTypeEnum;
-import com.jeps.modules.quiz.dto.ExerciseQuestionForm;
+import com.jeps.modules.quiz.dto.QuizQuestionForm;
 import com.jeps.modules.quiz.dto.ManagerQuizForm;
 import com.jeps.modules.quiz.dto.QuizGenerateForm;
 import com.jeps.modules.quiz.service.ManagerQuizService;
@@ -135,7 +135,7 @@ public class ManagerQuizController {
             model.addAttribute("availableQuestions", managerQuizService.findAvailableQuestions(id, jlptLevel, skillType, page));
             model.addAttribute("pageUrl", PageLinks.of("/manager/quizzes/" + id + "/questions",
                     "jlptLevel", jlptLevel, "skillType", skillType));
-            model.addAttribute("addForm", new ExerciseQuestionForm());
+            model.addAttribute("addForm", new QuizQuestionForm());
             model.addAttribute("jlptLevels", filterOptions.jlptLevels());
             model.addAttribute("skillTypes", filterOptions.skillTypes());
             model.addAttribute("skillOptions", SkillTypeEnum.questionSkills());
@@ -150,7 +150,7 @@ public class ManagerQuizController {
 
     @PostMapping("/{id}/questions/add")
     public String addQuestions(@PathVariable long id,
-                               @ModelAttribute("addForm") ExerciseQuestionForm form,
+                               @ModelAttribute("addForm") QuizQuestionForm form,
                                RedirectAttributes redirectAttributes) {
         try {
             managerQuizService.addQuestionsToQuiz(id, form);

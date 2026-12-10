@@ -16,11 +16,11 @@ import com.jeps.modules.exam.repository.ExamRepository;
 import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import com.jeps.modules.question.repository.QuestionRepository;
-import com.jeps.modules.quiz.entity.Exercise;
-import com.jeps.modules.quiz.entity.ExerciseQuestion;
+import com.jeps.modules.quiz.entity.Quiz;
+import com.jeps.modules.quiz.entity.QuizQuestion;
 import com.jeps.modules.quiz.entity.Question;
-import com.jeps.modules.quiz.repository.ExerciseQuestionRepository;
-import com.jeps.modules.quiz.repository.ExerciseRepository;
+import com.jeps.modules.quiz.repository.QuizQuestionLinkRepository;
+import com.jeps.modules.quiz.repository.QuizRepository;
 import com.jeps.modules.quiz.repository.QuizQuestionRepository;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
@@ -55,9 +55,9 @@ class StoredXssSecurityTest {
     @Autowired private CourseRepository courseRepository;
     @Autowired private LessonRepository lessonRepository;
     @Autowired private CourseRegistrationRepository courseRegistrationRepository;
-    @Autowired private ExerciseRepository exerciseRepository;
+    @Autowired private QuizRepository quizRepository;
     @Autowired private QuizQuestionRepository quizQuestionRepository;
-    @Autowired private ExerciseQuestionRepository exerciseQuestionRepository;
+    @Autowired private QuizQuestionLinkRepository quizQuestionLinkRepository;
     @Autowired private ExamRepository examRepository;
     @Autowired private QuestionRepository examBankQuestionRepository;
     @Autowired private ExamQuestionRepository examQuestionRepository;
@@ -117,8 +117,8 @@ class StoredXssSecurityTest {
                 + "<script>window.__jepsXssQuizScript=1</script>";
         String xssExplanation = "Explanation <b>ok</b> <svg onload=\"window.__jepsXssExp=1\"></svg>";
 
-        Exercise ex = exerciseRepository.saveAndFlush(Exercise.builder()
-                .lessonId(lesson.getId()).exerciseTitle("XSS Quiz").totalQuestions(1)
+        Quiz ex = quizRepository.saveAndFlush(Quiz.builder()
+                .lessonId(lesson.getId()).quizTitle("XSS Quiz").totalQuestions(1)
                 .passingScore(50).status("PUBLISHED").build());
         Question quizQ = quizQuestionRepository.saveAndFlush(Question.builder()
                 .content(xssContent)
@@ -126,8 +126,8 @@ class StoredXssSecurityTest {
                 .category("VOCABULARY").jlptLevel("N5").difficulty("EASY")
                 .options("[{\"key\":\"A\",\"text\":\"Yes\"},{\"key\":\"B\",\"text\":\"No\"}]")
                 .answerKey("[\"A\"]").build());
-        exerciseQuestionRepository.saveAndFlush(ExerciseQuestion.builder()
-                .exerciseId(ex.getExerciseId()).questionId(quizQ.getId()).questionOrder(1).build());
+        quizQuestionLinkRepository.saveAndFlush(QuizQuestion.builder()
+                .quizId(ex.getQuizId()).questionId(quizQ.getId()).questionOrder(1).build());
 
         mockMvc.perform(get("/quiz/do").param("lessonId", lesson.getId().toString())
                         .with(user(learner.getEmail()).roles("LEARNER")))
@@ -139,7 +139,7 @@ class StoredXssSecurityTest {
         MvcResult submitResult = mockMvc.perform(post("/quiz/submit")
                         .with(user(learner.getEmail()).roles("LEARNER"))
                         .with(csrf())
-                        .param("exerciseId", ex.getExerciseId().toString())
+                        .param("exerciseId", ex.getQuizId().toString())
                         .param("answer_" + quizQ.getId(), "A"))
                 .andExpect(status().is3xxRedirection())
                 .andReturn();

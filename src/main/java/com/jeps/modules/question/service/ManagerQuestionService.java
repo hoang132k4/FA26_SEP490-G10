@@ -86,6 +86,9 @@ public class ManagerQuestionService {
     public Question create(ManagerQuestionForm form) {
         validateDomain(form);
         inheritParentAudio(form);
+        if ("PASSAGE".equals(form.getQuestionType()) && "ACTIVE".equals(form.getStatus())) {
+            throw new IllegalArgumentException("Bài đọc/nghe phải có ít nhất một câu hỏi con trước khi chuyển sang ACTIVE.");
+        }
         Question question = new Question();
         applyForm(question, form);
         Question saved = questionRepository.save(question);
@@ -96,10 +99,12 @@ public class ManagerQuestionService {
     @Transactional
     public Question update(long id, ManagerQuestionForm form) {
         validateDomain(form);
+        inheritParentAudio(form);
         Question question = findById(id);
         validatePlacementUnchanged(question, form);
         validateStatusTransition(question, form.getStatus());
-        if ("PASSAGE".equals(question.getQuestionType()) && !question.getStatus().equals(form.getStatus())) {
+        if ("PASSAGE".equals(question.getQuestionType())
+                && ("ACTIVE".equals(form.getStatus()) || !question.getStatus().equals(form.getStatus()))) {
             cascadeStatusToChildren(id, form.getStatus());
         }
         String oldAudio = question.getAudioUrl();
@@ -117,6 +122,9 @@ public class ManagerQuestionService {
     private void validatePlacementUnchanged(Question question, ManagerQuestionForm form) {
         if (!Objects.equals(question.getQuestionType(), form.getQuestionType())) {
             throw new IllegalArgumentException("Không thể đổi loại câu hỏi sau khi đã tạo.");
+        }
+        if (!Objects.equals(question.getParentId(), form.getParentId())) {
+            throw new IllegalArgumentException("Không thể đổi bài đọc/nghe cha của câu hỏi sau khi đã tạo.");
         }
         boolean levelChanged = !Objects.equals(question.getJlptLevel(), optional(form.getJlptLevel()));
         boolean sectionChanged = !examSection(question.getSkillType()).equals(examSection(optional(form.getSkillType())));
@@ -147,6 +155,7 @@ public class ManagerQuestionService {
             Set<Long> excluded = new HashSet<>();
             excluded.addAll(questionRepository.findIdsWithIncompleteInfo(ids));
             excluded.addAll(questionRepository.findIdsWithMissingAnswers(ids));
+            excluded.addAll(questionRepository.findPassageIdsWithoutChildren(ids));
 
             List<Long> childIds = questionRepository.findChildIdsByParentIds(ids);
             if (!childIds.isEmpty()) {
@@ -160,7 +169,7 @@ public class ManagerQuestionService {
 
             ids = ids.stream().filter(id -> !excluded.contains(id)).toList();
             if (ids.isEmpty()) {
-                throw new IllegalArgumentException("Không có câu hỏi nào đủ điều kiện để chuyển sang ACTIVE (thiếu cấp độ JLPT, kỹ năng hoặc đáp án).");
+                throw new IllegalArgumentException("Không có câu hỏi nào đủ điều kiện để chuyển sang ACTIVE (thiếu cấp độ JLPT, kỹ năng, đáp án, audio hoặc câu hỏi con).");
             }
         }
 
@@ -189,6 +198,13 @@ public class ManagerQuestionService {
     @Transactional
     public void delete(long id) {
         Question question = findById(id);
+        if (question.getParentId() != null) {
+            Question parent = questionRepository.findById(question.getParentId()).orElse(null);
+            if (parent != null && "ACTIVE".equals(parent.getStatus())
+                    && questionRepository.findByParentIdOrderById(parent.getId()).size() == 1) {
+                throw new IllegalArgumentException("Không thể xóa câu hỏi con cuối của bài đọc/nghe đang ACTIVE. Hãy chuyển bài cha sang DRAFT trước.");
+            }
+        }
         if (questionRepository.isUsedAnywhere(id)) {
             throw new IllegalArgumentException("Không thể xóa câu hỏi đang được sử dụng trong đề thi hoặc quiz. Hãy gỡ câu hỏi khỏi tất cả đề thi/quiz trước.");
         }
@@ -282,7 +298,10 @@ public class ManagerQuestionService {
 
     private void cascadeStatusToChildren(long parentId, String newStatus) {
         List<Question> children = questionRepository.findByParentIdOrderById(parentId);
-        if ("ACTIVE".equals(newStatus) && !children.isEmpty()) {
+        if ("ACTIVE".equals(newStatus) && children.isEmpty()) {
+            throw new IllegalArgumentException("Bài đọc/nghe phải có ít nhất một câu hỏi con trước khi chuyển sang ACTIVE.");
+        }
+        if ("ACTIVE".equals(newStatus)) {
             List<Long> childIds = children.stream().map(Question::getId).toList();
             Set<Long> incomplete = new TreeSet<>(questionRepository.findIdsWithIncompleteInfo(childIds));
             incomplete.addAll(questionRepository.findIdsWithMissingAnswers(childIds));
@@ -373,9 +392,6 @@ public class ManagerQuestionService {
             if (isBlank(form.getSkillType())) {
                 throw new IllegalArgumentException("Câu hỏi ACTIVE phải có loại kỹ năng.");
             }
-            if (listeningPassage && isBlank(form.getAudioUrl())) {
-                throw new IllegalArgumentException("Bài nghe ACTIVE phải có file audio.");
-            }
         }
         if (form.getParentId() != null) {
             if ("PASSAGE".equals(form.getQuestionType())) {
@@ -385,6 +401,13 @@ public class ManagerQuestionService {
             if (parent == null || !"PASSAGE".equals(parent.getQuestionType())) {
                 throw new IllegalArgumentException("Câu hỏi cha phải là loại PASSAGE.");
             }
+            if (isBlank(form.getAudioUrl()) && !isBlank(parent.getAudioUrl())) {
+                form.setAudioUrl(parent.getAudioUrl());
+            }
+        }
+        if ("ACTIVE".equals(form.getStatus()) && "LISTENING".equals(form.getSkillType())
+                && isBlank(form.getAudioUrl())) {
+            throw new IllegalArgumentException("Bài nghe ACTIVE phải có file audio.");
         }
     }
 

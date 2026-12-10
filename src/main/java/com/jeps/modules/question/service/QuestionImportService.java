@@ -55,6 +55,7 @@ public class QuestionImportService {
         Map<String, Long> passageByGroup = new HashMap<>();
         Set<String> failedGroups = new HashSet<>();
         Set<List<String>> seenQuestions = new HashSet<>();
+        Map<Long, ManagerQuestionForm> passagesToActivate = new LinkedHashMap<>();
 
         for (Map<String, String> row : rows) {
             int rowNumber = Integer.parseInt(row.get("_row"));
@@ -93,7 +94,10 @@ public class QuestionImportService {
                         throw new IllegalArgumentException("Câu hỏi trùng với câu hỏi trong file hoặc ngân hàng.");
                     }
                 }
+                boolean activateAfterChildren = isPassage && "ACTIVE".equals(form.getStatus());
+                if (activateAfterChildren) form.setStatus("DRAFT");
                 Question saved = questionService.create(form);
+                if (activateAfterChildren) passagesToActivate.put(saved.getId(), form);
                 if (isPassage && !group.isEmpty()) passageByGroup.put(group, saved.getId());
                 imported.add(new ImportedRow(rowNumber, saved, row));
             } catch (IllegalArgumentException e) {
@@ -103,6 +107,14 @@ public class QuestionImportService {
         }
 
         if (!errors.isEmpty()) throw new QuestionImportException(errors);
+        for (Map.Entry<Long, ManagerQuestionForm> entry : passagesToActivate.entrySet()) {
+            try {
+                entry.getValue().setStatus("ACTIVE");
+                questionService.update(entry.getKey(), entry.getValue());
+            } catch (IllegalArgumentException exception) {
+                throw new QuestionImportException(List.of("Bài đọc/nghe #" + entry.getKey() + ": " + exception.getMessage()));
+            }
+        }
         questionRepository.flush();
         return imported;
     }

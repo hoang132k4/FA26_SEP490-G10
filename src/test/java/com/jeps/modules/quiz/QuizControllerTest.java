@@ -8,7 +8,7 @@ import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.quiz.controller.QuizController;
 import com.jeps.modules.quiz.dto.QuizQuestionDto;
 import com.jeps.modules.quiz.dto.QuizResultDto;
-import com.jeps.modules.quiz.entity.Exercise;
+import com.jeps.modules.quiz.entity.Quiz;
 import com.jeps.modules.quiz.service.QuizService;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
@@ -48,14 +48,14 @@ class QuizControllerTest {
     @MockBean private CourseRegistrationRepository courseRegistrationRepository;
     @MockBean private com.jeps.modules.notification.service.NotificationService notificationService;
 
-    private Exercise exercise;
+    private Quiz quiz;
 
     @BeforeEach
     void setUp() {
-        exercise = Exercise.builder()
-                .exerciseId(1L)
+        quiz = Quiz.builder()
+                .quizId(1L)
                 .lessonId(100L)
-                .exerciseTitle("Quiz Hiragana")
+                .quizTitle("Quiz Hiragana")
                 .totalQuestions(2)
                 .passingScore(60)
                 .status("PUBLISHED")
@@ -78,8 +78,8 @@ class QuizControllerTest {
 
     @Test
     void doQuiz_byLessonId_returnsDoQuizView() throws Exception {
-        when(quizService.getOrCreateExerciseForLesson(100L)).thenReturn(exercise);
-        when(quizService.getQuestionsForExercise(1L)).thenReturn(Collections.emptyList());
+        when(quizService.getOrCreateQuizForLesson(100L)).thenReturn(quiz);
+        when(quizService.getQuestionsForQuiz(1L)).thenReturn(Collections.emptyList());
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/quiz/do").param("lessonId", "100"))
@@ -90,8 +90,8 @@ class QuizControllerTest {
 
     @Test
     void doQuiz_byExerciseId_returnsDoQuizView() throws Exception {
-        when(quizService.getExercise(1L)).thenReturn(exercise);
-        when(quizService.getQuestionsForExercise(1L)).thenReturn(Collections.emptyList());
+        when(quizService.getQuiz(1L)).thenReturn(quiz);
+        when(quizService.getQuestionsForQuiz(1L)).thenReturn(Collections.emptyList());
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/quiz/do").param("exerciseId", "1"))
@@ -102,8 +102,8 @@ class QuizControllerTest {
 
     @Test
     void doQuiz_exerciseIdPrioritized_overLessonId() throws Exception {
-        when(quizService.getExercise(1L)).thenReturn(exercise);
-        when(quizService.getQuestionsForExercise(1L)).thenReturn(Collections.emptyList());
+        when(quizService.getQuiz(1L)).thenReturn(quiz);
+        when(quizService.getQuestionsForQuiz(1L)).thenReturn(Collections.emptyList());
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/quiz/do")
@@ -121,8 +121,8 @@ class QuizControllerTest {
         course.setId(10L);
         lesson.setCourse(course);
 
-        when(quizService.getOrCreateExerciseForLesson(100L)).thenReturn(exercise);
-        when(quizService.getQuestionsForExercise(1L)).thenReturn(Collections.emptyList());
+        when(quizService.getOrCreateQuizForLesson(100L)).thenReturn(quiz);
+        when(quizService.getQuestionsForQuiz(1L)).thenReturn(Collections.emptyList());
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson));
         when(courseRegistrationRepository.existsByUserIdAndCourseId(5L, 10L)).thenReturn(true);
 
@@ -149,7 +149,7 @@ class QuizControllerTest {
         Lesson lesson = Lesson.builder().course(course).lessonType("QUIZ").isFreePreview(true).build();
         lesson.setId(100L);
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson));
-        when(quizService.getOrCreateExerciseForLesson(100L)).thenReturn(exercise);
+        when(quizService.getOrCreateQuizForLesson(100L)).thenReturn(quiz);
 
         mockMvc.perform(get("/quiz/do").param("lessonId", "100"))
                 .andExpect(status().isOk())
@@ -174,7 +174,7 @@ class QuizControllerTest {
         Course course = Course.builder().id(10L).build();
         Lesson lesson = Lesson.builder().course(course).lessonType("QUIZ").build();
         lesson.setId(100L);
-        when(quizService.getExercise(1L)).thenReturn(exercise);
+        when(quizService.getQuiz(1L)).thenReturn(quiz);
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson));
 
         mockMvc.perform(post("/quiz/submit").with(csrf()).param("exerciseId", "1"))
@@ -183,16 +183,16 @@ class QuizControllerTest {
 
     @Test
     void doQuiz_lessonIdNull_onExercise_courseNull() throws Exception {
-        Exercise noLessonEx = Exercise.builder()
-                .exerciseId(2L)
-                .exerciseTitle("Orphan Quiz")
+        Quiz noLessonEx = Quiz.builder()
+                .quizId(2L)
+                .quizTitle("Orphan Quiz")
                 .totalQuestions(0)
                 .passingScore(60)
                 .status("PUBLISHED")
                 .build();
 
-        when(quizService.getExercise(2L)).thenReturn(noLessonEx);
-        when(quizService.getQuestionsForExercise(2L)).thenReturn(Collections.emptyList());
+        when(quizService.getQuiz(2L)).thenReturn(noLessonEx);
+        when(quizService.getQuestionsForQuiz(2L)).thenReturn(Collections.emptyList());
 
         mockMvc.perform(get("/quiz/do").param("exerciseId", "2"))
                 .andExpect(status().isOk())
@@ -205,7 +205,7 @@ class QuizControllerTest {
     void submitQuiz_success_redirectsToResult() throws Exception {
         QuizResultDto result = QuizResultDto.builder()
                 .resultId(77L)
-                .exerciseId(1L)
+                .quizId(1L)
                 .userId(5L)
                 .build();
 
@@ -265,7 +265,7 @@ class QuizControllerTest {
     void viewResult_success_returnsViewWithModel() throws Exception {
         QuizResultDto result = QuizResultDto.builder()
                 .resultId(77L)
-                .exerciseId(1L)
+                .quizId(1L)
                 .userId(5L)
                 .lessonId(100L)
                 .correctCount(2)
@@ -291,7 +291,7 @@ class QuizControllerTest {
     void viewResult_differentUser_throws403() throws Exception {
         QuizResultDto result = QuizResultDto.builder()
                 .resultId(77L)
-                .exerciseId(1L)
+                .quizId(1L)
                 .userId(999L) // different user
                 .build();
 
@@ -318,7 +318,7 @@ class QuizControllerTest {
     void viewResult_lessonNull_courseNull() throws Exception {
         QuizResultDto result = QuizResultDto.builder()
                 .resultId(77L)
-                .exerciseId(1L)
+                .quizId(1L)
                 .userId(5L)
                 .build();
 

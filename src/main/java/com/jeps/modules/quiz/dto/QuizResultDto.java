@@ -13,10 +13,10 @@ import java.util.List;
 @Builder
 public class QuizResultDto {
     private Long resultId;
-    private Long exerciseId;
+    private Long quizId;
     private Long lessonId;
     private Long userId;
-    private String exerciseTitle;
+    private String quizTitle;
     private String lessonTitle;
     private int totalQuestions;
     private int correctCount;
