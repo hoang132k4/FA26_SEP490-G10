@@ -254,7 +254,7 @@
             <!-- Featured Courses Grid (Using th:block for clean row child rendering) -->
             <div class="row g-4" id="featuredCoursesGrid">
                 <th:block th:each="course : ${featuredCourses}">
-                    <div th:replace="~{fragments/components/course-card :: courseCard(${course}, false)}"></div>
+                    <div th:replace="~{fragments/components/course-card :: courseCard(${course}, false, false)}"></div>
                 </th:block>
             </div>
         </section>
@@ -285,7 +285,7 @@
             <!-- Latest Courses Grid (Using th:block for clean row child rendering) -->
             <div class="row g-4" id="latestCoursesGrid">
                 <th:block th:each="course : ${latestCourses}">
-                    <div th:replace="~{fragments/components/course-card :: courseCard(${course}, false)}"></div>
+                    <div th:replace="~{fragments/components/course-card :: courseCard(${course}, false, true)}"></div>
                 </th:block>
             </div>
         </section>

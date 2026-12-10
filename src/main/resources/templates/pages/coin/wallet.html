@@ -3,7 +3,22 @@
     activeMenu='coins',
     content=~{::#mainContent}
 )}">
-    <div id="mainContent">
+    <div id="mainContent" class="coin-wallet-page">
+        <style>
+            .coin-wallet-page {
+                color: #1f2937;
+            }
+            .coin-wallet-page .text-muted {
+                color: #475569 !important;
+            }
+            .coin-wallet-page .table {
+                --bs-table-color: #1f2937;
+            }
+            .coin-wallet-page .table thead th {
+                color: #334155;
+                font-weight: 700;
+            }
+        </style>
         <div class="d-flex justify-content-between align-items-center mb-4">
             <div>
                 <h3 class="fw-bold mb-1" style="color: var(--navy-dark)">Ví JEPS Coin</h3>

@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
@@ -42,6 +43,7 @@ import java.util.Optional;
 public class CoinServiceImpl implements CoinService {
     private static final long CONFIG_ID = 1L;
     private static final RoundingMode VND_ROUNDING = RoundingMode.HALF_UP;
+    private static final ZoneId DISPLAY_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final CoinRecordStore coinRecords;
     private final UserRepository userRepository;
@@ -107,7 +109,9 @@ public class CoinServiceImpl implements CoinService {
                         .referenceType(transaction.getReferenceType())
                         .referenceId(transaction.getReferenceId())
                         .description(transaction.getDescription())
-                        .createdAt(transaction.getCreatedAt())
+                        .createdAt(transaction.getCreatedAt() == null
+                                ? null
+                                : transaction.getCreatedAt().atZoneSameInstant(DISPLAY_ZONE).toOffsetDateTime())
                         .build())
                 .toList();
         int start = (int) Math.min(pageable.getOffset(), transactions.size());

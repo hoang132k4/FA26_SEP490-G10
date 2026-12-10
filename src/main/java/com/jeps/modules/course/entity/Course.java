@@ -1,5 +1,6 @@
 package com.jeps.modules.course.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -86,6 +87,10 @@ public class Course {
     @Column(name = "enrollment_count")
     @Builder.Default
     private Integer enrollmentCount = 0;
+
+    @JsonIgnore
+    @Transient
+    private Long registeredLearnerCount;
 
     @Column(name = "rating")
     @Builder.Default

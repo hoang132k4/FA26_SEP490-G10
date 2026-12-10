@@ -154,20 +154,28 @@
     box-shadow: 0 16px 38px rgba(15, 23, 42, .15);
 }
 
-.battle-arena-page #arenaOverview .arena-section-title {
+.battle-arena-page #arenaOverview > .d-flex .arena-section-title {
+    color: #172554;
+}
+
+.battle-arena-page #arenaOverview > .d-flex .text-muted {
+    color: #52627a !important;
+}
+
+.battle-arena-page #arenaOverview .arena-panel .arena-section-title {
     color: #f5f7ff;
 }
 
-.battle-arena-page #arenaOverview .text-muted {
+.battle-arena-page #arenaOverview .arena-panel .text-muted {
     color: #aab8d5 !important;
 }
 
-.battle-arena-page #arenaOverview a {
+.battle-arena-page #arenaOverview .arena-panel a {
     color: #82e5ff;
 }
 
-.battle-arena-page #arenaOverview .recent-battle-row,
-.battle-arena-page #arenaOverview .border-bottom {
+.battle-arena-page #arenaOverview .arena-panel .recent-battle-row,
+.battle-arena-page #arenaOverview .arena-panel .border-bottom {
     border-color: #34415f !important;
 }
 
@@ -274,7 +282,7 @@
 }
 
 .battle-arena-page .battle-mode-card .text-muted {
-    color: #76839b !important;
+    color: #52627a !important;
 }
 
 .battle-arena-page .battle-mode-card .btn-primary,
@@ -475,6 +483,10 @@
     color: #aab8d5 !important;
 }
 
+.battle-arena-page #roomPanel .room-player-card .text-success {
+    color: #65e8ae !important;
+}
+
 .battle-arena-page #roomPanel .room-player-card {
     color: #edf2ff;
     border-color: #384767;
@@ -564,6 +576,26 @@
     box-shadow: 0 18px 42px rgba(15, 23, 42, .16);
 }
 
+.battle-leaderboard-page .leaderboard-hero h1 {
+    color: #fff;
+}
+
+.battle-leaderboard-page .leaderboard-hero .text-white-50 {
+    color: #dbe5ff !important;
+}
+
+.battle-leaderboard-page .arena-panel {
+    border: 1px solid #dbe3ef;
+    border-radius: 1.1rem;
+    color: #1f2937;
+    background: #fff;
+    box-shadow: 0 12px 30px rgba(27, 45, 80, .08);
+}
+
+.battle-leaderboard-page .arena-panel .text-muted {
+    color: #475569 !important;
+}
+
 .battle-leaderboard-page .podium-card {
     height: 100%;
     padding: 1.1rem;
@@ -584,6 +616,10 @@
     color: #b5c0db !important;
 }
 
+.battle-leaderboard-page .podium-card .text-primary {
+    color: #82aaff !important;
+}
+
 .battle-leaderboard-page .podium-card .leaderboard-avatar {
     color: #a8edff;
     background: rgba(64, 217, 255, .12);
@@ -599,10 +635,14 @@
 }
 
 .battle-leaderboard-page .leaderboard-table th {
-    color: #64748b;
+    color: #475569;
     font-size: .78rem;
     letter-spacing: .05em;
     text-transform: uppercase;
+}
+
+.battle-leaderboard-page .leaderboard-table tbody td {
+    color: #243247;
 }
 
 .battle-arena-page .arena-panel {

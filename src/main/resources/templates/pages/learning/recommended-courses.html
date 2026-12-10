@@ -123,7 +123,7 @@
             <!-- Other Courses Grid -->
             <div class="row g-4">
                 <th:block th:each="c : ${otherCourses}">
-                    <div th:replace="~{fragments/components/course-card :: courseCard(${c}, true)}"></div>
+                    <div th:replace="~{fragments/components/course-card :: courseCard(${c}, true, true)}"></div>
                 </th:block>
             </div>
         </div>
