@@ -158,7 +158,7 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
         String badgeClass;
         String primaryRecommendedLevel;
 
-        if (percentage >= 75) {
+        if (percentage >= 80) {
             evalTitle = "Nền tảng " + assignedLevel + " vững chắc (" + percentage + "%), sẵn sàng bứt phá lên " + targetLevel;
             evalSummary = "Bạn đạt kết quả ấn tượng (" + percentage + "%). Nền móng kiến thức của bạn đủ vững để chuyển lên cấp độ tiếp theo hướng tới " + targetLevel + ".";
             badgeText = "Nền tảng vững (" + percentage + "%)";

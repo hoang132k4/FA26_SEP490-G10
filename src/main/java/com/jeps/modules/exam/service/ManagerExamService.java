@@ -455,7 +455,6 @@ public class ManagerExamService {
     }
 
     /** Sinh biến thể câu hỏi bằng Gemini AI & Semantic để Manager xem trước trước khi lưu DB. */
-    @Transactional(readOnly = true)
     public AiParaphrasePreview previewAiParaphrase(long examId, long sourceQuestionId, int numVariants) {
         if (aiQuestionGeneratorClient == null) {
             throw new IllegalArgumentException("AI Question Generator chưa được cấu hình.");
@@ -568,7 +567,6 @@ public class ManagerExamService {
     }
 
     /** Mức 2: Xem trước Paraphrase hàng loạt các câu trắc nghiệm đã chọn trong đề thi (để nhân bản hoặc làm mới đề). */
-    @Transactional(readOnly = true)
     public AiParaphraseBatchPreview previewBatchAiParaphrase(long examId, List<Long> sourceQuestionIds,
                                                              String newExamTitle, boolean cloneToNewExam) {
         if (aiQuestionGeneratorClient == null) {

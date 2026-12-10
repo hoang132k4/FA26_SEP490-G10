@@ -52,8 +52,6 @@
                                 th:text="${(course.durationHours != null ? course.durationHours : 30) + ' giờ đào tạo'}">40 giờ</span></div>
                         <div><i class="bi bi-journal-text me-1 text-white"></i> <span
                                 th:text="${(lessons != null ? lessons.size() : (course.lessonCount != null ? course.lessonCount : 0)) + ' bài học'}">30 bài</span></div>
-                        <div><i class="bi bi-star-fill text-warning me-1"></i> <span
-                                th:text="${(course.rating != null ? course.rating : 5.0) + '/5.0 đánh giá'}">4.9/5.0</span></div>
                     </div>
                 </div>
 

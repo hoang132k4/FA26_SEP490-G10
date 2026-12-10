@@ -227,11 +227,11 @@ public class QuizServiceImpl implements QuizService {
                 }
                 exerciseResultDetailRepository.saveAll(detailsToSave);
 
-                if (coinService != null) {
+                if (passed && coinService != null) {
                         try {
                                 coinService.processVerifiedRewardByActivity(
                                                 userId, "QUIZ", "QUIZ_RESULT",
-                                                String.valueOf(savedResult.getExerciseResultId()), percentage);
+                                                String.valueOf(exerciseId), percentage);
                         } catch (Exception ex) {
                                 log.warn("Could not process quiz Coin reward: {}", ex.getMessage());
                         }

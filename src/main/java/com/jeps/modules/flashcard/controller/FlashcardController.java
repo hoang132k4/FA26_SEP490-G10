@@ -107,6 +107,16 @@ public class FlashcardController {
                 .build();
 
         List<Lesson> lessons = lessonRepository.findAll();
+        if (currentUserId != null) {
+            java.util.Set<Long> allowedLessonIds = flashcardService.getSystemFlashcardDecks(null, null, currentUserId)
+                    .stream()
+                    .map(FlashcardDeckDto::getLessonId)
+                    .filter(java.util.Objects::nonNull)
+                    .collect(java.util.stream.Collectors.toSet());
+            lessons = lessons.stream()
+                    .filter(l -> l != null && allowedLessonIds.contains(l.getId()))
+                    .toList();
+        }
         model.addAttribute("flashcardRequest", request);
         model.addAttribute("initialDeckName", deckName != null ? deckName : "");
         model.addAttribute("lessons", lessons);
@@ -176,6 +186,16 @@ public class FlashcardController {
                 .build();
 
         List<Lesson> lessons = lessonRepository.findAll();
+        if (currentUserId != null) {
+            java.util.Set<Long> allowedLessonIds = flashcardService.getSystemFlashcardDecks(null, null, currentUserId)
+                    .stream()
+                    .map(FlashcardDeckDto::getLessonId)
+                    .filter(java.util.Objects::nonNull)
+                    .collect(java.util.stream.Collectors.toSet());
+            lessons = lessons.stream()
+                    .filter(l -> l != null && allowedLessonIds.contains(l.getId()))
+                    .toList();
+        }
         model.addAttribute("flashcardRequest", request);
         model.addAttribute("flashcardId", id);
         model.addAttribute("lessons", lessons);
@@ -252,6 +272,16 @@ public class FlashcardController {
             cards = flashcardService.getPracticeFlashcards(level, lessonId, deckName, limit, currentUserId);
         }
         List<Lesson> lessons = lessonRepository.findAll();
+        if (currentUserId != null) {
+            java.util.Set<Long> allowedLessonIds = flashcardService.getSystemFlashcardDecks(null, null, currentUserId)
+                    .stream()
+                    .map(FlashcardDeckDto::getLessonId)
+                    .filter(java.util.Objects::nonNull)
+                    .collect(java.util.stream.Collectors.toSet());
+            lessons = lessons.stream()
+                    .filter(l -> l != null && allowedLessonIds.contains(l.getId()))
+                    .toList();
+        }
 
         String cardsJson = "[]";
         try {
@@ -397,6 +427,16 @@ public class FlashcardController {
         Long creatorId = getCurrentUserId(authentication);
         List<Flashcard> cards = flashcardService.getDeckCards(deckName, creatorId);
         List<Lesson> lessons = lessonRepository.findAll();
+        if (currentUserId != null) {
+            java.util.Set<Long> allowedLessonIds = flashcardService.getSystemFlashcardDecks(null, null, currentUserId)
+                    .stream()
+                    .map(FlashcardDeckDto::getLessonId)
+                    .filter(java.util.Objects::nonNull)
+                    .collect(java.util.stream.Collectors.toSet());
+            lessons = lessons.stream()
+                    .filter(l -> l != null && allowedLessonIds.contains(l.getId()))
+                    .toList();
+        }
 
         String determinedLevel = (jlptLevel != null && !jlptLevel.isBlank()) ? jlptLevel : "N4";
         Long selectedLessonId = null;

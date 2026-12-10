@@ -256,9 +256,24 @@
                 <span class="small text-secondary">
                     <i class="bi bi-cpu text-success me-1"></i> AI sẽ phân tích trực tiếp từng câu làm sai và kỹ năng yếu của bạn để dựng lộ trình &amp; đề xuất khóa học.
                 </span>
-                <a th:href="@{/learning/courses/recommended(autoGenerateRoadmap='true')}" class="btn btn-success rounded-pill px-4 py-2 fw-semibold shadow-sm">
-                    <i class="bi bi-signpost-split me-1"></i> Tạo Roadmap &amp; Gợi ý khóa học AI <i class="bi bi-arrow-right ms-1"></i>
-                </a>
+                <div class="d-flex flex-wrap align-items-center gap-2"
+                     th:with="defaultTarget=${recommendationData != null and recommendationData.targetLevel != null ? recommendationData.targetLevel : (targetLevel != null ? targetLevel : 'N3')}">
+                    <div class="d-flex align-items-center gap-1 bg-white border rounded-pill px-2 py-1 shadow-sm">
+                        <label for="resultTargetLevelSelect" class="small fw-semibold text-secondary mb-0 ps-1 text-nowrap">Mục tiêu:</label>
+                        <select id="resultTargetLevelSelect" class="form-select form-select-sm border-0 bg-transparent fw-bold text-success py-0 ps-1 pe-4 shadow-none" style="width: auto;">
+                            <option value="N5" th:selected="${defaultTarget == 'N5'}">JLPT N5</option>
+                            <option value="N4" th:selected="${defaultTarget == 'N4'}">JLPT N4</option>
+                            <option value="N3" th:selected="${defaultTarget == 'N3'}">JLPT N3</option>
+                            <option value="N2" th:selected="${defaultTarget == 'N2'}">JLPT N2</option>
+                            <option value="N1" th:selected="${defaultTarget == 'N1'}">JLPT N1</option>
+                        </select>
+                    </div>
+                    <button type="button"
+                            class="btn btn-success rounded-pill px-4 py-2 fw-semibold shadow-sm"
+                            onclick="(function(){ var sel = document.getElementById('resultTargetLevelSelect'); var lvl = sel ? sel.value : 'N3'; window.location.href = '/learning/courses/recommended?autoGenerateRoadmap=true&targetLevel=' + encodeURIComponent(lvl); })()">
+                        <i class="bi bi-signpost-split me-1"></i> Tạo Roadmap &amp; Gợi ý khóa học AI <i class="bi bi-arrow-right ms-1"></i>
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -378,13 +393,21 @@
                                     th:data-skill-type="${q.category != null ? q.category : q.skillGroupLabel}"
                                     th:data-csrf-header="${_csrf != null ? _csrf.headerName : ''}"
                                     th:data-csrf-token="${_csrf != null ? _csrf.token : ''}"
+                                    th:data-needs-ai="${q.explanation == null or q.explanation.isBlank()}"
                                     onclick="explainWithAi(this)">
-                                <i class="bi bi-stars me-1"></i>AI giải thích đáp án
+                                <i class="bi bi-stars me-1"></i><span th:text="${q.explanation != null and !q.explanation.isBlank()} ? 'AI giải thích lại' : 'AI giải thích đáp án'">AI giải thích đáp án</span>
                             </button>
                         </div>
-                        <p class="mb-0 text-dark small base-explanation-text" style="line-height: 1.6;" 
-                           th:text="${q.explanation != null and !q.explanation.isBlank() ? q.explanation : 'Cụm từ hoặc kiến thức ngữ pháp này được sử dụng theo cấu trúc chuẩn trong tiếng Nhật.'}"></p>
-                        <div class="ai-explain-output d-none mt-2 pt-2 border-top border-success-subtle small text-dark" style="line-height: 1.65;"></div>
+                        <p th:if="${q.explanation != null and !q.explanation.isBlank()}"
+                           class="mb-0 text-dark small base-explanation-text" style="line-height: 1.6; white-space: pre-line;"
+                           th:text="${q.explanation}"></p>
+                        <div class="ai-explain-output mt-1 small text-dark"
+                             th:classappend="${q.explanation != null and !q.explanation.isBlank()} ? 'd-none pt-2 border-top border-success-subtle' : ''"
+                             style="line-height: 1.65;">
+                            <span th:if="${q.explanation == null or q.explanation.isBlank()}" class="text-muted">
+                                <span class="spinner-border spinner-border-sm me-1"></span>Đang tạo lời giải AI...
+                            </span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -399,7 +422,7 @@
                     <a th:if="${isRecommendedCourseEnrolled}" 
                        th:href="@{/learning-schedule}"
                        class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold text-white">
-                        <i class="bi bi-diagram-3-fill me-1"></i> Xem Lịch trình học tập
+                        <i class="bi bi-stars me-1"></i> Xem Gói ôn bổ trợ
                     </a>
                     <a th:if="${result.examType == 'PLACEMENT_TEST'}" th:href="@{/exams/placement}"
                        class="btn rounded-pill px-4 shadow-sm fw-bold text-white" style="background-color: #173B57;">
@@ -492,6 +515,26 @@
                 .replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;');
+        }
+
+        async function autoRunExamAiExplanations() {
+            const pendingBtns = Array.from(document.querySelectorAll('.ai-explain-btn[data-needs-ai="true"]'));
+            if (pendingBtns.length === 0) return;
+            let cursor = 0;
+            const concurrency = Math.min(2, pendingBtns.length);
+            async function worker() {
+                while (cursor < pendingBtns.length) {
+                    const idx = cursor++;
+                    await explainWithAi(pendingBtns[idx]);
+                }
+            }
+            await Promise.all(Array.from({ length: concurrency }, () => worker()));
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', autoRunExamAiExplanations);
+        } else {
+            autoRunExamAiExplanations();
         }
     </script>
     </div>

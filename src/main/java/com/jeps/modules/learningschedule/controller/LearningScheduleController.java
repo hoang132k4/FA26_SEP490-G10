@@ -20,7 +20,7 @@ import java.security.Principal;
 
 @Slf4j
 @Controller
-@RequestMapping({"/learning-schedule", "/learning-schedule/"})
+@RequestMapping({ "/learning-schedule", "/learning-schedule/" })
 @RequiredArgsConstructor
 public class LearningScheduleController {
 
@@ -65,8 +65,8 @@ public class LearningScheduleController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.jeps.modules.exam.service.ExamService examService;
 
-    private final java.util.concurrent.ExecutorService prewarmExecutor =
-            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+    private final java.util.concurrent.ExecutorService prewarmExecutor = java.util.concurrent.Executors
+            .newSingleThreadExecutor(r -> {
                 Thread t = new Thread(r, "ai-quiz-prewarm");
                 t.setDaemon(true);
                 return t;
@@ -75,18 +75,17 @@ public class LearningScheduleController {
     private record PrewarmedQuizEntry(java.util.Map<String, Object> payload, long createdAtMs) {
     }
 
-    private final java.util.concurrent.ConcurrentHashMap<String, PrewarmedQuizEntry> prewarmedQuizCache =
-            new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<java.util.Map<String, Object>>> inFlightPrewarm =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, PrewarmedQuizEntry> prewarmedQuizCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<java.util.Map<String, Object>>> inFlightPrewarm = new java.util.concurrent.ConcurrentHashMap<>();
     private static final long PREWARM_TTL_MS = 2 * 60 * 60 * 1000L;
 
     /**
      * Hiển thị lịch trình học tập cá nhân hóa của học viên hiện tại.
-     * Hỗ trợ Course Switcher (chuyển đổi đa khóa học cho các khóa học học viên đã đăng ký).
+     * Hỗ trợ Course Switcher (chuyển đổi đa khóa học cho các khóa học học viên đã
+     * đăng ký).
      * Tự động hiển thị Empty State nếu chưa có dữ liệu lộ trình.
      */
-    @GetMapping({"", "/"})
+    @GetMapping({ "", "/" })
     public String getLearningSchedule(
             Principal principal,
             @RequestParam(value = "courseId", required = false) Long courseId,
@@ -116,7 +115,8 @@ public class LearningScheduleController {
      */
     private void addCurrentWeekDates(Model model, LearningScheduleResponse response) {
         java.time.LocalDate today = java.time.LocalDate.now();
-        java.time.LocalDate monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        java.time.LocalDate monday = today
+                .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
         java.time.format.DateTimeFormatter formatter = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
         java.util.List<LeaveRecordDto> leaveRecords = response != null && response.getLeaveRecords() != null
                 ? response.getLeaveRecords()
@@ -131,7 +131,8 @@ public class LearningScheduleController {
             boolean onLeave = leaveRecords.stream().anyMatch(r -> r != null
                     && r.getStartDate() != null && r.getEndDate() != null
                     && !date.isBefore(r.getStartDate()) && !date.isAfter(r.getEndDate()));
-            if (onLeave) leaveDays.add(dayKey);
+            if (onLeave)
+                leaveDays.add(dayKey);
         }
         model.addAttribute("currentWeekDates", weekDates);
         model.addAttribute("currentWeekLeaveDays", leaveDays);
@@ -140,10 +141,11 @@ public class LearningScheduleController {
 
     /**
      * Hiển thị giao diện điều chỉnh lịch trình học tập.
-     * Mặc định hiển thị chế độ xem trước (Simulation Preview) với lịch học hiện tại.
+     * Mặc định hiển thị chế độ xem trước (Simulation Preview) với lịch học hiện
+     * tại.
      * Hỗ trợ Course Switcher cho khóa học đã đăng ký.
      */
-    @GetMapping({"/recalibrate", "/recalibrate/"})
+    @GetMapping({ "/recalibrate", "/recalibrate/" })
     public String viewRecalibrateSchedule(
             Principal principal,
             @RequestParam(value = "courseId", required = false) Long courseId,
@@ -151,64 +153,15 @@ public class LearningScheduleController {
         if (principal == null) {
             return "redirect:/auth/login";
         }
-
-        String username = principal.getName();
-        log.info("Learner '{}' accessing Recalibrate Schedule screen (courseId={})", username, courseId);
-
-        LearningScheduleResponse pathResponse = learningScheduleService.getLearningSchedule(username, courseId);
-        model.addAttribute("path", pathResponse);
-        model.addAttribute("hasPath", pathResponse.isHasPath());
-
-        if (pathResponse.isHasPath()) {
-            if (pathResponse.isAllLessonsCompleted()) {
-                model.addAttribute("courseCompleted", true);
-                model.addAttribute("infoMessage", "Bạn đã hoàn thành 100% tất cả các bài học trong khóa học này. Lịch trình học tập đã hoàn tất xuất sắc!");
-            } else if (!pathResponse.isScheduleConfigured()) {
-                // Thiết lập lần đầu: không điền sẵn thông số mặc định, học viên tự chọn giờ học và ngày học.
-                RecalibrateRequest initialRequest = RecalibrateRequest.builder()
-                        .courseId(pathResponse.getCourseId())
-                        .startDate(java.time.LocalDate.now())
-                        .build();
-                model.addAttribute("request", initialRequest);
-                model.addAttribute("firstSetup", true);
-                model.addAttribute("currentStep", 1);
-            } else {
-                java.time.LocalDate defaultStartDate = java.time.LocalDate.now();
-                if (pathResponse.getStartDateFormatted() != null && !pathResponse.getStartDateFormatted().equals("N/A")) {
-                    try {
-                        java.time.LocalDate parsed = java.time.LocalDate.parse(pathResponse.getStartDateFormatted(), java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-                        if (!parsed.isBefore(java.time.LocalDate.now())) {
-                            defaultStartDate = parsed;
-                        }
-                    } catch (Exception ignored) {}
-                }
-
-                RecalibrateRequest initialRequest = RecalibrateRequest.builder()
-                        .courseId(pathResponse.getCourseId())
-                        .weeklyHours(pathResponse.getWeeklyHours())
-                        .dailyHours(pathResponse.getDailyHours())
-                        .studyDays(pathResponse.getStudyDays())
-                        .targetExamDate(pathResponse.getTargetExamDate())
-                        .scheduleMode(pathResponse.getScheduleMode())
-                        .startDate(defaultStartDate)
-                        .build();
-                RecalibratePreviewResponse preview = learningScheduleService.getRecalibratePreview(username, initialRequest);
-                model.addAttribute("preview", preview);
-                model.addAttribute("request", initialRequest);
-                model.addAttribute("currentStep", 1);
-            }
-        } else {
-            model.addAttribute("emptyMessage", pathResponse.getEmptyStateMessage() != null ? pathResponse.getEmptyStateMessage() : "Chưa đủ dữ liệu để điều chỉnh lịch học.");
-        }
-
-        return "pages/learning-schedule/recalibrate";
+        return "redirect:/learning-schedule" + (courseId != null ? "?courseId=" + courseId : "");
     }
 
     /**
      * Tính toán mô phỏng điều chỉnh lịch học dựa trên số giờ học mới.
-     * Chế độ Simulation Preview, không phát sinh lệnh INSERT/UPDATE nào vào cơ sở dữ liệu.
+     * Chế độ Simulation Preview, không phát sinh lệnh INSERT/UPDATE nào vào cơ sở
+     * dữ liệu.
      */
-    @PostMapping({"/recalibrate", "/recalibrate/"})
+    @PostMapping({ "/recalibrate", "/recalibrate/" })
     public String simulateRecalibration(
             Principal principal,
             @Valid @ModelAttribute("request") RecalibrateRequest request,
@@ -222,25 +175,35 @@ public class LearningScheduleController {
 
         String username = principal.getName();
         log.info("Learner '{}' submitting recalibration simulation with courseId={}, weeklyHours={}",
-                username, request != null ? request.getCourseId() : null, request != null ? request.getWeeklyHours() : null);
+                username, request != null ? request.getCourseId() : null,
+                request != null ? request.getWeeklyHours() : null);
 
-        LearningScheduleResponse pathResponse = learningScheduleService.getLearningSchedule(username, request != null ? request.getCourseId() : null);
+        LearningScheduleResponse pathResponse = learningScheduleService.getLearningSchedule(username,
+                request != null ? request.getCourseId() : null);
         model.addAttribute("path", pathResponse);
         model.addAttribute("hasPath", pathResponse.isHasPath());
 
         if (!pathResponse.isHasPath()) {
-            model.addAttribute("emptyMessage", pathResponse.getEmptyStateMessage() != null ? pathResponse.getEmptyStateMessage() : "Chưa đủ dữ liệu để điều chỉnh lịch học.");
+            model.addAttribute("emptyMessage",
+                    pathResponse.getEmptyStateMessage() != null ? pathResponse.getEmptyStateMessage()
+                            : "Chưa đủ dữ liệu để điều chỉnh lịch học.");
             return "pages/learning-schedule/recalibrate";
         }
 
-        // Validate: Không cho phép mô phỏng lại lịch học khi đã hoàn thành 100% khóa học
+        // Validate: Không cho phép mô phỏng lại lịch học khi đã hoàn thành 100% khóa
+        // học
         if (pathResponse.isAllLessonsCompleted()) {
-            redirectAttributes.addFlashAttribute("errorMessage", "Bạn đã hoàn thành tất cả các bài học trong khóa học này! Không thể điều chỉnh lại lịch học.");
-            return "redirect:/learning-schedule" + (request != null && request.getCourseId() != null ? "?courseId=" + request.getCourseId() : "");
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Bạn đã hoàn thành tất cả các bài học trong khóa học này! Không thể điều chỉnh lại lịch học.");
+            return "redirect:/learning-schedule"
+                    + (request != null && request.getCourseId() != null ? "?courseId=" + request.getCourseId() : "");
         }
 
-        if (request != null && request.getStartDate() != null && request.getStartDate().isBefore(java.time.LocalDate.now())) {
-            model.addAttribute("errorMessage", "Ngày bắt đầu học dự kiến không được trước ngày hôm nay (" + java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ").");
+        if (request != null && request.getStartDate() != null
+                && request.getStartDate().isBefore(java.time.LocalDate.now())) {
+            model.addAttribute("errorMessage", "Ngày bắt đầu học dự kiến không được trước ngày hôm nay ("
+                    + java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    + ").");
             request.setStartDate(java.time.LocalDate.now());
         }
 
@@ -249,8 +212,10 @@ public class LearningScheduleController {
 
         if (bindingResult.hasErrors()) {
             if (firstSetup) {
-                // Chưa có lịch hiện tại để làm phương án dự phòng: giữ học viên ở bước 1 để chọn lại thông số.
-                model.addAttribute("errorMessage", "Thông số lịch học không hợp lệ. Vui lòng kiểm tra lại số giờ học và ngày học.");
+                // Chưa có lịch hiện tại để làm phương án dự phòng: giữ học viên ở bước 1 để
+                // chọn lại thông số.
+                model.addAttribute("errorMessage",
+                        "Thông số lịch học không hợp lệ. Vui lòng kiểm tra lại số giờ học và ngày học.");
                 model.addAttribute("currentStep", 1);
                 return "pages/learning-schedule/recalibrate";
             }
@@ -283,7 +248,7 @@ public class LearningScheduleController {
      * Xác nhận áp dụng và lưu lịch trình học tập mới vào cơ sở dữ liệu.
      * Cập nhật thời lượng học hàng ngày cho lộ trình hiện tại của học viên.
      */
-    @PostMapping({"/recalibrate/apply", "/recalibrate/apply/"})
+    @PostMapping({ "/recalibrate/apply", "/recalibrate/apply/" })
     public String applyRecalibratedSchedule(
             Principal principal,
             @Valid @ModelAttribute("request") RecalibrateRequest request,
@@ -296,19 +261,28 @@ public class LearningScheduleController {
 
         String username = principal.getName();
         log.info("Learner '{}' confirming application of recalibrated schedule with courseId={}, weeklyHours={}",
-                username, request != null ? request.getCourseId() : null, request != null ? request.getWeeklyHours() : null);
+                username, request != null ? request.getCourseId() : null,
+                request != null ? request.getWeeklyHours() : null);
 
-        String redirectUrl = "/learning-schedule/recalibrate" + (request != null && request.getCourseId() != null ? "?courseId=" + request.getCourseId() : "");
+        String redirectUrl = "/learning-schedule/recalibrate"
+                + (request != null && request.getCourseId() != null ? "?courseId=" + request.getCourseId() : "");
 
-        // Validate: Không cho phép áp dụng lịch học mới khi đã hoàn thành 100% tất cả các bài học
-        LearningScheduleResponse pathResponse = learningScheduleService.getLearningSchedule(username, request != null ? request.getCourseId() : null);
+        // Validate: Không cho phép áp dụng lịch học mới khi đã hoàn thành 100% tất cả
+        // các bài học
+        LearningScheduleResponse pathResponse = learningScheduleService.getLearningSchedule(username,
+                request != null ? request.getCourseId() : null);
         if (pathResponse != null && pathResponse.isHasPath() && pathResponse.isAllLessonsCompleted()) {
-            redirectAttributes.addFlashAttribute("errorMessage", "Bạn đã hoàn thành tất cả các bài học trong khóa học này! Không thể lưu thay đổi lịch học.");
-            return "redirect:/learning-schedule" + (request != null && request.getCourseId() != null ? "?courseId=" + request.getCourseId() : "");
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Bạn đã hoàn thành tất cả các bài học trong khóa học này! Không thể lưu thay đổi lịch học.");
+            return "redirect:/learning-schedule"
+                    + (request != null && request.getCourseId() != null ? "?courseId=" + request.getCourseId() : "");
         }
 
-        if (request != null && request.getStartDate() != null && request.getStartDate().isBefore(java.time.LocalDate.now())) {
-            redirectAttributes.addFlashAttribute("errorMessage", "Ngày bắt đầu học dự kiến không được trước ngày hôm nay (" + java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ").");
+        if (request != null && request.getStartDate() != null
+                && request.getStartDate().isBefore(java.time.LocalDate.now())) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Ngày bắt đầu học dự kiến không được trước ngày hôm nay (" + java.time.LocalDate.now()
+                            .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ").");
             return "redirect:" + redirectUrl;
         }
 
@@ -320,8 +294,10 @@ public class LearningScheduleController {
         try {
             learningScheduleService.applyRecalibratedSchedule(username, request);
             redirectAttributes.addFlashAttribute("successMessage",
-                    "Lịch học mới đã được áp dụng thành công! Lộ trình đã được cập nhật với thời lượng " + request.getWeeklyHours() + " giờ/tuần.");
-            return "redirect:/learning-schedule" + (request != null && request.getCourseId() != null ? "?courseId=" + request.getCourseId() : "");
+                    "Lịch học mới đã được áp dụng thành công! Lộ trình đã được cập nhật với thời lượng "
+                            + request.getWeeklyHours() + " giờ/tuần.");
+            return "redirect:/learning-schedule"
+                    + (request != null && request.getCourseId() != null ? "?courseId=" + request.getCourseId() : "");
         } catch (Exception ex) {
             log.error("Failed to apply recalibrated schedule for learner={}", username, ex);
             redirectAttributes.addFlashAttribute("errorMessage", "Không thể cập nhật lịch học: " + ex.getMessage());
@@ -333,7 +309,7 @@ public class LearningScheduleController {
      * Tiếp nhận yêu cầu báo nghỉ học (Leave of Absence) của học viên.
      * Tự động dời lịch các bài học tiếp theo và bảo lưu chuỗi streak.
      */
-    @PostMapping({"/leave", "/leave/"})
+    @PostMapping({ "/leave", "/leave/" })
     public String submitLeave(
             Principal principal,
             @Valid @ModelAttribute("leaveRequest") SubmitLeaveRequest request,
@@ -344,10 +320,12 @@ public class LearningScheduleController {
             return "redirect:/auth/login";
         }
         String username = principal.getName();
-        String redirectUrl = "/learning-schedule" + (request != null && request.getCourseId() != null ? "?courseId=" + request.getCourseId() : "");
+        String redirectUrl = "/learning-schedule"
+                + (request != null && request.getCourseId() != null ? "?courseId=" + request.getCourseId() : "");
 
         if (bindingResult.hasErrors()) {
-            redirectAttributes.addFlashAttribute("errorMessage", "Thông tin báo nghỉ không hợp lệ. Vui lòng chọn lại ngày nghỉ.");
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Thông tin báo nghỉ không hợp lệ. Vui lòng chọn lại ngày nghỉ.");
             return "redirect:" + redirectUrl;
         }
         boolean hasSelectedDays = request.getLeaveDates() != null
@@ -372,7 +350,8 @@ public class LearningScheduleController {
                 leaveText = "từ " + request.getStartDate().format(fmt) + " đến " + request.getEndDate().format(fmt);
             }
             redirectAttributes.addFlashAttribute("successMessage",
-                    "Đã tạm dừng lịch học " + leaveText + ". Hệ thống đã tự động dời các bài học tiếp theo và bảo lưu chuỗi ngày học liên tục 🔥 của bạn!");
+                    "Đã tạm dừng lịch học " + leaveText
+                            + ". Hệ thống đã tự động dời các bài học tiếp theo và bảo lưu chuỗi ngày học liên tục 🔥 của bạn!");
         } catch (Exception ex) {
             log.error("Error submitting pause plan for user={}", username, ex);
             redirectAttributes.addFlashAttribute("errorMessage", "Không thể tạm dừng lịch học: " + ex.getMessage());
@@ -382,10 +361,12 @@ public class LearningScheduleController {
     }
 
     /**
-     * Đặt lại hạn hoàn thành từ hôm nay theo phong cách Coursera (Reset Deadlines - 1 click).
-     * Giữ nguyên nhịp độ giờ/tuần và các ngày học hiện tại, tịnh tiến toàn bộ bài chưa học bắt đầu từ hôm nay.
+     * Đặt lại hạn hoàn thành từ hôm nay theo phong cách Coursera (Reset Deadlines -
+     * 1 click).
+     * Giữ nguyên nhịp độ giờ/tuần và các ngày học hiện tại, tịnh tiến toàn bộ bài
+     * chưa học bắt đầu từ hôm nay.
      */
-    @PostMapping({"/reset-deadlines", "/reset-deadlines/"})
+    @PostMapping({ "/reset-deadlines", "/reset-deadlines/" })
     public String resetDeadlinesFromToday(
             Principal principal,
             @RequestParam(value = "courseId", required = false) Long courseId,
@@ -404,7 +385,8 @@ public class LearningScheduleController {
                 return "redirect:" + redirectUrl;
             }
             if (path.isAllLessonsCompleted()) {
-                redirectAttributes.addFlashAttribute("errorMessage", "Bạn đã hoàn thành toàn bộ bài học trong khóa này.");
+                redirectAttributes.addFlashAttribute("errorMessage",
+                        "Bạn đã hoàn thành toàn bộ bài học trong khóa này.");
                 return "redirect:" + redirectUrl;
             }
             RecalibrateRequest resetReq = RecalibrateRequest.builder()
@@ -426,7 +408,7 @@ public class LearningScheduleController {
     /**
      * Hủy một đợt báo nghỉ học.
      */
-    @PostMapping({"/leave/cancel", "/leave/cancel/"})
+    @PostMapping({ "/leave/cancel", "/leave/cancel/" })
     public String cancelLeave(
             Principal principal,
             @RequestParam("courseId") Long courseId,
@@ -441,7 +423,8 @@ public class LearningScheduleController {
 
         try {
             learningScheduleService.cancelLeaveOfAbsence(username, courseId, leaveId);
-            redirectAttributes.addFlashAttribute("successMessage", "Đã hủy lịch tạm dừng. Lịch học của bạn đã được cập nhật lại bình thường!");
+            redirectAttributes.addFlashAttribute("successMessage",
+                    "Đã hủy lịch tạm dừng. Lịch học của bạn đã được cập nhật lại bình thường!");
         } catch (Exception ex) {
             log.error("Error cancelling leave of absence for user={}, leaveId={}", username, leaveId, ex);
             redirectAttributes.addFlashAttribute("errorMessage", "Không thể hủy lịch tạm dừng: " + ex.getMessage());
@@ -453,7 +436,7 @@ public class LearningScheduleController {
     /**
      * Bật hoặc tắt Chế độ Bù bài (Catch-up Mode).
      */
-    @PostMapping({"/catch-up", "/catch-up/"})
+    @PostMapping({ "/catch-up", "/catch-up/" })
     public String toggleCatchUp(
             Principal principal,
             @ModelAttribute("catchUpRequest") ToggleCatchUpRequest request,
@@ -463,29 +446,34 @@ public class LearningScheduleController {
             return "redirect:/auth/login";
         }
         String username = principal.getName();
-        String redirectUrl = "/learning-schedule" + (request != null && request.getCourseId() != null ? "?courseId=" + request.getCourseId() : "");
+        String redirectUrl = "/learning-schedule"
+                + (request != null && request.getCourseId() != null ? "?courseId=" + request.getCourseId() : "");
 
         try {
             learningScheduleService.toggleCatchUpMode(username, request);
             if (Boolean.TRUE.equals(request.getEnable())) {
                 redirectAttributes.addFlashAttribute("successMessage",
-                        String.format("Đã kích hoạt Chế độ Bù bài với +%d phút/ngày! Lộ trình đã được tối ưu để bắt kịp kế hoạch.",
+                        String.format(
+                                "Đã kích hoạt Chế độ Bù bài với +%d phút/ngày! Lộ trình đã được tối ưu để bắt kịp kế hoạch.",
                                 request.getExtraMinutes() != null ? request.getExtraMinutes() : 30));
             } else {
-                redirectAttributes.addFlashAttribute("successMessage", "Đã tắt Chế độ Bù bài. Lộ trình trở về thời lượng học chuẩn.");
+                redirectAttributes.addFlashAttribute("successMessage",
+                        "Đã tắt Chế độ Bù bài. Lộ trình trở về thời lượng học chuẩn.");
             }
         } catch (Exception ex) {
             log.error("Error toggling catch-up mode for user={}", username, ex);
-            redirectAttributes.addFlashAttribute("errorMessage", "Không thể thay đổi chế độ bù bài: " + ex.getMessage());
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Không thể thay đổi chế độ bù bài: " + ex.getMessage());
         }
 
         return "redirect:" + redirectUrl;
     }
 
     /**
-     * Gọi Gemini AI & Semantic tư vấn lộ trình học cá nhân hóa dựa trên kết quả kỹ năng của học viên.
+     * Gọi Gemini AI & Semantic tư vấn lộ trình học cá nhân hóa dựa trên kết quả kỹ
+     * năng của học viên.
      */
-    @PostMapping({"/ai-advise", "/ai-advise/"})
+    @PostMapping({ "/ai-advise", "/ai-advise/" })
     @org.springframework.web.bind.annotation.ResponseBody
     public java.util.Map<String, Object> adviseLearningPathWithAi(
             Principal principal,
@@ -518,8 +506,10 @@ public class LearningScheduleController {
                 }
                 return advice;
             } catch (Exception ex) {
-                log.error("Failed to build supplementary plan for user={}, courseId={}", principal.getName(), courseId, ex);
-                return java.util.Map.of("ok", false, "message", "Không thể tạo gói ôn bổ trợ lúc này: " + ex.getMessage());
+                log.error("Failed to build supplementary plan for user={}, courseId={}", principal.getName(), courseId,
+                        ex);
+                return java.util.Map.of("ok", false, "message",
+                        "Không thể tạo gói ôn bổ trợ lúc này: " + ex.getMessage());
             }
         }
         return java.util.Map.of("ok", false, "message", "Dịch vụ AI bổ trợ chưa sẵn sàng.");
@@ -602,13 +592,14 @@ public class LearningScheduleController {
 
         LearningScheduleResponse schedule = learningScheduleService.getLearningSchedule(principal.getName(), courseId);
         boolean hasCourseStudyData = schedule != null && schedule.isHasPath()
-                && ((schedule.getCompletedLessons() != null && schedule.getCompletedLessons() > 0)
-                        || (schedule.getSkillProfile() != null && schedule.getSkillProfile().isAssessmentTaken()));
+                && schedule.getSkillProfile() != null
+                && schedule.getSkillProfile().isAssessmentTaken();
 
         if (placementResult == null && !hasCourseStudyData) {
             java.util.Map<String, Object> err = new java.util.LinkedHashMap<>();
             err.put("ok", false);
             err.put("requirePlacement", true);
+            err.put("redirectUrl", "/exams/placement");
             err.put("message", "Bạn chưa có kết quả bài kiểm tra đầu vào hoặc dữ liệu học tập trong khóa. Vui lòng làm bài đánh giá đầu vào trước để AI phân tích và tạo Roadmap.");
             return err;
         }
@@ -634,7 +625,8 @@ public class LearningScheduleController {
                 : 1.5;
 
         java.util.LinkedHashSet<String> weakSkillSet = new java.util.LinkedHashSet<>();
-        if (schedule != null && schedule.getSkillProfile() != null && schedule.getSkillProfile().getWeakSkills() != null) {
+        if (placementResult == null && schedule != null && schedule.getSkillProfile() != null
+                && schedule.getSkillProfile().getWeakSkills() != null) {
             weakSkillSet.addAll(schedule.getSkillProfile().getWeakSkills());
         }
 
@@ -697,28 +689,15 @@ public class LearningScheduleController {
                     }
                 }
             }
-            // Chỉ suy luận trình độ xuất phát từ điểm bài đầu vào nếu hồ sơ chưa có currentJlptLevel;
-            // nếu người dùng đang ở trình độ (vd: N5) thì giữ nguyên điểm xuất phát đó và chỉ điều chỉnh tốc độ học.
-            boolean hasExplicitProfileLevel = currentUser != null
-                    && currentUser.getCurrentJlptLevel() != null
-                    && !currentUser.getCurrentJlptLevel().isBlank()
-                    && jlptOrder.contains(currentUser.getCurrentJlptLevel().trim().toUpperCase());
+            // Quy tắc đơn giản: đạt >= 80% ở cấp độ đang test -> skip cấp độ đó, bắt đầu từ cấp kế tiếp;
+            // dưới 80% -> giữ nguyên cấp độ hiện tại để củng cố trước khi lên cấp.
             int testedIdx = jlptOrder.indexOf(testedLvl);
-            if (placementScorePct >= 75.0) {
-                if (!hasExplicitProfileLevel) {
-                    currentLevel = jlptOrder.get(Math.min(jlptOrder.size() - 1, testedIdx + 1));
-                }
+            if (placementScorePct >= 80.0) {
+                currentLevel = jlptOrder.get(Math.min(jlptOrder.size() - 1, testedIdx + 1));
                 pacingMultiplier = 0.85;
-            } else if (placementScorePct >= 40.0) {
-                if (!hasExplicitProfileLevel) {
-                    currentLevel = testedLvl;
-                }
-                pacingMultiplier = placementScorePct < 60.0 ? 1.25 : 1.0;
             } else {
-                if (!hasExplicitProfileLevel) {
-                    currentLevel = jlptOrder.get(Math.max(0, testedIdx - 1));
-                }
-                pacingMultiplier = 1.25;
+                currentLevel = testedLvl;
+                pacingMultiplier = placementScorePct < 60.0 ? 1.25 : 1.0;
             }
             String weakText = weakSkillSet.isEmpty() ? "Tổng hợp" : String.join(", ", weakSkillSet);
             String examSourceLabel = usedMockExam ? "Bài thi thử JLPT " : "Bài đầu vào ";
@@ -984,27 +963,38 @@ public class LearningScheduleController {
         return roadmapPayload;
     }
 
-    private int scoreCourseAgainstWeakSkills(com.jeps.modules.course.entity.Course course, java.util.List<String> weakSkills) {
-        if (course == null || weakSkills == null || weakSkills.isEmpty()) return 0;
+    private int scoreCourseAgainstWeakSkills(com.jeps.modules.course.entity.Course course,
+            java.util.List<String> weakSkills) {
+        if (course == null || weakSkills == null || weakSkills.isEmpty())
+            return 0;
         String text = ((course.getTitle() != null ? course.getTitle() : "") + " "
                 + (course.getDescription() != null ? course.getDescription() : "")).toLowerCase();
         int score = 0;
         for (String sk : weakSkills) {
-            if (sk == null) continue;
+            if (sk == null)
+                continue;
             String s = sk.toLowerCase();
-            if ((s.contains("ngữ pháp") || s.contains("grammar")) && (text.contains("ngữ pháp") || text.contains("grammar"))) score += 2;
-            if ((s.contains("từ vựng") || s.contains("vocab")) && (text.contains("từ vựng") || text.contains("vocab"))) score += 2;
-            if (s.contains("kanji") && (text.contains("kanji") || text.contains("chữ hán"))) score += 2;
-            if ((s.contains("đọc") || s.contains("reading")) && (text.contains("đọc") || text.contains("reading"))) score += 2;
-            if ((s.contains("nghe") || s.contains("listening")) && (text.contains("nghe") || text.contains("listening"))) score += 2;
+            if ((s.contains("ngữ pháp") || s.contains("grammar"))
+                    && (text.contains("ngữ pháp") || text.contains("grammar")))
+                score += 2;
+            if ((s.contains("từ vựng") || s.contains("vocab")) && (text.contains("từ vựng") || text.contains("vocab")))
+                score += 2;
+            if (s.contains("kanji") && (text.contains("kanji") || text.contains("chữ hán")))
+                score += 2;
+            if ((s.contains("đọc") || s.contains("reading")) && (text.contains("đọc") || text.contains("reading")))
+                score += 2;
+            if ((s.contains("nghe") || s.contains("listening"))
+                    && (text.contains("nghe") || text.contains("listening")))
+                score += 2;
         }
         return score;
     }
 
     /**
-     * Lưu gói ôn tập bổ trợ AI sau khi học viên xem trước (Preview) và bấm Chấp nhận (Accept).
+     * Lưu gói ôn tập bổ trợ AI sau khi học viên xem trước (Preview) và bấm Chấp
+     * nhận (Accept).
      */
-    @PostMapping({"/ai-advise/accept", "/ai-advise/accept/"})
+    @PostMapping({ "/ai-advise/accept", "/ai-advise/accept/" })
     @org.springframework.web.bind.annotation.ResponseBody
     public java.util.Map<String, Object> acceptAiLearningPlan(
             Principal principal,
@@ -1038,7 +1028,8 @@ public class LearningScheduleController {
         }
         try {
             String planJson = validateAndSerializeSupplementaryPlan(planObj, courseId);
-            String weekEndFormatted = learningScheduleService.saveAcceptedAiPlan(principal.getName(), courseId, planJson);
+            String weekEndFormatted = learningScheduleService.saveAcceptedAiPlan(principal.getName(), courseId,
+                    planJson);
             var history = learningScheduleService.getRecommendationHistory(principal.getName(), courseId);
             java.util.Map<String, Object> body = new java.util.HashMap<>();
             body.put("ok", true);
@@ -1106,11 +1097,14 @@ public class LearningScheduleController {
     }
 
     /**
-     * Phân tích các câu Quiz làm sai của học viên (không giới hạn số câu gốc), dùng Gemini AI & Semantic
-     * paraphrase thành bộ đề ôn bổ trợ từ 15 đến 20 câu, lưu vào bảng questions + quizzes + quiz_questions
-     * rồi trả về redirectUrl để nhảy thẳng sang trang làm Quiz có sẵn (/quiz/do?exerciseId=...).
+     * Phân tích các câu Quiz làm sai của học viên (không giới hạn số câu gốc), dùng
+     * Gemini AI & Semantic
+     * paraphrase thành bộ đề ôn bổ trợ từ 15 đến 20 câu, lưu vào bảng questions +
+     * quizzes + quiz_questions
+     * rồi trả về redirectUrl để nhảy thẳng sang trang làm Quiz có sẵn
+     * (/quiz/do?exerciseId=...).
      */
-    @PostMapping({"/ai-supplementary-quiz", "/ai-supplementary-quiz/"})
+    @PostMapping({ "/ai-supplementary-quiz", "/ai-supplementary-quiz/" })
     @org.springframework.web.bind.annotation.ResponseBody
     public java.util.Map<String, Object> generateAiSupplementaryQuiz(
             Principal principal,
@@ -1164,21 +1158,20 @@ public class LearningScheduleController {
         }
         String cacheKey = buildPrewarmKey(username, courseId);
         prewarmedQuizCache.remove(cacheKey);
-        inFlightPrewarm.computeIfAbsent(cacheKey, key ->
-                java.util.concurrent.CompletableFuture.supplyAsync(() -> {
-                    try {
-                        java.util.Map<String, Object> res = buildAndSaveAiSupplementaryQuiz(username, courseId);
-                        if (Boolean.TRUE.equals(res.get("ok"))) {
-                            prewarmedQuizCache.put(key, new PrewarmedQuizEntry(res, System.currentTimeMillis()));
-                        }
-                        return res;
-                    } catch (Exception ex) {
-                        log.warn("Background AI quiz prewarm failed for {}: {}", key, ex.getMessage());
-                        return java.util.Map.of("ok", false);
-                    } finally {
-                        inFlightPrewarm.remove(key);
-                    }
-                }, prewarmExecutor));
+        inFlightPrewarm.computeIfAbsent(cacheKey, key -> java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            try {
+                java.util.Map<String, Object> res = buildAndSaveAiSupplementaryQuiz(username, courseId);
+                if (Boolean.TRUE.equals(res.get("ok"))) {
+                    prewarmedQuizCache.put(key, new PrewarmedQuizEntry(res, System.currentTimeMillis()));
+                }
+                return res;
+            } catch (Exception ex) {
+                log.warn("Background AI quiz prewarm failed for {}: {}", key, ex.getMessage());
+                return java.util.Map.of("ok", false);
+            } finally {
+                inFlightPrewarm.remove(key);
+            }
+        }, prewarmExecutor));
     }
 
     private java.util.Map<String, Object> buildAndSaveAiSupplementaryQuiz(String username, Long courseId) {
@@ -1190,7 +1183,8 @@ public class LearningScheduleController {
         final int MIN_QUESTIONS = 15;
         final int MAX_QUESTIONS = 20;
 
-        // 1. Phân tích toàn bộ câu Quiz sai trong 7 ngày qua (không giới hạn 3 câu) để xác định kỹ năng yếu nhất
+        // 1. Phân tích toàn bộ câu Quiz sai trong 7 ngày qua (không giới hạn 3 câu) để
+        // xác định kỹ năng yếu nhất
         java.util.List<Long> wrongSeedIds = new java.util.ArrayList<>();
         java.util.Map<String, Integer> wrongBySkill = new java.util.LinkedHashMap<>();
 
@@ -1209,7 +1203,8 @@ public class LearningScheduleController {
                     var rows = exerciseResultRepository.findWeeklyWrongQuizQuestions(
                             userId, schedule.getCourseId(), java.time.ZonedDateTime.now().minusDays(7));
                     for (Object[] row : rows) {
-                        if (row == null || row.length < 1 || !(row[0] instanceof Number n)) continue;
+                        if (row == null || row.length < 1 || !(row[0] instanceof Number n))
+                            continue;
                         long qId = n.longValue();
                         if (!wrongSeedIds.contains(qId)) {
                             wrongSeedIds.add(qId);
@@ -1217,20 +1212,24 @@ public class LearningScheduleController {
                         String skill = (row.length >= 5 && row[4] != null) ? String.valueOf(row[4]).trim() : "GENERAL";
                         wrongBySkill.merge(skill, 1, Integer::sum);
                     }
-                    // Chế độ Khởi động (chưa có câu sai Quiz trong khóa): lấy câu sai từ Bài đánh giá đầu vào (Placement Test)
+                    // Chế độ Khởi động (chưa có câu sai Quiz trong khóa): lấy câu sai từ Bài đánh
+                    // giá đầu vào (Placement Test)
                     if (wrongSeedIds.isEmpty() && examService != null) {
                         var history = examService.getLearnerExamHistory(userId);
                         if (history != null) {
                             var latestPlacement = history.stream()
                                     .filter(h -> "PLACEMENT_TEST".equalsIgnoreCase(h.getExamType())
-                                            || (h.getExamTitle() != null && h.getExamTitle().toLowerCase().contains("placement")))
+                                            || (h.getExamTitle() != null
+                                                    && h.getExamTitle().toLowerCase().contains("placement")))
                                     .findFirst()
                                     .orElse(null);
                             if (latestPlacement != null && latestPlacement.getResultId() != null) {
-                                var placementRes = examService.getHistoricalResult(latestPlacement.getResultId(), userId);
+                                var placementRes = examService.getHistoricalResult(latestPlacement.getResultId(),
+                                        userId);
                                 if (placementRes != null && placementRes.getQuestions() != null) {
                                     for (var pq : placementRes.getQuestions()) {
-                                        if (pq != null && pq.getId() != null && Boolean.FALSE.equals(pq.getIsUserCorrect())
+                                        if (pq != null && pq.getId() != null
+                                                && Boolean.FALSE.equals(pq.getIsUserCorrect())
                                                 && !wrongSeedIds.contains(pq.getId())) {
                                             wrongSeedIds.add(pq.getId());
                                             String sk = pq.getCategory() != null ? pq.getCategory().trim() : "GENERAL";
@@ -1246,6 +1245,17 @@ public class LearningScheduleController {
             }
         }
 
+        boolean hasStudyOrAssessmentData = (schedule.getCompletedLessons() != null && schedule.getCompletedLessons() > 0)
+                || (schedule.getSkillProfile() != null && schedule.getSkillProfile().isAssessmentTaken())
+                || !wrongSeedIds.isEmpty();
+        if (!hasStudyOrAssessmentData) {
+            return java.util.Map.of(
+                    "ok", false,
+                    "requirePlacement", true,
+                    "redirectUrl", "/exams/placement",
+                    "message", "Bạn chưa có dữ liệu học tập hoặc bài kiểm tra đầu vào. Vui lòng làm bài đánh giá đầu vào trước.");
+        }
+
         String weakestSkill = wrongBySkill.entrySet().stream()
                 .max(java.util.Map.Entry.comparingByValue())
                 .map(java.util.Map.Entry::getKey)
@@ -1256,8 +1266,10 @@ public class LearningScheduleController {
         }
 
         // 2. Gom câu hỏi theo chiến lược 2 tầng để chống học vẹt mà vẫn tối ưu tốc độ:
-        //    - Ưu tiên 1: Lấy câu hỏi tương đương (cùng skillType & level) trong bảng questions mà học viên CHƯA TỪNG LÀM.
-        //    - Ưu tiên 2: Với những câu sai mà kho không có câu tương đương chưa làm -> AI Paraphrase biến thể mới.
+        // - Ưu tiên 1: Lấy câu hỏi tương đương (cùng skillType & level) trong bảng
+        // questions mà học viên CHƯA TỪNG LÀM.
+        // - Ưu tiên 2: Với những câu sai mà kho không có câu tương đương chưa làm -> AI
+        // Paraphrase biến thể mới.
         String lvl = schedule.getTargetLevel() != null ? schedule.getTargetLevel() : "N4";
         java.util.Set<Long> attemptedIds = new java.util.HashSet<>(wrongSeedIds);
         if (userRepository != null && exerciseResultRepository != null) {
@@ -1279,8 +1291,10 @@ public class LearningScheduleController {
         var bankQuestions = questionRepository.findAvailableForExam(0L, lvl, "");
         java.util.List<com.jeps.modules.question.entity.Question> unseenBankPool = new java.util.ArrayList<>();
         for (var bq : bankQuestions) {
-            if (!"MULTI_CHOICE".equalsIgnoreCase(bq.getQuestionType())) continue;
-            if (attemptedIds.contains(bq.getId())) continue;
+            if (!"MULTI_CHOICE".equalsIgnoreCase(bq.getQuestionType()))
+                continue;
+            if (attemptedIds.contains(bq.getId()))
+                continue;
             var opts = com.jeps.common.util.QuestionOptionsCodec.parse(bq.getId(), bq.getOptions(), bq.getAnswerKey());
             if (opts.size() >= 2) {
                 unseenBankPool.add(bq);
@@ -1293,16 +1307,20 @@ public class LearningScheduleController {
         int paraphrasedCount = 0;
 
         for (Long wrongId : wrongSeedIds) {
-            if (finalQuestionIds.size() >= MAX_QUESTIONS) break;
+            if (finalQuestionIds.size() >= MAX_QUESTIONS)
+                break;
             var wrongOpt = questionRepository.findById(wrongId);
-            if (wrongOpt.isEmpty()) continue;
+            if (wrongOpt.isEmpty())
+                continue;
             var wrongQ = wrongOpt.get();
             String targetSkill = wrongQ.getSkillType() != null ? wrongQ.getSkillType().trim() : "";
 
-            // Ưu tiên 1: Tìm câu tương đương (cùng skillType) trong kho mà học viên chưa từng làm
+            // Ưu tiên 1: Tìm câu tương đương (cùng skillType) trong kho mà học viên chưa
+            // từng làm
             com.jeps.modules.question.entity.Question matchedBankQ = null;
             for (var candidate : unseenBankPool) {
-                if (finalQuestionIds.contains(candidate.getId())) continue;
+                if (finalQuestionIds.contains(candidate.getId()))
+                    continue;
                 String candSkill = candidate.getSkillType() != null ? candidate.getSkillType().trim() : "";
                 if (!targetSkill.isEmpty() && targetSkill.equalsIgnoreCase(candSkill)) {
                     matchedBankQ = candidate;
@@ -1314,7 +1332,8 @@ public class LearningScheduleController {
                 finalQuestionIds.add(matchedBankQ.getId());
                 fromBankCount++;
             } else {
-                // Ưu tiên 2: Kho không có câu tương đương chưa làm -> đưa vào danh sách AI Paraphrase
+                // Ưu tiên 2: Kho không có câu tương đương chưa làm -> đưa vào danh sách AI
+                // Paraphrase
                 var parsedOpts = com.jeps.common.util.QuestionOptionsCodec.parse(
                         wrongQ.getId(), wrongQ.getOptions(), wrongQ.getAnswerKey());
                 if (parsedOpts.size() >= 2) {
@@ -1323,10 +1342,12 @@ public class LearningScheduleController {
             }
         }
 
-        // Nếu chưa đủ MIN_QUESTIONS và cũng không có câu sai cần paraphrase, bổ sung thêm câu chưa làm từ kho
+        // Nếu chưa đủ MIN_QUESTIONS và cũng không có câu sai cần paraphrase, bổ sung
+        // thêm câu chưa làm từ kho
         if (paraphraseSeeds.isEmpty() && finalQuestionIds.size() < MIN_QUESTIONS) {
             for (var candidate : unseenBankPool) {
-                if (finalQuestionIds.size() >= MAX_QUESTIONS) break;
+                if (finalQuestionIds.size() >= MAX_QUESTIONS)
+                    break;
                 if (!finalQuestionIds.contains(candidate.getId())) {
                     finalQuestionIds.add(candidate.getId());
                     fromBankCount++;
@@ -1342,7 +1363,8 @@ public class LearningScheduleController {
                             bq.getId(), bq.getOptions(), bq.getAnswerKey());
                     if (parsedOpts.size() >= 2) {
                         paraphraseSeeds.add(bq);
-                        if (paraphraseSeeds.size() >= 7) break;
+                        if (paraphraseSeeds.size() >= 7)
+                            break;
                     }
                 }
             }
@@ -1352,26 +1374,33 @@ public class LearningScheduleController {
             return java.util.Map.of("ok", false, "message", "Chưa có câu hỏi trắc nghiệm phù hợp để tạo Quiz bổ trợ.");
         }
 
-        // 3. Ưu tiên 2: Paraphrase những câu sai chưa có câu thay thế tương đương trong kho
+        // 3. Ưu tiên 2: Paraphrase những câu sai chưa có câu thay thế tương đương trong
+        // kho
         int remainingSlots = Math.max(0, MAX_QUESTIONS - finalQuestionIds.size());
         if (!paraphraseSeeds.isEmpty() && remainingSlots > 0) {
             int variantsPerSeed = paraphraseSeeds.size() <= 7 ? 3 : 2;
-            int maxSeedsForAi = Math.min(paraphraseSeeds.size(), (int) Math.ceil((double) remainingSlots / variantsPerSeed));
-            java.util.List<com.jeps.modules.question.entity.Question> aiBatchSeeds = paraphraseSeeds.subList(0, maxSeedsForAi);
+            int maxSeedsForAi = Math.min(paraphraseSeeds.size(),
+                    (int) Math.ceil((double) remainingSlots / variantsPerSeed));
+            java.util.List<com.jeps.modules.question.entity.Question> aiBatchSeeds = paraphraseSeeds.subList(0,
+                    maxSeedsForAi);
 
-            java.util.Map<Long, com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphraseResult> batchResults =
-                    (aiQuestionGeneratorClient != null && !aiBatchSeeds.isEmpty())
+            java.util.Map<Long, com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphraseResult> batchResults = (aiQuestionGeneratorClient != null
+                    && !aiBatchSeeds.isEmpty())
                             ? aiQuestionGeneratorClient.paraphraseQuestionBatch(aiBatchSeeds, variantsPerSeed, false, 1)
                             : java.util.Map.of();
 
             for (var source : aiBatchSeeds) {
-                if (finalQuestionIds.size() >= MAX_QUESTIONS) break;
+                if (finalQuestionIds.size() >= MAX_QUESTIONS)
+                    break;
                 var res = batchResults.get(source.getId());
                 boolean addedFromAi = false;
-                if (res != null && res.aiReachable() && res.acceptedVariants() != null && !res.acceptedVariants().isEmpty()) {
+                if (res != null && res.aiReachable() && res.acceptedVariants() != null
+                        && !res.acceptedVariants().isEmpty()) {
                     for (var v : res.acceptedVariants()) {
-                        if (finalQuestionIds.size() >= MAX_QUESTIONS) break;
-                        if (v.content() == null || v.content().isBlank() || v.options() == null || v.options().size() < 2) {
+                        if (finalQuestionIds.size() >= MAX_QUESTIONS)
+                            break;
+                        if (v.content() == null || v.content().isBlank() || v.options() == null
+                                || v.options().size() < 2) {
                             continue;
                         }
                         java.util.List<com.jeps.common.util.QuestionOptionsCodec.OptionInput> optInputs = new java.util.ArrayList<>();
@@ -1380,7 +1409,8 @@ public class LearningScheduleController {
                             String key = String.valueOf((char) ('A' + oi));
                             String text = v.options().get(oi);
                             optInputs.add(new com.jeps.common.util.QuestionOptionsCodec.OptionInput(key, text));
-                            if (v.correctAnswer() != null && text != null && v.correctAnswer().trim().equalsIgnoreCase(text.trim())) {
+                            if (v.correctAnswer() != null && text != null
+                                    && v.correctAnswer().trim().equalsIgnoreCase(text.trim())) {
                                 correctKey = key;
                             }
                         }
@@ -1397,7 +1427,8 @@ public class LearningScheduleController {
                                         ? v.explanation().trim()
                                         : null)
                                 .options(com.jeps.common.util.QuestionOptionsCodec.toOptionsJson(optInputs))
-                                .answerKey(com.jeps.common.util.QuestionOptionsCodec.toAnswerKeyJson(java.util.List.of(correctKey)))
+                                .answerKey(com.jeps.common.util.QuestionOptionsCodec
+                                        .toAnswerKeyJson(java.util.List.of(correctKey)))
                                 .status("AI_PRIVATE")
                                 .build();
                         var savedQ = questionRepository.save(newQ);
@@ -1412,10 +1443,12 @@ public class LearningScheduleController {
             }
         }
 
-        // Bù thêm câu chưa làm từ kho (hoặc câu gốc nếu kho hết) để đảm bảo tối thiểu MIN_QUESTIONS (15 câu)
+        // Bù thêm câu chưa làm từ kho (hoặc câu gốc nếu kho hết) để đảm bảo tối thiểu
+        // MIN_QUESTIONS (15 câu)
         if (finalQuestionIds.size() < MIN_QUESTIONS) {
             for (var candidate : unseenBankPool) {
-                if (finalQuestionIds.size() >= MIN_QUESTIONS) break;
+                if (finalQuestionIds.size() >= MIN_QUESTIONS)
+                    break;
                 if (!finalQuestionIds.contains(candidate.getId())) {
                     finalQuestionIds.add(candidate.getId());
                     fromBankCount++;
@@ -1424,7 +1457,8 @@ public class LearningScheduleController {
         }
         if (finalQuestionIds.size() < MIN_QUESTIONS) {
             for (Long qId : wrongSeedIds) {
-                if (finalQuestionIds.size() >= MIN_QUESTIONS) break;
+                if (finalQuestionIds.size() >= MIN_QUESTIONS)
+                    break;
                 if (!finalQuestionIds.contains(qId)) {
                     finalQuestionIds.add(qId);
                 }
@@ -1435,13 +1469,14 @@ public class LearningScheduleController {
             return java.util.Map.of("ok", false, "message", "Không thể tạo bộ câu hỏi Quiz bổ trợ.");
         }
 
-        // 4. Lưu thành 1 Exercise thật trong DB và nhảy sang trang /quiz/do?exerciseId=...
+        // 4. Lưu thành 1 Exercise thật trong DB và nhảy sang trang
+        // /quiz/do?exerciseId=...
         String skillLabel = weakestSkill.isBlank() ? "Tổng hợp" : weakestSkill;
         var newExercise = com.jeps.modules.quiz.entity.Exercise.builder()
                 .exerciseTitle("Quiz Ôn Bổ Trợ AI (" + lvl + " · " + skillLabel + ")")
                 .lessonId(null)
                 .ownerUserId(ownerUserId)
-                .passingScore(60)
+                .passingScore(80)
                 .status("AI_PRIVATE")
                 .totalQuestions(finalQuestionIds.size())
                 .build();
@@ -1464,80 +1499,12 @@ public class LearningScheduleController {
                 "redirectUrl", "/quiz/do?exerciseId=" + savedEx.getExerciseId(),
                 "questionCount", finalQuestionIds.size(),
                 "paraphrasedCount", paraphrasedCount,
-                "weakestSkill", skillLabel
-        );
-    }
-
-    /**
-     * Lấy bộ Flashcard học viên làm sai/quên (REVIEWING) trong khóa học để ôn tập bổ trợ cuối tuần.
-     * Nếu chưa có thẻ REVIEWING nào thì lấy các thẻ chưa thuộc (NEW) trong khóa.
-     */
-    @PostMapping({"/ai-supplementary-flashcards", "/ai-supplementary-flashcards/"})
-    @org.springframework.web.bind.annotation.ResponseBody
-    public java.util.Map<String, Object> getAiSupplementaryFlashcards(
-            Principal principal,
-            @org.springframework.web.bind.annotation.RequestBody(required = false) java.util.Map<String, Object> req) {
-        if (principal == null) {
-            return java.util.Map.of("ok", false, "message", "Vui lòng đăng nhập để ôn Flashcard bổ trợ.");
-        }
-        if (flashcardRepository == null) {
-            return java.util.Map.of("ok", false, "message", "Hệ thống Flashcard chưa sẵn sàng.");
-        }
-
-        Long courseId = null;
-        if (req != null && req.get("courseId") != null && !String.valueOf(req.get("courseId")).isBlank()) {
-            try {
-                courseId = Long.valueOf(String.valueOf(req.get("courseId")));
-            } catch (NumberFormatException ignored) {
-            }
-        }
-
-        LearningScheduleResponse schedule = learningScheduleService.getLearningSchedule(principal.getName(), courseId);
-        if (schedule == null || !schedule.isHasPath() || schedule.getCourseId() == null) {
-            return java.util.Map.of("ok", false, "message", "Không tìm thấy khóa học để lấy bộ Flashcard.");
-        }
-
-        Long flashcardUserId = null;
-        if (userRepository != null) {
-            flashcardUserId = userRepository.findByUsername(principal.getName())
-                    .or(() -> userRepository.findByEmailIgnoreCase(principal.getName()))
-                    .map(com.jeps.modules.user.entity.User::getId)
-                    .orElse(null);
-        }
-        var reviewing = flashcardRepository.findReviewingByCourseId(schedule.getCourseId(), flashcardUserId);
-        boolean onlyWrongDeck = !reviewing.isEmpty();
-        var cards = onlyWrongDeck ? reviewing
-                : flashcardRepository.findUnmasteredByCourseId(schedule.getCourseId(), flashcardUserId);
-        if (flashcardService != null) {
-            flashcardService.applyUserReviewStatuses(cards, flashcardUserId);
-        } else {
-            for (var f : cards) {
-                f.setReviewStatus(onlyWrongDeck ? "REVIEWING" : "NEW");
-            }
-        }
-
-        java.util.List<java.util.Map<String, Object>> items = new java.util.ArrayList<>();
-        for (var f : cards) {
-            java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
-            m.put("flashcardId", f.getFlashcardId());
-            m.put("vocabulary", f.getVocabulary() != null ? f.getVocabulary() : f.getFrontContent());
-            m.put("reading", f.getReading() != null ? f.getReading() : "");
-            m.put("meaning", f.getMeaning() != null ? f.getMeaning() : f.getBackContent());
-            m.put("exampleSentence", f.getExampleSentence() != null ? f.getExampleSentence() : "");
-            m.put("reviewStatus", f.getReviewStatus() != null ? f.getReviewStatus() : "NEW");
-            items.add(m);
-            if (items.size() >= 15) break;
-        }
-
-        return java.util.Map.of(
-                "ok", true,
-                "onlyWrongDeck", onlyWrongDeck,
-                "cards", items
-        );
+                "weakestSkill", skillLabel);
     }
 
     private static String formatDayVi(String day) {
-        if (day == null) return "";
+        if (day == null)
+            return "";
         return switch (day.trim().toUpperCase()) {
             case "MONDAY" -> "Thứ 2";
             case "TUESDAY" -> "Thứ 3";

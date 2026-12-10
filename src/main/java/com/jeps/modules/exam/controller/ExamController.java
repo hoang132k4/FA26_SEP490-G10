@@ -8,6 +8,7 @@ import com.jeps.modules.exam.dto.ExamResultResponse;
 import com.jeps.modules.exam.dto.ExamTakeResponse;
 import com.jeps.modules.exam.service.ExamService;
 import com.jeps.modules.user.repository.UserRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -201,6 +202,7 @@ public class ExamController {
      */
     @GetMapping("/exams/milestone/{id}")
     public String startMilestoneExam(@PathVariable Long id,
+            HttpServletRequest request,
             HttpSession session,
             Model model,
             Principal principal,
@@ -214,10 +216,7 @@ public class ExamController {
         if (prereq != null && !prereq.isUnlocked()) {
             redirectAttributes.addFlashAttribute("errorMessage", prereq.getMessage());
             Exam exam = examRepository.findById(id).orElse(null);
-            if (exam != null && exam.getCourseId() != null) {
-                return "redirect:/learning/courses/" + exam.getCourseId() + "/lessons";
-            }
-            return "redirect:/courses";
+            return resolveLockedExamRedirect(request, exam);
         }
 
         ExamTakeResponse examData = examService.getMilestoneExamForTaking(id);
@@ -255,6 +254,7 @@ public class ExamController {
      */
     @GetMapping("/exams/{id}/start")
     public String startExam(@PathVariable Long id,
+            HttpServletRequest request,
             HttpSession session,
             Model model,
             Principal principal,
@@ -268,10 +268,7 @@ public class ExamController {
         if (prereq != null && !prereq.isUnlocked()) {
             redirectAttributes.addFlashAttribute("errorMessage", prereq.getMessage());
             Exam exam = examRepository.findById(id).orElse(null);
-            if (exam != null && exam.getCourseId() != null) {
-                return "redirect:/learning/courses/" + exam.getCourseId() + "/lessons";
-            }
-            return "redirect:/courses";
+            return resolveLockedExamRedirect(request, exam);
         }
 
         ExamTakeResponse examData = examService.getExamForTaking(id);
@@ -804,5 +801,24 @@ public class ExamController {
             return false;
         }
         return text.matches(".*[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ].*");
+    }
+
+    private String resolveLockedExamRedirect(HttpServletRequest request, Exam exam) {
+        if (request != null) {
+            String referer = request.getHeader("Referer");
+            if (referer != null && !referer.isBlank()) {
+                try {
+                    String path = java.net.URI.create(referer).getPath();
+                    if (path != null && path.matches("^/learning/(courses/\\d+/)?lessons/\\d+$")) {
+                        return "redirect:" + path;
+                    }
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        if (exam != null && exam.getCourseId() != null) {
+            return "redirect:/learning/courses/" + exam.getCourseId() + "/lessons";
+        }
+        return "redirect:/courses";
     }
 }

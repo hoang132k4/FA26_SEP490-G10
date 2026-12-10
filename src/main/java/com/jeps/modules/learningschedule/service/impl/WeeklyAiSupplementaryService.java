@@ -238,10 +238,11 @@ public class WeeklyAiSupplementaryService {
             }
         }
 
-        // Xác định 3 trạng thái dữ liệu: ACTIVE_WEEK / PLACEMENT_COLD_START / NO_DATA
+        // Chỉ coi là đã có dữ liệu học tập thực sự khi đã làm Quiz/bài thi đánh giá kỹ năng
+        // (không tính bài lý thuyết đang mở IN_PROGRESS khi chưa có điểm Quiz/Exam nào).
         boolean hasCourseStudyData = !wrongQuestions.isEmpty()
-                || !learnedCourseLessons.isEmpty()
-                || (schedule.getCompletedLessons() != null && schedule.getCompletedLessons() > 0);
+                || !skillScores.isEmpty()
+                || (schedule.getSkillProfile() != null && schedule.getSkillProfile().isAssessmentTaken());
 
         String studyMode = "ACTIVE_WEEK";
         String dataSourceLabel = "Nguồn phân tích: Dữ liệu Quiz tuần qua";
@@ -271,6 +272,8 @@ public class WeeklyAiSupplementaryService {
                 Map<String, Object> noData = new LinkedHashMap<>();
                 noData.put("ok", false);
                 noData.put("studyMode", "NO_DATA");
+                noData.put("requirePlacement", true);
+                noData.put("redirectUrl", "/exams/placement");
                 noData.put("firstLessonId", firstLessonId);
                 noData.put("message", "Chưa có dữ liệu học tập hoặc bài đánh giá đầu vào để AI cá nhân hóa gói bổ trợ.");
                 return noData;

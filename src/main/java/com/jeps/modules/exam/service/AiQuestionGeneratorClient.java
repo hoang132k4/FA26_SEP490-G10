@@ -393,12 +393,18 @@ public class AiQuestionGeneratorClient {
             for (int i = 0; i < candidateLessons.size(); i++)
                 idxs.add(i);
             idxs.sort((a, b) -> Double.compare(sims.get(b), sims.get(a)));
-            for (int i = 0; i < Math.min(8, idxs.size()); i++) {
+            Set<String> seenTopicKeys = new HashSet<>();
+            for (int i = 0; i < idxs.size() && rankedCandidates.size() < 8; i++) {
                 int idx = idxs.get(i);
                 Map<String, Object> c = candidateLessons.get(idx);
+                String contentStr = String.valueOf(c.getOrDefault("content", ""));
+                String topicKey = normalizeLessonTopic(contentStr);
+                if (!topicKey.isEmpty() && !seenTopicKeys.add(topicKey)) {
+                    continue;
+                }
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("id", ((Number) c.get("id")).longValue());
-                item.put("content", String.valueOf(c.getOrDefault("content", "")));
+                item.put("content", contentStr);
                 item.put("semantic_score", Math.round(sims.get(idx) * 10000.0) / 10000.0);
                 rankedCandidates.add(item);
             }
@@ -412,7 +418,7 @@ public class AiQuestionGeneratorClient {
         String modeInstruction = isColdStart
                 ? "CHẾ ĐỘ KHỞI ĐỘNG (Học viên CHƯA HỌC BÀI NÀO trong khóa này; dữ liệu lấy từ Bài đánh giá đầu vào Placement Test):\n"
                         + "- TUYỆT ĐỐI KHÔNG viết 'Đã học bài này' hay 'Ôn lại bài đã học'. Hãy gọi là 'bài học mở đầu cần chú ý kỹ để lấp lỗ hổng từ bài đầu vào'."
-                : "CHẾ ĐỘ ÔN TẬP TUẦN (Học viên ĐÃ CÓ DỮ LIỆU HỌC trong khóa này; dữ liệu lấy từ Quiz & Flashcard 7 ngày qua):\n"
+                : "CHẾ ĐỘ ÔN TẬP TUẦN (Học viên ĐÃ CÓ DỮ LIỆU HỌC trong khóa này; dữ liệu lấy từ Quiz 7 ngày qua):\n"
                         + "- Tập trung củng cố lại các bài đã học còn lỗ hổng và câu Quiz vừa làm sai.";
         String wrongLabel = isColdStart ? "Số câu làm sai ở Bài đánh giá đầu vào" : "Số câu Quiz làm sai trong tuần";
 
@@ -486,15 +492,21 @@ public class AiQuestionGeneratorClient {
                 }
                 if (parsed.get("selected_lessons") instanceof List<?> selList) {
                     Set<Long> seenIds = new HashSet<>();
+                    Set<String> seenTopics = new HashSet<>();
                     for (Object sel : selList) {
                         if (sel instanceof Map<?, ?> sm && sm.get("id") != null) {
                             try {
                                 Long lid = Long.valueOf(String.valueOf(sm.get("id")));
                                 if (candById.containsKey(lid) && seenIds.add(lid)) {
                                     var base = candById.get(lid);
+                                    String contentStr = String.valueOf(base.get("content"));
+                                    String topicKey = normalizeLessonTopic(contentStr);
+                                    if (!topicKey.isEmpty() && !seenTopics.add(topicKey)) {
+                                        continue;
+                                    }
                                     recommendedLessons.add(new RecommendedLessonItem(
                                             lid,
-                                            String.valueOf(base.get("content")),
+                                            contentStr,
                                             ((Number) base.get("semantic_score")).doubleValue(),
                                             sm.get("reason") != null ? String.valueOf(sm.get("reason")).trim() : ""));
                                 }
@@ -512,11 +524,17 @@ public class AiQuestionGeneratorClient {
             summary = "Gói bổ trợ tập trung củng cố " + weakText + " dựa trên các bài học phù hợp nhất trong khóa.";
         }
         if (recommendedLessons.isEmpty() && !rankedCandidates.isEmpty()) {
-            for (int i = 0; i < Math.min(3, rankedCandidates.size()); i++) {
-                var c = rankedCandidates.get(i);
+            Set<String> seenFallbackTopics = new HashSet<>();
+            for (var c : rankedCandidates) {
+                if (recommendedLessons.size() >= 3) break;
+                String contentStr = String.valueOf(c.get("content"));
+                String topicKey = normalizeLessonTopic(contentStr);
+                if (!topicKey.isEmpty() && !seenFallbackTopics.add(topicKey)) {
+                    continue;
+                }
                 recommendedLessons.add(new RecommendedLessonItem(
                         ((Number) c.get("id")).longValue(),
-                        String.valueOf(c.get("content")),
+                        contentStr,
                         ((Number) c.get("semantic_score")).doubleValue(),
                         isColdStart
                                 ? "Bài học mở đầu trọng tâm giúp củng cố " + weakText + "."
@@ -524,6 +542,13 @@ public class AiQuestionGeneratorClient {
             }
         }
         return new LearningAdviceResult(true, summary, actionSteps, weeklyPlan, recommendedLessons, null);
+    }
+
+    private static String normalizeLessonTopic(String content) {
+        if (content == null) return "";
+        String s = content.replaceAll("\\s*\\([^)]*\\)\\s*$", "").trim();
+        s = s.replaceFirst("(?i)^(?:Luyện\\s*tập|Flashcard|Ôn\\s*tập|Bài\\s*tập)\\s*:\\s*", "").trim();
+        return s.toLowerCase(Locale.ROOT);
     }
 
     public RoadmapResult generateRoadmap(String currentLevel, String targetLevel, double dailyHours,
@@ -560,32 +585,53 @@ public class AiQuestionGeneratorClient {
         String queryText = ("JLPT " + curLvl + " đến " + tgtLvl + ". Kỹ năng yếu: " + weakText
                 + (wrongSnippet.isEmpty() ? "" : ". Câu làm sai: " + wrongSnippet)).trim();
 
-        // 1. Chấm điểm ngữ nghĩa từng khóa học và chọn Top 3 bài trọng tâm trong mỗi khóa
+        // 1. Khớp trực tiếp kỹ năng yếu theo từng khóa học (nhanh, chuẩn, không tốn quota Embedding)
+        //    và chọn Top 3 bài trọng tâm trong mỗi khóa bằng localHybridSimilarity.
+        Set<String> weakTags = extractCanonicalSkillTags(weakText);
         Map<Long, Integer> matchScoreByCourse = new LinkedHashMap<>();
         Map<Long, Double> rawSimByCourse = new LinkedHashMap<>();
         Map<Long, List<RoadmapFocusLesson>> focusLessonsByCourse = new LinkedHashMap<>();
 
-        List<String> courseDocs = stages.stream()
-                .map(s -> (s.getOrDefault("title", "") + ". " + s.getOrDefault("covered_skills", "") + ". " + s.getOrDefault("description", "")).trim())
-                .toList();
-        List<Double> courseSims = aiEngine.computeSimilarities(queryText, courseDocs);
-
-        for (int i = 0; i < stages.size(); i++) {
-            Map<String, Object> st = stages.get(i);
+        for (Map<String, Object> st : stages) {
             Long cid = ((Number) st.get("courseId")).longValue();
-            double courseSim = i < courseSims.size() ? courseSims.get(i) : 0.78;
-            double avgLessonSim = courseSim;
-            List<RoadmapFocusLesson> focusLessons = new ArrayList<>();
+            String courseTitle = String.valueOf(st.getOrDefault("title", ""));
+            String coveredSkills = String.valueOf(st.getOrDefault("covered_skills", ""));
+            String courseDesc = String.valueOf(st.getOrDefault("description", ""));
+            String courseText = (courseTitle + " " + coveredSkills + " " + courseDesc).trim();
 
+            Set<String> courseTags = extractCanonicalSkillTags(courseTitle + " " + coveredSkills);
+            if (courseTags.isEmpty()) {
+                courseTags = extractCanonicalSkillTags(courseText);
+            }
+            boolean isFullBundle = courseTitle.toLowerCase(Locale.ROOT).contains("trọn bộ")
+                    || courseTags.size() >= 3;
+
+            long matchedWeak = weakTags.stream().filter(courseTags::contains).count();
+            double skillScore;
+            if (!weakTags.isEmpty()) {
+                double coverage = (double) matchedWeak / weakTags.size();
+                if (matchedWeak > 0 && weakTags.size() <= 2 && !isFullBundle) {
+                    // Học viên yếu 1-2 kỹ năng cụ thể -> ưu tiên khóa chuyên đúng kỹ năng đó lên #1
+                    skillScore = 0.85 + 0.15 * coverage;
+                } else if (matchedWeak > 0) {
+                    skillScore = 0.55 + 0.30 * coverage + (isFullBundle && weakTags.size() >= 3 ? 0.12 : 0.0);
+                } else {
+                    skillScore = isFullBundle ? 0.45 : 0.25;
+                }
+            } else {
+                skillScore = isFullBundle ? 0.85 : 0.65;
+            }
+
+            List<RoadmapFocusLesson> focusLessons = new ArrayList<>();
+            double avgLessonSim = skillScore;
             if (st.get("lesson_titles") instanceof List<?> ltList && !ltList.isEmpty()) {
                 List<Map<String, Object>> lessons = ltList.stream()
                         .filter(Map.class::isInstance)
                         .map(m -> (Map<String, Object>) m)
                         .toList();
-                List<String> titles = lessons.stream()
-                        .map(l -> String.valueOf(l.getOrDefault("title", "")))
+                List<Double> lSims = lessons.stream()
+                        .map(l -> JavaAiEngineService.localHybridSimilarity(queryText, String.valueOf(l.getOrDefault("title", ""))))
                         .toList();
-                List<Double> lSims = aiEngine.computeSimilarities(queryText, titles);
                 List<Integer> idxs = new ArrayList<>();
                 for (int li = 0; li < lessons.size(); li++) idxs.add(li);
                 idxs.sort((a, b) -> Double.compare(lSims.get(b), lSims.get(a)));
@@ -604,7 +650,8 @@ public class AiQuestionGeneratorClient {
                 }
                 if (topK > 0) avgLessonSim = sum / topK;
             }
-            double combined = 0.45 * courseSim + 0.55 * avgLessonSim;
+
+            double combined = 0.80 * skillScore + 0.20 * avgLessonSim;
             int matchPct = Math.max(0, Math.min(100, (int) Math.round(combined * 100.0)));
             rawSimByCourse.put(cid, combined);
             matchScoreByCourse.put(cid, matchPct);
@@ -801,6 +848,30 @@ public class AiQuestionGeneratorClient {
         }
 
         return new RoadmapResult(true, roadmapSummary, aiMilestoneGoal, stageExplanations, alternativeCourses, null);
+    }
+
+    private static Set<String> extractCanonicalSkillTags(String text) {
+        Set<String> tags = new LinkedHashSet<>();
+        if (text == null || text.isBlank()) {
+            return tags;
+        }
+        String lower = text.toLowerCase(Locale.ROOT);
+        if (lower.contains("từ vựng") || lower.contains("vocab") || lower.contains("goi")) {
+            tags.add("VOCAB");
+        }
+        if (lower.contains("ngữ pháp") || lower.contains("grammar") || lower.contains("bunpou")) {
+            tags.add("GRAMMAR");
+        }
+        if (lower.contains("kanji") || lower.contains("hán tự") || lower.contains("chữ hán")) {
+            tags.add("KANJI");
+        }
+        if (lower.contains("đọc hiểu") || lower.contains("reading") || lower.contains("dokkai")) {
+            tags.add("READING");
+        }
+        if (lower.contains("nghe hiểu") || lower.contains("listening") || lower.contains("choukai")) {
+            tags.add("LISTENING");
+        }
+        return tags;
     }
 
     private String toJsonSafe(Object obj) {
