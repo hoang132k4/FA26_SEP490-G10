@@ -7,6 +7,6 @@ import java.util.List;
 
 @Getter
 @Setter
-public class ExerciseQuestionForm {
+public class QuizQuestionForm {
     private List<Long> questionIds;
 }

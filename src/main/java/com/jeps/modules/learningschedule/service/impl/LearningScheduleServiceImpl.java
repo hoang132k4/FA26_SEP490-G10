@@ -2335,7 +2335,7 @@ public class LearningScheduleServiceImpl implements LearningScheduleService {
                     .thresholdTier("EXCELLENT")
                     .badgeLabel("≥ 80% · Đạt xuất sắc")
                     .badgeClass("bg-success-subtle text-success border border-success-subtle")
-                    .recommendationMessage("Năng lực tổng hợp đạt " + rounded + "% (≥ 80%). Hệ thống áp dụng nhịp ôn nhanh 0.75x cho các kỹ năng vững để bạn sớm hoàn thành mục tiêu.")
+                    .recommendationMessage("Năng lực tổng hợp đạt " + rounded + "% (≥ 80%). Bạn đang nắm vững kiến thức và có thể tiếp tục làm Quiz Bổ Trợ AI nếu muốn ôn nâng cao.")
                     .suggestSupplementaryQuiz(false)
                     .build();
         } else if (rounded >= 60.0) {
@@ -2344,7 +2344,7 @@ public class LearningScheduleServiceImpl implements LearningScheduleService {
                     .thresholdTier("PASS")
                     .badgeLabel("60–79% · Đạt yêu cầu")
                     .badgeClass("bg-warning-subtle text-warning-emphasis border border-warning-subtle")
-                    .recommendationMessage("Năng lực tổng hợp đạt " + rounded + "% (60–79%). Bạn đang đi đúng tiến độ; nên dành thêm 15–20 phút/ngày ôn nhẹ các bài AI gợi ý.")
+                    .recommendationMessage("Năng lực tổng hợp đạt " + rounded + "% (60–79%). Bạn đang đạt mức cơ bản; nên ôn lại các bài học hệ thống gợi ý bên dưới.")
                     .suggestSupplementaryQuiz(false)
                     .build();
         }
@@ -2353,7 +2353,7 @@ public class LearningScheduleServiceImpl implements LearningScheduleService {
                 .thresholdTier("NEED_REINFORCE")
                 .badgeLabel("< 60% · Cần củng cố")
                 .badgeClass("bg-danger-subtle text-danger border border-danger-subtle")
-                .recommendationMessage("Năng lực tổng hợp đạt " + rounded + "% (< 60%). Hệ thống tự động tăng 1.5x thời lượng cho kỹ năng yếu và khuyến nghị làm ngay Quiz Bổ Trợ AI (15–20 câu).")
+                .recommendationMessage("Năng lực tổng hợp đạt " + rounded + "% (< 60%). Hệ thống khuyến nghị ôn lại các bài trọng tâm và làm ngay Quiz Bổ Trợ AI (15–20 câu).")
                 .suggestSupplementaryQuiz(true)
                 .build();
     }

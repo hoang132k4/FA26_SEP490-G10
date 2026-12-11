@@ -6,7 +6,7 @@
     <span><strong id="bulkCount">0</strong> mục đã chọn</span>
     <form method="post" th:action="${actionUrl}" id="bulkForm" class="d-inline-flex align-items-center gap-2 mb-0">
         <div id="bulkIdsContainer"></div>
-        <select name="status" class="form-select form-select-sm bg-dark text-white border-secondary" style="width:auto;">
+        <select name="status" form="bulkForm" required class="form-select form-select-sm bg-dark text-white border-secondary" style="width:auto;">
             <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}"></option>
         </select>
         <button type="submit" class="btn btn-sm btn-warning fw-bold">Đổi trạng thái</button>

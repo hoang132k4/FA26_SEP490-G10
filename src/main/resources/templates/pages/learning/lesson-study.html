@@ -25,6 +25,14 @@
             </a>
         </div>
 
+        <!-- Inline lock notification inside Learning Room -->
+        <div id="learningRoomLockAlert" class="alert alert-danger alert-dismissible fade show d-none shadow-sm mb-3" role="alert">
+            <i class="bi bi-lock-fill me-2"></i>
+            <span id="learningRoomLockAlertMessage"></span>
+            <button type="button" class="btn-close" aria-label="Close"
+                onclick="document.getElementById('learningRoomLockAlert').classList.add('d-none')"></button>
+        </div>
+
         <div class="row g-4">
             <!-- Left Main Learning Area (8 Columns) -->
             <div class="col-lg-8 lesson-main-col"
@@ -263,82 +271,6 @@
                         <i class="bi bi-info-circle me-1"></i>Hệ thống sẽ tự động bấm giờ đếm ngược ngay khi bạn bước
                         vào phòng thi.
                     </small>
-                </div>
-
-                <!-- 0. DEDICATED JAPANESE AUDIO & LISTENING PLAYER CARD -->
-                <div th:if="${!lesson.isExam() and exam == null and (effectiveSkill == 'LISTENING' or lesson.lessonType == 'AUDIO')}"
-                    class="card p-4 mb-4 border-0 shadow-sm rounded-4 text-white"
-                    style="background: linear-gradient(135deg, #0F172A 0%, #1E293B 50%, #0D4E5B 100%);">
-                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge rounded-pill px-3 py-1.5 fw-bold"
-                                style="background: rgba(245, 158, 11, 0.25); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.4);">
-                                <i class="bi bi-soundwave me-1"></i> BÀI NGHE AUDIO &amp; LUYỆN ÂM BẢN XỨ
-                            </span>
-                            <span class="badge bg-white bg-opacity-20 text-white rounded-pill px-2.5 py-1 small">
-                                <i class="bi bi-mic-fill me-1 text-warning"></i> Giọng đọc Tokyo
-                            </span>
-                        </div>
-                        <span class="text-white-50 small">
-                            <i class="bi bi-headphones me-1"></i> Choukai Listening
-                        </span>
-                    </div>
-
-                    <!-- Audio Tracks List -->
-                    <div class="d-flex flex-column gap-3">
-                        <!-- Audio Track của bài nghe -->
-                        <div class="bg-white bg-opacity-10 p-3 rounded-3 border border-white border-opacity-10">
-                            <div class="d-flex align-items-center justify-content-between mb-2">
-                                <div class="d-flex align-items-center gap-2">
-                                    <i class="bi bi-play-circle-fill text-warning fs-4"></i>
-                                    <strong class="text-white small" th:text="${lesson.title}">Bài nghe hội
-                                        thoại</strong>
-                                </div>
-                                <span class="badge bg-warning text-dark font-monospace small"
-                                    style="font-size: 0.72rem;">Audio Track</span>
-                            </div>
-                            <p class="text-white-50 small mb-2"
-                                th:text="${lesson.description != null ? lesson.description : 'Nghe đoạn hội thoại mẫu giọng chuẩn Tokyo và luyện phản xạ câu hỏi.'}">
-                                Mô tả</p>
-                            <div class="audio-player-wrapper">
-                                <audio controls preload="metadata" class="w-100 rounded-pill shadow-sm">
-                                    <source src="/audio/japanese_conversation_audio.wav" type="audio/wav">
-                                    <source src="/audio/coffee_shop.ogg" type="audio/ogg">
-                                    Trình duyệt của bạn không hỗ trợ thẻ audio HTML5.
-                                </audio>
-                                <div
-                                    class="d-flex align-items-center justify-content-between w-100 px-1 mt-2 small flex-wrap gap-2">
-                                    <div class="d-flex align-items-center gap-1">
-                                        <span class="text-white-50 me-1 small"><i
-                                                class="bi bi-speedometer2 me-1"></i>Tốc độ:</span>
-                                        <button type="button"
-                                            class="btn btn-sm btn-outline-light border-opacity-25 px-2 py-0.5 text-white audio-speed-btn"
-                                            style="font-size: 0.75rem;"
-                                            onclick="setAudioSpeed(this, 0.75)">0.75x</button>
-                                        <button type="button"
-                                            class="btn btn-sm btn-outline-light border-opacity-25 px-2 py-0.5 text-white audio-speed-btn active btn-warning text-dark"
-                                            style="font-size: 0.75rem;" onclick="setAudioSpeed(this, 1.0)">1.0x</button>
-                                        <button type="button"
-                                            class="btn btn-sm btn-outline-light border-opacity-25 px-2 py-0.5 text-white audio-speed-btn"
-                                            style="font-size: 0.75rem;"
-                                            onclick="setAudioSpeed(this, 1.25)">1.25x</button>
-                                    </div>
-                                    <div class="d-flex align-items-center gap-1.5">
-                                        <button type="button"
-                                            class="btn btn-sm btn-outline-light border-opacity-25 px-2 py-0.5 text-white"
-                                            style="font-size: 0.75rem;" onclick="skipAudio(this, -5)"
-                                            title="Tua lùi 5 giây"><i
-                                                class="bi bi-arrow-counterclockwise me-0.5"></i>-5s</button>
-                                        <button type="button"
-                                            class="btn btn-sm btn-outline-light border-opacity-25 px-2 py-0.5 text-white"
-                                            style="font-size: 0.75rem;" onclick="skipAudio(this, 5)"
-                                            title="Tua tới 5 giây">+5s<i
-                                                class="bi bi-arrow-clockwise ms-0.5"></i></button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
                 </div>
 
                 <!-- 1. KANJI STUDY BOARD (Chỉ hiện khi có dữ liệu từ điển Hán tự thực) -->
@@ -841,8 +773,8 @@
                                 </div>
                                 <div class="lq-confirm-body">Bạn đã làm <b class="lq-confirm-count">0/0</b> câu.</div>
                                 <div class="lq-confirm-foot">
-                                    <button type="button" class="lq-btn lq-btn-light lq-confirm-submit">Nộp bài</button>
-                                    <button type="button" class="lq-btn lq-btn-primary" data-lq-close>Ở lại</button>
+                                    <button type="button" class="lq-btn lq-btn-light" data-lq-close>Ở lại</button>
+                                    <button type="button" class="lq-btn lq-btn-primary lq-confirm-submit">Nộp bài</button>
                                 </div>
                             </div>
                         </div>
@@ -885,10 +817,6 @@
                             <i class="bi bi-card-text text-primary me-2"></i>Thẻ ghi nhớ Flashcard (<span
                                 th:text="${lessonFlashcards.size()}">0</span> từ)
                         </h5>
-                        <a th:href="@{/flashcards/practice(lessonId=${lesson.id})}"
-                            class="btn btn-sm btn-outline-primary rounded-pill px-3">
-                            <i class="bi bi-box-arrow-up-right me-1"></i>Ghép thẻ &amp; Kiểm tra
-                        </a>
                     </div>
 
                     <!-- Dữ liệu thẻ (JS đọc qua data-*) -->
@@ -1084,19 +1012,12 @@
                             </button>
                         </div>
 
-                        <!-- Quiz / Exam Button -->
-                        <div>
-                            <a th:if="${lesson.isExam() or exam != null}"
-                                th:href="@{/exams/{id}/start(id=${exam != null ? exam.examId : (lesson.examId != null ? lesson.examId : targetExamId)})}"
+                        <!-- Exam Button -->
+                        <div th:if="${lesson.isExam() or exam != null}">
+                            <a th:href="@{/exams/{id}/start(id=${exam != null ? exam.examId : (lesson.examId != null ? lesson.examId : targetExamId)})}"
                                 class="btn btn-danger d-flex align-items-center gap-2 px-4 rounded-pill fw-bold text-white shadow-sm">
                                 <i class="bi bi-mortarboard-fill"></i>
                                 <span>Vào phòng thi ảo</span>
-                            </a>
-                            <a th:unless="${lesson.isExam() or exam != null}"
-                                th:href="@{/quiz/do(lessonId=${lesson.id})}"
-                                class="btn btn-outline-primary d-flex align-items-center gap-1.5 px-3">
-                                <i class="bi bi-pencil-square"></i>
-                                <span>Làm bài trắc nghiệm</span>
                             </a>
                         </div>
 
@@ -1297,5 +1218,21 @@
             </div>
         </div>
 
+        <script>
+            document.addEventListener('click', function (e) {
+                const lockedLink = e.target.closest('a[data-locked="true"]');
+                if (!lockedLink) return;
+                e.preventDefault();
+                const msg = lockedLink.getAttribute('data-lock-message')
+                    || 'Vui lòng hoàn thành các bài học trước để mở khóa nội dung này.';
+                const alertBox = document.getElementById('learningRoomLockAlert');
+                const alertMsg = document.getElementById('learningRoomLockAlertMessage');
+                if (alertBox && alertMsg) {
+                    alertMsg.textContent = msg;
+                    alertBox.classList.remove('d-none');
+                    alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            });
+        </script>
     </div>
 </div>

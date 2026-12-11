@@ -36,17 +36,17 @@ ALTER TABLE IF EXISTS exam_questions ADD CONSTRAINT IF NOT EXISTS chk_eq_order_i
 ALTER TABLE IF EXISTS exam_questions ADD CONSTRAINT IF NOT EXISTS chk_eq_points CHECK (points >= 0);
 ALTER TABLE IF EXISTS exam_questions ADD CONSTRAINT IF NOT EXISTS uq_eq_exam_section_order UNIQUE (exam_id, section, order_index);
 
--- exercises
-ALTER TABLE IF EXISTS exercises ADD CONSTRAINT IF NOT EXISTS exercises_status_check CHECK (status IN ('DRAFT', 'PUBLISHED'));
-ALTER TABLE IF EXISTS exercises ADD CONSTRAINT IF NOT EXISTS exercises_lesson_id_key UNIQUE (lesson_id);
-ALTER TABLE IF EXISTS exercises ALTER COLUMN exercise_title SET NOT NULL;
-ALTER TABLE IF EXISTS exercises ALTER COLUMN total_questions SET NOT NULL;
-ALTER TABLE IF EXISTS exercises ALTER COLUMN passing_score SET NOT NULL;
-ALTER TABLE IF EXISTS exercises ALTER COLUMN status SET NOT NULL;
+-- quizzes (renamed from exercises)
+ALTER TABLE IF EXISTS quizzes ADD CONSTRAINT IF NOT EXISTS quizzes_status_check CHECK (status IN ('DRAFT', 'PUBLISHED'));
+ALTER TABLE IF EXISTS quizzes ADD CONSTRAINT IF NOT EXISTS quizzes_lesson_id_key UNIQUE (lesson_id);
+ALTER TABLE IF EXISTS quizzes ALTER COLUMN quiz_title SET NOT NULL;
+ALTER TABLE IF EXISTS quizzes ALTER COLUMN total_questions SET NOT NULL;
+ALTER TABLE IF EXISTS quizzes ALTER COLUMN passing_score SET NOT NULL;
+ALTER TABLE IF EXISTS quizzes ALTER COLUMN status SET NOT NULL;
 
--- exercise_questions
-ALTER TABLE IF EXISTS exercise_questions ALTER COLUMN question_order SET DEFAULT 1;
-ALTER TABLE IF EXISTS exercise_questions ALTER COLUMN question_order SET NOT NULL;
+-- quiz_questions (renamed from exercise_questions)
+ALTER TABLE IF EXISTS quiz_questions ALTER COLUMN question_order SET DEFAULT 1;
+ALTER TABLE IF EXISTS quiz_questions ALTER COLUMN question_order SET NOT NULL;
 
 MERGE INTO jeps_coin (
     record_type,

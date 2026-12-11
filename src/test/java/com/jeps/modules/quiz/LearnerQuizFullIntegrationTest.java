@@ -58,19 +58,19 @@ public class LearnerQuizFullIntegrationTest {
     private CourseRegistrationRepository courseRegistrationRepository;
 
     @Autowired
-    private ExerciseRepository exerciseRepository;
+    private QuizRepository quizRepository;
 
     @Autowired
     private QuizQuestionRepository questionRepository;
 
     @Autowired
-    private ExerciseQuestionRepository exerciseQuestionRepository;
+    private QuizQuestionLinkRepository quizQuestionLinkRepository;
 
     @Autowired
-    private ExerciseResultRepository exerciseResultRepository;
+    private QuizResultRepository quizResultRepository;
 
     @Autowired
-    private ExerciseResultDetailRepository exerciseResultDetailRepository;
+    private QuizResultDetailRepository quizResultDetailRepository;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -78,7 +78,7 @@ public class LearnerQuizFullIntegrationTest {
     private User learnerA;
     private User learnerB;
     private Long testLessonId = 98001L;
-    private Exercise testExercise;
+    private Quiz testQuiz;
     private Question q1;
     private Question q2;
 
@@ -124,10 +124,10 @@ public class LearnerQuizFullIntegrationTest {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """, testLessonId, course.getId(), "Bài 1: Trắc nghiệm ngữ pháp", 1, "Chương 1", 20, "QUIZ", "Nội dung bài học");
 
-        // Create Exercise
-        testExercise = exerciseRepository.saveAndFlush(Exercise.builder()
+        // Create Quiz
+        testQuiz = quizRepository.saveAndFlush(Quiz.builder()
                 .lessonId(testLessonId)
-                .exerciseTitle("Bài tập trắc nghiệm bài #1")
+                .quizTitle("Bài tập trắc nghiệm bài #1")
                 .totalQuestions(2)
                 .passingScore(60)
                 .status("PUBLISHED")
@@ -155,15 +155,15 @@ public class LearnerQuizFullIntegrationTest {
                 .answerKey("[\"B\"]")
                 .build());
 
-        // Link questions to Exercise
-        exerciseQuestionRepository.saveAndFlush(ExerciseQuestion.builder()
-                .exerciseId(testExercise.getExerciseId())
+        // Link questions to Quiz
+        quizQuestionLinkRepository.saveAndFlush(QuizQuestion.builder()
+                .quizId(testQuiz.getQuizId())
                 .questionId(q1.getId())
                 .questionOrder(1)
                 .build());
 
-        exerciseQuestionRepository.saveAndFlush(ExerciseQuestion.builder()
-                .exerciseId(testExercise.getExerciseId())
+        quizQuestionLinkRepository.saveAndFlush(QuizQuestion.builder()
+                .quizId(testQuiz.getQuizId())
                 .questionId(q2.getId())
                 .questionOrder(2)
                 .build());
@@ -189,7 +189,7 @@ public class LearnerQuizFullIntegrationTest {
     @DisplayName("Start Quiz: Mở bài tập trực tiếp theo exerciseId")
     @WithMockUser(username = "learner_quiz_a@jeps.edu.vn", roles = {"LEARNER"})
     void testDoQuiz_WithExerciseId() throws Exception {
-        mockMvc.perform(get("/quiz/do").param("exerciseId", testExercise.getExerciseId().toString()))
+        mockMvc.perform(get("/quiz/do").param("exerciseId", testQuiz.getQuizId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/quiz/do-quiz"))
                 .andExpect(model().attributeExists("exercise", "questions"))
@@ -215,7 +215,7 @@ public class LearnerQuizFullIntegrationTest {
     void testSubmitQuiz_Unauthenticated_RedirectsToLogin() throws Exception {
         mockMvc.perform(post("/quiz/submit")
                         .with(csrf())
-                        .param("exerciseId", testExercise.getExerciseId().toString()))
+                        .param("exerciseId", testQuiz.getQuizId().toString()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("http*://*/auth/login*"));
     }
@@ -226,22 +226,22 @@ public class LearnerQuizFullIntegrationTest {
     void testSubmitQuiz_AllCorrect_Passed100Percent() throws Exception {
         mockMvc.perform(post("/quiz/submit")
                         .with(csrf())
-                        .param("exerciseId", testExercise.getExerciseId().toString())
+                        .param("exerciseId", testQuiz.getQuizId().toString())
                         .param("answer_" + q1.getId(), "A") // đúng
                         .param("answer_" + q2.getId(), "B")) // đúng
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("/quiz/result/*"));
 
-        List<ExerciseResult> results = exerciseResultRepository.findByUserIdAndExerciseIdOrderBySubmittedDateDesc(learnerA.getId(), testExercise.getExerciseId());
+        List<QuizResult> results = quizResultRepository.findByUserIdAndQuizIdOrderBySubmittedDateDesc(learnerA.getId(), testQuiz.getQuizId());
         assertFalse(results.isEmpty());
-        ExerciseResult res = results.get(0);
+        QuizResult res = results.get(0);
 
         assertEquals("PASSED", res.getResultStatus());
         assertEquals(20, res.getScore()); // 2 câu x 10 điểm = 20
         assertEquals(100.0, res.getPercentage().doubleValue(), 0.01);
         assertEquals(1, res.getAttemptNumber());
 
-        List<ExerciseResultDetail> details = exerciseResultDetailRepository.findByExerciseResultId(res.getExerciseResultId());
+        List<QuizResultDetail> details = quizResultDetailRepository.findByQuizResultId(res.getQuizResultId());
         assertEquals(2, details.size());
         assertTrue(details.stream().allMatch(d -> Boolean.TRUE.equals(d.getIsCorrect())));
     }
@@ -252,15 +252,15 @@ public class LearnerQuizFullIntegrationTest {
     void testSubmitQuiz_AllWrong_Failed0Percent() throws Exception {
         mockMvc.perform(post("/quiz/submit")
                         .with(csrf())
-                        .param("exerciseId", testExercise.getExerciseId().toString())
+                        .param("exerciseId", testQuiz.getQuizId().toString())
                         .param("answer_" + q1.getId(), "B") // sai
                         .param("answer_" + q2.getId(), "A")) // sai
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("/quiz/result/*"));
 
-        List<ExerciseResult> results = exerciseResultRepository.findByUserIdAndExerciseIdOrderBySubmittedDateDesc(learnerA.getId(), testExercise.getExerciseId());
+        List<QuizResult> results = quizResultRepository.findByUserIdAndQuizIdOrderBySubmittedDateDesc(learnerA.getId(), testQuiz.getQuizId());
         assertFalse(results.isEmpty());
-        ExerciseResult res = results.get(0);
+        QuizResult res = results.get(0);
 
         assertEquals("FAILED", res.getResultStatus());
         assertEquals(0, res.getScore());
@@ -275,19 +275,19 @@ public class LearnerQuizFullIntegrationTest {
         // Lần 1
         mockMvc.perform(post("/quiz/submit")
                         .with(csrf())
-                        .param("exerciseId", testExercise.getExerciseId().toString())
+                        .param("exerciseId", testQuiz.getQuizId().toString())
                         .param("answer_" + q1.getId(), "B"))
                 .andExpect(status().is3xxRedirection());
 
         // Lần 2
         mockMvc.perform(post("/quiz/submit")
                         .with(csrf())
-                        .param("exerciseId", testExercise.getExerciseId().toString())
+                        .param("exerciseId", testQuiz.getQuizId().toString())
                         .param("answer_" + q1.getId(), "A")
                         .param("answer_" + q2.getId(), "B"))
                 .andExpect(status().is3xxRedirection());
 
-        List<ExerciseResult> results = exerciseResultRepository.findByUserIdAndExerciseIdOrderBySubmittedDateDesc(learnerA.getId(), testExercise.getExerciseId());
+        List<QuizResult> results = quizResultRepository.findByUserIdAndQuizIdOrderBySubmittedDateDesc(learnerA.getId(), testQuiz.getQuizId());
         assertEquals(2, results.size());
         // Bài làm mới nhất có attemptNumber = 2
         assertEquals(2, results.get(0).getAttemptNumber());
@@ -301,8 +301,8 @@ public class LearnerQuizFullIntegrationTest {
     @DisplayName("View Result: Người làm bài xem được kết quả chi tiết kèm giải thích từng câu")
     @WithMockUser(username = "learner_quiz_a@jeps.edu.vn", roles = {"LEARNER"})
     void testViewResult_Owner_Success() throws Exception {
-        ExerciseResult saved = exerciseResultRepository.saveAndFlush(ExerciseResult.builder()
-                .exerciseId(testExercise.getExerciseId())
+        QuizResult saved = quizResultRepository.saveAndFlush(QuizResult.builder()
+                .quizId(testQuiz.getQuizId())
                 .userId(learnerA.getId())
                 .attemptNumber(1)
                 .score(20)
@@ -311,14 +311,14 @@ public class LearnerQuizFullIntegrationTest {
                 .feedback("Xuất sắc!")
                 .build());
 
-        exerciseResultDetailRepository.saveAndFlush(ExerciseResultDetail.builder()
-                .exerciseResultId(saved.getExerciseResultId())
+        quizResultDetailRepository.saveAndFlush(QuizResultDetail.builder()
+                .quizResultId(saved.getQuizResultId())
                 .questionId(q1.getId())
                 .selectedOption("A")
                 .isCorrect(true)
                 .build());
 
-        mockMvc.perform(get("/quiz/result/{resultId}", saved.getExerciseResultId()))
+        mockMvc.perform(get("/quiz/result/{resultId}", saved.getQuizResultId()))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/quiz/result"))
                 .andExpect(model().attributeExists("result", "lesson", "course"))
@@ -331,8 +331,8 @@ public class LearnerQuizFullIntegrationTest {
     @WithMockUser(username = "learner_quiz_b@jeps.edu.vn", roles = {"LEARNER"})
     void testViewResult_OtherLearner_Forbidden() throws Exception {
         // Kết quả này thuộc về learnerA
-        ExerciseResult saved = exerciseResultRepository.saveAndFlush(ExerciseResult.builder()
-                .exerciseId(testExercise.getExerciseId())
+        QuizResult saved = quizResultRepository.saveAndFlush(QuizResult.builder()
+                .quizId(testQuiz.getQuizId())
                 .userId(learnerA.getId())
                 .attemptNumber(1)
                 .score(20)
@@ -341,7 +341,7 @@ public class LearnerQuizFullIntegrationTest {
                 .build());
 
         // learnerB cố tình truy cập vào ID của learnerA
-        mockMvc.perform(get("/quiz/result/{resultId}", saved.getExerciseResultId()))
+        mockMvc.perform(get("/quiz/result/{resultId}", saved.getQuizResultId()))
                 .andExpect(status().isForbidden());
     }
 }

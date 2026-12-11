@@ -44,14 +44,14 @@
                               th:text="${#temporals.format(result.submittedDate, 'HH:mm dd/MM/yyyy')}">17:30 30/10/2026</span>
                     </div>
 
-                    <h3 class="fw-bold text-dark mb-2" th:text="${result.exerciseTitle}">Bài tập trắc nghiệm</h3>
+                    <h3 class="fw-bold text-dark mb-2" th:text="${result.quizTitle}">Bài tập trắc nghiệm</h3>
                     <p class="text-muted mb-4" style="line-height: 1.6;" th:text="${result.feedback}">
                         Lời nhận xét và khuyến khích học viên dựa trên kết quả.
                     </p>
 
                     <!-- Action Buttons -->
                     <div class="d-flex align-items-center justify-content-md-start justify-content-center gap-2 flex-wrap">
-                        <a th:href="@{/quiz/do(exerciseId=${result.exerciseId})}" class="btn btn-outline-primary rounded-pill px-4">
+                        <a th:href="@{/quiz/do(exerciseId=${result.quizId})}" class="btn btn-outline-primary rounded-pill px-4">
                             <i class="bi bi-arrow-repeat me-1"></i> Làm lại bài này
                         </a>
                         <a th:if="${lesson != null}" th:href="@{/learning/lessons/{id}(id=${lesson.id})}" class="btn btn-steel rounded-pill px-4 shadow-sm">

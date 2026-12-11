@@ -7,7 +7,7 @@ import java.io.Serializable;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class ExerciseQuestionId implements Serializable {
-    private Long exerciseId;
+public class QuizResultDetailId implements Serializable {
+    private Long quizResultId;
     private Long questionId;
 }

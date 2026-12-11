@@ -529,12 +529,16 @@ document.addEventListener('DOMContentLoaded', function () {
             main.innerHTML = '';
             nav.innerHTML = '';
             var correctTotal = 0;
+            var pendingAiTasks = [];
 
             questions.forEach(function (q, i) {
                 var questionId = q.getAttribute('data-question-id');
                 var chosenLabel = answers[questionId];
                 var options = toArray(q.querySelectorAll('.lq-option'));
+                var questionContent = q.querySelector('.lq-question-text').textContent;
+                var optTexts = options.map(function (opt) { return opt.querySelector('.lq-option-text').textContent; });
                 var correctIndex = -1;
+                var chosenIndex = -1;
                 var isRight = false;
 
                 var item = el('article', 'lq-review-item');
@@ -542,7 +546,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 var box = el('div', 'lq-question-box');
                 box.appendChild(el('span', 'lq-question-num', (i + 1) + '.'));
-                box.appendChild(el('span', 'lq-question-text', q.querySelector('.lq-question-text').textContent));
+                box.appendChild(el('span', 'lq-question-text', questionContent));
                 item.appendChild(box);
 
                 var grid = el('div', 'lq-review-options');
@@ -550,6 +554,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     var correct = opt.getAttribute('data-correct') === 'true';
                     var chosen = chosenLabel !== undefined && opt.getAttribute('data-label') === chosenLabel;
                     if (correct && correctIndex < 0) correctIndex = oi;
+                    if (chosen && chosenIndex < 0) chosenIndex = oi;
                     if (correct && chosen) isRight = true;
                     var row = el('div', 'lq-review-option');
                     if (correct) row.classList.add('is-correct');
@@ -564,11 +569,28 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (chosenLabel === undefined) item.appendChild(el('p', 'lq-review-skipped', 'Bạn chưa chọn đáp án cho câu này.'));
 
                 var explanationSrc = q.querySelector('.lq-explanation-src');
+                var existingExplain = explanationSrc ? explanationSrc.textContent.trim() : '';
+                var cachedAi = q.getAttribute('data-ai-explanation') || '';
                 var explain = el('div', 'lq-review-explain');
                 explain.appendChild(el('div', 'lq-review-explain-title', '* Giải thích'));
                 explain.appendChild(el('div', 'lq-review-explain-answer', 'Đáp án: ' + (correctIndex >= 0 ? correctIndex + 1 : '—')));
-                if (explanationSrc && explanationSrc.textContent.trim()) {
-                    explain.appendChild(el('div', 'lq-review-explain-text', explanationSrc.textContent.trim()));
+                if (existingExplain || cachedAi) {
+                    var textEl = el('div', 'lq-review-explain-text', existingExplain || cachedAi);
+                    textEl.style.whiteSpace = 'pre-line';
+                    explain.appendChild(textEl);
+                } else {
+                    var aiEl = el('div', 'lq-review-explain-text', 'Đang tạo lời giải AI...');
+                    aiEl.style.whiteSpace = 'pre-line';
+                    explain.appendChild(aiEl);
+                    pendingAiTasks.push({
+                        qEl: q,
+                        targetEl: aiEl,
+                        questionId: questionId,
+                        content: questionContent,
+                        options: optTexts,
+                        correctAnswer: correctIndex >= 0 ? optTexts[correctIndex] : '',
+                        userAnswer: chosenIndex >= 0 ? optTexts[chosenIndex] : null
+                    });
                 }
                 item.appendChild(explain);
                 main.appendChild(item);
@@ -582,6 +604,49 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
                 nav.appendChild(navBtn);
             });
+
+            if (pendingAiTasks.length > 0) {
+                var csrfMeta = document.querySelector('meta[name="_csrf"]');
+                var csrfHdrMeta = document.querySelector('meta[name="_csrf_header"]');
+                var headers = { 'Content-Type': 'application/json' };
+                if (csrfMeta && csrfHdrMeta && csrfMeta.content && csrfHdrMeta.content) {
+                    headers[csrfHdrMeta.content] = csrfMeta.content;
+                }
+                var cursor = 0;
+                var runWorker = function () {
+                    if (cursor >= pendingAiTasks.length) return Promise.resolve();
+                    var task = pendingAiTasks[cursor++];
+                    return fetch('/exams/ai-explain', {
+                        method: 'POST',
+                        headers: headers,
+                        body: JSON.stringify({
+                            questionId: task.questionId ? Number(task.questionId) : null,
+                            content: task.content,
+                            options: task.options,
+                            correctAnswer: task.correctAnswer,
+                            userAnswer: task.userAnswer,
+                            jlptLevel: 'N5',
+                            skillType: 'VOCABULARY'
+                        })
+                    })
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (data && data.ok && data.explanation) {
+                            task.targetEl.textContent = data.explanation;
+                            task.qEl.setAttribute('data-ai-explanation', data.explanation);
+                        } else {
+                            task.targetEl.textContent = (data && data.message) ? data.message : 'Không thể tạo lời giải AI.';
+                        }
+                    })
+                    .catch(function () {
+                        task.targetEl.textContent = 'Không thể kết nối AI để tạo lời giải.';
+                    })
+                    .then(runWorker);
+                };
+                for (var w = 0; w < Math.min(2, pendingAiTasks.length); w++) {
+                    runWorker();
+                }
+            }
 
             // Điểm lấy từ kết quả đã lưu; số đúng/sai từng câu tính lại theo câu hỏi hiện tại.
             var shownCorrect = lastResult ? lastResult.correctCount : correctTotal;

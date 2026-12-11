@@ -149,14 +149,16 @@ public class ManagerQuizRepository {
 
     public List<ExerciseQuestionRow> findExerciseQuestions(long exerciseId) {
         return jdbcTemplate.query("""
-                SELECT q.id, q.content, q.question_type, q.jlpt_level, q.skill_type
+                SELECT q.id, q.content, q.question_type, q.jlpt_level, q.skill_type,
+                       q.options, q.answer_key
                 FROM quiz_questions eq
                 JOIN questions q ON q.id = eq.question_id
                 WHERE eq.quiz_id = ?
                 ORDER BY eq.question_order, eq.question_id
                 """, (rs, row) -> new ExerciseQuestionRow(
                         rs.getLong("id"), rs.getString("content"), rs.getString("question_type"),
-                        rs.getString("jlpt_level"), rs.getString("skill_type")),
+                        rs.getString("jlpt_level"), rs.getString("skill_type"),
+                        rs.getString("options"), rs.getString("answer_key")),
                 exerciseId);
     }
 
@@ -185,11 +187,12 @@ public class ManagerQuizRepository {
 
     public List<ExerciseQuestionRow> findAvailableQuestions(long exerciseId, String jlptLevel, String skillType,
                                                             int limit, long offset) {
-        return jdbcTemplate.query("SELECT q.id, q.content, q.question_type, q.jlpt_level, q.skill_type FROM questions q "
+        return jdbcTemplate.query("SELECT q.id, q.content, q.question_type, q.jlpt_level, q.skill_type, q.options, q.answer_key FROM questions q "
                         + AVAILABLE_QUESTIONS_WHERE + " ORDER BY q.id DESC LIMIT ? OFFSET ?",
                 (rs, row) -> new ExerciseQuestionRow(
                         rs.getLong("id"), rs.getString("content"), rs.getString("question_type"),
-                        rs.getString("jlpt_level"), rs.getString("skill_type")),
+                        rs.getString("jlpt_level"), rs.getString("skill_type"),
+                        rs.getString("options"), rs.getString("answer_key")),
                 exerciseId, jlptLevel, jlptLevel, skillType, skillType, limit, offset);
     }
 

@@ -1,9 +1,9 @@
 package com.jeps.modules.quiz;
 
-import com.jeps.modules.quiz.entity.Exercise;
-import com.jeps.modules.quiz.entity.ExerciseQuestion;
-import com.jeps.modules.quiz.entity.ExerciseResult;
-import com.jeps.modules.quiz.entity.ExerciseResultDetail;
+import com.jeps.modules.quiz.entity.Quiz;
+import com.jeps.modules.quiz.entity.QuizQuestion;
+import com.jeps.modules.quiz.entity.QuizResult;
+import com.jeps.modules.quiz.entity.QuizResultDetail;
 import com.jeps.modules.quiz.repository.ManagerQuizRepository;
 import jakarta.persistence.Table;
 import org.junit.jupiter.api.Test;
@@ -15,10 +15,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class CanonicalQuizTableTest {
     @Test
     void entityMappingsUseCanonicalTables() {
-        assertEquals("quizzes", Exercise.class.getAnnotation(Table.class).name());
-        assertEquals("quiz_questions", ExerciseQuestion.class.getAnnotation(Table.class).name());
-        assertEquals("quiz_results", ExerciseResult.class.getAnnotation(Table.class).name());
-        assertEquals("quiz_result_details", ExerciseResultDetail.class.getAnnotation(Table.class).name());
+        assertEquals("quizzes", Quiz.class.getAnnotation(Table.class).name());
+        assertEquals("quiz_questions", QuizQuestion.class.getAnnotation(Table.class).name());
+        assertEquals("quiz_results", QuizResult.class.getAnnotation(Table.class).name());
+        assertEquals("quiz_result_details", QuizResultDetail.class.getAnnotation(Table.class).name());
     }
 
     @Test

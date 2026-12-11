@@ -5,9 +5,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnProperty(name = "jeps.startup-db-fixes.enabled", havingValue = "true", matchIfMissing = true)
 public class ForeignKeyFixRunner implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(ForeignKeyFixRunner.class);

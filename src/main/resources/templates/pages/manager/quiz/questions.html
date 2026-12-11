@@ -32,7 +32,12 @@
                     <td><span class="badge bg-primary" th:text="${row.questionType()}"></span></td>
                     <td th:text="${row.jlptLevel() ?: '-'}"></td>
                     <td th:text="${row.skillType() ?: '-'}"></td>
-                    <td class="pe-4">
+                    <td class="pe-4 text-nowrap">
+                        <button th:if="${row.options() != null}" class="btn btn-sm btn-outline-success me-1"
+                                th:attr="data-options=${row.options()}, data-answer=${row.answerKey()}"
+                                onclick="showAnswer(this)" title="Xem đáp án">
+                            <i class="bi bi-eye"></i>
+                        </button>
                         <form method="post" th:action="@{/manager/quizzes/{eid}/questions/{qid}/remove(eid=${quiz.id()}, qid=${row.questionId()})}"
                               onsubmit="return confirm('Gỡ câu hỏi này khỏi quiz?');" style="display:inline;">
                             <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-x-lg"></i></button>
@@ -122,10 +127,49 @@
         <div th:replace="~{fragments/components/page-jump :: pageJump(${availableQuestions}, ${pageUrl})}"></div>
     </div>
 
+    <!-- Modal đáp án -->
+    <div class="modal fade" id="answerModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">Đáp án</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body" id="answerModalBody"></div>
+    </div></div></div>
     <script>
         document.getElementById('selectAll').addEventListener('change', function() {
             document.querySelectorAll('input[name="questionIds"]').forEach(cb => cb.checked = this.checked);
         });
+        function showAnswer(btn) {
+            var opts, answer;
+            try { opts = JSON.parse(btn.dataset.options); } catch(e) { opts = null; }
+            try { answer = JSON.parse(btn.dataset.answer); } catch(e) { answer = null; }
+            var html = '';
+            if (Array.isArray(opts)) {
+                var correct = Array.isArray(answer) ? answer : (answer ? [answer] : []);
+                html += '<ul class="list-group mb-2">';
+                opts.forEach(function(o) {
+                    var label = o.label || o.key || '';
+                    var text = o.text || o.value || o.content || '';
+                    var isCorrect = correct.indexOf(label) >= 0;
+                    html += '<li class="list-group-item' + (isCorrect ? ' list-group-item-success fw-bold' : '') + '">';
+                    html += '<span class="me-2">' + label + '.</span>' + text;
+                    if (isCorrect) html += ' <i class="bi bi-check-circle-fill text-success ms-1"></i>';
+                    html += '</li>';
+                });
+                html += '</ul>';
+            } else if (typeof opts === 'object' && opts !== null) {
+                var correct2 = Array.isArray(answer) ? answer : (answer ? [answer] : []);
+                html += '<ul class="list-group mb-2">';
+                Object.keys(opts).forEach(function(k) {
+                    var isCorrect = correct2.indexOf(k) >= 0;
+                    html += '<li class="list-group-item' + (isCorrect ? ' list-group-item-success fw-bold' : '') + '">';
+                    html += '<span class="me-2">' + k + '.</span>' + opts[k];
+                    if (isCorrect) html += ' <i class="bi bi-check-circle-fill text-success ms-1"></i>';
+                    html += '</li>';
+                });
+                html += '</ul>';
+            }
+            if (!html) html = '<p class="text-muted">Không có dữ liệu đáp án.</p>';
+            document.getElementById('answerModalBody').innerHTML = html;
+            new bootstrap.Modal(document.getElementById('answerModal')).show();
+        }
     </script>
 </div>
 </div>

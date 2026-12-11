@@ -9,12 +9,12 @@ import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.notification.entity.Notification;
 import com.jeps.modules.notification.repository.NotificationRepository;
-import com.jeps.modules.quiz.entity.Exercise;
-import com.jeps.modules.quiz.entity.ExerciseQuestion;
+import com.jeps.modules.quiz.entity.Quiz;
+import com.jeps.modules.quiz.entity.QuizQuestion;
 import com.jeps.modules.quiz.entity.Question;
-import com.jeps.modules.quiz.repository.ExerciseQuestionRepository;
-import com.jeps.modules.quiz.repository.ExerciseRepository;
-import com.jeps.modules.quiz.repository.ExerciseResultRepository;
+import com.jeps.modules.quiz.repository.QuizQuestionLinkRepository;
+import com.jeps.modules.quiz.repository.QuizRepository;
+import com.jeps.modules.quiz.repository.QuizResultRepository;
 import com.jeps.modules.quiz.repository.QuizQuestionRepository;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
@@ -49,10 +49,10 @@ class QuizNotificationCsrfSecurityTest {
     @Autowired private CourseRepository courseRepository;
     @Autowired private LessonRepository lessonRepository;
     @Autowired private CourseRegistrationRepository courseRegistrationRepository;
-    @Autowired private ExerciseRepository exerciseRepository;
+    @Autowired private QuizRepository quizRepository;
     @Autowired private QuizQuestionRepository quizQuestionRepository;
-    @Autowired private ExerciseQuestionRepository exerciseQuestionRepository;
-    @Autowired private ExerciseResultRepository exerciseResultRepository;
+    @Autowired private QuizQuestionLinkRepository quizQuestionLinkRepository;
+    @Autowired private QuizResultRepository quizResultRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @PersistenceContext private EntityManager entityManager;
@@ -75,18 +75,18 @@ class QuizNotificationCsrfSecurityTest {
                 .isFreePreview(true).status("ACTIVE").build());
         courseRegistrationRepository.saveAndFlush(CourseRegistration.builder()
                 .user(learner).course(course).status(CourseRegistration.STATUS_ACTIVE).build());
-        Exercise ex = exerciseRepository.saveAndFlush(Exercise.builder()
-                .lessonId(lesson.getId()).exerciseTitle("Quiz CSRF").totalQuestions(1)
+        Quiz ex = quizRepository.saveAndFlush(Quiz.builder()
+                .lessonId(lesson.getId()).quizTitle("Quiz CSRF").totalQuestions(1)
                 .passingScore(50).status("PUBLISHED").build());
         Question q = quizQuestionRepository.saveAndFlush(Question.builder()
                 .content("Question CSRF?").category("VOCABULARY").jlptLevel("N5").difficulty("EASY")
                 .options("[{\"key\":\"A\",\"text\":\"Yes\"},{\"key\":\"B\",\"text\":\"No\"}]")
                 .answerKey("[\"A\"]").build());
-        exerciseQuestionRepository.saveAndFlush(ExerciseQuestion.builder()
-                .exerciseId(ex.getExerciseId()).questionId(q.getId()).questionOrder(1).build());
+        quizQuestionLinkRepository.saveAndFlush(QuizQuestion.builder()
+                .quizId(ex.getQuizId()).questionId(q.getId()).questionOrder(1).build());
 
-        long beforeQuizCount = exerciseResultRepository.findByUserIdAndExerciseIdOrderBySubmittedDateDesc(
-                learner.getId(), ex.getExerciseId()).size();
+        long beforeQuizCount = quizResultRepository.findByUserIdAndQuizIdOrderBySubmittedDateDesc(
+                learner.getId(), ex.getQuizId()).size();
 
         // 1. Rendered quiz page includes _csrf hidden form input & meta tag; header navbar pages include getCsrfHeaders
         mockMvc.perform(get("/quiz/do").param("lessonId", lesson.getId().toString())
@@ -101,7 +101,7 @@ class QuizNotificationCsrfSecurityTest {
         // 2. Missing CSRF on POST /quiz/submit -> 403 & 0 DB mutations
         mockMvc.perform(post("/quiz/submit")
                         .with(user(learner.getEmail()).roles("LEARNER"))
-                        .param("exerciseId", ex.getExerciseId().toString())
+                        .param("exerciseId", ex.getQuizId().toString())
                         .param("answer_" + q.getId(), "A"))
                 .andExpect(status().isForbidden());
 
@@ -109,24 +109,24 @@ class QuizNotificationCsrfSecurityTest {
         mockMvc.perform(post("/quiz/submit")
                         .with(user(learner.getEmail()).roles("LEARNER"))
                         .with(csrf().useInvalidToken())
-                        .param("exerciseId", ex.getExerciseId().toString())
+                        .param("exerciseId", ex.getQuizId().toString())
                         .param("answer_" + q.getId(), "A"))
                 .andExpect(status().isForbidden());
 
-        assertEquals(beforeQuizCount, exerciseResultRepository.findByUserIdAndExerciseIdOrderBySubmittedDateDesc(
-                learner.getId(), ex.getExerciseId()).size());
+        assertEquals(beforeQuizCount, quizResultRepository.findByUserIdAndQuizIdOrderBySubmittedDateDesc(
+                learner.getId(), ex.getQuizId()).size());
 
         // 4. Valid CSRF on POST /quiz/submit succeeds -> 302 & saves result
         mockMvc.perform(post("/quiz/submit")
                         .with(user(learner.getEmail()).roles("LEARNER"))
                         .with(csrf())
-                        .param("exerciseId", ex.getExerciseId().toString())
+                        .param("exerciseId", ex.getQuizId().toString())
                         .param("answer_" + q.getId(), "A"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("/quiz/result/*"));
 
-        assertEquals(beforeQuizCount + 1, exerciseResultRepository.findByUserIdAndExerciseIdOrderBySubmittedDateDesc(
-                learner.getId(), ex.getExerciseId()).size());
+        assertEquals(beforeQuizCount + 1, quizResultRepository.findByUserIdAndQuizIdOrderBySubmittedDateDesc(
+                learner.getId(), ex.getQuizId()).size());
 
         // 5. Notifications read-all & {id}/read reject missing/invalid CSRF and succeed with valid CSRF
         Notification notif = notificationRepository.saveAndFlush(Notification.builder()
