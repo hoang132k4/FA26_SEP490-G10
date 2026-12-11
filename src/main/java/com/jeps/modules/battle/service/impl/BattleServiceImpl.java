@@ -1,6 +1,7 @@
 package com.jeps.modules.battle.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jeps.common.util.DefaultAvatarSupport;
 import com.jeps.modules.battle.entity.*;
 import com.jeps.modules.battle.dto.BattleAnswerResult;
 import com.jeps.modules.battle.repository.*;
@@ -986,7 +987,7 @@ public class BattleServiceImpl implements BattleService {
             Map<String,Object> item=new LinkedHashMap<>();
             item.put("userId",player.getUserId());
             item.put("displayName",displayName(user,player.getUserId()));
-            item.put("avatarUrl",user==null || user.getAvatarUrl()==null?"":user.getAvatarUrl());
+            item.put("avatarUrl",DefaultAvatarSupport.resolveAvatarUrl(user==null?null:user.getAvatarUrl()));
             item.put("playerStatus",player.getPlayerStatus());
             item.put("ready","READY".equals(player.getPlayerStatus()));
             item.put("host",Objects.equals(hostUserId,player.getUserId()));
@@ -1143,7 +1144,7 @@ public class BattleServiceImpl implements BattleService {
             item.put("userId",row.getUserId());
             item.put("username",user==null?"":user.getUsername()==null?"":user.getUsername());
             item.put("displayName",displayName(user,row.getUserId()));
-            item.put("avatarUrl",user==null?"":user.getAvatarUrl()==null?"":user.getAvatarUrl());
+            item.put("avatarUrl",DefaultAvatarSupport.resolveAvatarUrl(user==null?null:user.getAvatarUrl()));
             item.put("battleMode",row.getBattleMode());
             item.put("periodType",row.getPeriodType());
             item.put("matchesPlayed",row.getMatchesPlayed());

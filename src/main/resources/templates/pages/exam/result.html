@@ -286,9 +286,6 @@
                     </h5>
                     <p class="text-muted small mb-0">Đối chiếu từng câu hỏi với đáp án bạn đã chọn và đáp án chính xác từ hệ thống.</p>
                 </div>
-                <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1 shadow-none" onclick="window.print()">
-                    <i class="bi bi-printer me-1"></i> In kết quả
-                </button>
             </div>
 
             <!-- Empty state when no questions details -->
@@ -414,13 +411,13 @@
 
             <!-- Bottom Action Buttons inside or beneath -->
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 pt-4 border-top mt-4">
-                <a th:href="@{/exams}" class="btn btn-outline-secondary rounded-pill px-4 shadow-sm fw-medium">
+                <a th:href="@{/exams/mock}" class="btn btn-outline-secondary rounded-pill px-4 shadow-sm fw-medium">
                     &larr; Quay về danh sách đề thi
                 </a>
 
                 <div class="d-flex gap-2 flex-wrap align-items-center">
                     <a th:if="${isRecommendedCourseEnrolled}" 
-                       th:href="@{/learning-schedule}"
+                       th:href="@{/ai-supplementary}"
                        class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold text-white">
                         <i class="bi bi-stars me-1"></i> Xem Gói ôn bổ trợ
                     </a>

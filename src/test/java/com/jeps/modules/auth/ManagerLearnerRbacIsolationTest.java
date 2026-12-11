@@ -27,7 +27,7 @@ class ManagerLearnerRbacIsolationTest {
         String[] learnerRoutes = {
                 "/learning/dashboard",
                 "/exams/1/start",
-                "/learning-schedule",
+                "/ai-supplementary",
                 "/flashcards",
                 "/quiz/do?exerciseId=1",
                 "/orders",

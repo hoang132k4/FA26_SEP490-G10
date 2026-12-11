@@ -46,7 +46,7 @@ public class LearnerCourseController {
     private final LessonRepository lessonRepository;
     private final CourseRegistrationRepository courseRegistrationRepository;
     private final FlashcardRepository flashcardRepository;
-    private final com.jeps.modules.learningschedule.service.LessonProgressService lessonProgressService;
+    private final com.jeps.modules.aisupplementary.service.LessonProgressService lessonProgressService;
     private final com.jeps.modules.exam.service.ExamService examService;
     private final LessonDetailService lessonDetailService;
     private final com.jeps.modules.quiz.service.QuizService quizService;

@@ -904,11 +904,19 @@
                     display: grid;
                     place-items: center;
                     flex: 0 0 3.5rem;
+                    width: 3.5rem;
                     height: 3.5rem;
                     border-radius: 50%;
+                    overflow: hidden;
                     color: #241f55;
                     background: linear-gradient(135deg, #fff, #b8c5ff);
                     font-size: 1.65rem;
+                }
+                .ai-duel-avatar img {
+                    width: 100%;
+                    height: 100%;
+                    object-fit: cover;
+                    display: block;
                 }
                 .ai-duel-avatar.opponent {
                     color: #4c1d4f;
@@ -969,7 +977,7 @@
                     .ai-duel-grid { grid-template-columns: 1fr 1fr; }
                     .ai-duel-center { grid-column: 1 / -1; grid-row: 1; }
                     .ai-duel-fighter { padding: .7rem; }
-                    .ai-duel-avatar { flex-basis: 2.8rem; height: 2.8rem; }
+                    .ai-duel-avatar { flex-basis: 2.8rem; width: 2.8rem; height: 2.8rem; }
                 }
                 @container (max-width: 660px) {
                     .battle-answer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -980,7 +988,7 @@
                     .ai-duel-grid { grid-template-columns: 1fr; }
                     .ai-duel-center { grid-column: 1; grid-row: 1; }
                     .ai-duel-fighter { padding: .7rem; }
-                    .ai-duel-avatar { flex-basis: 2.8rem; height: 2.8rem; }
+                    .ai-duel-avatar { flex-basis: 2.8rem; width: 2.8rem; height: 2.8rem; }
                 }
             </style>
             <section id="samuraiArena" class="samurai-arena mb-4 d-none" aria-label="Đấu trường samurai Nhật Bản">
@@ -1017,7 +1025,11 @@
             <section id="aiDuelBoard" class="ai-duel-board d-none mb-4" aria-live="polite">
                 <div class="ai-duel-grid">
                     <div id="humanFighter" class="ai-duel-fighter">
-                        <div class="ai-duel-avatar"><i class="bi bi-person-fill"></i></div>
+                        <div class="ai-duel-avatar">
+                            <img th:src="${(currentUserAvatar != null and !currentUserAvatar.isBlank()) ? currentUserAvatar : '/images/default-avatar.png'}"
+                                 alt="Avatar"
+                                 onerror="this.onerror=null;this.src='/images/default-avatar.png';" />
+                        </div>
                         <div class="flex-grow-1 min-w-0">
                             <div id="humanFighterName" class="fw-bold text-truncate">Bạn</div>
                             <div id="humanHealthLabel" class="small mb-1">100 / 100 HP</div>
@@ -1274,7 +1286,11 @@
                     rank.textContent='#'+row.rank;
                     const avatar=document.createElement('span');
                     avatar.className='leaderboard-avatar';
-                    avatar.textContent=(row.displayName||'J').trim().charAt(0).toUpperCase();
+                    const avatarImg=document.createElement('img');
+                    avatarImg.src=row.avatarUrl||'/images/default-avatar.png';
+                    avatarImg.alt='Avatar';
+                    avatarImg.onerror=()=>{avatarImg.onerror=null;avatarImg.src='/images/default-avatar.png';};
+                    avatar.appendChild(avatarImg);
                     const name=document.createElement('span');
                     name.className='flex-grow-1 text-truncate';
                     name.textContent=row.displayName||('Người chơi #'+row.userId);
@@ -1730,7 +1746,11 @@
                 card.className='room-player-card'+(player.ready?' is-ready':'');
                 const avatar=document.createElement('span');
                 avatar.className='room-player-avatar';
-                avatar.textContent=(player.displayName||'J').trim().charAt(0).toUpperCase();
+                const avatarImg=document.createElement('img');
+                avatarImg.src=player.avatarUrl||'/images/default-avatar.png';
+                avatarImg.alt='Avatar';
+                avatarImg.onerror=()=>{avatarImg.onerror=null;avatarImg.src='/images/default-avatar.png';};
+                avatar.appendChild(avatarImg);
                 const details=document.createElement('div');
                 details.className='min-w-0 flex-grow-1';
                 const name=document.createElement('div');

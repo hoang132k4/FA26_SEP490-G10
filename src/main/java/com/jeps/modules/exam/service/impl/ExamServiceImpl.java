@@ -14,7 +14,7 @@ import com.jeps.modules.exam.service.AssessmentScoringService;
 import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.LessonRepository;
-import com.jeps.modules.learningschedule.service.LessonProgressService;
+import com.jeps.modules.aisupplementary.service.LessonProgressService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
