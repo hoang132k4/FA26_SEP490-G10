@@ -20,12 +20,15 @@
             <p class="jlpt-chat-quota" aria-live="polite"></p>
             <button type="button" class="jlpt-chat-more-messages" hidden>Xem tin nhắn cũ</button>
             <div class="jlpt-chat-messages" role="log" aria-live="polite">
-                <p class="jlpt-chat-message ai">Hỏi về nội dung bài học trong khóa bạn đã đăng ký. Câu trả lời chỉ trích từ dữ liệu khóa học.</p>
+                <p class="jlpt-chat-message ai">Hỏi về nội dung bài học trong khóa bạn đã đăng ký. Trợ lý sẽ giải thích dựa trên bài học tìm được.</p>
             </div>
             <form class="jlpt-chat-form">
                 <label for="jlptChatQuestion" class="visually-hidden">Câu hỏi JLPT</label>
-                <input id="jlptChatQuestion" maxlength="1000" required
-                       placeholder="Nhập câu hỏi JLPT..." autocomplete="off">
+                <div class="jlpt-chat-compose">
+                    <textarea id="jlptChatQuestion" rows="1" maxlength="1000" required
+                              placeholder="Hỏi về ngữ pháp, từ vựng, kanji trong khóa học..."></textarea>
+                    <small>Trợ lý chỉ tra cứu nội dung bài học, không thực hiện thao tác trên hệ thống.</small>
+                </div>
                 <button type="submit">Gửi</button>
             </form>
         </section>

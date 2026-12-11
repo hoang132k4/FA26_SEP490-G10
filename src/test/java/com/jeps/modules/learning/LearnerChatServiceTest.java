@@ -1,9 +1,11 @@
 package com.jeps.modules.learning;
 
 import com.jeps.modules.learning.service.LearnerChatService;
+import com.jeps.modules.learning.service.LearnerChatGeminiClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -16,6 +18,25 @@ import static org.junit.jupiter.api.Assertions.*;
 class LearnerChatServiceTest {
     @Autowired JdbcTemplate db;
     @Autowired LearnerChatService service;
+    @MockBean LearnerChatGeminiClient gemini;
+
+    @Test
+    void acceptsTwoCharacterJapaneseQuestionAndFindsOwnedLesson() {
+        db.execute("CREATE TABLE IF NOT EXISTS lesson_details(lesson_id BIGINT, body VARCHAR(2000), payload VARCHAR(2000))");
+        db.update("INSERT INTO users(full_name,username,email,password,role) VALUES (?,?,?,?,?)",
+                "Japanese Search Test", "chat-japanese", "chat-japanese@example.invalid", "unused", "LEARNER");
+        long userId = db.queryForObject("SELECT user_id FROM users WHERE username='chat-japanese'", Long.class);
+        db.update("INSERT INTO courses(title,level,price,status) VALUES ('Japanese N5','N5',0,'PUBLISHED')");
+        long courseId = db.queryForObject("SELECT course_id FROM courses WHERE title='Japanese N5'", Long.class);
+        db.update("INSERT INTO lessons(course_id,title,order_index,content,status) VALUES (?,?,?,?,?)",
+                courseId, "Từ vựng", 1, "熱い（あつい）: nóng khi chạm vào vật.", "ACTIVE");
+        db.update("INSERT INTO course_registrations(user_id,course_id,registered_at,status) VALUES (?,?,CURRENT_TIMESTAMP,'ACTIVE')", userId, courseId);
+
+        var response = service.ask(userId, Map.of("question", "熱い"));
+
+        assertEquals(200, response.getStatusCode().value());
+        assertTrue(((String) ((Map<?, ?>) response.getBody()).get("answer")).contains("熱い"));
+    }
 
     @Test
     void answersOnlyOwnedLessonsAndDeletionDoesNotRefundQuota() {
@@ -48,11 +69,11 @@ class LearnerChatServiceTest {
         var other = service.ask(userId, Map.of("question", "Thể bị động"));
         assertTrue(other.getStatusCode().is2xxSuccessful());
         long otherChatId = ((Number) ((Map<?, ?>) other.getBody()).get("chatId")).longValue();
-        assertTrue(((String) ((Map<?, ?>) other.getBody()).get("answer")).contains("khóa ‘N4’"));
+        assertTrue(((String) ((Map<?, ?>) other.getBody()).get("answer")).contains("khóa học **\"N4\"**"));
         assertFalse(((String) ((Map<?, ?>) other.getBody()).get("answer")).contains("chịu tác động"));
         db.update("UPDATE learner_chat_quotas SET last_asked_at=? WHERE user_id=?", java.time.LocalDateTime.now().minusMinutes(1), userId);
         var missing = service.ask(userId, Map.of("question", "thiên văn học"));
-        assertTrue(((String) ((Map<?, ?>) missing.getBody()).get("answer")).contains("Không tìm thấy"));
+        assertTrue(((String) ((Map<?, ?>) missing.getBody()).get("answer")).contains("không tìm thấy"));
         db.update("UPDATE learner_chat_quotas SET last_asked_at=? WHERE user_id=?", java.time.LocalDateTime.now().minusMinutes(1), userId);
         var repeated = service.ask(userId, Map.of("question", "Trợ từ は dùng thế nào?", "chatId", chatId));
         assertTrue(repeated.getStatusCode().is2xxSuccessful());
@@ -64,7 +85,7 @@ class LearnerChatServiceTest {
         var multiple = service.ask(userId, Map.of("question", "Trợ từ は? Thiên văn học?"));
         String multiAnswer = (String) ((Map<?, ?>) multiple.getBody()).get("answer");
         assertTrue(multiAnswer.contains("Nguồn: /learning/lessons/"));
-        assertTrue(multiAnswer.contains("Không tìm thấy"));
+        assertTrue(multiAnswer.contains("không tìm thấy"));
         db.update("UPDATE learner_chat_quotas SET last_asked_at=? WHERE user_id=?", java.time.LocalDateTime.now().minusMinutes(1), userId);
         var compound = service.ask(userId, Map.of("question", "Trợ từ は và を khác nhau?"));
         String compoundAnswer = (String) ((Map<?, ?>) compound.getBody()).get("answer");
