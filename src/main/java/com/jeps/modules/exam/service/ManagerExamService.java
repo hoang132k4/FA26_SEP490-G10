@@ -292,7 +292,8 @@ public class ManagerExamService {
                     return new ExamQuestionRow(
                             q.getId(), truncate(q.getContent(), 80), q.getQuestionType(),
                             q.getJlptLevel(), q.getSkillType(),
-                            eq.getSection(), eq.getOrderIndex());
+                            eq.getSection(), eq.getOrderIndex(),
+                            q.getOptions(), q.getAnswerKey());
                 })
                 .toList();
     }
