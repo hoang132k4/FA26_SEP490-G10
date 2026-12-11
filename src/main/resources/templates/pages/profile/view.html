@@ -26,15 +26,12 @@
                     <!-- Avatar Display with direct Upload / Edit Pencil Button (Ảnh 5) -->
                     <div class="d-flex justify-content-center mb-3">
                         <div class="position-relative d-inline-block">
-                            <div th:if="${profile.avatarUrl != null and !profile.avatarUrl.isBlank()}"
-                                 class="rounded-circle overflow-hidden shadow-sm d-flex align-items-center justify-content-center border"
-                                 style="width: 104px; height: 104px; border-color: #E2E8F0 !important;">
-                                <img th:src="${profile.avatarUrl}" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover;">
-                            </div>
-                            <div th:unless="${profile.avatarUrl != null and !profile.avatarUrl.isBlank()}"
-                                 class="rounded-circle d-flex align-items-center justify-content-center text-white shadow-sm"
-                                 style="width: 104px; height: 104px; background: linear-gradient(135deg, #173B57 0%, #2563EB 100%); font-size: 42px; font-weight: bold;">
-                                <span th:text="${profile.fullName != null and !profile.fullName.isEmpty() ? profile.fullName.substring(0, 1).toUpperCase() : 'U'}">U</span>
+                            <div class="rounded-circle overflow-hidden shadow-sm d-flex align-items-center justify-content-center border"
+                                 style="width: 104px; height: 104px; border-color: #E2E8F0 !important; background-color: #E5E7EB;">
+                                <img th:src="${(profile.avatarUrl != null and !profile.avatarUrl.isBlank()) ? profile.avatarUrl : '/images/default-avatar.png'}"
+                                     alt="Avatar"
+                                     style="width: 100%; height: 100%; object-fit: cover;"
+                                     onerror="this.onerror=null;this.src='/images/default-avatar.png';">
                             </div>
 
                             <!-- Direct Avatar Pencil Button -->
@@ -256,7 +253,7 @@
                     <!-- Informative Helper Banner -->
                     <div class="alert alert-light border small text-muted mb-0 d-flex align-items-center gap-2 rounded-3" style="background-color: #F8FAFC; border-color: #E2E8F0 !important;">
                         <i class="bi bi-info-circle text-primary fs-5"></i>
-                        <span>Trình độ hiện tại và mục tiêu JLPT được tự động ghi nhận khi làm bài kiểm tra phân lớp (Placement Test) hoặc điều chỉnh lịch trình học (Recalibrate Learning Schedule).</span>
+                        <span>Trình độ hiện tại và mục tiêu JLPT được tự động ghi nhận khi làm bài kiểm tra phân lớp (Placement Test) hoặc cập nhật Lộ trình &amp; Gợi ý AI.</span>
                     </div>
                 </div>
 

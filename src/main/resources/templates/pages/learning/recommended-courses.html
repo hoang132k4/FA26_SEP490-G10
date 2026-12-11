@@ -196,7 +196,7 @@
                         const thumb = st.thumbnailUrl && String(st.thumbnailUrl).trim() ? st.thumbnailUrl : fallbackThumb;
                         const priceText = resolveCoursePriceText(st.price, st.discountPrice);
                         const durationHours = st.durationHours || Math.max(1, Math.round((st.lessonCount || 10) * 0.75));
-                        const courseUrl = st.enrolled ? '/learning-schedule?courseId=' + st.courseId : '/learning/courses/' + st.courseId;
+                        const courseUrl = st.enrolled ? '/ai-supplementary?courseId=' + st.courseId : '/learning/courses/' + st.courseId;
 
                         html += '<div class="col-12">'
                             + '<div class="card border shadow-sm rounded-4 overflow-hidden bg-white">'
@@ -342,7 +342,7 @@
                         + '<div class="d-flex gap-2">'
                         + '<a href="/learning/courses/' + st.courseId + '" class="btn btn-steel-outline btn-sm px-3"><i class="bi bi-eye me-1"></i> Chi tiết</a>'
                         + (st.enrolled
-                            ? '<a href="/learning-schedule?courseId=' + st.courseId + '" class="btn btn-success btn-sm px-3"><i class="bi bi-calendar-check me-1"></i> Mở lịch học</a>'
+                            ? '<a href="/ai-supplementary?courseId=' + st.courseId + '" class="btn btn-success btn-sm px-3"><i class="bi bi-stars me-1"></i> Gói ôn bổ trợ</a>'
                             : '<a href="/learning/courses/' + st.courseId + '/register" class="btn btn-sakura btn-sm px-3"><i class="bi bi-pencil-square me-1"></i> Đăng ký</a>')
                         + '</div></div></div></div>';
                 });
@@ -408,7 +408,7 @@
                     }
                     const targetSelect = document.getElementById('aiTargetLevelSelect');
                     const chosenTarget = (targetSelect && targetSelect.value) ? targetSelect.value : (btn.dataset.targetLevel || null);
-                    const resp = await fetch('/learning-schedule/ai-roadmap', {
+                    const resp = await fetch('/ai-supplementary/ai-roadmap', {
                         method: 'POST',
                         headers,
                         body: JSON.stringify({ targetLevel: chosenTarget })

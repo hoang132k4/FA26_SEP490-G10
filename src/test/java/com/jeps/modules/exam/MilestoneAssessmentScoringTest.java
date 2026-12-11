@@ -11,14 +11,14 @@ import com.jeps.modules.exam.service.AssessmentScoringService;
 import com.jeps.modules.exam.service.ExamService;
 import com.jeps.modules.exam.service.impl.AssessmentScoringServiceImpl;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
-import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.LessonSkillFocusDto;
-import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.SkillProfileDto;
-import com.jeps.modules.learningschedule.dto.LearningScheduleDtos.SkillProficiency;
-import com.jeps.modules.learningschedule.service.SkillAnalysisService;
-import com.jeps.modules.learningschedule.service.SkillFocusRecommendationService;
-import com.jeps.modules.learningschedule.service.impl.SkillAnalysisServiceImpl;
-import com.jeps.modules.learningschedule.service.impl.SkillFocusRecommendationServiceImpl;
-import com.jeps.modules.quiz.repository.ExerciseRepository;
+import com.jeps.modules.aisupplementary.dto.AiSupplementaryDtos.LessonSkillFocusDto;
+import com.jeps.modules.aisupplementary.dto.AiSupplementaryDtos.SkillProfileDto;
+import com.jeps.modules.aisupplementary.dto.AiSupplementaryDtos.SkillProficiency;
+import com.jeps.modules.aisupplementary.service.SkillAnalysisService;
+import com.jeps.modules.aisupplementary.service.SkillFocusRecommendationService;
+import com.jeps.modules.aisupplementary.service.impl.SkillAnalysisServiceImpl;
+import com.jeps.modules.aisupplementary.service.impl.SkillFocusRecommendationServiceImpl;
+import com.jeps.modules.quiz.repository.QuizRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,7 +41,7 @@ class MilestoneAssessmentScoringTest {
     private ExamService examService;
 
     @Mock
-    private ExerciseRepository exerciseRepository;
+    private QuizRepository exerciseRepository;
 
     @Mock
     private FlashcardRepository flashcardRepository;
@@ -239,8 +239,8 @@ class MilestoneAssessmentScoringTest {
     }
 
     @Test
-    @DisplayName("Learning Schedule Safety - Milestone assessments do not corrupt Placement baseline")
-    void testLearningScheduleSafety_MilestoneDoesNotOverwritePlacementBaseline() {
+    @DisplayName("Skill Analysis Safety - Milestone assessments do not corrupt Placement baseline")
+    void testSkillAnalysisSafety_MilestoneDoesNotOverwritePlacementBaseline() {
         Long userId = 100L;
 
         // User exam history contains both PLACEMENT_TEST (resultId 10) and later MILESTONE (resultId 20)
@@ -297,8 +297,8 @@ class MilestoneAssessmentScoringTest {
     }
 
     @Test
-    @DisplayName("Risk 3 Validation: Untested skills are treated as UNKNOWN in SkillAnalysisService and receive 1.0x duration in Learning Schedule")
-    void testUntestedSkill_TreatedAsUnknownInSkillAnalysisAndLearningSchedule() {
+    @DisplayName("Risk 3 Validation: Untested skills are treated as UNKNOWN in SkillAnalysisService and receive 1.0x duration in SkillFocusRecommendationService")
+    void testUntestedSkill_TreatedAsUnknownInSkillAnalysisAndRecommendation() {
         Long userId = 200L;
 
         // User exam result only tested Reading (5 questions, 4 correct -> 80% accuracy)

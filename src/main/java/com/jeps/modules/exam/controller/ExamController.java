@@ -76,25 +76,6 @@ public class ExamController {
     }
 
     /**
-     * SCREEN: Trung tâm bài thi - Đánh giá năng lực (Learner Exam Center)
-     * Hiển thị đúng 3 nhóm bài thi: Đánh giá đầu vào, Đánh giá cột mốc, Thi thử
-     * JLPT
-     * Và nút "Lịch sử làm bài" ở góc trên bên phải tiêu đề
-     */
-    @GetMapping({ "/exams", "/exams/center" })
-    public String examCenterPage(HttpSession session,
-            Model model,
-            Principal principal) {
-        if (!isAuthenticated(session, principal)) {
-            return "redirect:/auth/login?continue=/exams";
-        }
-
-        model.addAttribute("pageTitle", "Đánh giá năng lực - Kotoba JEPS");
-        model.addAttribute("activeMenu", "exams");
-        return "pages/exam/center";
-    }
-
-    /**
      * Màn hình danh sách đề thi thử JLPT (JLPT Mock Exam List)
      * Hỗ trợ lọc theo cấp độ N5 - N1
      */

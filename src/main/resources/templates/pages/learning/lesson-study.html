@@ -260,7 +260,7 @@
 
                     <!-- Call To Action Button -->
                     <div class="d-flex justify-content-center gap-3 flex-wrap">
-                        <a th:href="${lesson.examId != null} ? @{/exams/{id}/start(id=${lesson.examId})} : @{/exams}"
+                        <a th:href="${lesson.examId != null} ? @{/exams/{id}/start(id=${lesson.examId})} : @{/exams/mock}"
                             class="btn btn-danger btn-lg rounded-pill px-5 py-3 fw-bold shadow-lg d-inline-flex align-items-center gap-2"
                             style="font-size: 1.15rem; letter-spacing: 0.5px;">
                             <i class="bi bi-pencil-square fs-4"></i>

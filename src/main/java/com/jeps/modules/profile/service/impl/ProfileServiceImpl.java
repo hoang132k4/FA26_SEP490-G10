@@ -1,6 +1,7 @@
 package com.jeps.modules.profile.service.impl;
 
 import com.jeps.common.constants.RoleEnum;
+import com.jeps.common.util.DefaultAvatarSupport;
 import com.jeps.modules.auth.model.CustomUserDetails;
 import com.jeps.modules.auth.service.EmailService;
 import com.jeps.modules.profile.dto.EditProfileRequest;
@@ -351,7 +352,7 @@ public class ProfileServiceImpl implements ProfileService {
                 .dashboardUrl(dashboardUrl)
                 .isLearner(user.getRole() == RoleEnum.LEARNER)
                 .createdAtFormatted(createdAtFormatted)
-                .avatarUrl(user.getAvatarUrl())
+                .avatarUrl(DefaultAvatarSupport.resolveAvatarUrl(user.getAvatarUrl()))
                 .pendingEmail(activePendingEmail)
                 .build();
     }

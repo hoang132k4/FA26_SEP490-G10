@@ -36,14 +36,7 @@ public class ForeignKeyFixRunner implements ApplicationRunner {
 
         // Tạo các SQL VIEW chuẩn hóa trên nền JSONB của learning_paths để phục vụ báo cáo/truy vấn SQL trực tiếp
         try {
-            jdbcTemplate.execute(
-                    "CREATE OR REPLACE VIEW v_learning_leave_records AS " +
-                    "SELECT lp.learning_path_id, lp.user_id, lp.course_id, " +
-                    "elem->>'leaveId' AS leave_id, elem->>'startDate' AS start_date, " +
-                    "elem->>'endDate' AS end_date, elem->>'reason' AS reason " +
-                    "FROM learning_paths lp " +
-                    "CROSS JOIN LATERAL jsonb_array_elements(COALESCE(lp.leave_records, '[]'::jsonb)) AS elem"
-            );
+            jdbcTemplate.execute("DROP VIEW IF EXISTS v_learning_leave_records");
             jdbcTemplate.execute(
                     "CREATE OR REPLACE VIEW v_learning_ai_plans AS " +
                     "SELECT lp.learning_path_id, lp.user_id, lp.course_id, lp.ai_plan_week_end, " +
@@ -59,7 +52,7 @@ public class ForeignKeyFixRunner implements ApplicationRunner {
                     "FROM learning_paths lp " +
                     "CROSS JOIN LATERAL jsonb_each(COALESCE(lp.lesson_progress, '{}'::jsonb)) AS kv"
             );
-            log.info("ForeignKeyFixRunner: Verified relational reporting views (v_learning_leave_records, v_learning_ai_plans, v_learning_lesson_progress).");
+            log.info("ForeignKeyFixRunner: Verified relational reporting views (v_learning_ai_plans, v_learning_lesson_progress).");
         } catch (Exception ex) {
             log.warn("ForeignKeyFixRunner: Skipped relational JSONB reporting views ({}).", ex.getMessage());
         }

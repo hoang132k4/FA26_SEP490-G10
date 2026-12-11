@@ -199,8 +199,8 @@
                     </li>
                     <li class="nav-item">
                         <a class="nav-link px-2 px-xl-3 fw-medium text-dark text-nowrap" 
-                           th:classappend="${curActive == 'learning-schedule'} ? 'active fw-bold text-primary' : ''" 
-                           th:href="@{/learning-schedule}">
+                           th:classappend="${curActive == 'ai-supplementary'} ? 'active fw-bold text-primary' : ''" 
+                           th:href="@{/ai-supplementary}">
                             <i class="bi bi-stars me-1"></i>Gói ôn bổ trợ
                         </a>
                     </li>
@@ -313,14 +313,10 @@
                                     style="background-color: #E2E8F0; border: 1px solid #CBD5E1;">
                                 <!-- Avatar Circle -->
                                 <div class="rounded-circle d-flex align-items-center justify-content-center overflow-hidden" 
-                                     style="width: 30px; height: 30px; background-color: var(--navy-dark); color: white; flex-shrink: 0;">
-                                    <img th:if="${(currentUser != null and currentUser.avatarUrl != null and !currentUser.avatarUrl.isEmpty()) or (currentUserAvatar != null and !currentUserAvatar.isEmpty())}"
-                                         th:src="${currentUserAvatar != null and !currentUserAvatar.isEmpty() ? currentUserAvatar : currentUser.avatarUrl}" alt="Avatar" class="w-100 h-100 object-fit-cover" />
-                                    <span th:unless="${(currentUser != null and currentUser.avatarUrl != null and !currentUser.avatarUrl.isEmpty()) or (currentUserAvatar != null and !currentUserAvatar.isEmpty())}"
-                                          class="fw-bold small"
-                                          th:text="${currentUserFullName != null and !currentUserFullName.isBlank() ? #strings.substring(currentUserFullName, 0, 1).toUpperCase() : (currentUser != null and currentUser.fullName != null ? #strings.substring(currentUser.fullName, 0, 1).toUpperCase() : 'N')}">
-                                        N
-                                    </span>
+                                     style="width: 30px; height: 30px; background-color: #E5E7EB; flex-shrink: 0;">
+                                    <img th:src="${(currentUserAvatar != null and !currentUserAvatar.isBlank()) ? currentUserAvatar : ((currentUser != null and currentUser.avatarUrl != null and !currentUser.avatarUrl.isBlank()) ? currentUser.avatarUrl : '/images/default-avatar.png')}"
+                                         alt="Avatar" class="w-100 h-100 object-fit-cover"
+                                         onerror="this.onerror=null;this.src='/images/default-avatar.png';" />
                                 </div>
 
                                 <!-- User Name (Truncated cleanly) -->

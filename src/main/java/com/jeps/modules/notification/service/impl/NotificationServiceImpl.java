@@ -112,7 +112,7 @@ public class NotificationServiceImpl implements NotificationService {
                         .type("EXAM")
                         .icon("bi-award")
                         .iconColor("text-primary")
-                        .targetUrl("/exams")
+                        .targetUrl("/exams/mock")
                         .read(false)
                         .build(),
 
@@ -123,7 +123,7 @@ public class NotificationServiceImpl implements NotificationService {
                         .type("SYSTEM")
                         .icon("bi-stars")
                         .iconColor("text-warning")
-                        .targetUrl("/exams")
+                        .targetUrl("/exams/placement")
                         .read(false)
                         .build(),
 
@@ -140,12 +140,12 @@ public class NotificationServiceImpl implements NotificationService {
 
                 Notification.builder()
                         .user(null)
-                        .title("Lịch trình học tập cá nhân đã được tối ưu")
-                        .content("Hệ thống đã phân tích mục tiêu JLPT N4 của bạn và lập kế hoạch từng chặng kiến thức chi tiết.")
+                        .title("Gói ôn bổ trợ AI đã sẵn sàng")
+                        .content("Hệ thống đã phân tích mục tiêu JLPT của bạn và sẵn sàng tạo gói ôn tập, Quiz bổ trợ cá nhân hóa.")
                         .type("REMINDER")
-                        .icon("bi-diagram-3")
+                        .icon("bi-stars")
                         .iconColor("text-info")
-                        .targetUrl("/learning-schedule")
+                        .targetUrl("/ai-supplementary")
                         .read(true)
                         .build()
         );
