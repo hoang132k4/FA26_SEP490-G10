@@ -13,18 +13,18 @@ import java.time.ZonedDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class ExerciseResult {
+public class QuizResult {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "quiz_result_id")
-    private Long exerciseResultId;
+    private Long quizResultId;
 
     @Column(name = "user_id")
     private Long userId;
 
     @Column(name = "quiz_id")
-    private Long exerciseId;
+    private Long quizId;
 
     @Column(name = "attempt_number")
     private Integer attemptNumber;
@@ -45,11 +45,11 @@ public class ExerciseResult {
     private String feedback;
 
     public Long getId() {
-        return exerciseResultId;
+        return quizResultId;
     }
 
     public void setId(Long id) {
-        this.exerciseResultId = id;
+        this.quizResultId = id;
     }
 
     @PrePersist

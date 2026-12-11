@@ -9,7 +9,7 @@ import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.quiz.dto.QuizQuestionDto;
 import com.jeps.modules.quiz.dto.QuizResultDto;
-import com.jeps.modules.quiz.entity.Exercise;
+import com.jeps.modules.quiz.entity.Quiz;
 import com.jeps.modules.quiz.service.QuizService;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
@@ -67,7 +67,7 @@ public class LearnerQuizUnitTest {
     private User learnerB;
     private Course testCourse;
     private Lesson testLesson;
-    private Exercise testExercise;
+    private Quiz testQuiz;
 
     @BeforeEach
     void setUp() {
@@ -114,7 +114,7 @@ public class LearnerQuizUnitTest {
                 .status("ACTIVE")
                 .build());
 
-        testExercise = quizService.getOrCreateExerciseForLesson(testLesson.getId());
+        testQuiz = quizService.getOrCreateQuizForLesson(testLesson.getId());
 
         courseRegistrationRepository.save(com.jeps.modules.course.entity.CourseRegistration.builder()
                 .user(learnerA)
@@ -166,10 +166,10 @@ public class LearnerQuizUnitTest {
     @DisplayName("UTC0915 [SCR-18]: Kiểm tra mở bài tập trắc nghiệm trực tiếp theo exerciseId")
     @WithMockUser(username = "learner_quiz_a@jeps.edu.vn", roles = {"LEARNER"})
     void test_UTC0915_loadQuestionsByExerciseId() throws Exception {
-        mockMvc.perform(get("/quiz/do").param("exerciseId", String.valueOf(testExercise.getExerciseId())))
+        mockMvc.perform(get("/quiz/do").param("exerciseId", String.valueOf(testQuiz.getQuizId())))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/quiz/do-quiz"))
-                .andExpect(model().attribute("exercise", hasProperty("exerciseId", is(testExercise.getExerciseId()))));
+                .andExpect(model().attribute("exercise", hasProperty("quizId", is(testQuiz.getQuizId()))));
     }
 
     @Test
@@ -187,7 +187,7 @@ public class LearnerQuizUnitTest {
     void test_UTC0920_submitUnauthenticated_redirectsToLogin() throws Exception {
         mockMvc.perform(post("/quiz/submit")
                         .with(csrf())
-                        .param("exerciseId", String.valueOf(testExercise.getExerciseId())))
+                        .param("exerciseId", String.valueOf(testQuiz.getQuizId())))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("**/auth/login**"));
     }
@@ -207,11 +207,11 @@ public class LearnerQuizUnitTest {
     @DisplayName("UTC0921 [SCR-18]: Kiểm tra nộp bài tập trắc nghiệm thành công và chuyển hướng đến màn hình kết quả")
     @WithMockUser(username = "learner_quiz_a@jeps.edu.vn", roles = {"LEARNER"})
     void test_UTC0921_submitQuiz_success() throws Exception {
-        List<QuizQuestionDto> questions = quizService.getQuestionsForExercise(testExercise.getExerciseId());
+        List<QuizQuestionDto> questions = quizService.getQuestionsForQuiz(testQuiz.getQuizId());
 
         var req = post("/quiz/submit")
                 .with(csrf())
-                .param("exerciseId", String.valueOf(testExercise.getExerciseId()));
+                .param("exerciseId", String.valueOf(testQuiz.getQuizId()));
 
         for (QuizQuestionDto q : questions) {
             req.param("answer_" + q.getQuestionId(), resolveCorrectOption(q));
@@ -230,12 +230,12 @@ public class LearnerQuizUnitTest {
     @DisplayName("UTC0927 [SCR-19]: Kiểm tra nạp giao diện Kết quả Quiz hợp lệ (HTTP 200 OK)")
     @WithMockUser(username = "learner_quiz_a@jeps.edu.vn", roles = {"LEARNER"})
     void test_UTC0927_viewQuizResult_200OK() throws Exception {
-        List<QuizQuestionDto> questions = quizService.getQuestionsForExercise(testExercise.getExerciseId());
+        List<QuizQuestionDto> questions = quizService.getQuestionsForQuiz(testQuiz.getQuizId());
         Map<Long, String> answers = new HashMap<>();
         for (QuizQuestionDto q : questions) {
             answers.put(q.getQuestionId(), resolveCorrectOption(q));
         }
-        QuizResultDto result = quizService.submitQuiz(testExercise.getExerciseId(), learnerA.getId(), answers);
+        QuizResultDto result = quizService.submitQuiz(testQuiz.getQuizId(), learnerA.getId(), answers);
 
         mockMvc.perform(get("/quiz/result/{resultId}", result.getResultId()))
                 .andExpect(status().isOk())
@@ -258,12 +258,12 @@ public class LearnerQuizUnitTest {
     @DisplayName("UTC0943 [SCR-19]: Kiểm tra tính chính xác của điểm số và trạng thái hoàn thành bài nộp")
     @WithMockUser(username = "learner_quiz_a@jeps.edu.vn", roles = {"LEARNER"})
     void test_UTC0943_scoreCalculation_passed() throws Exception {
-        List<QuizQuestionDto> questions = quizService.getQuestionsForExercise(testExercise.getExerciseId());
+        List<QuizQuestionDto> questions = quizService.getQuestionsForQuiz(testQuiz.getQuizId());
         Map<Long, String> answers = new HashMap<>();
         for (QuizQuestionDto q : questions) {
             answers.put(q.getQuestionId(), resolveCorrectOption(q));
         }
-        QuizResultDto result = quizService.submitQuiz(testExercise.getExerciseId(), learnerA.getId(), answers);
+        QuizResultDto result = quizService.submitQuiz(testQuiz.getQuizId(), learnerA.getId(), answers);
 
         mockMvc.perform(get("/quiz/result/{resultId}", result.getResultId()))
                 .andExpect(status().isOk())
@@ -276,12 +276,12 @@ public class LearnerQuizUnitTest {
     @DisplayName("UTC0948 [SCR-19]: Kiểm tra bảo mật IDOR: Học viên B xem bài nộp của Học viên A bị chặn với HTTP 403 Forbidden")
     @WithMockUser(username = "learner_quiz_b@jeps.edu.vn", roles = {"LEARNER"})
     void test_UTC0948_idorProtection_forbiddenForOtherLearner() throws Exception {
-        List<QuizQuestionDto> questions = quizService.getQuestionsForExercise(testExercise.getExerciseId());
+        List<QuizQuestionDto> questions = quizService.getQuestionsForQuiz(testQuiz.getQuizId());
         Map<Long, String> answers = new HashMap<>();
         for (QuizQuestionDto q : questions) {
             answers.put(q.getQuestionId(), resolveCorrectOption(q));
         }
-        QuizResultDto resultA = quizService.submitQuiz(testExercise.getExerciseId(), learnerA.getId(), answers);
+        QuizResultDto resultA = quizService.submitQuiz(testQuiz.getQuizId(), learnerA.getId(), answers);
 
         mockMvc.perform(get("/quiz/result/{resultId}", resultA.getResultId()))
                 .andExpect(status().isForbidden());

@@ -1,5 +1,5 @@
 <div th:replace="~{layouts/learner-layout :: html(
-    pageTitle=${exercise.exerciseTitle + ' - JEPS'},
+    pageTitle=${exercise.quizTitle + ' - JEPS'},
     activeMenu='my-courses',
     content=~{::#mainContent}
 )}">
@@ -34,7 +34,7 @@
                                   th:text="${course != null ? course.level : 'N4'}">N4</span>
                             <span class="text-muted small" th:text="${totalQuestions} + ' câu hỏi'">5 câu hỏi</span>
                         </div>
-                        <h4 class="fw-bold mb-0 text-dark" th:text="${exercise.exerciseTitle}">Bài tập trắc nghiệm củng cố kiến thức</h4>
+                        <h4 class="fw-bold mb-0 text-dark" th:text="${exercise.quizTitle}">Bài tập trắc nghiệm củng cố kiến thức</h4>
                     </div>
                 </div>
 
@@ -60,7 +60,7 @@
         </div>
 
         <form id="quizForm" th:action="@{/quiz/submit}" method="post">
-            <input type="hidden" name="exerciseId" th:value="${exercise.exerciseId}">
+            <input type="hidden" name="exerciseId" th:value="${exercise.quizId}">
 
             <div class="row g-4">
                 <!-- Left Column: Questions List -->

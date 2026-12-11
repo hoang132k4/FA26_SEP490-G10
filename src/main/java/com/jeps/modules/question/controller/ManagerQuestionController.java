@@ -54,7 +54,6 @@ public class ManagerQuestionController {
         model.addAttribute("skillType", skillType);
         model.addAttribute("status", status);
         addOptions(model);
-        model.addAttribute("questionCount", managerQuestionService.count());
         return "pages/manager/question/list";
     }
 
@@ -158,11 +157,14 @@ public class ManagerQuestionController {
     }
 
     @PostMapping("/bulk-status")
-    public String bulkUpdateStatus(@RequestParam List<Long> ids,
-                                   @RequestParam String status,
+    public String bulkUpdateStatus(@RequestParam(required = false) List<Long> ids,
+                                   @RequestParam(required = false) String status,
                                    @RequestParam(required = false) String returnTo,
                                    RedirectAttributes redirectAttributes) {
         try {
+            if (status == null || status.isBlank()) {
+                throw new IllegalArgumentException("Vui lòng chọn trạng thái cần chuyển.");
+            }
             var result = managerQuestionService.bulkUpdateStatus(ids, status);
             String msg = "Đã cập nhật trạng thái " + result.updated() + " câu hỏi sang " + status + ".";
             if (result.skipped() > 0) {

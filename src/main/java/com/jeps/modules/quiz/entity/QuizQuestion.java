@@ -5,17 +5,17 @@ import lombok.*;
 
 @Entity
 @Table(name = "quiz_questions")
-@IdClass(ExerciseQuestionId.class)
+@IdClass(QuizQuestionId.class)
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class ExerciseQuestion {
+public class QuizQuestion {
 
     @Id
     @Column(name = "quiz_id")
-    private Long exerciseId;
+    private Long quizId;
 
     @Id
     @Column(name = "question_id")
