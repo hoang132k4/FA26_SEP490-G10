@@ -63,7 +63,8 @@ public class ManagerQuestionService {
                 q.getJlptLevel(), q.getSkillType(), q.getStatus(),
                 examCounts.getOrDefault(q.getId(), 0L),
                 quizCounts.getOrDefault(q.getId(), 0L),
-                childCounts.getOrDefault(q.getId(), 0L)));
+                childCounts.getOrDefault(q.getId(), 0L),
+                q.getOptions(), q.getAnswerKey()));
     }
 
     @Transactional(readOnly = true)
