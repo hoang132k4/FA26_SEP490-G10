@@ -14,6 +14,45 @@
         <div class="col-md-4"><div class="kotoba-card p-3"><small class="text-muted">Milestone</small><h3 th:text="${milestoneCount}">0</h3></div></div>
     </div>
 
+    <!-- Cấu hình JLPT chuẩn theo bậc -->
+    <div class="kotoba-card overflow-hidden mb-4">
+        <div class="px-4 py-3 border-bottom">
+            <span class="fw-bold" style="color:var(--navy-dark);">Cấu trúc đề JLPT chuẩn</span>
+            <small class="text-muted ms-2">Số câu tham khảo · Thời lượng và điểm đạt theo quy định chính thức</small>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover mb-0 align-middle text-center">
+                <thead>
+                    <tr>
+                        <th class="ps-4 text-start">Bậc</th>
+                        <th>Ngôn ngữ</th>
+                        <th>Đọc hiểu</th>
+                        <th>Nghe hiểu</th>
+                        <th>Tổng câu</th>
+                        <th>Thời lượng</th>
+                        <th>Điểm đạt</th>
+                        <th>Thang điểm</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="s : ${jlptStructures}">
+                        <td class="ps-4 text-start fw-semibold" th:text="${s.level}"></td>
+                        <td th:text="${s.languageQuestions}"></td>
+                        <td th:text="${s.readingQuestions}"></td>
+                        <td th:text="${s.listeningQuestions}"></td>
+                        <td class="fw-bold" th:text="${s.totalQuestions()}"></td>
+                        <td th:text="${s.durationMinutes + ' phút'}"></td>
+                        <td th:text="${s.passingScore + '/180'}"></td>
+                        <td>
+                            <span th:if="${s.languageReadingCombined}" class="badge bg-info">Ngôn ngữ + Đọc gộp</span>
+                            <span th:unless="${s.languageReadingCombined}" class="badge bg-secondary">3 phần riêng</span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <form class="kotoba-card p-3 mb-3" method="get" th:action="@{/manager/exams}">
         <div class="row g-2">
             <div class="col-lg-4"><input class="form-control" name="search" th:value="${search}" placeholder="Tìm theo tên đề thi..."></div>
@@ -34,8 +73,8 @@
                     <td class="fw-semibold" th:text="${exam.examTitle}"></td>
                     <td><span class="badge bg-info" th:text="${exam.examType}"></span></td>
                     <td th:text="${exam.jlptLevel}"></td>
-                    <td th:text="${exam.durationMinutes + ' phút'}"></td>
-                    <td th:text="${exam.totalQuestions}"></td>
+                    <td th:text="${jlptStructureMap[exam.jlptLevel]?.durationMinutes + ' phút'}"></td>
+                    <td th:text="${jlptStructureMap[exam.jlptLevel]?.totalQuestions()}"></td>
                     <td>
                         <form class="mb-0" method="post" th:action="@{/manager/exams/bulk-status}">
                             <input type="hidden" name="ids" th:value="${exam.examId}">
