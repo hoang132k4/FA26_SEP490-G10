@@ -33,7 +33,11 @@ public class LearnerChatSearchRepository {
     }
 
     private static List<String> patterns(Set<String> terms) {
-        return terms.stream().filter(s -> s.codePointCount(0, s.length()) >= 3)
+        return terms.stream().filter(s -> s.codePointCount(0, s.length()) >= 3 ||
+                        s.codePoints().anyMatch(cp -> {
+                            Character.UnicodeScript script = Character.UnicodeScript.of(cp);
+                            return script == Character.UnicodeScript.HAN || script == Character.UnicodeScript.HIRAGANA || script == Character.UnicodeScript.KATAKANA;
+                        }))
                 .limit(5).map(s -> "%" + s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
                 .toList();
     }

@@ -89,6 +89,15 @@ public class JavaAiEngineService {
      */
     @SuppressWarnings("unchecked")
     public String generateJsonWithLlm(String prompt, double temperature, int numPredict) {
+        return generateWithLlm(prompt, temperature, numPredict, true);
+    }
+
+    public String generateText(String prompt, double temperature, int maxTokens) {
+        return generateWithLlm(prompt, temperature, maxTokens, false);
+    }
+
+    @SuppressWarnings("unchecked")
+    private String generateWithLlm(String prompt, double temperature, int numPredict, boolean json) {
         if (geminiApiKey == null || geminiApiKey.isBlank()) {
             throw new IllegalStateException("GEMINI_API_KEY chưa được cấu hình.");
         }
@@ -109,13 +118,14 @@ public class JavaAiEngineService {
             for (int attempt = 0; attempt < attempts; attempt++) {
                 try {
                     String url = "https://generativelanguage.googleapis.com/v1beta/models/" + modelToUse + ":generateContent";
+                    Map<String, Object> generationConfig = new HashMap<>(Map.of(
+                            "temperature", temperature,
+                            "maxOutputTokens", json ? Math.max(512, numPredict) : Math.max(1, numPredict)
+                    ));
+                    if (json) generationConfig.put("responseMimeType", "application/json");
                     Map<String, Object> body = Map.of(
                             "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", prompt)))),
-                            "generationConfig", Map.of(
-                                    "temperature", temperature,
-                                    "maxOutputTokens", Math.max(512, numPredict),
-                                    "responseMimeType", "application/json"
-                            )
+                            "generationConfig", generationConfig
                     );
 
                     Map<String, Object> resp = restClient.post()
