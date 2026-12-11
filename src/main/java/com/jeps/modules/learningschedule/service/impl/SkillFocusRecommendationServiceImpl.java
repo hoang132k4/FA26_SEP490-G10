@@ -6,8 +6,8 @@ import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import com.jeps.modules.learningschedule.service.SkillFocusRecommendationService;
-import com.jeps.modules.quiz.entity.Exercise;
-import com.jeps.modules.quiz.repository.ExerciseRepository;
+import com.jeps.modules.quiz.entity.Quiz;
+import com.jeps.modules.quiz.repository.QuizRepository;
 import jakarta.persistence.EntityManager;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.Session;
@@ -26,14 +26,14 @@ import java.util.function.Supplier;
 @Service
 public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommendationService {
 
-    private final ExerciseRepository exerciseRepository;
+    private final QuizRepository exerciseRepository;
     private final FlashcardRepository flashcardRepository;
     private final EntityManager entityManager;
 
     /**
      * Constructor dùng khi không có EntityManager (ví dụ unit test): đếm tài liệu bổ trợ theo từng bài học.
      */
-    public SkillFocusRecommendationServiceImpl(ExerciseRepository exerciseRepository,
+    public SkillFocusRecommendationServiceImpl(QuizRepository exerciseRepository,
                                                 FlashcardRepository flashcardRepository) {
         this(exerciseRepository, flashcardRepository, null);
     }
@@ -42,7 +42,7 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
      * Constructor chính do Spring inject; EntityManager dùng để đếm tài liệu bổ trợ hàng loạt bằng một câu truy vấn.
      */
     @Autowired
-    public SkillFocusRecommendationServiceImpl(ExerciseRepository exerciseRepository,
+    public SkillFocusRecommendationServiceImpl(QuizRepository exerciseRepository,
                                                 FlashcardRepository flashcardRepository,
                                                 @Autowired(required = false) EntityManager entityManager) {
         this.exerciseRepository = exerciseRepository;
@@ -70,7 +70,7 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
         if (!lesson.isMilestoneExam() && lesson.getId() != null) {
             try {
                 Long lessonId = lesson.getId();
-                List<Exercise> exercises = exerciseRepository.findAllByLessonId(lessonId);
+                List<Quiz> exercises = exerciseRepository.findAllByLessonId(lessonId);
                 exCount = exercises != null ? exercises.size() : 0;
                 List<Flashcard> flashcards = flashcardRepository.findByLessonId(lessonId);
                 fcCount = flashcards != null ? flashcards.size() : 0;
@@ -121,7 +121,7 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
             for (Long lid : lessonIds) {
                 try {
                     if ("Exercise".equalsIgnoreCase(entityName) && exerciseRepository != null) {
-                        List<Exercise> list = exerciseRepository.findAllByLessonId(lid);
+                        List<Quiz> list = exerciseRepository.findAllByLessonId(lid);
                         if (list != null && !list.isEmpty()) counts.put(lid, list.size());
                     } else if ("Flashcard".equalsIgnoreCase(entityName) && flashcardRepository != null) {
                         List<Flashcard> list = flashcardRepository.findByLessonId(lid);

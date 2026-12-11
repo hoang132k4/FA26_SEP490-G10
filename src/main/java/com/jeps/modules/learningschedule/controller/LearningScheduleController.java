@@ -33,7 +33,7 @@ public class LearningScheduleController {
     private com.jeps.modules.user.repository.UserRepository userRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.jeps.modules.quiz.repository.ExerciseResultRepository exerciseResultRepository;
+    private com.jeps.modules.quiz.repository.QuizResultRepository exerciseResultRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.jeps.modules.flashcard.repository.FlashcardRepository flashcardRepository;
@@ -45,10 +45,10 @@ public class LearningScheduleController {
     private com.jeps.modules.question.repository.QuestionRepository questionRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.jeps.modules.quiz.repository.ExerciseRepository exerciseRepository;
+    private com.jeps.modules.quiz.repository.QuizRepository exerciseRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.jeps.modules.quiz.repository.ExerciseQuestionRepository exerciseQuestionRepository;
+    private com.jeps.modules.quiz.repository.QuizQuestionLinkRepository exerciseQuestionRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.jeps.modules.course.repository.CourseRepository courseRepository;
@@ -1469,11 +1469,11 @@ public class LearningScheduleController {
             return java.util.Map.of("ok", false, "message", "Không thể tạo bộ câu hỏi Quiz bổ trợ.");
         }
 
-        // 4. Lưu thành 1 Exercise thật trong DB và nhảy sang trang
-        // /quiz/do?exerciseId=...
+        // 4. Lưu thành 1 Quiz thật trong DB và nhảy sang trang
+        // /quiz/do?quizId=...
         String skillLabel = weakestSkill.isBlank() ? "Tổng hợp" : weakestSkill;
-        var newExercise = com.jeps.modules.quiz.entity.Exercise.builder()
-                .exerciseTitle("Quiz Ôn Bổ Trợ AI (" + lvl + " · " + skillLabel + ")")
+        var newExercise = com.jeps.modules.quiz.entity.Quiz.builder()
+                .quizTitle("Quiz Ôn Bổ Trợ AI (" + lvl + " · " + skillLabel + ")")
                 .lessonId(null)
                 .ownerUserId(ownerUserId)
                 .passingScore(80)
@@ -1483,10 +1483,10 @@ public class LearningScheduleController {
         var savedEx = exerciseRepository.save(newExercise);
 
         int order = 1;
-        java.util.List<com.jeps.modules.quiz.entity.ExerciseQuestion> links = new java.util.ArrayList<>();
+        java.util.List<com.jeps.modules.quiz.entity.QuizQuestion> links = new java.util.ArrayList<>();
         for (Long qId : finalQuestionIds) {
-            links.add(com.jeps.modules.quiz.entity.ExerciseQuestion.builder()
-                    .exerciseId(savedEx.getExerciseId())
+            links.add(com.jeps.modules.quiz.entity.QuizQuestion.builder()
+                    .quizId(savedEx.getQuizId())
                     .questionId(qId)
                     .questionOrder(order++)
                     .build());
@@ -1495,8 +1495,8 @@ public class LearningScheduleController {
 
         return java.util.Map.of(
                 "ok", true,
-                "exerciseId", savedEx.getExerciseId(),
-                "redirectUrl", "/quiz/do?exerciseId=" + savedEx.getExerciseId(),
+                "exerciseId", savedEx.getQuizId(),
+                "redirectUrl", "/quiz/do?quizId=" + savedEx.getQuizId(),
                 "questionCount", finalQuestionIds.size(),
                 "paraphrasedCount", paraphrasedCount,
                 "weakestSkill", skillLabel);

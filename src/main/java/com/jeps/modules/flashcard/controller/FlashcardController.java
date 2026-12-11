@@ -97,6 +97,7 @@ public class FlashcardController {
             @RequestParam(required = false) Long lessonId,
             @RequestParam(required = false) String level,
             @RequestParam(required = false) String deckName,
+            org.springframework.security.core.Authentication authentication,
             Model model
     ) {
         FlashcardRequest request = FlashcardRequest.builder()
@@ -106,17 +107,7 @@ public class FlashcardController {
                 .reviewStatus("NEW")
                 .build();
 
-        List<Lesson> lessons = lessonRepository.findAll();
-        if (currentUserId != null) {
-            java.util.Set<Long> allowedLessonIds = flashcardService.getSystemFlashcardDecks(null, null, currentUserId)
-                    .stream()
-                    .map(FlashcardDeckDto::getLessonId)
-                    .filter(java.util.Objects::nonNull)
-                    .collect(java.util.stream.Collectors.toSet());
-            lessons = lessons.stream()
-                    .filter(l -> l != null && allowedLessonIds.contains(l.getId()))
-                    .toList();
-        }
+        List<Lesson> lessons = getAllowedLessons(getCurrentUserId(authentication));
         model.addAttribute("flashcardRequest", request);
         model.addAttribute("initialDeckName", deckName != null ? deckName : "");
         model.addAttribute("lessons", lessons);
@@ -185,17 +176,7 @@ public class FlashcardController {
                 .reviewStatus(flashcard.getReviewStatus())
                 .build();
 
-        List<Lesson> lessons = lessonRepository.findAll();
-        if (currentUserId != null) {
-            java.util.Set<Long> allowedLessonIds = flashcardService.getSystemFlashcardDecks(null, null, currentUserId)
-                    .stream()
-                    .map(FlashcardDeckDto::getLessonId)
-                    .filter(java.util.Objects::nonNull)
-                    .collect(java.util.stream.Collectors.toSet());
-            lessons = lessons.stream()
-                    .filter(l -> l != null && allowedLessonIds.contains(l.getId()))
-                    .toList();
-        }
+        List<Lesson> lessons = getAllowedLessons(getCurrentUserId(authentication));
         model.addAttribute("flashcardRequest", request);
         model.addAttribute("flashcardId", id);
         model.addAttribute("lessons", lessons);
@@ -271,17 +252,7 @@ public class FlashcardController {
         } else {
             cards = flashcardService.getPracticeFlashcards(level, lessonId, deckName, limit, currentUserId);
         }
-        List<Lesson> lessons = lessonRepository.findAll();
-        if (currentUserId != null) {
-            java.util.Set<Long> allowedLessonIds = flashcardService.getSystemFlashcardDecks(null, null, currentUserId)
-                    .stream()
-                    .map(FlashcardDeckDto::getLessonId)
-                    .filter(java.util.Objects::nonNull)
-                    .collect(java.util.stream.Collectors.toSet());
-            lessons = lessons.stream()
-                    .filter(l -> l != null && allowedLessonIds.contains(l.getId()))
-                    .toList();
-        }
+        List<Lesson> lessons = getAllowedLessons(currentUserId);
 
         String cardsJson = "[]";
         try {
@@ -426,17 +397,7 @@ public class FlashcardController {
     ) {
         Long creatorId = getCurrentUserId(authentication);
         List<Flashcard> cards = flashcardService.getDeckCards(deckName, creatorId);
-        List<Lesson> lessons = lessonRepository.findAll();
-        if (currentUserId != null) {
-            java.util.Set<Long> allowedLessonIds = flashcardService.getSystemFlashcardDecks(null, null, currentUserId)
-                    .stream()
-                    .map(FlashcardDeckDto::getLessonId)
-                    .filter(java.util.Objects::nonNull)
-                    .collect(java.util.stream.Collectors.toSet());
-            lessons = lessons.stream()
-                    .filter(l -> l != null && allowedLessonIds.contains(l.getId()))
-                    .toList();
-        }
+        List<Lesson> lessons = getAllowedLessons(creatorId);
 
         String determinedLevel = (jlptLevel != null && !jlptLevel.isBlank()) ? jlptLevel : "N4";
         Long selectedLessonId = null;
@@ -541,6 +502,25 @@ public class FlashcardController {
         redirectAttributes.addFlashAttribute("successMessage",
                 "Đã xóa gói flashcard \"" + deckName + "\" (" + deleted + " thẻ) thành công!");
         return "redirect:/flashcards?tab=user";
+    }
+
+    /**
+     * Lessons the user may attach flashcards to: all lessons for anonymous users,
+     * otherwise only lessons that belong to the user's accessible system decks.
+     */
+    private List<Lesson> getAllowedLessons(Long currentUserId) {
+        List<Lesson> lessons = lessonRepository.findAll();
+        if (currentUserId == null) {
+            return lessons;
+        }
+        java.util.Set<Long> allowedLessonIds = flashcardService.getSystemFlashcardDecks(null, null, currentUserId)
+                .stream()
+                .map(FlashcardDeckDto::getLessonId)
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        return lessons.stream()
+                .filter(l -> l != null && allowedLessonIds.contains(l.getId()))
+                .toList();
     }
 
     private Long getCurrentUserId(org.springframework.security.core.Authentication authentication) {

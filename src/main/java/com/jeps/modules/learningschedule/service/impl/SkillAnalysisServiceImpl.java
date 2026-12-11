@@ -15,8 +15,8 @@ import com.jeps.modules.exam.service.ExamService;
 import com.jeps.modules.learningschedule.service.SkillAnalysisService;
 import com.jeps.modules.exam.service.AssessmentScoringService;
 import com.jeps.modules.exam.service.impl.AssessmentScoringServiceImpl;
-import com.jeps.modules.quiz.entity.ExerciseResult;
-import com.jeps.modules.quiz.repository.ExerciseResultRepository;
+import com.jeps.modules.quiz.entity.QuizResult;
+import com.jeps.modules.quiz.repository.QuizResultRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +38,7 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
     private final LessonRepository lessonRepository;
 
     @Autowired(required = false)
-    private ExerciseResultRepository exerciseResultRepository;
+    private QuizResultRepository exerciseResultRepository;
 
     /**
      * Constructor rút gọn cho unit test: dùng bộ chấm điểm mặc định, không truy vấn repository.
@@ -232,7 +232,7 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
 
             Map<String, List<Double>> quizScoresBySkill = new LinkedHashMap<>();
             for (Object[] row : rows) {
-                if (row == null || row.length < 2 || !(row[0] instanceof ExerciseResult er)) continue;
+                if (row == null || row.length < 2 || !(row[0] instanceof QuizResult er)) continue;
                 if (er.getPercentage() == null) continue;
                 String rawSkill = row[1] != null ? String.valueOf(row[1]) : "";
                 String skillKey = normalizeSkillForQuiz(rawSkill);

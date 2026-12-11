@@ -11,7 +11,7 @@ import com.jeps.modules.learningschedule.entity.LearningSchedule;
 import com.jeps.modules.learningschedule.repository.LearningRecommendationRepository;
 import com.jeps.modules.learningschedule.repository.LearningScheduleRepository;
 import com.jeps.modules.learningschedule.service.LearningScheduleService;
-import com.jeps.modules.quiz.repository.ExerciseResultRepository;
+import com.jeps.modules.quiz.repository.QuizResultRepository;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -45,7 +45,7 @@ public class WeeklyAiSupplementaryService {
     private AiQuestionGeneratorClient aiQuestionGeneratorClient;
 
     @Autowired(required = false)
-    private ExerciseResultRepository exerciseResultRepository;
+    private QuizResultRepository exerciseResultRepository;
 
     @Autowired(required = false)
     private LearningRecommendationRepository learningRecommendationRepository;

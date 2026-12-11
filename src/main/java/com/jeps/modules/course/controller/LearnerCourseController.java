@@ -265,10 +265,10 @@ public class LearnerCourseController {
             return results;
         }
         for (var practiceQuiz : studyView.practiceQuizzes()) {
-            if (practiceQuiz == null || practiceQuiz.exercise() == null || practiceQuiz.exercise().getExerciseId() == null) {
+            if (practiceQuiz == null || practiceQuiz.exercise() == null || practiceQuiz.exercise().getQuizId() == null) {
                 continue;
             }
-            Long exerciseId = practiceQuiz.exercise().getExerciseId();
+            Long exerciseId = practiceQuiz.exercise().getQuizId();
             try {
                 com.jeps.modules.quiz.dto.QuizResultDto latest = quizService.getLatestResultSummary(exerciseId, learnerId);
                 if (latest == null) {
