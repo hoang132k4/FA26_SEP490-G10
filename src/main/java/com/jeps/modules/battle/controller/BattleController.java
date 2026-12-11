@@ -74,6 +74,12 @@ public class BattleController {
         return battleService.getMatch(requireUser(user),matchId);
     }
 
+    @PostMapping("/matches/{matchId}/leave")
+    public Map<String,Object> leaveMatch(@AuthenticationPrincipal Object user,
+                                         @PathVariable Long matchId) {
+        return battleService.leaveMatch(requireUser(user),matchId);
+    }
+
     @GetMapping("/rooms/{roomId}/players")
     public List<Map<String,Object>> getRoomPlayers(@AuthenticationPrincipal Object user,
                                                    @PathVariable Long roomId) {

@@ -2,6 +2,7 @@ package com.jeps.modules.course;
 
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.repository.CourseRepository;
+import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.service.PublicCatalogService;
 import com.jeps.modules.exam.entity.Exam;
 import com.jeps.modules.exam.repository.ExamRepository;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,13 +30,15 @@ class PublicCatalogServiceTest {
     @Mock
     private CourseRepository courseRepository;
     @Mock
+    private CourseRegistrationRepository registrationRepository;
+    @Mock
     private ExamRepository examRepository;
 
     private PublicCatalogService catalogService;
 
     @BeforeEach
     void setUp() {
-        catalogService = new PublicCatalogService(courseRepository, examRepository);
+        catalogService = new PublicCatalogService(courseRepository, examRepository, null, registrationRepository);
     }
 
     @Test
@@ -58,25 +62,32 @@ class PublicCatalogServiceTest {
     }
 
     @Test
-    void featuredCoursesFiltersStatusAndSortsByEnrollmentCount() {
-        List<Course> featured = new ArrayList<>();
-        featured.add(course(1L, "Draft", "N5", "DRAFT", null));
+    void featuredCoursesIgnoreFeaturedFlagAndSortByActualEligibleRegistrations() {
+        List<Course> courses = new ArrayList<>();
+        courses.add(course(1L, "Draft", "N5", "DRAFT", null));
         for (long id = 2L; id <= 8L; id++) {
-            featured.add(course(id, "Featured " + id, "N5", id == 2L ? " active " : "PUBLISHED", null));
+            courses.add(course(id, "Course " + id, "N5", id == 2L ? " active " : "PUBLISHED", null));
         }
-        featured.get(1).setEnrollmentCount(25);
-        featured.get(2).setEnrollmentCount(80);
-        featured.get(3).setEnrollmentCount(10);
-        featured.get(4).setEnrollmentCount(80);
-        featured.get(5).setEnrollmentCount(40);
-        featured.get(6).setEnrollmentCount(5);
-        featured.get(7).setEnrollmentCount(60);
-        when(courseRepository.findByFeaturedTrueOrderByCourseIdAsc()).thenReturn(featured);
+        courses.forEach(course -> course.setFeatured(false));
+        courses.get(1).setEnrollmentCount(999);
+        when(courseRepository.findAll()).thenReturn(courses);
+        when(registrationRepository.countEligibleByCourseIds(anyCollection())).thenReturn(List.of(
+                new Object[]{2L, 25L},
+                new Object[]{3L, 80L},
+                new Object[]{4L, 10L},
+                new Object[]{5L, 80L},
+                new Object[]{6L, 40L},
+                new Object[]{7L, 5L},
+                new Object[]{8L, 60L}));
 
-        assertThat(catalogService.getFeaturedCourses())
-                .hasSize(7)
+        List<Course> result = catalogService.getFeaturedCourses();
+        assertThat(result)
+                .hasSize(6)
                 .extracting(Course::getId)
-                .containsExactly(3L, 5L, 8L, 6L, 2L, 4L, 7L);
+                .containsExactly(3L, 5L, 8L, 6L, 2L, 4L);
+        assertThat(result)
+                .extracting(Course::getRegisteredLearnerCount)
+                .containsExactly(80L, 80L, 60L, 40L, 25L, 10L);
     }
 
     @Test
@@ -118,23 +129,26 @@ class PublicCatalogServiceTest {
     }
 
     @Test
-    void getFeaturedCoursesReturnsPublicFeaturedCourse() {
-        Course featured = course(20L, "Featured N5", "N5", "PUBLISHED", null);
-        when(courseRepository.findByFeaturedTrueOrderByCourseIdAsc()).thenReturn(List.of(featured));
+    void getFeaturedCoursesIncludesPublicCourseEvenWhenNotFeatured() {
+        Course popular = course(20L, "Popular N5", "N5", "PUBLISHED", null);
+        popular.setFeatured(false);
+        when(courseRepository.findAll()).thenReturn(List.of(popular));
 
-        assertThat(catalogService.getFeaturedCourses()).containsExactly(featured);
+        assertThat(catalogService.getFeaturedCourses()).containsExactly(popular);
+        assertThat(popular.getRegisteredLearnerCount()).isZero();
     }
 
     @Test
     void getFeaturedCoursesFiltersBySelectedLevelBeforeSorting() {
         Course n5First = course(20L, "Featured N5 1", "N5", "PUBLISHED", null);
-        n5First.setEnrollmentCount(30);
         Course n5Second = course(21L, "Featured N5 2", "n5", "ACTIVE", null);
-        n5Second.setEnrollmentCount(60);
         Course n4 = course(22L, "Featured N4", "N4", "PUBLISHED", null);
-        n4.setEnrollmentCount(100);
-        when(courseRepository.findByFeaturedTrueOrderByCourseIdAsc())
+        when(courseRepository.findAll())
                 .thenReturn(List.of(n5First, n5Second, n4));
+        when(registrationRepository.countEligibleByCourseIds(anyCollection())).thenReturn(List.of(
+                new Object[]{20L, 30L},
+                new Object[]{21L, 60L},
+                new Object[]{22L, 100L}));
 
         assertThat(catalogService.getFeaturedCourses("N5"))
                 .extracting(Course::getId)
@@ -142,8 +156,8 @@ class PublicCatalogServiceTest {
     }
 
     @Test
-    void getFeaturedCoursesReturnsEmptyWhenNoFeaturedCoursesExist() {
-        when(courseRepository.findByFeaturedTrueOrderByCourseIdAsc()).thenReturn(List.of());
+    void getFeaturedCoursesReturnsEmptyWhenNoPublicCoursesExist() {
+        when(courseRepository.findAll()).thenReturn(List.of());
 
         assertThat(catalogService.getFeaturedCourses()).isEmpty();
     }
@@ -163,6 +177,19 @@ class PublicCatalogServiceTest {
         when(courseRepository.findAll()).thenReturn(List.of(published));
 
         assertThat(catalogService.findCourses(null, null)).containsExactly(published);
+    }
+
+    @Test
+    void populateRegisteredLearnerCountsUsesEligibleRegistrationsAndDefaultsToZero() {
+        Course enrolled = course(24L, "Enrolled", "N4", "PUBLISHED", null);
+        Course notEnrolled = course(25L, "Not enrolled", "N5", "PUBLISHED", null);
+        when(registrationRepository.countEligibleByCourseIds(anyCollection()))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{24L, 7L}));
+
+        catalogService.populateRegisteredLearnerCounts(List.of(enrolled, notEnrolled));
+
+        assertThat(enrolled.getRegisteredLearnerCount()).isEqualTo(7L);
+        assertThat(notEnrolled.getRegisteredLearnerCount()).isZero();
     }
 
     @Test

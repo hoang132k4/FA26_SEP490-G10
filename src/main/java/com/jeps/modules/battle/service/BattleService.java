@@ -13,6 +13,7 @@ public interface BattleService {
     BattleRoom getRoom(Long userId, Long roomId);
     Map<String,Object> getRoomState(Long userId, Long roomId);
     BattleRoom leaveRoom(Long userId, Long roomId);
+    Map<String,Object> leaveMatch(Long userId, Long matchId);
     BattleRoom setReady(Long userId, Long roomId, boolean ready);
     BattleMatch startMatch(Long userId, Long roomId);
     BattleMatch getMatch(Long userId, Long matchId);

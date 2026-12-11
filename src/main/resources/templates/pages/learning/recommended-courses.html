@@ -123,7 +123,7 @@
             <!-- Other Courses Grid -->
             <div class="row g-4">
                 <th:block th:each="c : ${otherCourses}">
-                    <div th:replace="~{fragments/components/course-card :: courseCard(${c}, true)}"></div>
+                    <div th:replace="~{fragments/components/course-card :: courseCard(${c}, true, true)}"></div>
                 </th:block>
             </div>
         </div>
@@ -354,10 +354,17 @@
                 if (!out || out.dataset.hasPlacement !== 'true') return;
                 const params = new URLSearchParams(window.location.search);
                 if (params.get('autoGenerateRoadmap') === 'true') {
+                    const urlTarget = params.get('targetLevel');
                     params.delete('autoGenerateRoadmap');
+                    params.delete('targetLevel');
                     const cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
                     window.history.replaceState({}, '', cleanUrl);
+                    const sel = document.getElementById('aiTargetLevelSelect');
                     const btn = document.getElementById('aiRoadmapBtn');
+                    if (urlTarget) {
+                        if (sel) sel.value = urlTarget;
+                        if (btn) btn.dataset.targetLevel = urlTarget;
+                    }
                     if (btn) {
                         requestAiRoadmap(btn);
                         return;
@@ -408,10 +415,17 @@
                     });
                     const data = await resp.json();
                     if (!data.ok) {
-                        const placementBtn = data.requirePlacement
-                            ? '<div class="mt-2"><a href="/exams/placement" class="btn btn-sm btn-warning text-dark fw-semibold rounded-pill px-3"><i class="bi bi-card-checklist me-1"></i>Làm bài đánh giá đầu vào ngay &rarr;</a></div>'
-                            : '';
-                        out.innerHTML = '<div class="alert alert-warning mb-0">' + escapeRoadmapHtml(data.message || 'Không thể tạo Roadmap.') + placementBtn + '</div>';
+                        if (data.requirePlacement) {
+                            out.innerHTML = '<div class="alert alert-warning border-warning-subtle rounded-3 mb-0">'
+                                + '<div class="fw-bold mb-1"><i class="bi bi-info-circle-fill me-1"></i>Chưa có dữ liệu để tạo Lộ trình học</div>'
+                                + '<p class="small mb-2">Vui lòng làm <strong>bài đánh giá đầu vào</strong> hoặc <strong>học và làm Quiz trong khóa học đủ 1 tuần</strong> để hệ thống có đủ dữ liệu phân tích năng lực của bạn.</p>'
+                                + '<div class="d-flex flex-wrap gap-2">'
+                                + '<a href="/exams/placement" class="btn btn-sm btn-warning text-dark fw-semibold rounded-pill px-3"><i class="bi bi-card-checklist me-1"></i>Làm bài đánh giá đầu vào &rarr;</a>'
+                                + '<a href="/learning/my-courses" class="btn btn-sm btn-outline-primary fw-semibold rounded-pill px-3"><i class="bi bi-book me-1"></i>Vào khóa học của tôi &rarr;</a>'
+                                + '</div></div>';
+                            return;
+                        }
+                        out.innerHTML = '<div class="alert alert-warning mb-0">' + escapeRoadmapHtml(data.message || 'Không thể tạo Roadmap.') + '</div>';
                         return;
                     }
                     if (data.targetLevel) {

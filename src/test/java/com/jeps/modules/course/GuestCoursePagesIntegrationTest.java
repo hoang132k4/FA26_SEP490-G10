@@ -31,6 +31,8 @@ import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -78,12 +80,12 @@ class GuestCoursePagesIntegrationTest {
     }
 
     @Test
-    void homePageShowsFeaturedPublishedCoursesOnly() throws Exception {
-        clearFeaturedCourses();
-        Course published = saveCourse("Public feature case", "N0", "PUBLISHED", 100000, null, true,
+    void homePageShowsPublicCoursesRegardlessOfFeaturedFlag() throws Exception {
+        Course published = saveCourse("Public feature case", "N0", "PUBLISHED", 100000, null, false,
                 "featured-case-1");
         Course draft = saveCourse("Draft feature case", "N0", "DRAFT", 100000, null, true, "featured-case-2");
-        saveCourse("Non-feature case", "N0", "PUBLISHED", 100000, null, false, "featured-case-3");
+        User learner = saveLearner("popular-course");
+        saveRegistration(learner, published, CourseRegistration.STATUS_ACTIVE, 0);
 
         mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
@@ -93,15 +95,34 @@ class GuestCoursePagesIntegrationTest {
 
     @Test
     void homePageShowsAtMostSixFeaturedCourses() throws Exception {
-        clearFeaturedCourses();
         for (int i = 1; i <= 7; i++) {
-            saveCourse("Featured limit " + i, "N0", "PUBLISHED", 100000, null, true,
+            saveCourse("Featured limit " + i, "N0", "PUBLISHED", 100000, null, false,
                     "featured-limit-" + i);
         }
 
         mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("featuredCourses", hasSize(6)));
+    }
+
+    @Test
+    void homepageFeaturedCourseCardsHideRating() throws Exception {
+        saveCourse("Featured without rating", "N0", "PUBLISHED", 100000, null, false,
+                "featured-without-rating");
+
+        String page = mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        int gridStart = page.indexOf("id=\"featuredCoursesGrid\"");
+        int sectionEnd = page.indexOf("</section>", gridStart);
+
+        assertTrue(gridStart >= 0);
+        assertTrue(sectionEnd > gridStart);
+        String featuredSection = page.substring(gridStart, sectionEnd);
+        assertFalse(featuredSection.contains("bi-star-fill"));
+        assertTrue(featuredSection.contains("lượt đăng ký"));
     }
 
     @Test
@@ -334,12 +355,6 @@ class GuestCoursePagesIntegrationTest {
         }
     }
 
-    private void clearFeaturedCourses() {
-        courseRepository.findByFeaturedTrueOrderByCourseIdAsc().forEach(course -> course.setFeatured(false));
-        courseRepository.flush();
-        clearCache("courses");
-    }
-
     private Course saveCourse(String title, String level, String status, double price,
                               Double discountPrice, boolean featured, String description) {
         return courseRepository.saveAndFlush(Course.builder()
@@ -357,6 +372,18 @@ class GuestCoursePagesIntegrationTest {
         return userRepository.saveAndFlush(User.builder()
                 .email(LEARNER_EMAIL)
                 .username("public_course_integration")
+                .fullName("Public course test learner")
+                .password("Password123@")
+                .role(RoleEnum.LEARNER)
+                .status("ACTIVE")
+                .build());
+    }
+
+    private User saveLearner(String suffix) {
+        String identity = suffix + "-" + UUID.randomUUID().toString().replace("-", "");
+        return userRepository.saveAndFlush(User.builder()
+                .email("public_course_" + identity + "@jeps.test")
+                .username("public_course_" + identity)
                 .fullName("Public course test learner")
                 .password("Password123@")
                 .role(RoleEnum.LEARNER)

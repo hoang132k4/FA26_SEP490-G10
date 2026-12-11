@@ -2,7 +2,6 @@ package com.jeps.modules.course.repository;
 
 import com.jeps.modules.course.entity.Course;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -16,6 +15,4 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 
     List<Course> findTop3ByLevelAndStatusAndIdNot(String level, String status, Long id);
 
-    @Query("SELECT c FROM Course c WHERE c.featured = true AND (c.status = 'PUBLISHED' OR c.status = 'ACTIVE' OR c.status = 'PUBLIC') ORDER BY c.id ASC")
-    List<Course> findByFeaturedTrueOrderByCourseIdAsc();
 }

@@ -87,6 +87,7 @@ class PublicPagesTest {
                 .andExpect(model().attribute("enrolledCourseIds", java.util.Set.of()))
                 .andExpect(model().attributeDoesNotExist("learner", "registeredCourseCount"));
 
+        verify(catalogService).populateRegisteredLearnerCounts(List.of(course));
         verify(courseRegistrationRepository, never()).findByUserIdWithCourse(anyLong());
     }
 

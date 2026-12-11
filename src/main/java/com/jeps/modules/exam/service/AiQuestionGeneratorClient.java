@@ -18,7 +18,8 @@ import java.util.stream.Collectors;
 /**
  * Pure-Java AI Client:
  * - LLM: Google Gemini API (gemini-3.5-flash-lite)
- * - Semantic Similarity: Gemini Embedding API -> fallback Unicode N-Gram Cosine Similarity trong Java
+ * - Semantic Similarity: Gemini Embedding API -> fallback Unicode N-Gram Cosine
+ * Similarity trong Java
  * Kiến trúc thuần Java, không phụ thuộc sidecar bên ngoài.
  */
 @Slf4j
@@ -34,15 +35,15 @@ public class AiQuestionGeneratorClient {
             "giữ nguyên bối cảnh cốt lõi, thay đổi chủ ngữ/tên riêng hoặc trạng từ chỉ thời gian/tần suất tương đương",
             "chuyển đổi nhẹ sắc thái lịch sự/thông thường (です・ます <-> thể thường) hoặc đổi sang dạng phủ định/nghi vấn giữ nguyên nghĩa kiểm tra",
             "diễn đạt lại vế câu bằng từ đồng nghĩa/cấu trúc tương đương cùng cấp độ JLPT nhưng vẫn giữ 75-90% ngữ nghĩa gốc",
-            "giữ nguyên từ khóa/ngữ pháp mục tiêu và ngữ cảnh chính, viết lại phần mở đầu hoặc phần kết câu cho tự nhiên"
-    );
+            "giữ nguyên từ khóa/ngữ pháp mục tiêu và ngữ cảnh chính, viết lại phần mở đầu hoặc phần kết câu cho tự nhiên");
 
     private final JavaAiEngineService aiEngine;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ExecutorService aiBatchExecutor = Executors.newFixedThreadPool(2);
 
     /**
-     * Constructor cho Unit Test (truyền baseUrl offline như http://127.0.0.1:59999 để test fallback).
+     * Constructor cho Unit Test (truyền baseUrl offline như http://127.0.0.1:59999
+     * để test fallback).
      */
     public AiQuestionGeneratorClient(String baseUrl) {
         this(baseUrl, 90_000);
@@ -65,7 +66,7 @@ public class AiQuestionGeneratorClient {
     }
 
     public AiParaphraseResult paraphraseQuestion(Question source, int numVariants, List<String> existingContents,
-                                                 boolean includeExplanation, int maxAttempts) {
+            boolean includeExplanation, int maxAttempts) {
         if (source == null || source.getContent() == null || source.getContent().isBlank()) {
             return new AiParaphraseResult(true, "Câu hỏi gốc không có nội dung hợp lệ.", List.of(), List.of());
         }
@@ -73,8 +74,7 @@ public class AiQuestionGeneratorClient {
         List<QuestionOptionsCodec.ParsedOption> parsedOptions = QuestionOptionsCodec.parse(
                 source.getId() != null ? source.getId() : 0L,
                 source.getOptions(),
-                source.getAnswerKey()
-        );
+                source.getAnswerKey());
         if (parsedOptions.size() < 2) {
             return new AiParaphraseResult(true, "Câu hỏi gốc chưa đủ lựa chọn trắc nghiệm.", List.of(), List.of());
         }
@@ -99,22 +99,29 @@ public class AiQuestionGeneratorClient {
         seenTexts.add(source.getContent().replaceAll("\\s+", ""));
         if (existingContents != null) {
             for (String ex : existingContents) {
-                if (ex != null) seenTexts.add(ex.replaceAll("\\s+", ""));
+                if (ex != null)
+                    seenTexts.add(ex.replaceAll("\\s+", ""));
             }
         }
 
         boolean anyReachable = false;
         for (int attempt = 0; attempt < attempts; attempt++) {
             int needed = targetCount - accepted.size();
-            if (needed <= 0) break;
+            if (needed <= 0)
+                break;
 
             List<String> alreadyGenerated = accepted.stream().map(GeneratedVariant::content).toList();
             String avoidBlock = alreadyGenerated.isEmpty()
                     ? ""
-                    : "\nDo NOT repeat or closely mimic these already-generated variants: " + toJsonSafe(alreadyGenerated);
+                    : "\nDo NOT repeat or closely mimic these already-generated variants: "
+                            + toJsonSafe(alreadyGenerated);
             if (attempt > 0 && !rejected.isEmpty()) {
-                long tooLow = rejected.stream().filter(r -> r.semanticSimilarity() != null && r.semanticSimilarity() < DEFAULT_MIN_SIM).count();
-                long tooHigh = rejected.stream().filter(r -> r.semanticSimilarity() != null && r.semanticSimilarity() > DEFAULT_MAX_SIM).count();
+                long tooLow = rejected.stream()
+                        .filter(r -> r.semanticSimilarity() != null && r.semanticSimilarity() < DEFAULT_MIN_SIM)
+                        .count();
+                long tooHigh = rejected.stream()
+                        .filter(r -> r.semanticSimilarity() != null && r.semanticSimilarity() > DEFAULT_MAX_SIM)
+                        .count();
                 if (tooLow > 0) {
                     avoidBlock += "\nIMPORTANT ADJUSTMENT: Previous variants drifted too far in meaning (similarity < 0.72). Keep the core topic, keywords, and semantic meaning MUCH CLOSER to the original sentence while still changing surface wording.";
                 }
@@ -125,9 +132,11 @@ public class AiQuestionGeneratorClient {
 
             StringBuilder angles = new StringBuilder();
             for (int i = 0; i < needed; i++) {
-                if (i > 0) angles.append("\n");
+                if (i > 0)
+                    angles.append("\n");
                 angles.append("- Variant ").append(i + 1).append(": Use ")
-                        .append(DIVERSE_ANGLES.get((accepted.size() + i + attempt) % DIVERSE_ANGLES.size())).append(".");
+                        .append(DIVERSE_ANGLES.get((accepted.size() + i + attempt) % DIVERSE_ANGLES.size()))
+                        .append(".");
             }
 
             String explanationRule = includeExplanation
@@ -162,11 +171,11 @@ public class AiQuestionGeneratorClient {
                     Original question: %s
                     Original options: %s
                     Correct answer: %s
-                    """.formatted(
-                    jlptLevel, category, needed,
-                    jlptLevel, angles, explanationRule, needed, explanationField, avoidBlock,
-                    source.getContent(), toJsonSafe(optionTexts), correctAnswer
-            );
+                    """
+                    .formatted(
+                            jlptLevel, category, needed,
+                            jlptLevel, angles, explanationRule, needed, explanationField, avoidBlock,
+                            source.getContent(), toJsonSafe(optionTexts), correctAnswer);
 
             String rawText;
             try {
@@ -179,9 +188,11 @@ public class AiQuestionGeneratorClient {
 
             List<Map<String, Object>> variants = aiEngine.extractVariants(rawText);
             for (Map<String, Object> v : variants) {
-                if (accepted.size() >= targetCount) break;
+                if (accepted.size() >= targetCount)
+                    break;
                 String newContent = v.get("content") != null ? String.valueOf(v.get("content")).trim() : "";
-                String newCorrect = v.get("correct_answer") != null ? String.valueOf(v.get("correct_answer")).trim() : "";
+                String newCorrect = v.get("correct_answer") != null ? String.valueOf(v.get("correct_answer")).trim()
+                        : "";
                 String explanation = v.get("explanation") != null ? String.valueOf(v.get("explanation")).trim() : "";
                 List<String> cleanOpts = new ArrayList<>();
                 if (v.get("options") instanceof List<?> rawOpts) {
@@ -192,22 +203,26 @@ public class AiQuestionGeneratorClient {
                     }
                 }
                 if (newContent.isBlank() || cleanOpts.size() < 2) {
-                    rejected.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, null, "Thiếu nội dung hoặc không đủ lựa chọn"));
+                    rejected.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, null,
+                            "Thiếu nội dung hoặc không đủ lựa chọn"));
                     continue;
                 }
                 if (newCorrect.isBlank() || !cleanOpts.contains(newCorrect)) {
                     final String targetCorrect = newCorrect;
-                    String matched = cleanOpts.stream().filter(o -> o.equalsIgnoreCase(targetCorrect)).findFirst().orElse(null);
+                    String matched = cleanOpts.stream().filter(o -> o.equalsIgnoreCase(targetCorrect)).findFirst()
+                            .orElse(null);
                     if (matched != null) {
                         newCorrect = matched;
                     } else {
-                        rejected.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, null, "Đáp án đúng không khớp với danh sách lựa chọn"));
+                        rejected.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, null,
+                                "Đáp án đúng không khớp với danh sách lựa chọn"));
                         continue;
                     }
                 }
                 String norm = newContent.replaceAll("\\s+", "");
                 if (!seenTexts.add(norm)) {
-                    rejected.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, 1.0, "Trùng văn bản với câu đã có"));
+                    rejected.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, 1.0,
+                            "Trùng văn bản với câu đã có"));
                     continue;
                 }
                 double sim = aiEngine.pairSimilarity(source.getContent(), newContent);
@@ -225,7 +240,8 @@ public class AiQuestionGeneratorClient {
                 boolean tooCloseToAccepted = accepted.stream()
                         .anyMatch(a -> aiEngine.pairSimilarity(a.content(), newContent) > INTER_VARIANT_DEDUP_SIM);
                 if (tooCloseToAccepted) {
-                    rejected.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, roundedSim, "Trùng lặp với biến thể vừa sinh"));
+                    rejected.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, roundedSim,
+                            "Trùng lặp với biến thể vừa sinh"));
                     continue;
                 }
                 accepted.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, roundedSim, null));
@@ -237,8 +253,7 @@ public class AiQuestionGeneratorClient {
                     false,
                     "Không kết nối được Google Gemini API (hoặc model đang quá tải 503). Hãy thử lại sau vài giây.",
                     List.of(),
-                    List.of()
-            );
+                    List.of());
         }
         return new AiParaphraseResult(true, null, accepted, rejected);
     }
@@ -248,14 +263,15 @@ public class AiQuestionGeneratorClient {
     }
 
     public Map<Long, AiParaphraseResult> paraphraseQuestionBatch(List<Question> sources, int variantsPerSeed,
-                                                                 boolean includeExplanation, int maxAttempts) {
+            boolean includeExplanation, int maxAttempts) {
         if (sources == null || sources.isEmpty()) {
             return Map.of();
         }
         List<CompletableFuture<Map.Entry<Long, AiParaphraseResult>>> futures = sources.stream()
                 .filter(q -> q != null && q.getId() != null)
                 .map(q -> CompletableFuture.supplyAsync(
-                        () -> Map.entry(q.getId(), paraphraseQuestion(q, variantsPerSeed, List.of(), includeExplanation, maxAttempts)),
+                        () -> Map.entry(q.getId(),
+                                paraphraseQuestion(q, variantsPerSeed, List.of(), includeExplanation, maxAttempts)),
                         aiBatchExecutor))
                 .toList();
 
@@ -272,8 +288,8 @@ public class AiQuestionGeneratorClient {
     }
 
     public ExplainAnswerResult explainAnswer(String content, List<String> options,
-                                             String correctAnswer, String userAnswer,
-                                             String jlptLevel, String skillType) {
+            String correctAnswer, String userAnswer,
+            String jlptLevel, String skillType) {
         if (content == null || content.isBlank()) {
             return new ExplainAnswerResult(true, null, "Câu hỏi không có nội dung để giải thích.");
         }
@@ -305,14 +321,14 @@ public class AiQuestionGeneratorClient {
                 - Đáp án đúng (%s): <1 câu ngắn giải thích vì sao đúng>
                 - Nếu học viên chọn sai thì thêm đúng 1 dòng: "- Chưa đúng (%s): <1 câu ngắn vì sao sai>".
                 3. Trả về JSON hợp lệ: {"explanation": "..."}
-                """.formatted(
-                jlptLevel != null ? jlptLevel : "N5", skillVi,
-                content, toJsonSafe(options != null ? options : List.of()),
-                correctAnswer != null ? correctAnswer : "",
-                userAnsNote,
-                correctAnswer != null ? correctAnswer : "",
-                userAnswer != null ? userAnswer : ""
-        );
+                """
+                .formatted(
+                        jlptLevel != null ? jlptLevel : "N5", skillVi,
+                        content, toJsonSafe(options != null ? options : List.of()),
+                        correctAnswer != null ? correctAnswer : "",
+                        userAnsNote,
+                        correctAnswer != null ? correctAnswer : "",
+                        userAnswer != null ? userAnswer : "");
 
         try {
             String rawText = aiEngine.generateJsonWithLlm(prompt, 0.3, 200);
@@ -321,7 +337,8 @@ public class AiQuestionGeneratorClient {
                     ? String.valueOf(parsed.get("explanation")).trim()
                     : "";
             if (explanation.isBlank()) {
-                explanation = "- Đáp án đúng (" + (correctAnswer != null ? correctAnswer : "") + "): Hãy đối chiếu cấu trúc câu và ngữ cảnh tiếng Nhật của câu hỏi.";
+                explanation = "- Đáp án đúng (" + (correctAnswer != null ? correctAnswer : "")
+                        + "): Hãy đối chiếu cấu trúc câu và ngữ cảnh tiếng Nhật của câu hỏi.";
             }
             return new ExplainAnswerResult(true, explanation, null);
         } catch (Exception ex) {
@@ -329,40 +346,41 @@ public class AiQuestionGeneratorClient {
             return new ExplainAnswerResult(
                     false,
                     null,
-                    "Không kết nối được Google Gemini API. Hãy kiểm tra GEMINI_API_KEY."
-            );
+                    "Không kết nối được Google Gemini API. Hãy kiểm tra GEMINI_API_KEY.");
         }
     }
 
     public LearningAdviceResult adviseLearningPath(String jlptLevel, double dailyHours,
-                                                   List<String> studyDays,
-                                                   Map<String, Double> skillScores,
-                                                   List<String> weakSkills,
-                                                   List<String> strongSkills,
-                                                   List<Map<String, Object>> candidateLessons,
-                                                   List<String> wrongQuestions,
-                                                   long unmasteredFlashcards,
-                                                   String goalNote) {
+            List<String> studyDays,
+            Map<String, Double> skillScores,
+            List<String> weakSkills,
+            List<String> strongSkills,
+            List<Map<String, Object>> candidateLessons,
+            List<String> wrongQuestions,
+            long unmasteredFlashcards,
+            String goalNote) {
         return adviseLearningPath(jlptLevel, dailyHours, studyDays, skillScores, weakSkills, strongSkills,
                 candidateLessons, wrongQuestions, unmasteredFlashcards, goalNote, "ACTIVE_WEEK");
     }
 
     public LearningAdviceResult adviseLearningPath(String jlptLevel, double dailyHours,
-                                                   List<String> studyDays,
-                                                   Map<String, Double> skillScores,
-                                                   List<String> weakSkills,
-                                                   List<String> strongSkills,
-                                                   List<Map<String, Object>> candidateLessons,
-                                                   List<String> wrongQuestions,
-                                                   long unmasteredFlashcards,
-                                                   String goalNote,
-                                                   String studyMode) {
+            List<String> studyDays,
+            Map<String, Double> skillScores,
+            List<String> weakSkills,
+            List<String> strongSkills,
+            List<Map<String, Object>> candidateLessons,
+            List<String> wrongQuestions,
+            long unmasteredFlashcards,
+            String goalNote,
+            String studyMode) {
         String level = jlptLevel != null ? jlptLevel : "N5";
-        String weakText = (weakSkills != null && !weakSkills.isEmpty()) ? String.join(", ", weakSkills) : "tổng hợp N5-N1";
+        String weakText = (weakSkills != null && !weakSkills.isEmpty()) ? String.join(", ", weakSkills)
+                : "tổng hợp N5-N1";
         String wrongSnippet = (wrongQuestions != null && !wrongQuestions.isEmpty())
                 ? wrongQuestions.stream().limit(5).collect(Collectors.joining(" | "))
                 : "";
-        String queryText = ("JLPT " + level + " kỹ năng yếu: " + weakText + ". " + wrongSnippet + " " + (goalNote != null ? goalNote : "")).trim();
+        String queryText = ("JLPT " + level + " kỹ năng yếu: " + weakText + ". " + wrongSnippet + " "
+                + (goalNote != null ? goalNote : "")).trim();
 
         // 1. Xếp hạng ngữ nghĩa các bài học thật trong khóa
         List<Map<String, Object>> rankedCandidates = new ArrayList<>();
@@ -372,14 +390,21 @@ public class AiQuestionGeneratorClient {
                     .toList();
             List<Double> sims = aiEngine.computeSimilarities(queryText, contents);
             List<Integer> idxs = new ArrayList<>();
-            for (int i = 0; i < candidateLessons.size(); i++) idxs.add(i);
+            for (int i = 0; i < candidateLessons.size(); i++)
+                idxs.add(i);
             idxs.sort((a, b) -> Double.compare(sims.get(b), sims.get(a)));
-            for (int i = 0; i < Math.min(8, idxs.size()); i++) {
+            Set<String> seenTopicKeys = new HashSet<>();
+            for (int i = 0; i < idxs.size() && rankedCandidates.size() < 8; i++) {
                 int idx = idxs.get(i);
                 Map<String, Object> c = candidateLessons.get(idx);
+                String contentStr = String.valueOf(c.getOrDefault("content", ""));
+                String topicKey = normalizeLessonTopic(contentStr);
+                if (!topicKey.isEmpty() && !seenTopicKeys.add(topicKey)) {
+                    continue;
+                }
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("id", ((Number) c.get("id")).longValue());
-                item.put("content", String.valueOf(c.getOrDefault("content", "")));
+                item.put("content", contentStr);
                 item.put("semantic_score", Math.round(sims.get(idx) * 10000.0) / 10000.0);
                 rankedCandidates.add(item);
             }
@@ -393,7 +418,7 @@ public class AiQuestionGeneratorClient {
         String modeInstruction = isColdStart
                 ? "CHẾ ĐỘ KHỞI ĐỘNG (Học viên CHƯA HỌC BÀI NÀO trong khóa này; dữ liệu lấy từ Bài đánh giá đầu vào Placement Test):\n"
                         + "- TUYỆT ĐỐI KHÔNG viết 'Đã học bài này' hay 'Ôn lại bài đã học'. Hãy gọi là 'bài học mở đầu cần chú ý kỹ để lấp lỗ hổng từ bài đầu vào'."
-                : "CHẾ ĐỘ ÔN TẬP TUẦN (Học viên ĐÃ CÓ DỮ LIỆU HỌC trong khóa này; dữ liệu lấy từ Quiz & Flashcard 7 ngày qua):\n"
+                : "CHẾ ĐỘ ÔN TẬP TUẦN (Học viên ĐÃ CÓ DỮ LIỆU HỌC trong khóa này; dữ liệu lấy từ Quiz 7 ngày qua):\n"
                         + "- Tập trung củng cố lại các bài đã học còn lỗ hổng và câu Quiz vừa làm sai.";
         String wrongLabel = isColdStart ? "Số câu làm sai ở Bài đánh giá đầu vào" : "Số câu Quiz làm sai trong tuần";
 
@@ -420,17 +445,17 @@ public class AiQuestionGeneratorClient {
                 5. "action_steps": 3 bước bổ trợ cụ thể.
                 6. "weekly_plan": lịch học thêm cho các ngày (%s) gồm "day", "focus_skill", "duration_minutes" (15-30), "task".
                 Chỉ trả về JSON hợp lệ.
-                """.formatted(
-                modeInstruction, level, studyDaysStr,
-                toJsonSafe(skillScores != null ? skillScores : Map.of()),
-                weakText,
-                wrongLabel, wrongQuestions != null ? wrongQuestions.size() : 0,
-                toJsonSafe(wrongQuestions != null ? wrongQuestions.stream().limit(3).toList() : List.of()),
-                unmasteredFlashcards,
-                toJsonSafe(rankedCandidates),
-                goalNote != null ? goalNote : "",
-                studyDaysStr
-        );
+                """
+                .formatted(
+                        modeInstruction, level, studyDaysStr,
+                        toJsonSafe(skillScores != null ? skillScores : Map.of()),
+                        weakText,
+                        wrongLabel, wrongQuestions != null ? wrongQuestions.size() : 0,
+                        toJsonSafe(wrongQuestions != null ? wrongQuestions.stream().limit(3).toList() : List.of()),
+                        unmasteredFlashcards,
+                        toJsonSafe(rankedCandidates),
+                        goalNote != null ? goalNote : "",
+                        studyDaysStr);
 
         String summary = "";
         List<String> actionSteps = new ArrayList<>();
@@ -458,27 +483,32 @@ public class AiQuestionGeneratorClient {
                         if (item instanceof Map<?, ?> pm && pm.get("day") != null && pm.get("task") != null) {
                             weeklyPlan.add(new WeeklyPlanItem(
                                     String.valueOf(pm.get("day")).trim(),
-                                    pm.get("focus_skill") != null ? String.valueOf(pm.get("focus_skill")).trim() : "Tổng hợp",
+                                    pm.get("focus_skill") != null ? String.valueOf(pm.get("focus_skill")).trim()
+                                            : "Tổng hợp",
                                     JavaAiEngineService.parseIntMinutes(pm.get("duration_minutes"), 20),
-                                    String.valueOf(pm.get("task")).trim()
-                            ));
+                                    String.valueOf(pm.get("task")).trim()));
                         }
                     }
                 }
                 if (parsed.get("selected_lessons") instanceof List<?> selList) {
                     Set<Long> seenIds = new HashSet<>();
+                    Set<String> seenTopics = new HashSet<>();
                     for (Object sel : selList) {
                         if (sel instanceof Map<?, ?> sm && sm.get("id") != null) {
                             try {
                                 Long lid = Long.valueOf(String.valueOf(sm.get("id")));
                                 if (candById.containsKey(lid) && seenIds.add(lid)) {
                                     var base = candById.get(lid);
+                                    String contentStr = String.valueOf(base.get("content"));
+                                    String topicKey = normalizeLessonTopic(contentStr);
+                                    if (!topicKey.isEmpty() && !seenTopics.add(topicKey)) {
+                                        continue;
+                                    }
                                     recommendedLessons.add(new RecommendedLessonItem(
                                             lid,
-                                            String.valueOf(base.get("content")),
+                                            contentStr,
                                             ((Number) base.get("semantic_score")).doubleValue(),
-                                            sm.get("reason") != null ? String.valueOf(sm.get("reason")).trim() : ""
-                                    ));
+                                            sm.get("reason") != null ? String.valueOf(sm.get("reason")).trim() : ""));
                                 }
                             } catch (NumberFormatException ignored) {
                             }
@@ -494,32 +524,44 @@ public class AiQuestionGeneratorClient {
             summary = "Gói bổ trợ tập trung củng cố " + weakText + " dựa trên các bài học phù hợp nhất trong khóa.";
         }
         if (recommendedLessons.isEmpty() && !rankedCandidates.isEmpty()) {
-            for (int i = 0; i < Math.min(3, rankedCandidates.size()); i++) {
-                var c = rankedCandidates.get(i);
+            Set<String> seenFallbackTopics = new HashSet<>();
+            for (var c : rankedCandidates) {
+                if (recommendedLessons.size() >= 3) break;
+                String contentStr = String.valueOf(c.get("content"));
+                String topicKey = normalizeLessonTopic(contentStr);
+                if (!topicKey.isEmpty() && !seenFallbackTopics.add(topicKey)) {
+                    continue;
+                }
                 recommendedLessons.add(new RecommendedLessonItem(
                         ((Number) c.get("id")).longValue(),
-                        String.valueOf(c.get("content")),
+                        contentStr,
                         ((Number) c.get("semantic_score")).doubleValue(),
                         isColdStart
                                 ? "Bài học mở đầu trọng tâm giúp củng cố " + weakText + "."
-                                : "Bài học có nội dung khớp trực tiếp với lỗ hổng " + weakText + "."
-                ));
+                                : "Bài học có nội dung khớp trực tiếp với lỗ hổng " + weakText + "."));
             }
         }
         return new LearningAdviceResult(true, summary, actionSteps, weeklyPlan, recommendedLessons, null);
     }
 
+    private static String normalizeLessonTopic(String content) {
+        if (content == null) return "";
+        String s = content.replaceAll("\\s*\\([^)]*\\)\\s*$", "").trim();
+        s = s.replaceFirst("(?i)^(?:Luyện\\s*tập|Flashcard|Ôn\\s*tập|Bài\\s*tập)\\s*:\\s*", "").trim();
+        return s.toLowerCase(Locale.ROOT);
+    }
+
     public RoadmapResult generateRoadmap(String currentLevel, String targetLevel, double dailyHours,
-                                       List<String> weakSkills, List<Map<String, Object>> stages) {
+            List<String> weakSkills, List<Map<String, Object>> stages) {
         return generateRoadmap(currentLevel, targetLevel, dailyHours, weakSkills, List.of(),
                 null, null, null, null, stages);
     }
 
     public RoadmapResult generateRoadmap(String currentLevel, String targetLevel, double dailyHours,
-                                       List<String> weakSkills,
-                                       String placementLevel, Double placementScorePct,
-                                       String strongestSkill, String placementSummary,
-                                       List<Map<String, Object>> stages) {
+            List<String> weakSkills,
+            String placementLevel, Double placementScorePct,
+            String strongestSkill, String placementSummary,
+            List<Map<String, Object>> stages) {
         return generateRoadmap(currentLevel, targetLevel, dailyHours, weakSkills, List.of(),
                 placementLevel, placementScorePct, strongestSkill, placementSummary, stages);
     }
@@ -543,32 +585,53 @@ public class AiQuestionGeneratorClient {
         String queryText = ("JLPT " + curLvl + " đến " + tgtLvl + ". Kỹ năng yếu: " + weakText
                 + (wrongSnippet.isEmpty() ? "" : ". Câu làm sai: " + wrongSnippet)).trim();
 
-        // 1. Chấm điểm ngữ nghĩa từng khóa học và chọn Top 3 bài trọng tâm trong mỗi khóa
+        // 1. Khớp trực tiếp kỹ năng yếu theo từng khóa học (nhanh, chuẩn, không tốn quota Embedding)
+        //    và chọn Top 3 bài trọng tâm trong mỗi khóa bằng localHybridSimilarity.
+        Set<String> weakTags = extractCanonicalSkillTags(weakText);
         Map<Long, Integer> matchScoreByCourse = new LinkedHashMap<>();
         Map<Long, Double> rawSimByCourse = new LinkedHashMap<>();
         Map<Long, List<RoadmapFocusLesson>> focusLessonsByCourse = new LinkedHashMap<>();
 
-        List<String> courseDocs = stages.stream()
-                .map(s -> (s.getOrDefault("title", "") + ". " + s.getOrDefault("covered_skills", "") + ". " + s.getOrDefault("description", "")).trim())
-                .toList();
-        List<Double> courseSims = aiEngine.computeSimilarities(queryText, courseDocs);
-
-        for (int i = 0; i < stages.size(); i++) {
-            Map<String, Object> st = stages.get(i);
+        for (Map<String, Object> st : stages) {
             Long cid = ((Number) st.get("courseId")).longValue();
-            double courseSim = i < courseSims.size() ? courseSims.get(i) : 0.78;
-            double avgLessonSim = courseSim;
-            List<RoadmapFocusLesson> focusLessons = new ArrayList<>();
+            String courseTitle = String.valueOf(st.getOrDefault("title", ""));
+            String coveredSkills = String.valueOf(st.getOrDefault("covered_skills", ""));
+            String courseDesc = String.valueOf(st.getOrDefault("description", ""));
+            String courseText = (courseTitle + " " + coveredSkills + " " + courseDesc).trim();
 
+            Set<String> courseTags = extractCanonicalSkillTags(courseTitle + " " + coveredSkills);
+            if (courseTags.isEmpty()) {
+                courseTags = extractCanonicalSkillTags(courseText);
+            }
+            boolean isFullBundle = courseTitle.toLowerCase(Locale.ROOT).contains("trọn bộ")
+                    || courseTags.size() >= 3;
+
+            long matchedWeak = weakTags.stream().filter(courseTags::contains).count();
+            double skillScore;
+            if (!weakTags.isEmpty()) {
+                double coverage = (double) matchedWeak / weakTags.size();
+                if (matchedWeak > 0 && weakTags.size() <= 2 && !isFullBundle) {
+                    // Học viên yếu 1-2 kỹ năng cụ thể -> ưu tiên khóa chuyên đúng kỹ năng đó lên #1
+                    skillScore = 0.85 + 0.15 * coverage;
+                } else if (matchedWeak > 0) {
+                    skillScore = 0.55 + 0.30 * coverage + (isFullBundle && weakTags.size() >= 3 ? 0.12 : 0.0);
+                } else {
+                    skillScore = isFullBundle ? 0.45 : 0.25;
+                }
+            } else {
+                skillScore = isFullBundle ? 0.85 : 0.65;
+            }
+
+            List<RoadmapFocusLesson> focusLessons = new ArrayList<>();
+            double avgLessonSim = skillScore;
             if (st.get("lesson_titles") instanceof List<?> ltList && !ltList.isEmpty()) {
                 List<Map<String, Object>> lessons = ltList.stream()
                         .filter(Map.class::isInstance)
                         .map(m -> (Map<String, Object>) m)
                         .toList();
-                List<String> titles = lessons.stream()
-                        .map(l -> String.valueOf(l.getOrDefault("title", "")))
+                List<Double> lSims = lessons.stream()
+                        .map(l -> JavaAiEngineService.localHybridSimilarity(queryText, String.valueOf(l.getOrDefault("title", ""))))
                         .toList();
-                List<Double> lSims = aiEngine.computeSimilarities(queryText, titles);
                 List<Integer> idxs = new ArrayList<>();
                 for (int li = 0; li < lessons.size(); li++) idxs.add(li);
                 idxs.sort((a, b) -> Double.compare(lSims.get(b), lSims.get(a)));
@@ -587,7 +650,8 @@ public class AiQuestionGeneratorClient {
                 }
                 if (topK > 0) avgLessonSim = sum / topK;
             }
-            double combined = 0.45 * courseSim + 0.55 * avgLessonSim;
+
+            double combined = 0.80 * skillScore + 0.20 * avgLessonSim;
             int matchPct = Math.max(0, Math.min(100, (int) Math.round(combined * 100.0)));
             rawSimByCourse.put(cid, combined);
             matchScoreByCourse.put(cid, matchPct);
@@ -658,6 +722,8 @@ public class AiQuestionGeneratorClient {
             m.put("course_id", cid);
             m.put("title", s.get("title"));
             m.put("level", s.get("level"));
+            m.put("covered_skills", s.getOrDefault("covered_skills", ""));
+            m.put("description", s.getOrDefault("description", ""));
             m.put("lesson_count", s.get("lessonCount"));
             m.put("estimated_weeks", s.get("estimatedWeeks"));
             m.put("match_score", matchScoreByCourse.getOrDefault(cid, 85));
@@ -669,32 +735,51 @@ public class AiQuestionGeneratorClient {
                 ? placementSummary
                 : "Đánh giá trình độ " + curLvl;
         String wrongListText = (wrongQuestions != null && !wrongQuestions.isEmpty())
-                ? wrongQuestions.stream().limit(6).map(w -> "- " + w).collect(Collectors.joining("\n"))
+                ? wrongQuestions.stream().limit(8).map(w -> "- " + w).collect(Collectors.joining("\n"))
                 : "- Chưa có dữ liệu câu sai chi tiết.";
 
         String prompt = """
-                Bạn là cố vấn lộ trình học tiếng Nhật JLPT.
-                Dựa trên DỮ LIỆU THẬT từ bài đánh giá và các khóa học đã chọn từ toàn bộ hệ thống:
-                - Kết quả đánh giá: %s
-                - Trình độ xuất phát: %s -> Mục tiêu: %s (%.1f giờ/ngày)
+                Bạn là chuyên gia tư vấn lộ trình luyện thi JLPT (Nhật ngữ) giàu kinh nghiệm sư phạm.
+                Hãy phân tích DỮ LIỆU THẬT của học viên dưới đây và viết giải thích CHI TIẾT, THỰC TẾ, KHÔNG CHUNG CHUNG cho từng chặng khóa học:
+
+                HỒ SƠ HỌC VIÊN:
+                - Kết quả đánh giá gần nhất: %s
+                - Trình độ hiện tại: %s -> Mục tiêu mong muốn: %s
+                - Quỹ thời gian học: %.1f giờ/ngày
                 - Kỹ năng yếu cần ưu tiên: %s
                 - Kỹ năng thế mạnh: %s
-                - Mẫu câu làm sai:
+                - Các câu hỏi học viên vừa làm sai:
                 %s
-                - Chuỗi chặng đã chọn: %s
 
-                Yêu cầu:
-                1. Chỉ dùng TIẾNG VIỆT tự nhiên (không tiếng Anh, không tiếng Trung), chỉ giữ ký hiệu JLPT (%s–%s).
-                2. TUYỆT ĐỐI KHÔNG viết mã số ID trong database vào văn bản; chỉ dùng tên khóa học/bài học thật.
-                3. "roadmap_summary": 2 câu phân tích lỗi sai thực tế và giải thích lộ trình từ %s tới %s.
-                4. "ai_milestone_goal": 1 câu mục tiêu định lượng cụ thể.
-                5. "stage_explanations": với mỗi `course_id`, viết `reason` (1 câu vì sao chọn) và `focus_tip` (1 câu chiến lược học).
-                Chỉ trả về JSON hợp lệ.
+                DANH SÁCH CHẶNG KHÓA HỌC THẬT TRONG LỘ TRÌNH:
+                %s
+
+                QUY TẮC BẮT BUỘC:
+                1. Viết 100%% bằng TIẾNG VIỆT tự nhiên, súc tích, chuyên môn cao (KHÔNG viết tiếng Anh, KHÔNG viết tiếng Trung; chỉ giữ ký hiệu JLPT %s-%s và từ/mẫu câu tiếng Nhật khi cần minh họa).
+                2. TUYỆT ĐỐI KHÔNG viết mã ID database (như course_id, lesson_id) và TUYỆT ĐỐI KHÔNG bịa hay nhắc tới phần trăm "khớp XX%%" trong nội dung chữ.
+                3. Phải trích dẫn đúng tên khóa học thật, kỹ năng bao phủ và tên bài trọng tâm trong `focus_lessons` của từng chặng; liên hệ trực tiếp với lỗi sai/kỹ năng yếu của học viên thay vì viết câu khuôn mẫu lặp lại giữa các chặng.
+                4. Trả về ĐÚNG cấu trúc JSON hợp lệ sau (không bọc markdown ```json):
+                {
+                  "roadmap_summary": "<2-3 câu phân tích rõ điểm yếu cốt lõi từ kết quả đánh giá/câu sai và giải thích vì sao chuỗi chặng từ %s tới %s giúp học viên lấp lỗ hổng đúng tiến độ %.1f giờ/ngày>",
+                  "ai_milestone_goal": "<1-2 câu mục tiêu đầu ra định lượng rõ ràng sau khi hoàn thành toàn bộ lộ trình %s>",
+                  "stage_explanations": [
+                    {
+                      "course_id": <số nguyên course_id khớp y hệt danh sách đầu vào>,
+                      "reason": "<2-3 câu phân tích chi tiết: (1) chặng này đóng vai trò gì trong lộ trình từ %s lên %s, (2) khóa học này bù đắp cụ thể kỹ năng yếu hoặc dạng lỗi sai nào của học viên>",
+                      "focus_tip": "<2-3 câu chiến lược học cụ thể với %.1f giờ/ngày: ưu tiên học kỹ năng nào trước, chú ý kỹ bài nào trong focus_lessons, và cách kết hợp làm Quiz/ôn tập để không quên kiến thức>"
+                    }
+                  ]
+                }
+                5. Mảng "stage_explanations" PHẢI có đủ đúng số phần tử cho mọi `course_id` trong danh sách chặng đầu vào.
                 """.formatted(
                 placementNote, curLvl, tgtLvl, dailyHours, weakText,
                 (strongestSkill != null && !strongestSkill.isBlank()) ? strongestSkill : "Đang đánh giá",
                 wrongListText, toJsonSafe(stagesForPrompt),
-                curLvl, tgtLvl, curLvl, tgtLvl
+                curLvl, tgtLvl,
+                curLvl, tgtLvl, dailyHours,
+                tgtLvl,
+                curLvl, tgtLvl,
+                dailyHours
         );
 
         String roadmapSummary = "";
@@ -703,7 +788,7 @@ public class AiQuestionGeneratorClient {
         List<Map<String, Object>> expList = new ArrayList<>();
 
         try {
-            String rawText = aiEngine.generateJsonWithLlm(prompt, 0.35, 850);
+            String rawText = aiEngine.generateJsonWithLlm(prompt, 0.35, 1800);
             Map<String, Object> parsed = aiEngine.safeParseJsonObject(rawText);
             if (parsed != null) {
                 roadmapSummary = parsed.get("roadmap_summary") != null ? String.valueOf(parsed.get("roadmap_summary")).trim() : "";
@@ -728,10 +813,11 @@ public class AiQuestionGeneratorClient {
         }
 
         if (roadmapSummary.isBlank()) {
-            roadmapSummary = "Lộ trình từ " + curLvl + " đến " + tgtLvl + " được xây dựng dựa trên kết quả đánh giá năng lực, tập trung khắc phục nhóm kỹ năng yếu (" + weakText + ").";
+            roadmapSummary = "Lộ trình từ " + curLvl + " đến " + tgtLvl + " được xây dựng theo tiến độ " + String.format(Locale.US, "%.1f", dailyHours)
+                    + " giờ/ngày, ưu tiên củng cố nền tảng ở các kỹ năng còn yếu (" + weakText + ") trước khi nâng cấp độ.";
         }
         if (aiMilestoneGoal.isBlank()) {
-            aiMilestoneGoal = "Cải thiện nhóm kỹ năng yếu (" + weakText + ") lên mức >= 75% và sẵn sàng đạt chuẩn JLPT " + tgtLvl + ".";
+            aiMilestoneGoal = "Hoàn thành các bài học trọng tâm, cải thiện rõ rệt nhóm kỹ năng yếu (" + weakText + ") và đạt chuẩn năng lực JLPT " + tgtLvl + ".";
         }
 
         List<RoadmapStageExplanation> stageExplanations = new ArrayList<>();
@@ -742,21 +828,50 @@ public class AiQuestionGeneratorClient {
             if (exp == null && i < expList.size()) {
                 exp = expList.get(i);
             }
-            int matchScore = matchScoreByCourse.getOrDefault(cid, 85);
+            int matchScore = matchScoreByCourse.getOrDefault(cid, 0);
             List<RoadmapFocusLesson> fls = focusLessonsByCourse.getOrDefault(cid, List.of());
             String topLesson = fls.isEmpty() ? String.valueOf(st.getOrDefault("title", "")) : fls.get(0).title();
+            String covered = st.get("covered_skills") != null ? String.valueOf(st.get("covered_skills")).trim() : "";
 
             String reason = (exp != null && exp.get("reason") != null && !String.valueOf(exp.get("reason")).trim().isEmpty())
                     ? String.valueOf(exp.get("reason")).trim()
-                    : "Khóa học " + st.get("level") + " khớp " + matchScore + "% với lỗ hổng kỹ năng yếu (" + weakText + ").";
+                    : "Chặng " + st.get("level") + " (" + st.get("title") + ") giúp hệ thống hóa kiến thức"
+                            + (!covered.isBlank() ? " các mảng " + covered : "")
+                            + " và trực tiếp lấp lỗ hổng ở nhóm kỹ năng cần cải thiện (" + weakText + ").";
             String focusTip = (exp != null && exp.get("focus_tip") != null && !String.valueOf(exp.get("focus_tip")).trim().isEmpty())
                     ? String.valueOf(exp.get("focus_tip")).trim()
-                    : "Ưu tiên học kỹ bài \"" + topLesson + "\" và luyện tập nhóm kỹ năng " + weakText + ".";
+                    : "Với quỹ thời gian " + String.format(Locale.US, "%.1f", dailyHours)
+                            + " giờ/ngày, nên ưu tiên học kỹ bài \"" + topLesson
+                            + "\" kết hợp làm Quiz luyện tập ngay sau mỗi bài để ghi nhớ chắc kiến thức.";
 
             stageExplanations.add(new RoadmapStageExplanation(cid, reason, focusTip, matchScore, fls));
         }
 
         return new RoadmapResult(true, roadmapSummary, aiMilestoneGoal, stageExplanations, alternativeCourses, null);
+    }
+
+    private static Set<String> extractCanonicalSkillTags(String text) {
+        Set<String> tags = new LinkedHashSet<>();
+        if (text == null || text.isBlank()) {
+            return tags;
+        }
+        String lower = text.toLowerCase(Locale.ROOT);
+        if (lower.contains("từ vựng") || lower.contains("vocab") || lower.contains("goi")) {
+            tags.add("VOCAB");
+        }
+        if (lower.contains("ngữ pháp") || lower.contains("grammar") || lower.contains("bunpou")) {
+            tags.add("GRAMMAR");
+        }
+        if (lower.contains("kanji") || lower.contains("hán tự") || lower.contains("chữ hán")) {
+            tags.add("KANJI");
+        }
+        if (lower.contains("đọc hiểu") || lower.contains("reading") || lower.contains("dokkai")) {
+            tags.add("READING");
+        }
+        if (lower.contains("nghe hiểu") || lower.contains("listening") || lower.contains("choukai")) {
+            tags.add("LISTENING");
+        }
+        return tags;
     }
 
     private String toJsonSafe(Object obj) {

@@ -143,7 +143,6 @@ spring:
     hibernate:
       ddl-auto: none
     show-sql: false
-
 ---
 spring:
   config:
@@ -159,4 +158,3 @@ server:
 
 app:
   base-url: ${LOCAL_APP_BASE_URL:http://localhost:8081}
-

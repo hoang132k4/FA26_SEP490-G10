@@ -79,7 +79,7 @@ public class AiBattleServiceImpl implements AiBattleService {
                 .unansweredQuestions(count).participantStatus(BattleStatus.Player.ACTIVE)
                 .aiSeed(random.nextLong()).createdAt(now).updatedAt(now).build();
         BattleAiParticipant savedAi=aiParticipantRepository.save(ai);
-        createQuestionSnapshots(saved,level,count);
+        createQuestionSnapshots(saved,level,count,userId,savedAi.getAiParticipantId());
         int actualQuestionCount=battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(saved.getMatchId()).size();
         saved.setQuestionCount(actualQuestionCount);
         matchPlayerRepository.findByMatchIdAndUserId(saved.getMatchId(),userId).ifPresent(player -> {
@@ -88,6 +88,8 @@ public class AiBattleServiceImpl implements AiBattleService {
         });
         savedAi.setUnansweredQuestions(actualQuestionCount);
         aiParticipantRepository.save(savedAi);
+        saved.setStartedAt(now());
+        initializePlayerProgress(saved,userId,savedAi.getAiParticipantId(),saved.getStartedAt());
         matchRepository.save(saved);
         return Map.of(
                 "matchId",saved.getMatchId(),
@@ -116,18 +118,22 @@ public class AiBattleServiceImpl implements AiBattleService {
             finishedState.put("matchStatus",match.getMatchStatus());
             finishedState.put("battleMode",match.getBattleMode());
             finishedState.put("questionCount",match.getQuestionCount());
+            finishedState.put("playerFinished",true);
             finishedState.put("aiName",ai==null?"AI":ai.getAiName());
             finishedState.put("question",Map.of());
+            finishedState.put("lastAnswer",lastHumanAnswer(matchId,human.getUserId(),
+                    battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(matchId)));
             addCombatState(finishedState,combat);
             return finishedState;
         }
         int count=match.getQuestionCount()==null?0:match.getQuestionCount();
         long questionSeconds=count>0?Math.max(1L,(long)match.getDurationSeconds()/count):1L;
-        long elapsed=java.time.Duration.between(match.getStartedAt(),now).getSeconds();
-        int index=(int)Math.min(count-1L,Math.max(0L,elapsed/questionSeconds));
+        PlayerProgress progress=currentPlayerProgress(match,userId,now,questionSeconds);
+        int index=Math.min(count,progress.index());
         List<BattleQuestion> questions=battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(matchId);
-        BattleQuestion current=questions.stream()
-                .filter(q->q.getQuestionOrder()==index+1).findFirst().orElse(null);
+        List<BattleQuestion> playerQuestions=questionsForPlayer(match,userId,questions);
+        boolean playerFinished=index>=count || index>=playerQuestions.size();
+        BattleQuestion current=playerFinished?null:playerQuestions.get(index);
         Map<String,Object> question=Map.of();
         if(current!=null){
             Map<String,Object> item=new LinkedHashMap<>();
@@ -150,15 +156,24 @@ public class AiBattleServiceImpl implements AiBattleService {
         state.put("difficulty",ai==null?"NORMAL":ai.getDifficulty());
         state.put("jlptLevel",ai==null?"N5":ai.getJlptLevel());
         state.put("currentQuestionIndex",index);
+        state.put("playerFinished",playerFinished);
         state.put("question",question);
         state.put("answeredCurrentQuestion",answered);
-        OffsetDateTime questionDeadline=match.getStartedAt().plusSeconds((long)(index+1)*questionSeconds);
-        state.put("questionDeadline",questionDeadline.toString());
+        OffsetDateTime matchDeadline=match.getStartedAt().plusSeconds(match.getDurationSeconds());
+        OffsetDateTime questionDeadline=progress.startedAt().plusSeconds(questionSeconds);
+        if(questionDeadline.isAfter(matchDeadline)) questionDeadline=matchDeadline;
+        state.put("questionDeadline",playerFinished?"":questionDeadline.toString());
         state.put("questionRemainingMs",Math.max(0L,
-                java.time.Duration.between(now,questionDeadline).toMillis()));
-        state.put("matchDeadline",match.getStartedAt().plusSeconds(match.getDurationSeconds()).toString());
+                playerFinished?0L:java.time.Duration.between(now,questionDeadline).toMillis()));
+        state.put("matchDeadline",matchDeadline.toString());
         state.put("humanScore",human.getScore());
         state.put("aiScore",ai==null?0:ai.getScore());
+        state.put("myAnswer",current==null?Map.of():answerRepository
+                .findByMatchIdAndBattleQuestionIdAndUserId(matchId,current.getBattleQuestionId(),userId)
+                .map(answer->Map.of("isCorrect",Boolean.TRUE.equals(answer.getIsCorrect()),
+                        "pointsAwarded",answer.getPointsAwarded()==null?0:answer.getPointsAwarded()))
+                .orElse(Map.of()));
+        state.put("lastAnswer",lastHumanAnswer(matchId,human.getUserId(),questions));
         state.put("aiAnsweredCurrentQuestion",current!=null && ai!=null
                 && aiAnswerRepository.findByMatchIdAndBattleQuestionIdAndAiParticipantId(
                         matchId,current.getBattleQuestionId(),ai.getAiParticipantId()).isPresent());
@@ -170,18 +185,168 @@ public class AiBattleServiceImpl implements AiBattleService {
     }
 
     @Override
+    @Transactional
+    public void resolveHumanAnswer(Long userId,Long matchId,Long battleQuestionId) {
+        requireHuman(matchId,userId);
+        BattleMatch match=matchRepository.findForUpdateByMatchId(matchId)
+                .orElseThrow(()->new ResponseStatusException(NOT_FOUND,"Không tìm thấy trận."));
+        BattleAiParticipant ai=aiParticipantRepository.findByMatchId(matchId)
+                .orElseThrow(()->new ResponseStatusException(CONFLICT,"Đối thủ AI không khả dụng."));
+        if(aiAnswerRepository.findByMatchIdAndBattleQuestionIdAndAiParticipantId(
+                matchId,battleQuestionId,ai.getAiParticipantId()).isPresent()) return;
+        BattleQuestion question=battleQuestionRepository.findByMatchIdAndBattleQuestionId(matchId,battleQuestionId)
+                .orElseThrow(()->new ResponseStatusException(NOT_FOUND,"Không tìm thấy câu hỏi."));
+        List<String> optionLabels=optionLabels(question);
+        String correctLabel=correctLabel(question);
+        List<String> incorrectLabels=optionLabels.stream()
+                .filter(label->!label.equals(correctLabel)).toList();
+        if(correctLabel==null || incorrectLabels.isEmpty()) {
+            throw new ResponseStatusException(CONFLICT,"Câu hỏi không có phương án hợp lệ cho đối thủ AI.");
+        }
+        AiOpponentStrategy.AiProfile profile=AiOpponentStrategy.resolve(ai.getDifficulty());
+        Random random=new Random(ai.getAiSeed()+question.getBattleQuestionId());
+        boolean correct=random.nextDouble()<profile.accuracy();
+        String answerLabel=correct?correctLabel:incorrectLabels.get(random.nextInt(incorrectLabels.size()));
+        int points=correct?question.getPoints():0;
+        OffsetDateTime answeredAt=now();
+        aiAnswerRepository.save(BattleAiAnswer.builder()
+                .aiParticipantId(ai.getAiParticipantId()).matchId(matchId)
+                .battleQuestionId(battleQuestionId).answerLabel(answerLabel)
+                .isCorrect(correct).pointsAwarded(points).responseTimeMs(0)
+                .submittedAt(answeredAt).build());
+        ai.setScore(ai.getScore()+points);
+        if(correct) ai.setCorrectAnswers(ai.getCorrectAnswers()+1);
+        else ai.setWrongAnswers(ai.getWrongAnswers()+1);
+        ai.setUnansweredQuestions(Math.max(0,ai.getUnansweredQuestions()-1));
+        ai.setUpdatedAt(answeredAt);
+        aiParticipantRepository.save(ai);
+        setPlayerProgress(match,"AI:"+ai.getAiParticipantId(),
+                question.getQuestionOrder()==null?0:question.getQuestionOrder(),answeredAt);
+        matchRepository.save(match);
+    }
+
+    private List<String> optionLabels(BattleQuestion question) {
+        Object optionSnapshot=readJson(question.getOptionsSnapshot());
+        if(!(optionSnapshot instanceof List<?> options)) return List.of();
+        List<String> labels=new ArrayList<>();
+        for(Object option:options) {
+            if(option instanceof Map<?,?> optionMap && optionMap.get("label")!=null) {
+                String label=String.valueOf(optionMap.get("label"));
+                if(!label.isBlank()) labels.add(label);
+            }
+        }
+        return labels;
+    }
+
+    private String correctLabel(BattleQuestion question) {
+        Object answerSnapshot=readJson(question.getCorrectAnswerSnapshot());
+        if(answerSnapshot instanceof Map<?,?> answer && answer.get("label")!=null) {
+            return String.valueOf(answer.get("label"));
+        }
+        return null;
+    }
+
+    private void initializePlayerProgress(BattleMatch match,Long userId,Long aiParticipantId,
+                                          OffsetDateTime startedAt) {
+        Map<String,Object> progress=new LinkedHashMap<>();
+        progress.put(String.valueOf(userId),Map.of("index",0,"startedAt",startedAt.toString()));
+        progress.put("AI:"+aiParticipantId,Map.of("index",0,"startedAt",startedAt.toString()));
+        Map<String,Object> config=matchConfigMap(match);
+        config.put("playerQuestionProgress",progress);
+        match.setMatchConfig(config);
+    }
+
+    private PlayerProgress currentPlayerProgress(BattleMatch match,Long userId,
+                                                 OffsetDateTime currentTime,long questionSeconds) {
+        Map<String,Object> config=matchConfigMap(match);
+        Object raw=config.get("playerQuestionProgress");
+        if(raw instanceof Map<?,?> progressByUser
+                && progressByUser.get(String.valueOf(userId)) instanceof Map<?,?> progress
+                && progress.get("index") instanceof Number index
+                && progress.get("startedAt") instanceof String startedAt) {
+            return new PlayerProgress(Math.max(0,index.intValue()),OffsetDateTime.parse(startedAt));
+        }
+        long elapsed=Math.max(0L,java.time.Duration.between(match.getStartedAt(),currentTime).getSeconds());
+        int count=Math.max(1,match.getQuestionCount()==null?1:match.getQuestionCount());
+        int index=(int)Math.min(count-1L,elapsed/questionSeconds);
+        return new PlayerProgress(index,match.getStartedAt().plusSeconds((long)index*questionSeconds));
+    }
+
+    private void setPlayerProgress(BattleMatch match,String playerKey,int index,OffsetDateTime startedAt) {
+        Map<String,Object> config=matchConfigMap(match);
+        Map<String,Object> progressByUser=new LinkedHashMap<>();
+        Object raw=config.get("playerQuestionProgress");
+        if(raw instanceof Map<?,?> values) {
+            values.forEach((key,value)->{
+                if(key instanceof String name) progressByUser.put(name,value);
+            });
+        }
+        progressByUser.put(playerKey,Map.of("index",index,"startedAt",startedAt.toString()));
+        config.put("playerQuestionProgress",progressByUser);
+        match.setMatchConfig(config);
+    }
+
+    private List<BattleQuestion> questionsForPlayer(BattleMatch match,Long userId,
+                                                    List<BattleQuestion> questions) {
+        Object rawAssignments=matchConfigMap(match).get("playerQuestionIds");
+        if(rawAssignments instanceof Map<?,?> assignments
+                && assignments.get(String.valueOf(userId)) instanceof List<?> ids) {
+            Map<Long,BattleQuestion> byId=new HashMap<>();
+            questions.forEach(question->byId.put(question.getBattleQuestionId(),question));
+            List<BattleQuestion> assigned=new ArrayList<>();
+            for(Object rawId:ids) {
+                if(rawId instanceof Number number) {
+                    BattleQuestion question=byId.get(number.longValue());
+                    if(question!=null) assigned.add(question);
+                }
+            }
+            return assigned;
+        }
+        return questions;
+    }
+
+    private Object lastHumanAnswer(Long matchId,Long userId,List<BattleQuestion> questions) {
+        Map<Long,BattleQuestion> questionsById=new HashMap<>();
+        questions.forEach(question->questionsById.put(question.getBattleQuestionId(),question));
+        return answerRepository.findByMatchIdAndUserId(matchId,userId).stream()
+                .max(Comparator.comparing(BattleAnswer::getSubmittedAt,
+                        Comparator.nullsFirst(Comparator.naturalOrder())))
+                .<Object>map(answer->{
+                    Map<String,Object> result=new LinkedHashMap<>();
+                    result.put("battleQuestionId",answer.getBattleQuestionId());
+                    BattleQuestion question=questionsById.get(answer.getBattleQuestionId());
+                    if(question!=null) result.put("questionOrder",question.getQuestionOrder());
+                    result.put("isCorrect",Boolean.TRUE.equals(answer.getIsCorrect()));
+                    result.put("pointsAwarded",answer.getPointsAwarded()==null?0:answer.getPointsAwarded());
+                    return result;
+                }).orElse(Map.of());
+    }
+
+    private Map<String,Object> matchConfigMap(BattleMatch match) {
+        Map<String,Object> config=new LinkedHashMap<>();
+        Object raw=readJson(match.getMatchConfig());
+        if(raw instanceof Map<?,?> values) {
+            values.forEach((key,value)->{
+                if(key instanceof String name) config.put(name,value);
+            });
+        }
+        return config;
+    }
+
+    @Override
     @Transactional(readOnly=true)
     public Map<String,Object> getAiMatchResult(Long userId,Long matchId){
         requireHuman(matchId,userId);
         BattleMatch match=matchRepository.findById(matchId).orElseThrow();
-        if(!BattleStatus.Match.FINISHED.equals(match.getMatchStatus())){
+        boolean abandoned=BattleStatus.Match.ABORTED.equals(match.getMatchStatus());
+        if(!abandoned && !BattleStatus.Match.FINISHED.equals(match.getMatchStatus())){
             throw new ResponseStatusException(CONFLICT,"Trận đấu chưa được máy chủ hoàn tất.");
         }
         BattleMatchPlayer human=matchPlayerRepository.findByMatchIdAndUserId(matchId,userId).orElseThrow();
         BattleAiParticipant ai=aiParticipantRepository.findByMatchId(matchId).orElse(null);
         CombatSummary combat=calculateCombat(match,human,ai,now());
-        String result="DRAW";
-        if(ai!=null){
+        String result=abandoned?"CANCELLED":"DRAW";
+        if(!abandoned && ai!=null){
             if(combat.humanHealth()>combat.aiHealth()) result="WIN";
             else if(combat.humanHealth()<combat.aiHealth()) result="LOSE";
         }
@@ -211,6 +376,32 @@ public class AiBattleServiceImpl implements AiBattleService {
         return payload;
     }
 
+    @Override
+    @Transactional
+    public Map<String,Object> leaveAiMatch(Long userId,Long matchId) {
+        requireHuman(matchId,userId);
+        BattleMatch match=matchRepository.findForUpdateByMatchId(matchId)
+                .orElseThrow(()->new ResponseStatusException(NOT_FOUND,"Không tìm thấy trận."));
+        if(!BattleStatus.Match.IN_PROGRESS.equals(match.getMatchStatus())) {
+            return Map.of("matchId",matchId,"matchStatus",match.getMatchStatus());
+        }
+        OffsetDateTime endedAt=now();
+        BattleMatchPlayer human=matchPlayerRepository.findByMatchIdAndUserId(matchId,userId)
+                .orElseThrow(()->new ResponseStatusException(FORBIDDEN,"Bạn không thuộc trận đấu."));
+        human.setPlayerStatus(BattleStatus.Player.FORFEIT);
+        human.setFinishedAt(endedAt);
+        matchPlayerRepository.save(human);
+        aiParticipantRepository.findByMatchId(matchId).ifPresent(ai->{
+            ai.setParticipantStatus(BattleStatus.Player.FORFEIT);
+            ai.setUpdatedAt(endedAt);
+            aiParticipantRepository.save(ai);
+        });
+        match.setMatchStatus(BattleStatus.Match.ABORTED);
+        match.setEndedAt(endedAt);
+        matchRepository.save(match);
+        return Map.of("matchId",matchId,"matchStatus",match.getMatchStatus());
+    }
+
     @Scheduled(fixedDelayString="${battle.ai-sweep-ms:1000}")
     @Transactional
     public void processAiAnswers(){
@@ -224,7 +415,11 @@ public class AiBattleServiceImpl implements AiBattleService {
                     .findFirst().orElse(null);
             if(human==null) continue;
             CombatSummary combat=calculateCombat(match,human,ai,now());
-            if(combat.knockout() || match.getStartedAt()!=null
+            boolean allQuestionsAnswered=human.getUnansweredQuestions()!=null
+                    && human.getUnansweredQuestions()<=0
+                    && ai.getUnansweredQuestions()!=null
+                    && ai.getUnansweredQuestions()<=0;
+            if(combat.knockout() || allQuestionsAnswered || match.getStartedAt()!=null
                     && now().isAfter(match.getStartedAt().plusSeconds(match.getDurationSeconds()))){
                 finalizeAiMatch(match.getMatchId());
             }
@@ -288,6 +483,8 @@ public class AiBattleServiceImpl implements AiBattleService {
         ai.setUnansweredQuestions(Math.max(0,ai.getUnansweredQuestions()-1));
         ai.setUpdatedAt(now());
         aiParticipantRepository.save(ai);
+        setPlayerProgress(match,"AI:"+ai.getAiParticipantId(),
+                question.getQuestionOrder()==null?0:question.getQuestionOrder(),now());
     }
 
     @Transactional
@@ -335,8 +532,6 @@ public class AiBattleServiceImpl implements AiBattleService {
             return new CombatSummary(MAX_HEALTH,humanHealth,aiHealth,false,lastAttack);
         }
 
-        long questionSeconds=Math.max(1L,(long)match.getDurationSeconds()/match.getQuestionCount());
-        OffsetDateTime matchDeadline=match.getStartedAt().plusSeconds(match.getDurationSeconds());
         List<BattleQuestion> questions=battleQuestionRepository
                 .findByMatchIdOrderByQuestionOrderAsc(match.getMatchId());
         Map<Long,BattleAnswer> humanAnswers=new HashMap<>();
@@ -347,35 +542,17 @@ public class AiBattleServiceImpl implements AiBattleService {
                 .forEach(answer->aiAnswers.put(answer.getBattleQuestionId(),answer));
         for(BattleQuestion question:questions){
             if(question.getQuestionOrder()==null) continue;
-            OffsetDateTime questionStarted=match.getStartedAt()
-                    .plusSeconds((long)(question.getQuestionOrder()-1)*questionSeconds);
-            OffsetDateTime questionDeadline=questionStarted.plusSeconds(questionSeconds);
-            if(questionDeadline.isAfter(matchDeadline)) questionDeadline=matchDeadline;
-
             BattleAnswer humanAnswer=humanAnswers.get(question.getBattleQuestionId());
             BattleAiAnswer aiAnswer=aiAnswers.get(question.getBattleQuestionId());
-            if((humanAnswer==null || aiAnswer==null) && now.isBefore(questionDeadline)){
-                break;
-            }
+            if(humanAnswer==null && aiAnswer==null) continue;
 
             boolean humanCorrect=humanAnswer!=null && Boolean.TRUE.equals(humanAnswer.getIsCorrect());
             boolean aiCorrect=aiAnswer!=null && Boolean.TRUE.equals(aiAnswer.getIsCorrect());
             String attacker="NONE";
             if(humanCorrect && aiCorrect){
-                int humanTime=humanAnswer.getResponseTimeMs()==null
-                        ?Integer.MAX_VALUE:humanAnswer.getResponseTimeMs();
-                int aiTime=aiAnswer.getResponseTimeMs();
-                if(humanTime<aiTime){
-                    aiHealth=Math.max(0,aiHealth-DAMAGE_PER_CORRECT_ANSWER);
-                    attacker="PLAYER";
-                }else if(aiTime<humanTime){
-                    humanHealth=Math.max(0,humanHealth-DAMAGE_PER_CORRECT_ANSWER);
-                    attacker="AI";
-                }else{
-                    humanHealth=Math.max(0,humanHealth-DAMAGE_PER_CORRECT_ANSWER);
-                    aiHealth=Math.max(0,aiHealth-DAMAGE_PER_CORRECT_ANSWER);
-                    attacker="BOTH";
-                }
+                humanHealth=Math.max(0,humanHealth-DAMAGE_PER_CORRECT_ANSWER);
+                aiHealth=Math.max(0,aiHealth-DAMAGE_PER_CORRECT_ANSWER);
+                attacker="BOTH";
             }else if(humanCorrect){
                 aiHealth=Math.max(0,aiHealth-DAMAGE_PER_CORRECT_ANSWER);
                 attacker="PLAYER";
@@ -385,6 +562,7 @@ public class AiBattleServiceImpl implements AiBattleService {
             }
             if(!"NONE".equals(attacker)){
                 lastAttack=Map.of(
+                        "battleQuestionId",question.getBattleQuestionId(),
                         "questionOrder",question.getQuestionOrder(),
                         "attacker",attacker,
                         "message",attackMessage(attacker),
@@ -407,17 +585,18 @@ public class AiBattleServiceImpl implements AiBattleService {
 
     private String attackMessage(String attacker){
         return switch(attacker){
-            case "PLAYER"->"Bạn ra đòn trước! Đối thủ mất 10 HP.";
-            case "AI"->"Đối thủ ra đòn trước! Bạn mất 10 HP.";
-            case "BOTH"->"Hai đòn trúng cùng lúc! Mỗi bên mất 10 HP.";
+            case "PLAYER"->"Bạn trả lời đúng và ra đòn! Đối thủ mất 10 HP.";
+            case "AI"->"Đối thủ trả lời đúng và ra đòn! Bạn mất 10 HP.";
+            case "BOTH"->"Cả hai cùng trả lời đúng và ra đòn! Mỗi bên mất 10 HP.";
             default->"Chưa có đòn đánh.";
         };
     }
 
-    private void createQuestionSnapshots(BattleMatch match,String level,int count){
+    private void createQuestionSnapshots(BattleMatch match,String level,int count,
+                                         Long userId,Long aiParticipantId){
         List<Question> candidates=questionRepository.findByStatusOrderByIdAsc("ACTIVE").stream()
                 .filter(q->"ACTIVE".equalsIgnoreCase(q.getStatus()))
-                .filter(q->q.getJlptLevel()==null||level.equalsIgnoreCase(q.getJlptLevel()))
+                .filter(q->q.getJlptLevel()!=null&&level.equalsIgnoreCase(q.getJlptLevel()))
                 .filter(q->q.getParentId()==null && !"PASSAGE".equalsIgnoreCase(q.getQuestionType()))
                 .filter(q->q.getContent()!=null && !q.getContent().isBlank())
                 .filter(q->{
@@ -431,6 +610,7 @@ public class AiBattleServiceImpl implements AiBattleService {
                 })
                 .limit(count).toList();
         int order=1;
+        List<Long> questionIds=new ArrayList<>();
         for(Question q:candidates){
             List<QuestionOption> opts=optionRepository.findByQuestionIdOrderByLabelAsc(q.getId());
             List<Map<String,Object>> safeOptions=new ArrayList<>();
@@ -442,8 +622,11 @@ public class AiBattleServiceImpl implements AiBattleService {
                 if(Boolean.TRUE.equals(opt.getIsCorrect())) correctLabel=opt.getLabel();
             }
             if(safeOptions.size()<2 || correctLabel==null) continue;
+            long questionId=order;
+            questionIds.add(questionId);
             battleQuestionRepository.save(BattleQuestion.builder()
-                    .matchId(match.getMatchId()).questionId(q.getId()).questionOrder(order++)
+                    .matchId(match.getMatchId()).battleQuestionId(questionId)
+                    .questionId(q.getId()).questionOrder(order++)
                     .questionType(q.getQuestionType()).promptSnapshot(Map.of("content",q.getContent()))
                     .optionsSnapshot(safeOptions)
                     .correctAnswerSnapshot(correctLabel==null?Map.of():Map.of("label",correctLabel))
@@ -454,6 +637,12 @@ public class AiBattleServiceImpl implements AiBattleService {
             throw new ResponseStatusException(CONFLICT,
                     "Không có câu hỏi hợp lệ cho cấp JLPT này. Vui lòng liên hệ quản lý nội dung.");
         }
+        Map<String,Object> assignments=new LinkedHashMap<>();
+        assignments.put(String.valueOf(userId),questionIds);
+        assignments.put("AI:"+aiParticipantId,questionIds);
+        Map<String,Object> config=matchConfigMap(match);
+        config.put("playerQuestionIds",assignments);
+        match.setMatchConfig(config);
     }
 
     private void requireHuman(Long matchId,Long userId){
@@ -483,4 +672,5 @@ public class AiBattleServiceImpl implements AiBattleService {
 }
     private record CombatSummary(int maxHealth,int humanHealth,int aiHealth,
                                  boolean knockout,Map<String,Object> lastAttack) {}
+    private record PlayerProgress(int index,OffsetDateTime startedAt) {}
 }

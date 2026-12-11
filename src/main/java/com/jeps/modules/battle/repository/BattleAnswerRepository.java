@@ -37,6 +37,11 @@ public class BattleAnswerRepository {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<BattleAnswer> findByMatchId(Long matchId) {
+        return answers(matchId);
+    }
+
     @Transactional
     public BattleAnswer save(BattleAnswer answer) {
         BattleMatch match = matchRepository.findForUpdateByMatchId(answer.getMatchId())

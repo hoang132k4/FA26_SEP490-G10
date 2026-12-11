@@ -18,10 +18,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,6 +62,24 @@ class CoinServiceImplTest {
 
         assertEquals(100L, result.getAvailableBalance());
         assertEquals(0L, result.getReservedBalance());
+    }
+
+    @Test
+    void transactionTimestampsUseVietnamTime() {
+        OffsetDateTime utcTimestamp = OffsetDateTime.parse("2026-12-09T17:30:00Z");
+        when(coinRecords.findAllByUser("TRANSACTION", 5L, CoinTransaction.class))
+                .thenReturn(List.of(CoinTransaction.builder()
+                        .transactionId(1L)
+                        .createdAt(utcTimestamp)
+                        .build()));
+
+        var result = coinService.getTransactions(5L, PageRequest.of(0, 20));
+
+        assertEquals(
+                OffsetDateTime.parse("2026-12-10T00:30:00+07:00"),
+                result.getContent().get(0).getCreatedAt());
+        assertEquals(ZoneId.of("Asia/Ho_Chi_Minh").getRules().getOffset(utcTimestamp.toInstant()),
+                result.getContent().get(0).getCreatedAt().getOffset());
     }
 
     @Test

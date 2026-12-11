@@ -4,13 +4,18 @@
      Dùng biến ngữ cảnh: lesson (bài đang học), completedLessonIds. -->
 <body>
     <a th:fragment="curriculumItem(sLesson)"
+        th:with="prereq=${sLesson.isExam() && sLesson.examId != null && examPrereqMap != null ? examPrereqMap.get(sLesson.examId) : null}, isLocked=${prereq != null && !prereq.unlocked}"
         th:href="@{/learning/lessons/{id}(id=${sLesson.id})}"
+        th:attr="data-locked=${isLocked ? 'true' : null},data-lock-message=${isLocked ? prereq.message : null}"
         class="p-2.5 rounded-3 d-flex align-items-start gap-2.5 text-decoration-none transition-all lesson-curriculum-item"
-        th:style="${sLesson.id == lesson.id ? 'background: #EFF6FF; border: 1.5px solid #3B82F6;' : (sLesson.isExam() ? 'background: #FEF2F2; border: 1px solid #FECACA;' : 'background: #FFFFFF; border: 1px solid #E2E8F0;')}">
+        th:style="${sLesson.id == lesson.id ? 'background: #EFF6FF; border: 1.5px solid #3B82F6;' : (isLocked ? 'background: #F8FAFC; border: 1px dashed #CBD5E1; opacity: 0.85;' : (sLesson.isExam() ? 'background: #FEF2F2; border: 1px solid #FECACA;' : 'background: #FFFFFF; border: 1px solid #E2E8F0;'))}">
 
         <!-- Status Icon -->
         <div class="mt-0.5 flex-shrink-0">
-            <i th:if="${sLesson.isExam()}"
+            <i th:if="${isLocked}"
+                class="bi bi-lock-fill text-secondary fs-5"
+                title="Chưa mở khóa"></i>
+            <i th:if="${!isLocked && sLesson.isExam()}"
                 class="bi bi-clipboard2-check-fill text-danger fs-5"
                 title="Bài thi đánh giá"></i>
             <i th:if="${!sLesson.isExam() && sLesson.id == lesson.id}"

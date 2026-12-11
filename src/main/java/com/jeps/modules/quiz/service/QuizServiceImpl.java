@@ -225,7 +225,7 @@ public class QuizServiceImpl implements QuizService {
                 }
                 quizResultDetailRepository.saveAll(detailsToSave);
 
-                if (coinService != null) {
+                if (passed && coinService != null) {
                         try {
                                 coinService.processVerifiedRewardByActivity(
                                                 userId, "QUIZ", "QUIZ_RESULT",

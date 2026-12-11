@@ -152,6 +152,7 @@ public class PublicCourseController {
         String selectedLevel = level == null ? "" : level.trim().toUpperCase(Locale.ROOT);
         String keyword = q == null ? "" : q.trim();
         List<Course> courses = catalogService.findCourses(selectedLevel, keyword);
+        catalogService.populateRegisteredLearnerCounts(courses);
 
         User currentUser = resolveCurrentUser(principal, session);
         Set<Long> enrolledCourseIds = Set.of();
