@@ -2,6 +2,7 @@ package com.jeps.modules.battle.service;
 
 import com.jeps.modules.battle.entity.BattleMatch;
 import com.jeps.modules.battle.entity.BattleRoom;
+import com.jeps.modules.battle.dto.BattleAnswerResult;
 
 import java.util.Map;
 import java.util.List;
@@ -18,8 +19,8 @@ public interface BattleService {
     BattleMatch startMatch(Long userId, Long roomId);
     BattleMatch getMatch(Long userId, Long matchId);
     Map<String,Object> getActiveQuestions(Long userId, Long matchId);
-    BattleMatch submitAnswer(Long userId, Long matchId, Long battleQuestionId,
-                             String answerLabel, Integer responseTimeMs);
+    BattleAnswerResult submitAnswer(Long userId, Long matchId, Long battleQuestionId,
+                                    String answerLabel, Integer responseTimeMs);
     BattleMatch finishMatch(Long userId, Long matchId);
     Object getLeaderboard(String battleMode, String periodType);
     Map<String,Object> getPlayerOverview(Long userId);

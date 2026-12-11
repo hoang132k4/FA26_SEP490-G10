@@ -1,10 +1,14 @@
 package com.jeps.modules.battle.controller;
 
 import com.jeps.modules.auth.security.AuthenticatedUserIdResolver;
+import com.jeps.modules.battle.dto.BattleAnswerResult;
 import com.jeps.modules.battle.entity.BattleMatch;
 import com.jeps.modules.battle.entity.BattleRoom;
 import com.jeps.modules.battle.service.BattleService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -99,17 +103,27 @@ public class BattleController {
     }
 
     @GetMapping("/matches/{matchId}/state")
-    public Map<String,Object> getMatchState(@AuthenticationPrincipal Object user,
-                                            @PathVariable Long matchId) {
-        return battleService.getMatchState(requireUser(user),matchId);
+    public ResponseEntity<Map<String,Object>> getMatchState(@AuthenticationPrincipal Object user,
+                                                             @PathVariable Long matchId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(battleService.getMatchState(requireUser(user),matchId));
+    }
+
+    @PostMapping("/matches/{matchId}/timeout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void advanceTimedOutQuestion(@AuthenticationPrincipal Object user,
+                                        @PathVariable Long matchId) {
+        Long userId=requireUser(user);
+        battleService.getMatch(userId,matchId);
+        battleService.advanceTimedOutQuestion(matchId);
     }
 
     @PostMapping("/matches/{matchId}/answers")
-    public BattleMatch submitAnswer(@AuthenticationPrincipal Object user,
-                                    @PathVariable Long matchId,
-                                    @RequestParam Long battleQuestionId,
-                                    @RequestParam String answer,
-                                    @RequestParam(required=false) Integer responseTimeMs) {
+    public BattleAnswerResult submitAnswer(@AuthenticationPrincipal Object user,
+                                           @PathVariable Long matchId,
+                                           @RequestParam Long battleQuestionId,
+                                           @RequestParam String answer,
+                                           @RequestParam(required=false) Integer responseTimeMs) {
         return battleService.submitAnswer(requireUser(user),matchId,battleQuestionId,answer,responseTimeMs);
     }
 

@@ -99,6 +99,49 @@ class AiBattleServiceImplTest {
     }
 
     @Test
+    void finalResultUsesPersistedHealthAndScoresWhenOnlyHumanAnswersCorrectly() {
+        Long matchId=52L;
+        Long userId=12L;
+        Long aiId=72L;
+        OffsetDateTime endedAt=OffsetDateTime.now(ZoneOffset.UTC);
+        BattleMatch match=BattleMatch.builder()
+                .matchId(matchId).battleMode("1V1").matchStatus("FINISHED")
+                .questionCount(1).durationSeconds(60)
+                .startedAt(endedAt.minusSeconds(30)).endedAt(endedAt).build();
+        BattleMatchPlayer human=BattleMatchPlayer.builder()
+                .matchId(matchId).userId(userId).score(1).correctAnswers(0)
+                .wrongAnswers(1).unansweredQuestions(1).build();
+        BattleAiParticipant ai=BattleAiParticipant.builder()
+                .aiParticipantId(aiId).matchId(matchId).aiName("JEPS Challenger")
+                .score(0).correctAnswers(0).wrongAnswers(1).unansweredQuestions(0).build();
+        BattleQuestion question=question(62L,1);
+        BattleAnswer humanAnswer=humanAnswer(matchId,62L,userId,500);
+        BattleAiAnswer aiAnswer=BattleAiAnswer.builder()
+                .matchId(matchId).battleQuestionId(62L).aiParticipantId(aiId)
+                .isCorrect(false).pointsAwarded(0).build();
+
+        when(matchPlayerRepository.findByMatchIdAndUserId(matchId,userId))
+                .thenReturn(Optional.of(human));
+        when(matchRepository.findById(matchId)).thenReturn(Optional.of(match));
+        when(aiParticipantRepository.findByMatchId(matchId)).thenReturn(Optional.of(ai));
+        when(battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(matchId))
+                .thenReturn(List.of(question));
+        when(answerRepository.findByMatchIdAndUserId(matchId,userId)).thenReturn(List.of(humanAnswer));
+        when(aiAnswerRepository.findByMatchIdAndAiParticipantId(matchId,aiId)).thenReturn(List.of(aiAnswer));
+
+        Map<String,Object> result=aiBattleService.getAiMatchResult(userId,matchId);
+
+        assertEquals("WIN",result.get("result"));
+        assertEquals(1,result.get("humanScore"));
+        assertEquals(1,result.get("humanCorrect"));
+        assertEquals(0,result.get("humanWrong"));
+        assertEquals(0,result.get("humanUnanswered"));
+        assertEquals(0,result.get("aiScore"));
+        assertEquals(100,result.get("humanHealth"));
+        assertEquals(90,result.get("aiHealth"));
+    }
+
+    @Test
     void humanAnswerImmediatelyResolvesAndStoresAnAiAnswer() {
         Long matchId=81L;
         Long userId=12L;
@@ -193,6 +236,7 @@ class AiBattleServiceImplTest {
                 .battleQuestionId(questionId)
                 .userId(userId)
                 .isCorrect(true)
+                .pointsAwarded(1)
                 .responseTimeMs(responseTimeMs)
                 .build();
     }

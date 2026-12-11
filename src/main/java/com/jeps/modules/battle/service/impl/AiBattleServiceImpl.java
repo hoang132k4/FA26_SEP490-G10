@@ -111,6 +111,8 @@ public class AiBattleServiceImpl implements AiBattleService {
         BattleAiParticipant ai=aiParticipantRepository.findByMatchId(matchId).orElse(null);
         OffsetDateTime now=now();
         BattleMatchPlayer human=matchPlayerRepository.findByMatchIdAndUserId(matchId,userId).orElseThrow();
+        int count=match.getQuestionCount()==null?0:match.getQuestionCount();
+        PlayerAnswerSummary humanAnswers=summarizeHumanAnswers(matchId,userId,count);
         CombatSummary combat=calculateCombat(match,human,ai,now);
         if(!BattleStatus.Match.IN_PROGRESS.equals(match.getMatchStatus())){
             Map<String,Object> finishedState=new LinkedHashMap<>();
@@ -126,7 +128,6 @@ public class AiBattleServiceImpl implements AiBattleService {
             addCombatState(finishedState,combat);
             return finishedState;
         }
-        int count=match.getQuestionCount()==null?0:match.getQuestionCount();
         long questionSeconds=count>0?Math.max(1L,(long)match.getDurationSeconds()/count):1L;
         PlayerProgress progress=currentPlayerProgress(match,userId,now,questionSeconds);
         int index=Math.min(count,progress.index());
@@ -164,10 +165,14 @@ public class AiBattleServiceImpl implements AiBattleService {
         if(questionDeadline.isAfter(matchDeadline)) questionDeadline=matchDeadline;
         state.put("questionDeadline",playerFinished?"":questionDeadline.toString());
         state.put("questionRemainingMs",Math.max(0L,
-                playerFinished?0L:java.time.Duration.between(now,questionDeadline).toMillis()));
+                playerFinished?0L:Math.min(questionSeconds*1000L,
+                        java.time.Duration.between(now,questionDeadline).toMillis())));
         state.put("matchDeadline",matchDeadline.toString());
-        state.put("humanScore",human.getScore());
+        state.put("humanScore",humanAnswers.score());
         state.put("aiScore",ai==null?0:ai.getScore());
+        state.put("humanCorrect",humanAnswers.correct());
+        state.put("humanWrong",humanAnswers.wrong());
+        state.put("humanUnanswered",humanAnswers.unanswered());
         state.put("myAnswer",current==null?Map.of():answerRepository
                 .findByMatchIdAndBattleQuestionIdAndUserId(matchId,current.getBattleQuestionId(),userId)
                 .map(answer->Map.of("isCorrect",Boolean.TRUE.equals(answer.getIsCorrect()),
@@ -344,6 +349,8 @@ public class AiBattleServiceImpl implements AiBattleService {
         }
         BattleMatchPlayer human=matchPlayerRepository.findByMatchIdAndUserId(matchId,userId).orElseThrow();
         BattleAiParticipant ai=aiParticipantRepository.findByMatchId(matchId).orElse(null);
+        PlayerAnswerSummary humanAnswers=summarizeHumanAnswers(
+                matchId,userId,match.getQuestionCount()==null?0:match.getQuestionCount());
         CombatSummary combat=calculateCombat(match,human,ai,now());
         String result=abandoned?"CANCELLED":"DRAW";
         if(!abandoned && ai!=null){
@@ -356,11 +363,11 @@ public class AiBattleServiceImpl implements AiBattleService {
         payload.put("questionCount",match.getQuestionCount()==null?0:match.getQuestionCount());
         payload.put("jlptLevel",ai==null?"N5":ai.getJlptLevel());
         payload.put("result",result);
-        payload.put("humanScore",human.getScore());
+        payload.put("humanScore",humanAnswers.score());
         payload.put("aiScore",ai==null?0:ai.getScore());
-        payload.put("humanCorrect",human.getCorrectAnswers());
-        payload.put("humanWrong",human.getWrongAnswers());
-        payload.put("humanUnanswered",human.getUnansweredQuestions());
+        payload.put("humanCorrect",humanAnswers.correct());
+        payload.put("humanWrong",humanAnswers.wrong());
+        payload.put("humanUnanswered",humanAnswers.unanswered());
         payload.put("aiName",ai==null?"AI":ai.getAiName());
         payload.put("aiDifficulty",ai==null?"NORMAL":ai.getDifficulty());
         payload.put("maxHealth",combat.maxHealth());
@@ -499,9 +506,12 @@ public class AiBattleServiceImpl implements AiBattleService {
         match.setEndedAt(ended);
         if(!humans.isEmpty()){
             BattleMatchPlayer human=humans.get(0);
-            if(human.getUnansweredQuestions()!=null){
-                human.setUnansweredQuestions(Math.max(0,human.getUnansweredQuestions()));
-            }
+            PlayerAnswerSummary humanAnswers=summarizeHumanAnswers(
+                    matchId,human.getUserId(),match.getQuestionCount()==null?0:match.getQuestionCount());
+            human.setScore(humanAnswers.score());
+            human.setCorrectAnswers(humanAnswers.correct());
+            human.setWrongAnswers(humanAnswers.wrong());
+            human.setUnansweredQuestions(humanAnswers.unanswered());
             human.setPlayerStatus(BattleStatus.Player.FINISHED);
             human.setFinishedAt(ended);
             matchPlayerRepository.save(human);
@@ -520,6 +530,25 @@ public class AiBattleServiceImpl implements AiBattleService {
             }
         }
         matchRepository.save(match);
+    }
+
+    private PlayerAnswerSummary summarizeHumanAnswers(Long matchId,Long userId,int questionCount){
+        Map<Long,BattleAnswer> answersByQuestion=new LinkedHashMap<>();
+        for(BattleAnswer answer:answerRepository.findByMatchIdAndUserId(matchId,userId)){
+            if(answer.getBattleQuestionId()!=null){
+                answersByQuestion.put(answer.getBattleQuestionId(),answer);
+            }
+        }
+        int score=0;
+        int correct=0;
+        int wrong=0;
+        for(BattleAnswer answer:answersByQuestion.values()){
+            score+=answer.getPointsAwarded()==null?0:answer.getPointsAwarded();
+            if(Boolean.TRUE.equals(answer.getIsCorrect())) correct++;
+            else wrong++;
+        }
+        int unanswered=Math.max(0,questionCount-answersByQuestion.size());
+        return new PlayerAnswerSummary(score,correct,wrong,unanswered);
     }
 
     private CombatSummary calculateCombat(BattleMatch match, BattleMatchPlayer human,
@@ -673,4 +702,5 @@ public class AiBattleServiceImpl implements AiBattleService {
     private record CombatSummary(int maxHealth,int humanHealth,int aiHealth,
                                  boolean knockout,Map<String,Object> lastAttack) {}
     private record PlayerProgress(int index,OffsetDateTime startedAt) {}
+    private record PlayerAnswerSummary(int score,int correct,int wrong,int unanswered) {}
 }

@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Repository
@@ -43,9 +44,13 @@ public class BattleAiAnswerRepository {
                 .findFirst()
                 .orElse(null);
         if (answer.getAiAnswerId() == null) {
-            answer.setAiAnswerId(existing == null ? (long) answers.size() + 1 : existing.getAiAnswerId());
+            answer.setAiAnswerId(existing != null && existing.getAiAnswerId() != null
+                    ? existing.getAiAnswerId()
+                    : answers.stream().map(BattleAiAnswer::getAiAnswerId).filter(Objects::nonNull)
+                            .mapToLong(Long::longValue).max().orElse(0L) + 1L);
         }
-        answers.removeIf(item -> answer.getAiAnswerId().equals(item.getAiAnswerId()));
+        answers.removeIf(item -> Objects.equals(answer.getBattleQuestionId(), item.getBattleQuestionId())
+                && Objects.equals(answer.getAiParticipantId(), item.getAiParticipantId()));
         answers.add(answer);
         match.setAiAnswersData(answers);
         matchRepository.save(match);

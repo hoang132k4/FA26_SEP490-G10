@@ -2,6 +2,7 @@ package com.jeps.modules.battle.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.modules.battle.entity.*;
+import com.jeps.modules.battle.dto.BattleAnswerResult;
 import com.jeps.modules.battle.repository.*;
 import com.jeps.modules.battle.service.BattleService;
 import com.jeps.modules.battle.service.BattleStatus;
@@ -36,6 +37,9 @@ import static org.springframework.http.HttpStatus.*;
 @RequiredArgsConstructor
 public class BattleServiceImpl implements BattleService {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final long ANSWER_TRANSITION_MILLIS=1500L;
+    private static final int PVP_MAX_HEALTH=100;
+    private static final int DAMAGE_PER_CORRECT_ANSWER=10;
 
     private final BattleRoomRepository roomRepository;
     private final BattleRoomPlayerRepository roomPlayerRepository;
@@ -415,8 +419,10 @@ public class BattleServiceImpl implements BattleService {
         BattleQuestion current=playerFinished?null:playerQuestions.get(currentIndex);
         OffsetDateTime questionStartedAt=progress.startedAt();
         OffsetDateTime questionDeadline=questionStartedAt.plusSeconds(questionSeconds);
+        if(questionDeadline.isAfter(matchDeadline)) questionDeadline=matchDeadline;
         long questionRemainingMs=Math.max(0L,
                 java.time.Duration.between(now,questionDeadline).toMillis());
+        questionRemainingMs=Math.min(questionSeconds*1000L,questionRemainingMs);
         Map<String,Object> item=playerFinished?Map.of():questionPayload(current);
         Map<String,Object> state=new LinkedHashMap<>();
         state.put("matchId",matchId);
@@ -464,6 +470,8 @@ public class BattleServiceImpl implements BattleService {
             teamsById.put(team.getTeamId(), team);
         }
         List<BattleMatchPlayer> matchPlayers=matchPlayerRepository.findByMatchId(matchId);
+        Map<Long,Integer> pvpHealthByUser=calculatePvpHealth(
+                matchId,match,matchPlayers,matchAnswers);
         Set<Long> userIds=new HashSet<>();
         matchPlayers.forEach(player->userIds.add(player.getUserId()));
         Map<Long,User> usersById=new HashMap<>();
@@ -479,6 +487,7 @@ public class BattleServiceImpl implements BattleService {
             score.put("correctAnswers", player.getCorrectAnswers());
             score.put("wrongAnswers", player.getWrongAnswers());
             score.put("playerStatus", player.getPlayerStatus());
+            score.put("health",pvpHealthByUser.getOrDefault(player.getUserId(),PVP_MAX_HEALTH));
             QuestionProgress progress=match==null?null:
                     currentPlayerQuestionProgress(match,player.getUserId(),now,questionSeconds);
             List<BattleQuestion> playerQuestions=match==null?List.of():
@@ -501,9 +510,64 @@ public class BattleServiceImpl implements BattleService {
         return scores;
     }
 
+    private Map<Long,Integer> calculatePvpHealth(Long matchId,BattleMatch match,
+                                                 List<BattleMatchPlayer> players,
+                                                 List<BattleAnswer> answers) {
+        Map<Long,Set<Long>> correctQuestionIdsByUser=new HashMap<>();
+        for(BattleAnswer answer:answers) {
+            if(Boolean.TRUE.equals(answer.getIsCorrect()) && answer.getUserId()!=null
+                    && answer.getBattleQuestionId()!=null) {
+                correctQuestionIdsByUser.computeIfAbsent(answer.getUserId(),ignored->new HashSet<>())
+                        .add(answer.getBattleQuestionId());
+            }
+        }
+        Map<Long,BattleTeamMember> membersByUser=new HashMap<>();
+        if("TEAM".equals(match.getBattleMode())) {
+            teamMemberRepository.findByMatchId(matchId)
+                    .forEach(member->membersByUser.put(member.getUserId(),member));
+        }
+        Map<Long,Integer> healthByUser=new HashMap<>();
+        for(BattleMatchPlayer player:players) {
+            BattleTeamMember member=membersByUser.get(player.getUserId());
+            int incomingHits=0;
+            for(BattleMatchPlayer attacker:players) {
+                if(Objects.equals(player.getUserId(),attacker.getUserId())) continue;
+                if(member!=null) {
+                    BattleTeamMember attackerMember=membersByUser.get(attacker.getUserId());
+                    if(attackerMember==null || Objects.equals(member.getTeamId(),attackerMember.getTeamId())) {
+                        continue;
+                    }
+                }
+                incomingHits+=correctQuestionIdsByUser.getOrDefault(attacker.getUserId(),Set.of()).size();
+            }
+            healthByUser.put(player.getUserId(),
+                    Math.max(0,PVP_MAX_HEALTH-incomingHits*DAMAGE_PER_CORRECT_ANSWER));
+        }
+        return healthByUser;
+    }
+
+    private Long findPvpOpponentUserId(Long matchId,BattleMatch match,Long userId,
+                                       List<BattleMatchPlayer> players) {
+        Map<Long,Long> teamByUser=new HashMap<>();
+        if("TEAM".equals(match.getBattleMode())) {
+            teamMemberRepository.findByMatchId(matchId)
+                    .forEach(member->teamByUser.put(member.getUserId(),member.getTeamId()));
+        }
+        Long ownTeamId=teamByUser.get(userId);
+        for(BattleMatchPlayer player:players) {
+            if(Objects.equals(player.getUserId(),userId)) continue;
+            if(ownTeamId!=null) {
+                Long playerTeamId=teamByUser.get(player.getUserId());
+                if(playerTeamId==null || Objects.equals(ownTeamId,playerTeamId)) continue;
+            }
+            return player.getUserId();
+        }
+        return null;
+    }
+
     @Override @Transactional
-    public BattleMatch submitAnswer(Long userId,Long matchId,Long battleQuestionId,
-                                    String answerLabel,Integer responseTimeMs) {
+    public BattleAnswerResult submitAnswer(Long userId,Long matchId,Long battleQuestionId,
+                                           String answerLabel,Integer responseTimeMs) {
         BattleMatch match = matchRepository.findForUpdateByMatchId(matchId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND,"Không tìm thấy trận."));
         if (!BattleStatus.Match.IN_PROGRESS.equals(match.getMatchStatus())) throw new ResponseStatusException(CONFLICT,"Trận đấu đã kết thúc.");
@@ -534,6 +598,9 @@ public class BattleServiceImpl implements BattleService {
                 || !Objects.equals(playerQuestions.get(currentIndex).getBattleQuestionId(),battleQuestionId)){
             throw new ResponseStatusException(CONFLICT,"Câu hỏi không phải câu hiện tại.");
         }
+        if(submittedAt.isBefore(progress.startedAt())) {
+            throw new ResponseStatusException(CONFLICT,"Câu hỏi chưa bắt đầu.");
+        }
         OffsetDateTime questionDeadline=progress.startedAt().plusSeconds(questionSeconds);
         if (!submittedAt.isBefore(questionDeadline)) {
             throw new ResponseStatusException(CONFLICT,"Đã hết thời gian cho câu hỏi này.");
@@ -554,14 +621,24 @@ public class BattleServiceImpl implements BattleService {
                 .answerSnapshot(Map.of("label",answerLabel == null ? "" : answerLabel))
                 .isCorrect(isCorrect).pointsAwarded(points).responseTimeMs((int)Math.min(Integer.MAX_VALUE,serverResponseTimeMs))
                 .submittedAt(submittedAt).build());
-        player.setScore(player.getScore()+points);
-        if (isCorrect) player.setCorrectAnswers(player.getCorrectAnswers()+1);
-        else player.setWrongAnswers(player.getWrongAnswers()+1);
+        synchronizePlayerAnswerStats(player,points,isCorrect);
         player.setUnansweredQuestions(Math.max(0,player.getUnansweredQuestions()-1));
         matchPlayerRepository.save(player);
         updateTeamScore(match,player);
+        Map<String,Object> aiState=null;
         if(isAiMatch(match)) {
             aiBattleService.resolveHumanAnswer(userId,matchId,battleQuestionId);
+            aiState=aiBattleService.getAiMatchState(userId,matchId);
+        }
+        Integer humanHealth=numberValue(aiState,"humanHealth");
+        Integer opponentHealth=numberValue(aiState,"aiHealth");
+        if(aiState==null) {
+            List<BattleMatchPlayer> playersForHealth=matchPlayerRepository.findByMatchId(matchId);
+            Map<Long,Integer> healthByUser=calculatePvpHealth(
+                    matchId,match,playersForHealth,answerRepository.findByMatchId(matchId));
+            humanHealth=healthByUser.get(userId);
+            Long opponentUserId=findPvpOpponentUserId(matchId,match,userId,playersForHealth);
+            opponentHealth=opponentUserId==null?null:healthByUser.get(opponentUserId);
         }
         Map<String,Object> scoreUpdate = new LinkedHashMap<>();
         scoreUpdate.put("type","SCORE_UPDATE");
@@ -570,16 +647,21 @@ public class BattleServiceImpl implements BattleService {
         scoreUpdate.put("score",player.getScore());
         scoreUpdate.put("correctAnswers",player.getCorrectAnswers());
         scoreUpdate.put("wrongAnswers",player.getWrongAnswers());
+        Integer teamScore=null;
         if ("TEAM".equals(match.getBattleMode())) {
-            teamMemberRepository.findByMatchId(matchId).stream()
+            Optional<BattleTeamMember> teamMember=teamMemberRepository.findByMatchId(matchId).stream()
                     .filter(member -> member.getUserId().equals(userId))
-                    .findFirst()
-                    .ifPresent(member -> teamRepository.findByMatchIdAndTeamId(
-                            matchId, member.getTeamId()).ifPresent(team -> {
-                        scoreUpdate.put("teamId",team.getTeamId());
-                        scoreUpdate.put("teamName",team.getTeamName());
-                        scoreUpdate.put("teamScore",team.getTotalScore());
-                    }));
+                    .findFirst();
+            if(teamMember.isPresent()) {
+                Optional<BattleTeam> team=teamRepository.findByMatchIdAndTeamId(
+                        matchId,teamMember.get().getTeamId());
+                if(team.isPresent()) {
+                    teamScore=team.get().getTotalScore();
+                    scoreUpdate.put("teamId",team.get().getTeamId());
+                    scoreUpdate.put("teamName",team.get().getTeamName());
+                    scoreUpdate.put("teamScore",teamScore);
+                }
+            }
         }
         publish("match."+matchId+".event",
                 Map.of("type","ANSWER_RESULT","matchId",matchId,"userId",userId,
@@ -592,11 +674,36 @@ public class BattleServiceImpl implements BattleService {
         boolean everyoneAnswered = activePlayers.stream()
                 .allMatch(matchPlayer -> matchPlayer.getUnansweredQuestions() != null
                         && matchPlayer.getUnansweredQuestions() == 0);
-        advancePlayerQuestion(match,userId,currentIndex,now());
+        advancePlayerQuestion(match,userId,currentIndex,
+                now().plusNanos(ANSWER_TRANSITION_MILLIS*1_000_000L));
         if (everyoneAnswered && !isAiMatch(match)) {
             finalizeExpiredMatch(matchId);
         }
-        return match;
+        matchRepository.save(match);
+        matchRepository.flush();
+        return new BattleAnswerResult(matchId,battleQuestionId,isCorrect,points,player.getScore(),
+                player.getCorrectAnswers(),teamScore,humanHealth,opponentHealth);
+    }
+
+    private void synchronizePlayerAnswerStats(BattleMatchPlayer player,int points,boolean isCorrect) {
+        Map<Long,BattleAnswer> answersByQuestion=new LinkedHashMap<>();
+        answerRepository.findByMatchIdAndUserId(player.getMatchId(),player.getUserId())
+                .forEach(answer->{
+                    if(answer.getBattleQuestionId()!=null) {
+                        answersByQuestion.put(answer.getBattleQuestionId(),answer);
+                    }
+                });
+        int answerScore=0;
+        int correctAnswers=0;
+        int wrongAnswers=0;
+        for(BattleAnswer answer:answersByQuestion.values()) {
+            answerScore+=answer.getPointsAwarded()==null?0:answer.getPointsAwarded();
+            if(Boolean.TRUE.equals(answer.getIsCorrect())) correctAnswers++;
+            else if(Boolean.FALSE.equals(answer.getIsCorrect())) wrongAnswers++;
+        }
+        player.setScore(answerScore);
+        player.setCorrectAnswers(correctAnswers);
+        player.setWrongAnswers(wrongAnswers);
     }
 
     @Override @Transactional
@@ -622,6 +729,7 @@ public class BattleServiceImpl implements BattleService {
             List<BattleQuestion> playerQuestions=questionsForPlayer(match,player.getUserId(),questions);
             if(progress.index()>=questionCount || progress.index()>=playerQuestions.size()
                     || currentTime.isBefore(progress.startedAt().plusSeconds(questionSeconds))) continue;
+            OffsetDateTime questionDeadline=progress.startedAt().plusSeconds(questionSeconds);
             player.setUnansweredQuestions(Math.max(0,(player.getUnansweredQuestions()==null
                     ?questionCount:player.getUnansweredQuestions())-1));
             matchPlayerRepository.save(player);
@@ -1504,6 +1612,10 @@ public class BattleServiceImpl implements BattleService {
         if(match==null||match.getMatchConfig()==null) return false;
         Object mode=readJson(match.getMatchConfig());
         return mode instanceof Map<?,?> map && "AI".equals(String.valueOf(map.get("mode")));
+    }
+    private Integer numberValue(Map<String,Object> values,String key) {
+        Object value=values==null?null:values.get(key);
+        return value instanceof Number number?number.intValue():null;
     }
     private String randomCode(){
         String chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

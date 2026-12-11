@@ -4,7 +4,9 @@ import com.jeps.modules.auth.security.AuthenticatedUserIdResolver;
 import com.jeps.modules.battle.service.AiBattleService;
 import com.jeps.modules.battle.service.AiOpponentStrategy;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -45,15 +47,19 @@ public class AiBattleController {
     }
 
     @GetMapping("/matches/{matchId}/state")
-    public Map<String,Object> state(@AuthenticationPrincipal Object user,
-                                    @PathVariable Long matchId){
-        return aiBattleService.getAiMatchState(AuthenticatedUserIdResolver.requireId(user),matchId);
+    public ResponseEntity<Map<String,Object>> state(@AuthenticationPrincipal Object user,
+                                                     @PathVariable Long matchId){
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(aiBattleService.getAiMatchState(
+                        AuthenticatedUserIdResolver.requireId(user),matchId));
     }
 
     @GetMapping("/matches/{matchId}/result")
-    public Map<String,Object> result(@AuthenticationPrincipal Object user,
-                                     @PathVariable Long matchId){
-        return aiBattleService.getAiMatchResult(AuthenticatedUserIdResolver.requireId(user),matchId);
+    public ResponseEntity<Map<String,Object>> result(@AuthenticationPrincipal Object user,
+                                                      @PathVariable Long matchId){
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(aiBattleService.getAiMatchResult(
+                        AuthenticatedUserIdResolver.requireId(user),matchId));
     }
 
     @PostMapping("/matches/{matchId}/leave")
