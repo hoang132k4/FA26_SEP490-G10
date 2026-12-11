@@ -109,7 +109,12 @@
                         <span th:if="${question.totalUsages() > 0}" class="badge bg-info" th:text="${question.examCount() + 'E / ' + question.quizCount() + 'Q'}" title="Exam / Quiz"></span>
                         <span th:if="${question.totalUsages() == 0}" class="text-muted">-</span>
                     </td>
-                    <td class="pe-4">
+                    <td class="pe-4 text-nowrap">
+                        <button th:if="${question.options != null}" class="btn btn-sm btn-outline-success me-1"
+                                th:attr="data-options=${question.options}, data-answer=${question.answerKey}"
+                                onclick="showAnswer(this)" title="Xem đáp án">
+                            <i class="bi bi-eye"></i>
+                        </button>
                         <a class="btn btn-sm btn-outline-primary" th:href="@{/manager/questions/{id}/edit(id=${question.id})}">
                             <i class="bi bi-pencil"></i> Sửa
                         </a>
@@ -125,6 +130,48 @@
     <div th:replace="~{fragments/components/pagination :: pagination(${questions}, ${pageUrl})}"></div>
     <div th:replace="~{fragments/components/page-jump :: pageJump(${questions}, ${pageUrl})}"></div>
     <div th:insert="~{fragments/components/bulk-status :: bulkStatus(@{/manager/questions/bulk-status}, ${options.statuses})}"></div>
+
+    <!-- Modal đáp án -->
+    <div class="modal fade" id="answerModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">Đáp án</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body" id="answerModalBody"></div>
+    </div></div></div>
+    <script>
+    function showAnswer(btn) {
+        var opts, answer;
+        try { opts = JSON.parse(btn.dataset.options); } catch(e) { opts = null; }
+        try { answer = JSON.parse(btn.dataset.answer); } catch(e) { answer = null; }
+        var html = '';
+        if (Array.isArray(opts)) {
+            var correct = Array.isArray(answer) ? answer : (answer ? [answer] : []);
+            html += '<ul class="list-group mb-2">';
+            opts.forEach(function(o) {
+                var label = o.label || o.key || '';
+                var text = o.text || o.value || o.content || '';
+                var isCorrect = correct.indexOf(label) >= 0;
+                html += '<li class="list-group-item' + (isCorrect ? ' list-group-item-success fw-bold' : '') + '">';
+                html += '<span class="me-2">' + label + '.</span>' + text;
+                if (isCorrect) html += ' <i class="bi bi-check-circle-fill text-success ms-1"></i>';
+                html += '</li>';
+            });
+            html += '</ul>';
+        } else if (typeof opts === 'object' && opts !== null) {
+            var correct2 = Array.isArray(answer) ? answer : (answer ? [answer] : []);
+            html += '<ul class="list-group mb-2">';
+            Object.keys(opts).forEach(function(k) {
+                var isCorrect = correct2.indexOf(k) >= 0;
+                html += '<li class="list-group-item' + (isCorrect ? ' list-group-item-success fw-bold' : '') + '">';
+                html += '<span class="me-2">' + k + '.</span>' + opts[k];
+                if (isCorrect) html += ' <i class="bi bi-check-circle-fill text-success ms-1"></i>';
+                html += '</li>';
+            });
+            html += '</ul>';
+        }
+        if (!html) html = '<p class="text-muted">Không có dữ liệu đáp án.</p>';
+        document.getElementById('answerModalBody').innerHTML = html;
+        new bootstrap.Modal(document.getElementById('answerModal')).show();
+    }
+    </script>
 
     <script th:inline="javascript">
     (function() {
