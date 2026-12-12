@@ -121,10 +121,13 @@
             </div>
 
             <!-- Other Courses Grid -->
-            <div class="row g-4">
+            <div id="otherCoursesGrid" class="row g-4">
                 <th:block th:each="c : ${otherCourses}">
                     <div th:replace="~{fragments/components/course-card :: courseCard(${c}, true, true)}"></div>
                 </th:block>
+            </div>
+            <div id="otherCoursesEmptyMsg" class="alert alert-light border text-muted small d-none">
+                Tất cả các khóa học hiện có đều đã nằm trong Lộ trình hoặc Khóa học bổ sung ở trên.
             </div>
         </div>
 
@@ -229,10 +232,9 @@
                             + '</div>'
                             + '</div>'
                             // Khối giải thích của AI vì sao phù hợp và cần thiết
-                            + (st.reason || st.focusTip
+                            + (st.reason
                                 ? '<div class="p-2 px-3 rounded-3 border-start border-4 border-primary bg-light small">'
-                                  + (st.reason ? '<div class="text-dark mb-1"><i class="bi bi-stars text-primary me-1"></i><strong>Vì sao phù hợp &amp; cần thiết (AI):</strong> ' + escapeRoadmapHtml(st.reason) + '</div>' : '')
-                                  + (st.focusTip ? '<div class="text-success-emphasis"><i class="bi bi-lightbulb-fill text-warning me-1"></i><strong>Chiến lược học:</strong> ' + escapeRoadmapHtml(st.focusTip) + '</div>' : '')
+                                  + '<div class="text-dark"><i class="bi bi-stars text-primary me-1"></i><strong>Vì sao phù hợp &amp; cần thiết (AI):</strong> ' + escapeRoadmapHtml(st.reason) + '</div>'
                                   + '</div>'
                                 : '')
                             + '</div>'
@@ -263,6 +265,7 @@
                 out.innerHTML = html;
 
                 renderRecommendedCoursesFromRoadmap(data.alternativeCourses);
+                filterOtherCoursesByRoadmap(data.stages, data.alternativeCourses);
 
                 const btn = document.getElementById('aiRoadmapBtn');
                 if (btn) {
@@ -347,6 +350,30 @@
                         + '</div></div></div></div>';
                 });
                 grid.innerHTML = cardsHtml;
+            }
+
+            function filterOtherCoursesByRoadmap(stages, alternatives) {
+                const grid = document.getElementById('otherCoursesGrid');
+                if (!grid) return;
+                const excludedIds = new Set();
+                if (Array.isArray(stages)) {
+                    stages.forEach(s => { if (s && s.courseId != null) excludedIds.add(String(s.courseId)); });
+                }
+                if (Array.isArray(alternatives)) {
+                    alternatives.forEach(a => { if (a && a.courseId != null) excludedIds.add(String(a.courseId)); });
+                }
+                let visibleCount = 0;
+                grid.querySelectorAll('.course-card-wrapper').forEach(card => {
+                    const cid = card.getAttribute('data-course-id');
+                    const hidden = cid != null && excludedIds.has(String(cid));
+                    card.classList.toggle('d-none', hidden);
+                    card.classList.toggle('d-flex', !hidden);
+                    if (!hidden) visibleCount++;
+                });
+                const emptyMsg = document.getElementById('otherCoursesEmptyMsg');
+                if (emptyMsg) {
+                    emptyMsg.classList.toggle('d-none', visibleCount > 0);
+                }
             }
 
             function autoLoadSavedRoadmap() {
