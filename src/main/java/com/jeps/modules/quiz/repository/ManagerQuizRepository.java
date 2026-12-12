@@ -150,7 +150,7 @@ public class ManagerQuizRepository {
     public List<QuizQuestionRow> findQuizQuestions(long quizId) {
         return jdbcTemplate.query("""
                 SELECT q.id, q.content, q.question_type, q.jlpt_level, q.skill_type,
-                       q.options, q.answer_key
+                       q.options, q.answer_key, q.parent_id, q.audio_url
                 FROM quiz_questions eq
                 JOIN questions q ON q.id = eq.question_id
                 WHERE eq.quiz_id = ?
@@ -158,7 +158,9 @@ public class ManagerQuizRepository {
                 """, (rs, row) -> new QuizQuestionRow(
                         rs.getLong("id"), rs.getString("content"), rs.getString("question_type"),
                         rs.getString("jlpt_level"), rs.getString("skill_type"),
-                        rs.getString("options"), rs.getString("answer_key")),
+                        rs.getString("options"), rs.getString("answer_key"),
+                        rs.getObject("parent_id") != null ? rs.getLong("parent_id") : null,
+                        rs.getString("audio_url")),
                 quizId);
     }
 
@@ -179,7 +181,6 @@ public class ManagerQuizRepository {
     private static final String AVAILABLE_QUESTIONS_WHERE = """
             WHERE q.status = 'ACTIVE'
               AND q.parent_id IS NULL
-              AND q.question_type <> 'PASSAGE'
               AND q.id NOT IN (SELECT eq.question_id FROM quiz_questions eq WHERE eq.quiz_id = ?)
               AND (? = '' OR q.jlpt_level = ?)
               AND (? = '' OR q.skill_type = ?)
@@ -187,12 +188,17 @@ public class ManagerQuizRepository {
 
     public List<QuizQuestionRow> findAvailableQuestions(long quizId, String jlptLevel, String skillType,
                                                             int limit, long offset) {
-        return jdbcTemplate.query("SELECT q.id, q.content, q.question_type, q.jlpt_level, q.skill_type, q.options, q.answer_key FROM questions q "
-                        + AVAILABLE_QUESTIONS_WHERE + " ORDER BY q.id DESC LIMIT ? OFFSET ?",
+        return jdbcTemplate.query("""
+                        SELECT q.id, q.content, q.question_type, q.jlpt_level, q.skill_type,
+                               q.options, q.answer_key, q.parent_id, q.audio_url
+                        FROM questions q
+                        """ + AVAILABLE_QUESTIONS_WHERE + " ORDER BY q.id DESC LIMIT ? OFFSET ?",
                 (rs, row) -> new QuizQuestionRow(
                         rs.getLong("id"), rs.getString("content"), rs.getString("question_type"),
                         rs.getString("jlpt_level"), rs.getString("skill_type"),
-                        rs.getString("options"), rs.getString("answer_key")),
+                        rs.getString("options"), rs.getString("answer_key"),
+                        rs.getObject("parent_id") != null ? rs.getLong("parent_id") : null,
+                        rs.getString("audio_url")),
                 quizId, jlptLevel, jlptLevel, skillType, skillType, limit, offset);
     }
 

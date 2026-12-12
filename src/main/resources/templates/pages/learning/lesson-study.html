@@ -260,7 +260,7 @@
 
                     <!-- Call To Action Button -->
                     <div class="d-flex justify-content-center gap-3 flex-wrap">
-                        <a th:href="${lesson.examId != null} ? @{/exams/{id}/start(id=${lesson.examId})} : @{/exams}"
+                        <a th:href="${lesson.examId != null} ? @{/exams/{id}/start(id=${lesson.examId})} : @{/exams/mock}"
                             class="btn btn-danger btn-lg rounded-pill px-5 py-3 fw-bold shadow-lg d-inline-flex align-items-center gap-2"
                             style="font-size: 1.15rem; letter-spacing: 0.5px;">
                             <i class="bi bi-pencil-square fs-4"></i>
@@ -655,13 +655,13 @@
                         th:with="passScore=${pq.exercise.passingScore != null ? pq.exercise.passingScore : 60},
                                  totalQ=${pq.questions != null ? pq.questions.size() : 0},
                                  passCount=${(totalQ * passScore + 99) / 100}"
-                        th:attr="data-exercise-id=${pq.exercise.exerciseId},data-passing-score=${passScore},data-submit-url=@{/quiz/api/submit},data-csrf-token=${_csrf != null ? _csrf.token : ''},data-csrf-header=${_csrf != null ? _csrf.headerName : ''}">
+                        th:attr="data-exercise-id=${pq.exercise.quizId},data-passing-score=${passScore},data-submit-url=@{/quiz/api/submit},data-csrf-token=${_csrf != null ? _csrf.token : ''},data-csrf-header=${_csrf != null ? _csrf.headerName : ''}">
 
                         <!-- (1) Màn giới thiệu -->
                         <div class="lq-screen lq-intro">
                             <div class="lq-intro-icon" aria-hidden="true"><i class="bi bi-pencil-square"></i></div>
                             <h3 class="lq-intro-title">
-                                <span th:text="${pq.exercise.exerciseTitle != null ? pq.exercise.exerciseTitle : 'Bài luyện tập'}">Test từ vựng</span>
+                                <span th:text="${pq.exercise.quizTitle != null ? pq.exercise.quizTitle : 'Bài luyện tập'}">Test từ vựng</span>
                                 <i class="bi bi-star-fill lq-intro-star" aria-hidden="true"></i>
                             </h3>
                             <div class="lq-intro-meta">

@@ -34,7 +34,7 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
     private final OrderService orderService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.jeps.modules.learningschedule.repository.LearningScheduleRepository learningScheduleRepository;
+    private com.jeps.modules.aisupplementary.repository.AiSupplementaryPathRepository aiSupplementaryPathRepository;
 
     @Override
     @Transactional
@@ -227,30 +227,30 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
 
     private void onRegistrationActivated(User user, Course course) {
         try {
-            if (learningScheduleRepository != null) {
-                var existingLp = learningScheduleRepository
+            if (aiSupplementaryPathRepository != null) {
+                var existingLp = aiSupplementaryPathRepository
                         .findFirstByUserIdAndCourseIdOrderByScheduledDateDescIdDesc(user.getId(), course.getId());
                 if (existingLp.isEmpty()) {
                     String courseLevel = resolveLevelFromCourse(course);
                     String currentLevel = user.getCurrentJlptLevel() != null && !user.getCurrentJlptLevel().isBlank()
                             ? user.getCurrentJlptLevel() : "UNKNOWN";
-                    com.jeps.modules.learningschedule.entity.LearningSchedule newLearningSchedule =
-                            com.jeps.modules.learningschedule.entity.LearningSchedule.builder()
+                    com.jeps.modules.aisupplementary.entity.AiSupplementaryPath newPath =
+                            com.jeps.modules.aisupplementary.entity.AiSupplementaryPath.builder()
                                     .userId(user.getId())
                                     .courseId(course.getId())
-                                    .dailyHoursSetup(BigDecimal.ZERO) // Chưa thiết lập: học viên tự chọn ở màn hình thiết lập lịch trình
+                                    .dailyHoursSetup(BigDecimal.ZERO)
                                     .targetLevel(courseLevel)
                                     .currentLevel(currentLevel)
                                     .pathStatus("ACTIVE")
                                     .scheduledDate(java.time.LocalDate.now())
                                     .build();
-                    learningScheduleRepository.save(newLearningSchedule);
-                    log.info("Auto-generated LearningSchedule for user ID: {} upon registering course ID: {}",
+                    aiSupplementaryPathRepository.save(newPath);
+                    log.info("Auto-generated AiSupplementaryPath for user ID: {} upon registering course ID: {}",
                             user.getId(), course.getId());
                 }
             }
         } catch (Exception ex) {
-            log.warn("Could not auto-generate LearningSchedule on course registration: {}", ex.getMessage());
+            log.warn("Could not auto-generate AiSupplementaryPath on course registration: {}", ex.getMessage());
         }
         // Chỉ gán targetJlptLevel nếu học viên chưa từng đặt mục tiêu (tránh việc đăng ký khóa nền N5 ghi đè mục tiêu N3)
         if (course.getLevel() != null && !course.getLevel().isBlank()

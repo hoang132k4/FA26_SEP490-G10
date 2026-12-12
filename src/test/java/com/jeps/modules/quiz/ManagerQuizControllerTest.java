@@ -264,7 +264,7 @@ class ManagerQuizControllerTest {
     void questionsPage_quizFound_returnsView() throws Exception {
         when(managerQuizService.findById(1L)).thenReturn(QUIZ);
         when(managerQuizService.getQuizQuestions(1L)).thenReturn(List.of(
-                new QuizQuestionRow(10L, "Câu hỏi?", "MULTI_CHOICE", "N4", "VOCABULARY")));
+                new QuizQuestionRow(10L, "Câu hỏi?", "MULTI_CHOICE", "N4", "VOCABULARY", null, null, null, null)));
         when(managerQuizService.findAvailableQuestions(eq(1L), anyString(), anyString(), anyInt()))
                 .thenReturn(org.springframework.data.domain.Page.empty());
         when(managerQuizService.questionFilterOptions()).thenReturn(new QuizQuestionOptions(List.of("N4"), List.of("VOCABULARY")));

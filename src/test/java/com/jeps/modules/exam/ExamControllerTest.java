@@ -80,17 +80,6 @@ public class ExamControllerTest {
 
     @Test
     @WithMockUser(username = "learner1", roles = {"LEARNER"})
-    @DisplayName("GET /exams (Authenticated) - Trả về view pages/exam/center (Đánh giá năng lực) với 3 nhóm bài thi")
-    void testExamCenterPage_Authenticated() throws Exception {
-        mockMvc.perform(get("/exams"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("pages/exam/center"))
-                .andExpect(model().attribute("pageTitle", "Đánh giá năng lực - Kotoba JEPS"))
-                .andExpect(model().attribute("activeMenu", "exams"));
-    }
-
-    @Test
-    @WithMockUser(username = "learner1", roles = {"LEARNER"})
     @DisplayName("GET /exams/mock (Authenticated) - Trả về view pages/exam/list với danh sách đề thi thử JLPT")
     void testExamListPage_Authenticated() throws Exception {
         ExamCardDto card = ExamCardDto.builder()
@@ -135,9 +124,9 @@ public class ExamControllerTest {
     }
 
     @Test
-    @DisplayName("GET /exams (Unauthenticated) - Chuyển hướng về trang đăng nhập")
+    @DisplayName("GET /exams/mock (Unauthenticated) - Chuyển hướng về trang đăng nhập")
     void testExamListPage_Unauthenticated() throws Exception {
-        mockMvc.perform(get("/exams"))
+        mockMvc.perform(get("/exams/mock"))
                 .andExpect(status().is3xxRedirection());
     }
 

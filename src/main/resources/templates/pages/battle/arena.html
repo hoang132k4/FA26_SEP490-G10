@@ -578,10 +578,33 @@
                 .battle-answer-option.is-unselected {
                     opacity: .82;
                 }
+                .battle-match-shell:not(.d-none) > #answerOptions .battle-answer-option.is-correct {
+                    color: #fff;
+                    border-color: #1fb980;
+                    background: linear-gradient(115deg, #167c5a, #20a878);
+                    box-shadow: 0 0 0 3px rgba(32, 168, 120, .2), 0 8px 24px rgba(22, 124, 90, .28);
+                }
+                .battle-match-shell:not(.d-none) > #answerOptions .battle-answer-option.is-wrong {
+                    color: #fff;
+                    border-color: #ef6479;
+                    background: linear-gradient(115deg, #a8324b, #d74d64);
+                    box-shadow: 0 0 0 3px rgba(239, 100, 121, .18), 0 8px 24px rgba(168, 50, 75, .24);
+                }
                 .battle-answer-feedback {
                     min-height: 1.75rem;
                     margin-top: .75rem;
                     font-weight: 600;
+                }
+                .battle-answer-feedback.battle-answer-result-pop {
+                    animation: battle-answer-result-pop .3s ease-out;
+                }
+                @keyframes battle-answer-result-pop {
+                    0% { opacity: .35; transform: scale(.92); }
+                    70% { opacity: 1; transform: scale(1.05); }
+                    100% { transform: scale(1); }
+                }
+                @media (prefers-reduced-motion: reduce) {
+                    .battle-answer-feedback.battle-answer-result-pop { animation: none; }
                 }
                 .battle-scoreboard {
                     padding: 1rem;
@@ -881,11 +904,19 @@
                     display: grid;
                     place-items: center;
                     flex: 0 0 3.5rem;
+                    width: 3.5rem;
                     height: 3.5rem;
                     border-radius: 50%;
+                    overflow: hidden;
                     color: #241f55;
                     background: linear-gradient(135deg, #fff, #b8c5ff);
                     font-size: 1.65rem;
+                }
+                .ai-duel-avatar img {
+                    width: 100%;
+                    height: 100%;
+                    object-fit: cover;
+                    display: block;
                 }
                 .ai-duel-avatar.opponent {
                     color: #4c1d4f;
@@ -946,7 +977,7 @@
                     .ai-duel-grid { grid-template-columns: 1fr 1fr; }
                     .ai-duel-center { grid-column: 1 / -1; grid-row: 1; }
                     .ai-duel-fighter { padding: .7rem; }
-                    .ai-duel-avatar { flex-basis: 2.8rem; height: 2.8rem; }
+                    .ai-duel-avatar { flex-basis: 2.8rem; width: 2.8rem; height: 2.8rem; }
                 }
                 @container (max-width: 660px) {
                     .battle-answer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -957,7 +988,7 @@
                     .ai-duel-grid { grid-template-columns: 1fr; }
                     .ai-duel-center { grid-column: 1; grid-row: 1; }
                     .ai-duel-fighter { padding: .7rem; }
-                    .ai-duel-avatar { flex-basis: 2.8rem; height: 2.8rem; }
+                    .ai-duel-avatar { flex-basis: 2.8rem; width: 2.8rem; height: 2.8rem; }
                 }
             </style>
             <section id="samuraiArena" class="samurai-arena mb-4 d-none" aria-label="Đấu trường samurai Nhật Bản">
@@ -994,7 +1025,11 @@
             <section id="aiDuelBoard" class="ai-duel-board d-none mb-4" aria-live="polite">
                 <div class="ai-duel-grid">
                     <div id="humanFighter" class="ai-duel-fighter">
-                        <div class="ai-duel-avatar"><i class="bi bi-person-fill"></i></div>
+                        <div class="ai-duel-avatar">
+                            <img th:src="${(currentUserAvatar != null and !currentUserAvatar.isBlank()) ? currentUserAvatar : '/images/default-avatar.png'}"
+                                 alt="Avatar"
+                                 onerror="this.onerror=null;this.src='/images/default-avatar.png';" />
+                        </div>
                         <div class="flex-grow-1 min-w-0">
                             <div id="humanFighterName" class="fw-bold text-truncate">Bạn</div>
                             <div id="humanHealthLabel" class="small mb-1">100 / 100 HP</div>
@@ -1080,11 +1115,19 @@
         let roomPoll = null;
         let statePoll = null;
         let timerPoll = null;
+        let expiredQuestionRefreshTimer = null;
+        let expiredQuestionRefreshId = null;
+        let expiredQuestionRefreshDelay = 250;
         let reconnectTimer = null;
         let pvpResultRetryTimer = null;
         let subscribedMatchId = null;
         let displayedQuestionId = null;
         let displayedAiQuestionId = null;
+        let displayedQuestionRemainingMs = 0;
+        let answerFeedbackTimeout = null;
+        let answerTransitionTimer = null;
+        const answerTransitionDurationMs=1500;
+        let answerStateEpoch = 0;
         let loadingMatchState = false;
         let matchStateRefreshPending = false;
         let lastPvpWrongAnimationKey = null;
@@ -1100,6 +1143,11 @@
         let selectedAiDifficulty='NORMAL';
         let lastAiWrongAnimationKey=null;
         let latestRoomState=null;
+        let trackedAiProgressMatchId=null;
+        let trackedAiHumanScore=null;
+        let trackedAiScore=null;
+        let trackedAiHumanHealth=null;
+        let trackedAiHealth=null;
 
         const aiOpponentNames={
             EASY:'JEPS Rookie',
@@ -1238,7 +1286,11 @@
                     rank.textContent='#'+row.rank;
                     const avatar=document.createElement('span');
                     avatar.className='leaderboard-avatar';
-                    avatar.textContent=(row.displayName||'J').trim().charAt(0).toUpperCase();
+                    const avatarImg=document.createElement('img');
+                    avatarImg.src=row.avatarUrl||'/images/default-avatar.png';
+                    avatarImg.alt='Avatar';
+                    avatarImg.onerror=()=>{avatarImg.onerror=null;avatarImg.src='/images/default-avatar.png';};
+                    avatar.appendChild(avatarImg);
                     const name=document.createElement('span');
                     name.className='flex-grow-1 text-truncate';
                     name.textContent=row.displayName||('Người chơi #'+row.userId);
@@ -1265,7 +1317,7 @@
 
         async function api(url, method='GET', params=null) {
             const csrf=document.getElementById('battleCsrfToken');
-            let options = {method, headers:{
+            let options = {method, cache:'no-store', headers:{
                 'X-Requested-With':'XMLHttpRequest',
                 'X-CSRF-TOKEN':csrf ? csrf.value : ''
             }};
@@ -1308,6 +1360,10 @@
 
         function setAnswerFeedback(message,status,questionId) {
             const feedback=document.getElementById('answerFeedback');
+            if(answerFeedbackTimeout) {
+                clearTimeout(answerFeedbackTimeout);
+                answerFeedbackTimeout=null;
+            }
             feedback.replaceChildren();
             feedback.dataset.status=status;
             feedback.dataset.questionId=String(questionId);
@@ -1317,19 +1373,36 @@
                 correct:'text-success',
                 wrong:'text-danger',
                 error:'text-danger'
-            }[status]||'text-muted');
+            }[status]||'text-muted')+
+                (status==='correct'||status==='wrong'?' battle-answer-result-pop':'');
             if(status==='pending') {
                 const spinner=document.createElement('span');
                 spinner.className='spinner-border spinner-border-sm me-2';
                 spinner.setAttribute('aria-hidden','true');
                 feedback.appendChild(spinner);
             }
+            if(status==='correct'||status==='wrong') {
+                const icon=document.createElement('i');
+                icon.className='bi '+(status==='correct'?'bi-check-circle-fill':'bi-x-circle-fill')+' me-2';
+                icon.setAttribute('aria-hidden','true');
+                feedback.appendChild(icon);
+            }
             const text=document.createElement('span');
             text.textContent=message;
             feedback.appendChild(text);
+            if(status==='correct'||status==='wrong') {
+                answerFeedbackTimeout=setTimeout(()=>{
+                    if(feedback.dataset.questionId===String(questionId)
+                            &&feedback.dataset.status===status) clearAnswerFeedback();
+                },1400);
+            }
         }
 
         function clearAnswerFeedback() {
+            if(answerFeedbackTimeout) {
+                clearTimeout(answerFeedbackTimeout);
+                answerFeedbackTimeout=null;
+            }
             const feedback=document.getElementById('answerFeedback');
             feedback.replaceChildren();
             feedback.dataset.status='';
@@ -1348,6 +1421,151 @@
                     button.classList.remove('is-unselected');
                 }
             });
+        }
+
+        function setAnswerOptionsResult(selectedLabel,isCorrect) {
+            Array.from(document.getElementById('answerOptions').children).forEach(button=>{
+                const selected=button.dataset.answerLabel===String(selectedLabel);
+                button.disabled=true;
+                button.classList.remove('is-selected','is-unselected','is-correct','is-wrong');
+                if(selected) button.classList.add(isCorrect?'is-correct':'is-wrong');
+                else button.classList.add('is-unselected');
+            });
+        }
+
+        function retainAiProgress(values) {
+            const key=String(matchId);
+            if(trackedAiProgressMatchId!==key) {
+                trackedAiProgressMatchId=key;
+                trackedAiHumanScore=null;
+                trackedAiScore=null;
+                trackedAiHumanHealth=null;
+                trackedAiHealth=null;
+            }
+            const humanScore=values.humanScore==null?NaN:Number(values.humanScore);
+            const aiScore=values.aiScore==null?NaN:Number(values.aiScore);
+            const humanHealth=values.humanHealth==null?NaN:Number(values.humanHealth);
+            const aiHealth=values.aiHealth==null?NaN:Number(values.aiHealth);
+            if(Number.isFinite(humanScore)) {
+                trackedAiHumanScore=Math.max(trackedAiHumanScore||0,humanScore);
+            }
+            if(Number.isFinite(aiScore)) {
+                trackedAiScore=Math.max(trackedAiScore||0,aiScore);
+            }
+            if(Number.isFinite(humanHealth)) {
+                trackedAiHumanHealth=trackedAiHumanHealth==null
+                    ?humanHealth:Math.min(trackedAiHumanHealth,humanHealth);
+            }
+            if(Number.isFinite(aiHealth)) {
+                trackedAiHealth=trackedAiHealth==null?aiHealth:Math.min(trackedAiHealth,aiHealth);
+            }
+            return {
+                humanScore:trackedAiHumanScore||0,
+                aiScore:trackedAiScore||0,
+                humanHealth:trackedAiHumanHealth,
+                aiHealth:trackedAiHealth
+            };
+        }
+
+        function showSubmittedAnswerResult(questionId,isCorrect,points) {
+            const numericQuestionId=Number(questionId);
+            const label=submittedAnswerLabels.get(numericQuestionId)||'';
+            const correct=Boolean(isCorrect);
+            const displayedId=Number(aiMode?displayedAiQuestionId:displayedQuestionId);
+            if(displayedId===numericQuestionId) setAnswerOptionsResult(label,correct);
+            setAnswerFeedback(
+                correct?'Chính xác · +'+(Number(points)||0)+' điểm':'Đáp án chưa chính xác',
+                correct?'correct':'wrong',numericQuestionId);
+            const eventId=matchId+':'+numericQuestionId;
+            if(aiMode) {
+                if(correct&&window.JepsSamuraiScene) {
+                    window.JepsSamuraiScene.attack('PLAYER',null,eventId+':PLAYER');
+                } else if(!correct&&window.JepsSamuraiScene) {
+                    window.JepsSamuraiScene.playAnimation('player','Defend',eventId+':wrong');
+                }
+            } else if(correct) {
+                animatePvpSamuraiAttack(currentUserId,eventId+':'+currentUserId);
+            } else {
+                lastPvpWrongAnimationKey=eventId+':wrong';
+                if(window.JepsSamuraiScene) {
+                    window.JepsSamuraiScene.playAnimation('player','Defend',lastPvpWrongAnimationKey);
+                }
+            }
+        }
+
+        function updateOwnScore(score,correctAnswers,teamScore) {
+            const safeScore=Number(score)||0;
+            if(aiMode) {
+                const retained=retainAiProgress({humanScore:safeScore});
+                document.getElementById('humanFightScore').textContent=retained.humanScore+' điểm';
+                document.getElementById('samuraiPlayerScore').textContent=retained.humanScore+' điểm';
+                return;
+            }
+            const stageScore=teamScore==null?safeScore:(Number(teamScore)||0);
+            document.getElementById('samuraiPlayerScore').textContent=stageScore+' điểm';
+            const badge=document.getElementById('score-user-'+currentUserId);
+            if(!badge) return;
+            badge.dataset.score=String(safeScore);
+            badge.dataset.correctAnswers=String(Number(correctAnswers)||0);
+            badge.dataset.answered='true';
+            badge.textContent=(badge.dataset.teamName?badge.dataset.teamName+' · ':'')+
+                (badge.dataset.displayName||'Bạn')+' · '+badge.dataset.score+
+                ' điểm · đúng '+badge.dataset.correctAnswers+' · Đã trả lời';
+        }
+
+        function scheduleAnswerQuestionRefresh() {
+            if(answerTransitionTimer) clearTimeout(answerTransitionTimer);
+            answerTransitionTimer=setTimeout(()=>{
+                answerTransitionTimer=null;
+                if(aiMode) loadAiState();
+                else loadServerQuestion();
+            },answerTransitionDurationMs);
+        }
+
+        function stopExpiredQuestionRefresh() {
+            if(expiredQuestionRefreshTimer) {
+                clearTimeout(expiredQuestionRefreshTimer);
+                expiredQuestionRefreshTimer=null;
+            }
+            expiredQuestionRefreshId=null;
+            expiredQuestionRefreshDelay=250;
+        }
+
+        function refreshExpiredQuestion(questionId) {
+            const numericQuestionId=Number(questionId);
+            if(!Number.isFinite(numericQuestionId)||numericQuestionId<=0
+                    ||expiredQuestionRefreshId===numericQuestionId||showingPvpResult||showingAiResult) return;
+            expiredQuestionRefreshId=numericQuestionId;
+            const refresh=async()=>{
+                expiredQuestionRefreshTimer=null;
+                const currentQuestionId=Number(aiMode?displayedAiQuestionId:displayedQuestionId);
+                if(showingPvpResult||showingAiResult||currentQuestionId!==numericQuestionId) {
+                    stopExpiredQuestionRefresh();
+                    return;
+                }
+                try {
+                    await api('/api/battle/matches/'+matchId+'/timeout','POST');
+                    if(aiMode) await loadAiState();
+                    else await loadServerQuestion();
+                } catch(error) {
+                    if(error.status===401||error.status===403) {
+                        stopExpiredQuestionRefresh();
+                        showBattleMessage('Bạn không còn quyền tiếp tục trận đấu.');
+                        return;
+                    }
+                    document.getElementById('connectionState').textContent=
+                        'Đang thử đồng bộ lại câu hỏi với máy chủ...';
+                }
+                const latestQuestionId=Number(aiMode?displayedAiQuestionId:displayedQuestionId);
+                if(!showingPvpResult&&!showingAiResult&&latestQuestionId===numericQuestionId
+                        &&displayedQuestionRemainingMs<=0) {
+                    expiredQuestionRefreshTimer=setTimeout(refresh,expiredQuestionRefreshDelay);
+                    expiredQuestionRefreshDelay=Math.min(expiredQuestionRefreshDelay*2,2000);
+                } else {
+                    stopExpiredQuestionRefresh();
+                }
+            };
+            expiredQuestionRefreshTimer=setTimeout(refresh,0);
         }
 
         function unlockAnswerOptions() {
@@ -1414,7 +1632,14 @@
             document.getElementById('samuraiPlayerScore').textContent=(Number(leftScore)||0)+' điểm';
             document.getElementById('samuraiOpponentName').textContent=rightName||'Đối thủ';
             document.getElementById('samuraiOpponentScore').textContent=(Number(rightScore)||0)+' điểm';
-            if(mode!=='AI') {
+            if(mode==='AI'||mode==='PVP') {
+                document.getElementById('samuraiPlayerHealthTrack').classList.remove('d-none');
+                document.getElementById('samuraiOpponentHealthTrack').classList.remove('d-none');
+                if(mode==='PVP') {
+                    updateDuelHealth('human',100,100);
+                    updateDuelHealth('ai',100,100);
+                }
+            } else {
                 document.getElementById('samuraiPlayerHealthTrack').classList.add('d-none');
                 document.getElementById('samuraiOpponentHealthTrack').classList.add('d-none');
             }
@@ -1464,7 +1689,7 @@
                         const event=JSON.parse(message.body);
                         if (event.type==='ROOM_READY_CHANGED' || event.type==='ROOM_PLAYER_JOINED' || event.type==='ROOM_PLAYER_LEFT') loadRoomPlayers();
                         if (event.type==='MATCH_STARTED' && event.matchId) {
-                            matchId=event.matchId;
+                            activateMatch(event.matchId);
                             setRoomUrl();
                             loadQuestions();
                         }
@@ -1521,7 +1746,11 @@
                 card.className='room-player-card'+(player.ready?' is-ready':'');
                 const avatar=document.createElement('span');
                 avatar.className='room-player-avatar';
-                avatar.textContent=(player.displayName||'J').trim().charAt(0).toUpperCase();
+                const avatarImg=document.createElement('img');
+                avatarImg.src=player.avatarUrl||'/images/default-avatar.png';
+                avatarImg.alt='Avatar';
+                avatarImg.onerror=()=>{avatarImg.onerror=null;avatarImg.src='/images/default-avatar.png';};
+                avatar.appendChild(avatarImg);
                 const details=document.createElement('div');
                 details.className='min-w-0 flex-grow-1';
                 const name=document.createElement('div');
@@ -1572,7 +1801,7 @@
                 const roomState=await api('/api/battle/rooms/'+roomId+'/state');
                 renderRoomState(roomState);
                 if (roomState.matchId && roomState.matchId !== matchId) {
-                    matchId=roomState.matchId;
+                    activateMatch(roomState.matchId);
                     setRoomUrl();
                     if (roomPoll) clearInterval(roomPoll);
                     document.getElementById('roomPanel').classList.add('d-none');
@@ -1724,7 +1953,7 @@
                     questionCount:Number(document.getElementById('aiQuestionCount').value),
                     durationSeconds:Number(document.getElementById('aiDuration').value)
                 });
-                matchId=data.matchId;
+                activateMatch(data.matchId);
                 aiMode=true;
                 setRoomUrl();
                 enterMatchView();
@@ -1755,7 +1984,7 @@
             setButtonBusy(button,true,'Đang bắt đầu...');
             try {
                 const match=await api('/api/battle/rooms/'+roomId+'/start','POST');
-                matchId=match.matchId;
+                activateMatch(match.matchId);
                 setRoomUrl();
                 hideArenaLanding();
                 document.getElementById('roomPanel').classList.add('d-none');
@@ -1826,6 +2055,15 @@
                     const teamBadge=document.getElementById('team-score-'+event.teamId);
                     if(teamBadge) teamBadge.textContent=event.teamName+' · '+event.teamScore+' điểm';
                 }
+                const ownTeamId=pvpSceneTeams.get(String(currentUserId));
+                const isOwnPlayer=Number(event.userId)===Number(currentUserId);
+                const isOwnTeamMember=event.teamId!=null&&ownTeamId!=null
+                    &&String(event.teamId)===String(ownTeamId);
+                if(isOwnPlayer||isOwnTeamMember) {
+                    const stageScore=event.teamScore==null?event.score:event.teamScore;
+                    document.getElementById('samuraiPlayerScore').textContent=
+                        (Number(stageScore)||0)+' điểm';
+                }
             });
             stompClient.subscribe('/topic/battle/match.'+matchId+'.event', message => {
                 const event=JSON.parse(message.body);
@@ -1846,16 +2084,44 @@
                             ' điểm · đúng '+answerBadge.dataset.correctAnswers+' · Đã trả lời';
                     }
                     if(Number(event.userId)===Number(currentUserId)) {
-                        acceptedAnswerIds.add(Number(event.battleQuestionId));
-                        setAnswerFeedback(
-                            event.isCorrect?'Chính xác · +'+event.points+' điểm':'Đáp án chưa chính xác',
-                            event.isCorrect?'correct':'wrong',event.battleQuestionId);
+                        const questionId=Number(event.battleQuestionId);
+                        if(!acceptedAnswerIds.has(questionId)) {
+                            pendingAnswerIds.delete(questionId);
+                            acceptedAnswerIds.add(questionId);
+                            answerStateEpoch++;
+                            showSubmittedAnswerResult(event.battleQuestionId,event.isCorrect,event.points);
+                            const ownBadge=document.getElementById('score-user-'+currentUserId);
+                            if(ownBadge) {
+                                updateOwnScore(
+                                    (Number(ownBadge.dataset.score)||0)+(Number(event.points)||0),
+                                    (Number(ownBadge.dataset.correctAnswers)||0)+(event.isCorrect?1:0));
+                            }
+                            scheduleAnswerQuestionRefresh();
+                        }
                     }
                 }
-                if (event.type==='QUESTION_STARTED' || event.type==='QUESTION_CHANGED' || event.type==='QUESTION_TIMEOUT') {
+                if (event.type==='QUESTION_STARTED' || event.type==='QUESTION_TIMEOUT') {
                     loadServerQuestion();
                 }
-                if (event.type==='MATCH_FINISHED') showResult();
+                if (event.type==='QUESTION_CHANGED') {
+                    const changedUserId=Number(event.userId);
+                    if(changedUserId===Number(currentUserId)) {
+                        if(!pendingAnswerIds.size&&!answerTransitionTimer) loadServerQuestion();
+                    } else {
+                        const changedPlayerBadge=document.getElementById('score-user-'+event.userId);
+                        if(changedPlayerBadge) {
+                            changedPlayerBadge.dataset.answered='false';
+                            changedPlayerBadge.textContent=
+                                (changedPlayerBadge.dataset.teamName?changedPlayerBadge.dataset.teamName+' · ':'')+
+                                (changedPlayerBadge.dataset.displayName||'Người chơi')+' · '+
+                                changedPlayerBadge.dataset.score+' điểm · đúng '+
+                                changedPlayerBadge.dataset.correctAnswers+' · Đang chọn';
+                        }
+                    }
+                }
+                if (event.type==='MATCH_FINISHED') {
+                    if(!answerTransitionTimer&&!pendingAnswerIds.size) showResult();
+                }
             });
         }
 
@@ -1867,10 +2133,59 @@
         let aiTimerPoll=null;
         let aiQuestionDeadlineMonotonic=0;
         let loadingAiState=false;
+        let aiStateRefreshPending=false;
         let aiStateRefreshDelay=450;
         let lastAiAttackKey=null;
         let showingAiResult=false;
         let showingPvpResult=false;
+
+        function activateMatch(nextMatchId) {
+            if(String(matchId||'')===String(nextMatchId||'')) return;
+            matchId=nextMatchId;
+            answerStateEpoch++;
+            pendingAnswerIds.clear();
+            acceptedAnswerIds.clear();
+            submittedAnswerLabels.clear();
+            displayedQuestionId=null;
+            displayedAiQuestionId=null;
+            trackedAiProgressMatchId=null;
+            trackedAiHumanScore=null;
+            trackedAiScore=null;
+            trackedAiHumanHealth=null;
+            trackedAiHealth=null;
+            lastAiAttackKey=null;
+            lastAiWrongAnimationKey=null;
+            lastPvpWrongAnimationKey=null;
+            pvpSceneMatchId=null;
+            pvpSceneCorrectCounts.clear();
+            pvpSceneTeams.clear();
+            preparedSceneMatchId=null;
+            showingAiResult=false;
+            showingPvpResult=false;
+            aiStateRefreshPending=loadingAiState;
+            if(answerTransitionTimer) {
+                clearTimeout(answerTransitionTimer);
+                answerTransitionTimer=null;
+            }
+            if(aiPoll) {
+                clearTimeout(aiPoll);
+                aiPoll=null;
+            }
+            if(aiTimerPoll) {
+                clearInterval(aiTimerPoll);
+                aiTimerPoll=null;
+            }
+            if(statePoll) {
+                clearInterval(statePoll);
+                statePoll=null;
+            }
+            if(timerPoll) {
+                clearInterval(timerPoll);
+                timerPoll=null;
+            }
+            stopExpiredQuestionRefresh();
+        }
+
         function scheduleAiStateRefresh(delay) {
             if(aiPoll) clearTimeout(aiPoll);
             aiPoll=setTimeout(()=>{
@@ -1936,38 +2251,47 @@
         }
 
         async function loadAiState() {
-            if (!matchId || loadingAiState) return;
+            if (!matchId) return;
+            if(answerTransitionTimer||pendingAnswerIds.size) return;
+            if(loadingAiState) {
+                aiStateRefreshPending=true;
+                return;
+            }
             loadingAiState=true;
+            const requestEpoch=answerStateEpoch;
             let refreshDelay=450;
             try {
                 const data=await api('/api/battle/ai/matches/'+matchId+'/state');
+                if(answerTransitionTimer||pendingAnswerIds.size||requestEpoch!==answerStateEpoch) return;
                 if(data.matchStatus && data.matchStatus!== 'IN_PROGRESS'){
                     await showAiResult();
                     return;
                 }
+                const retainedProgress=retainAiProgress(data);
                 enterMatchView();
                 document.getElementById('aiDuelBoard').classList.remove('d-none');
                 document.getElementById('standardScoreboard').classList.add('d-none');
                 document.getElementById('matchTimer').classList.remove('d-none');
-                setSamuraiStage('AI','Bạn',data.humanScore,data.aiName||'JEPS AI',data.aiScore);
+                setSamuraiStage('AI','Bạn',retainedProgress.humanScore,
+                    data.aiName||'JEPS AI',retainedProgress.aiScore);
                 document.getElementById('connectionState').textContent='Đấu AI · Máu và sát thương được máy chủ tính toán.';
                 document.getElementById('matchContextLabel').textContent=
                     'AI Challenge · '+(data.jlptLevel||'—')+' · '+(data.difficulty||'NORMAL');
                 const q=data.question||{};
                 if(data.playerFinished) {
                     displayedAiQuestionId=null;
-                    clearAnswerFeedback();
                     document.getElementById('questionContent').textContent=
                         'Bạn đã hoàn thành câu hỏi. Đang chờ trận đấu kết thúc.';
                     document.getElementById('questionContent').className='battle-question-card ai-duel-question';
                     renderAnswerOptions({},'ai');
                 } else if(q.battleQuestionId!==displayedAiQuestionId) {
+                    clearAnswerFeedback();
                     displayedAiQuestionId=q.battleQuestionId;
                     document.getElementById('questionContent').textContent=(q.prompt&&q.prompt.content)?q.prompt.content:'Đang chờ câu hỏi...';
                     document.getElementById('questionContent').className='battle-question-card ai-duel-question';
-                    clearAnswerFeedback();
                     renderAnswerOptions(q,'ai');
                 }
+                displayedQuestionRemainingMs=Math.max(0,Number(data.questionRemainingMs)||0);
                 if(data.answeredCurrentQuestion) {
                     acceptedAnswerIds.add(Number(q.battleQuestionId));
                     setAnswerOptionsLocked(submittedAnswerLabels.get(Number(q.battleQuestionId))||'');
@@ -1986,10 +2310,14 @@
                 }
                 refreshDelay=data.answeredCurrentQuestion&&!data.aiAnsweredCurrentQuestion?180:450;
                 document.getElementById('aiFighterName').textContent=data.aiName||'JEPS AI';
-                document.getElementById('humanFightScore').textContent=(data.humanScore||0)+' điểm';
-                document.getElementById('aiFightScore').textContent=(data.aiScore||0)+' điểm';
-                updateDuelHealth('human',data.humanHealth,data.maxHealth);
-                updateDuelHealth('ai',data.aiHealth,data.maxHealth);
+                document.getElementById('humanFightScore').textContent=retainedProgress.humanScore+' điểm';
+                document.getElementById('aiFightScore').textContent=retainedProgress.aiScore+' điểm';
+                if(retainedProgress.humanHealth!=null) {
+                    updateDuelHealth('human',retainedProgress.humanHealth,data.maxHealth);
+                }
+                if(retainedProgress.aiHealth!=null) {
+                    updateDuelHealth('ai',retainedProgress.aiHealth,data.maxHealth);
+                }
                 document.getElementById('aiRoundLabel').textContent=data.playerFinished
                     ?'ĐANG CHỜ KẾT QUẢ'
                     :'CÂU '+(Math.min(Number(data.questionCount)||0,(Number(data.currentQuestionIndex)||0)+1))+
@@ -2023,7 +2351,11 @@
             } finally {
                 loadingAiState=false;
                 aiStateRefreshDelay=refreshDelay;
-                if(!showingAiResult) scheduleAiStateRefresh(aiStateRefreshDelay);
+                const refreshImmediately=aiStateRefreshPending;
+                aiStateRefreshPending=false;
+                if(!showingAiResult&&!pendingAnswerIds.size&&!answerTransitionTimer) {
+                    scheduleAiStateRefresh(refreshImmediately?0:aiStateRefreshDelay);
+                }
             }
         }
 
@@ -2035,6 +2367,7 @@
             if(seconds<=0) {
                 Array.from(document.getElementById('answerOptions').children)
                     .forEach(button=>button.disabled=true);
+                refreshExpiredQuestion(displayedAiQuestionId);
             }
         }
 
@@ -2059,6 +2392,10 @@
         async function showAiResult(){
             if (showingAiResult) return;
             showingAiResult=true;
+            if(answerTransitionTimer) {
+                clearTimeout(answerTransitionTimer);
+                answerTransitionTimer=null;
+            }
             if(aiPoll) {
                 clearTimeout(aiPoll);
                 aiPoll=null;
@@ -2069,20 +2406,25 @@
             }
             try {
                 const result=await api('/api/battle/ai/matches/'+matchId+'/result');
+                const retainedProgress=retainAiProgress(result);
+                const outcome=retainedProgress.humanHealth==null||retainedProgress.aiHealth==null
+                    ?result.result
+                    :retainedProgress.humanHealth>retainedProgress.aiHealth?'WIN'
+                        :retainedProgress.humanHealth<retainedProgress.aiHealth?'LOSE':'DRAW';
                 showBattleResultInGame();
                 renderResult({
-                    outcome:result.result,
+                    outcome:outcome,
                     modeLabel:'AI Challenge · '+(result.jlptLevel||'—')+' · '+(result.aiDifficulty||'NORMAL'),
                     opponentName:result.aiName||'JEPS AI',
-                    score:result.humanScore,
-                    opponentScore:result.aiScore,
+                    score:retainedProgress.humanScore,
+                    opponentScore:retainedProgress.aiScore,
                     correct:result.humanCorrect,
                     wrong:result.humanWrong,
                     unanswered:result.humanUnanswered,
                     questionCount:result.questionCount,
                     durationSeconds:result.durationSeconds,
-                    healthText:'Bạn '+result.humanHealth+' / '+result.maxHealth+' HP · '+
-                        (result.aiName||'JEPS AI')+' '+result.aiHealth+' / '+result.maxHealth+' HP'
+                    healthText:'Bạn '+retainedProgress.humanHealth+' / '+result.maxHealth+' HP · '+
+                        (result.aiName||'JEPS AI')+' '+retainedProgress.aiHealth+' / '+result.maxHealth+' HP'
                 });
             } catch (error) {
                 showingAiResult=false;
@@ -2095,13 +2437,16 @@
 
         async function loadServerQuestion() {
             if (!matchId) return;
+            if(answerTransitionTimer||pendingAnswerIds.size) return;
             if(loadingMatchState) {
                 matchStateRefreshPending=true;
                 return;
             }
             loadingMatchState=true;
+            const requestEpoch=answerStateEpoch;
             try {
                 const data=await api('/api/battle/matches/'+matchId+'/state');
+                if(answerTransitionTimer||pendingAnswerIds.size||requestEpoch!==answerStateEpoch) return;
                 enterMatchView();
                 document.getElementById('roomPanel').classList.add('d-none');
                 document.getElementById('battleSetup').classList.add('d-none');
@@ -2112,6 +2457,7 @@
                 if (['FINISHED','CANCELLED','ABORTED'].includes(data.matchStatus)) {
                     if(statePoll) clearInterval(statePoll);
                     if(timerPoll) clearInterval(timerPoll);
+                    stopExpiredQuestionRefresh();
                     await showResult();
                     return;
                 }
@@ -2120,12 +2466,13 @@
                     return;
                 }
                 const q=data.question || {};
+                displayedQuestionRemainingMs=Math.max(0,Number(data.questionRemainingMs)||0);
                 document.getElementById('matchContextLabel').textContent=
                     (data.battleMode==='TEAM'?'Team Battle':'1 VS 1')+' · '+
                     (data.jlptLevel||'—')+' · '+(roomId?'Phòng '+roomId:'Trận #'+matchId);
                 if(data.playerFinished) {
+                    stopExpiredQuestionRefresh();
                     displayedQuestionId=null;
-                    clearAnswerFeedback();
                     document.getElementById('questionContent').textContent=
                         'Bạn đã hoàn thành câu hỏi. Đang chờ những người chơi còn lại.';
                     document.getElementById('questionContent').className='battle-question-card';
@@ -2137,8 +2484,9 @@
                     }
                 } else {
                     if (q.battleQuestionId !== displayedQuestionId) {
-                        displayedQuestionId=q.battleQuestionId;
+                        stopExpiredQuestionRefresh();
                         clearAnswerFeedback();
+                        displayedQuestionId=q.battleQuestionId;
                         document.getElementById('questionContent').textContent=(q.prompt && q.prompt.content)
                             ? q.prompt.content : 'Đang tải câu hỏi...';
                         document.getElementById('questionContent').className='battle-question-card';
@@ -2181,6 +2529,7 @@
                         if(seconds<=0) {
                             Array.from(document.getElementById('answerOptions').children)
                                 .forEach(button=>button.disabled=true);
+                            refreshExpiredQuestion(displayedQuestionId);
                         }
                     };
                     updateTimer();
@@ -2281,6 +2630,8 @@
             const ownScore=teamMatch?self.teamScore:self.score;
             const opponentScore=opponent?(teamMatch?opponent.teamScore:opponent.score):0;
             setSamuraiStage('PVP',ownName,ownScore,opponentName,opponentScore);
+            if(self.health!=null) updateDuelHealth('human',self.health,100);
+            if(opponent&&opponent.health!=null) updateDuelHealth('ai',opponent.health,100);
         }
 
         async function initializeBattle() {
@@ -2301,7 +2652,7 @@
                     startRoomPolling();
                     connectRealtime();
                     if (room.matchId) {
-                        matchId=room.matchId;
+                        activateMatch(room.matchId);
                         setRoomUrl();
                         if (roomPoll) clearInterval(roomPoll);
                         document.getElementById('roomPanel').classList.add('d-none');
@@ -2336,14 +2687,16 @@
             return {message:message,status:status};
         }
 
-        async function confirmAnswerSubmission(questionId,label,submitError) {
+        async function confirmAnswerSubmission(questionId,label,submitError,requestMatchId) {
             const numericQuestionId=Number(questionId);
+            const expectedMatchId=String(requestMatchId||matchId);
             let lastSyncError=null;
             for(let attempt=0;attempt<6;attempt++) {
                 try {
                     const state=await api(aiMode
-                        ?'/api/battle/ai/matches/'+matchId+'/state'
-                        :'/api/battle/matches/'+matchId+'/state');
+                        ?'/api/battle/ai/matches/'+expectedMatchId+'/state'
+                        :'/api/battle/matches/'+expectedMatchId+'/state');
+                    if(String(matchId)!==expectedMatchId) return false;
                     const currentQuestionId=Number(state.question&&state.question.battleQuestionId);
                     if(currentQuestionId===numericQuestionId && state.answeredCurrentQuestion) {
                         acceptedAnswerIds.add(numericQuestionId);
@@ -2409,24 +2762,56 @@
             if(pendingAnswerIds.has(numericQuestionId)||acceptedAnswerIds.has(numericQuestionId)) return;
             const displayedId=aiMode?displayedAiQuestionId:displayedQuestionId;
             if(Number(displayedId)!==numericQuestionId) return;
+            const requestMatchId=String(matchId);
             pendingAnswerIds.add(numericQuestionId);
+            answerStateEpoch++;
             submittedAnswerLabels.set(numericQuestionId,label);
             setAnswerOptionsLocked(label);
             setAnswerFeedback('Đang gửi đáp án...','pending',questionId);
             try {
-                await api('/api/battle/matches/'+matchId+'/answers','POST',{
+                const result=await api('/api/battle/matches/'+requestMatchId+'/answers','POST',{
                     battleQuestionId:questionId,
                     answer:label
                 });
-                pendingAnswerIds.delete(numericQuestionId);
-                const feedback=document.getElementById('answerFeedback');
-                if(feedback.dataset.questionId===String(questionId) && feedback.dataset.status==='pending') {
-                    setAnswerFeedback('Đã ghi nhận — chờ kết quả từ máy chủ.','accepted',questionId);
+                if(String(matchId)!==requestMatchId) return;
+                if(!result||typeof result.is_correct!=='boolean') {
+                    throw new Error('Máy chủ chưa trả kết quả chấm đáp án hợp lệ.');
                 }
-                await confirmAnswerSubmission(numericQuestionId,label);
-            } catch (error) {
                 pendingAnswerIds.delete(numericQuestionId);
-                await confirmAnswerSubmission(numericQuestionId,label,error);
+                acceptedAnswerIds.add(numericQuestionId);
+                showSubmittedAnswerResult(numericQuestionId,result.is_correct,result.points);
+                updateOwnScore(result.score,result.correct_answers,result.team_score);
+                if(aiMode) {
+                    const retainedProgress=retainAiProgress({
+                        humanScore:result.score,
+                        humanHealth:result.human_health,
+                        aiHealth:result.ai_health
+                    });
+                    if(retainedProgress.humanHealth!=null) {
+                        updateDuelHealth('human',retainedProgress.humanHealth,100);
+                    }
+                    if(retainedProgress.aiHealth!=null) {
+                        updateDuelHealth('ai',retainedProgress.aiHealth,100);
+                    }
+                } else {
+                    if(result.human_health!=null) {
+                        updateDuelHealth('human',result.human_health,100);
+                    }
+                    if(result.ai_health!=null) {
+                        updateDuelHealth('ai',result.ai_health,100);
+                    }
+                }
+                scheduleAnswerQuestionRefresh();
+            } catch (error) {
+                if(String(matchId)!==requestMatchId) return;
+                pendingAnswerIds.delete(numericQuestionId);
+                if(acceptedAnswerIds.has(numericQuestionId)) return;
+                const confirmed=await confirmAnswerSubmission(numericQuestionId,label,error,requestMatchId);
+                if(!confirmed) {
+                    if(aiMode) await loadAiState();
+                    else await loadServerQuestion();
+                }
+                return;
             }
         }
         async function finishMatch() {
@@ -2436,6 +2821,10 @@
         async function showResult() {
             if(showingPvpResult) return;
             showingPvpResult=true;
+            if(answerTransitionTimer) {
+                clearTimeout(answerTransitionTimer);
+                answerTransitionTimer=null;
+            }
             try {
                 const result=await api('/api/battle/matches/'+matchId+'/result');
                 if(statePoll) {
@@ -2603,6 +2992,8 @@
             [roomPoll,statePoll,timerPoll,aiPoll,aiTimerPoll].forEach(timer=>{
                 if(timer) clearInterval(timer);
             });
+            if(expiredQuestionRefreshTimer) clearTimeout(expiredQuestionRefreshTimer);
+            if(answerTransitionTimer) clearTimeout(answerTransitionTimer);
             if(reconnectTimer) clearTimeout(reconnectTimer);
             if(pvpResultRetryTimer) clearTimeout(pvpResultRetryTimer);
             if(stompClient && stompClient.connected) {

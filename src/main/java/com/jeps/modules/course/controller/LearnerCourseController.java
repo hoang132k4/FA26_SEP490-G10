@@ -46,7 +46,7 @@ public class LearnerCourseController {
     private final LessonRepository lessonRepository;
     private final CourseRegistrationRepository courseRegistrationRepository;
     private final FlashcardRepository flashcardRepository;
-    private final com.jeps.modules.learningschedule.service.LessonProgressService lessonProgressService;
+    private final com.jeps.modules.aisupplementary.service.LessonProgressService lessonProgressService;
     private final com.jeps.modules.exam.service.ExamService examService;
     private final LessonDetailService lessonDetailService;
     private final com.jeps.modules.quiz.service.QuizService quizService;
@@ -265,10 +265,10 @@ public class LearnerCourseController {
             return results;
         }
         for (var practiceQuiz : studyView.practiceQuizzes()) {
-            if (practiceQuiz == null || practiceQuiz.exercise() == null || practiceQuiz.exercise().getExerciseId() == null) {
+            if (practiceQuiz == null || practiceQuiz.exercise() == null || practiceQuiz.exercise().getQuizId() == null) {
                 continue;
             }
-            Long exerciseId = practiceQuiz.exercise().getExerciseId();
+            Long exerciseId = practiceQuiz.exercise().getQuizId();
             try {
                 com.jeps.modules.quiz.dto.QuizResultDto latest = quizService.getLatestResultSummary(exerciseId, learnerId);
                 if (latest == null) {

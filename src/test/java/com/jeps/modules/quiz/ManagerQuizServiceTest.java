@@ -240,7 +240,7 @@ class ManagerQuizServiceTest {
 
     @Test
     void findAvailableQuestionsReturnsRequestedPageWithTotal() {
-        var row = new QuizQuestionRow(21L, "Câu 21", "MULTI_CHOICE", "N5", "VOCABULARY");
+        var row = new QuizQuestionRow(21L, "Câu 21", "MULTI_CHOICE", "N5", "VOCABULARY", null, null, null, null);
         when(repository.findAvailableQuestions(QUIZ_ID, "", "", ManagerQuizService.PAGE_SIZE, ManagerQuizService.PAGE_SIZE))
                 .thenReturn(List.of(row));
         when(repository.countAvailableQuestions(QUIZ_ID, "", "")).thenReturn(21L);

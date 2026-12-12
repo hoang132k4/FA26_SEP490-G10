@@ -93,29 +93,6 @@ class ExamControllerUnitTest {
         return u;
     }
 
-    // ==================== examCenterPage ====================
-
-    @Test
-    @DisplayName("Abnormal: GET /exams chưa đăng nhập redirect /auth/login?continue=/exams")
-    void examCenterPage_unauthenticated_redirectsToLogin() {
-        MockHttpSession session = new MockHttpSession();
-        when(currentUserSession.isAuthenticated(session)).thenReturn(false);
-
-        String view = examController.examCenterPage(session, new ConcurrentModel(), null);
-
-        assertEquals("redirect:/auth/login?continue=/exams", view);
-    }
-
-    @Test
-    @DisplayName("Normal: GET /exams đã đăng nhập trả về pages/exam/center")
-    void examCenterPage_authenticated_returnsCenterView() {
-        Model model = new ConcurrentModel();
-        String view = examController.examCenterPage(new MockHttpSession(), model, learnerPrincipal);
-
-        assertEquals("pages/exam/center", view);
-        assertEquals("exams", model.getAttribute("activeMenu"));
-    }
-
     // ==================== jlptMockListPage ====================
 
     @Test

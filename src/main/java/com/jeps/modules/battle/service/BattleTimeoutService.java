@@ -13,7 +13,7 @@ public class BattleTimeoutService {
     private final BattleMatchRepository matchRepository;
     private final BattleService battleService;
 
-    @Scheduled(fixedDelayString = "${battle.timeout-sweep-ms:1000}")
+    @Scheduled(fixedDelayString = "${battle.timeout-sweep-ms:500}")
     public void finalizeTimedOutMatches() {
         for (BattleMatch match : matchRepository.findByMatchStatus(BattleStatus.Match.IN_PROGRESS)) {
             battleService.advanceTimedOutQuestion(match.getMatchId());
