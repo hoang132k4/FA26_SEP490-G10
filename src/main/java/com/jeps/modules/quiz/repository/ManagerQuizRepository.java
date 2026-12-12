@@ -1,6 +1,6 @@
 package com.jeps.modules.quiz.repository;
 
-import com.jeps.modules.quiz.dto.ExerciseQuestionRow;
+import com.jeps.modules.quiz.dto.QuizQuestionRow;
 import com.jeps.modules.quiz.dto.LessonOption;
 import com.jeps.modules.quiz.dto.QuizOption;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -137,17 +137,17 @@ public class ManagerQuizRepository {
                 """, lessonId, title, passingScore, status, id);
     }
 
-    public void syncTotalQuestions(long exerciseId) {
+    public void syncTotalQuestions(long quizId) {
         jdbcTemplate.update("""
                 UPDATE quizzes
                 SET total_questions = (SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?)
                 WHERE quiz_id = ?
-                """, exerciseId, exerciseId);
+                """, quizId, quizId);
     }
 
-    // ── Exercise-Question linkage ──
+    // ── Quiz-Question linkage ──
 
-    public List<ExerciseQuestionRow> findExerciseQuestions(long exerciseId) {
+    public List<QuizQuestionRow> findQuizQuestions(long quizId) {
         return jdbcTemplate.query("""
                 SELECT q.id, q.content, q.question_type, q.jlpt_level, q.skill_type,
                        q.options, q.answer_key
@@ -155,25 +155,25 @@ public class ManagerQuizRepository {
                 JOIN questions q ON q.id = eq.question_id
                 WHERE eq.quiz_id = ?
                 ORDER BY eq.question_order, eq.question_id
-                """, (rs, row) -> new ExerciseQuestionRow(
+                """, (rs, row) -> new QuizQuestionRow(
                         rs.getLong("id"), rs.getString("content"), rs.getString("question_type"),
                         rs.getString("jlpt_level"), rs.getString("skill_type"),
                         rs.getString("options"), rs.getString("answer_key")),
-                exerciseId);
+                quizId);
     }
 
-    public List<Long> findInactiveQuestionIds(long exerciseId) {
+    public List<Long> findInactiveQuestionIds(long quizId) {
         return jdbcTemplate.queryForList("""
                 SELECT q.id FROM quiz_questions eq
                 JOIN questions q ON q.id = eq.question_id
                 WHERE eq.quiz_id = ? AND q.status <> 'ACTIVE'
                 ORDER BY q.id
-                """, Long.class, exerciseId);
+                """, Long.class, quizId);
     }
 
-    public long countExerciseQuestions(long exerciseId) {
+    public long countQuizQuestions(long quizId) {
         return jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?", Long.class, exerciseId);
+                "SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?", Long.class, quizId);
     }
 
     private static final String AVAILABLE_QUESTIONS_WHERE = """
@@ -185,24 +185,24 @@ public class ManagerQuizRepository {
               AND (? = '' OR q.skill_type = ?)
             """;
 
-    public List<ExerciseQuestionRow> findAvailableQuestions(long exerciseId, String jlptLevel, String skillType,
+    public List<QuizQuestionRow> findAvailableQuestions(long quizId, String jlptLevel, String skillType,
                                                             int limit, long offset) {
         return jdbcTemplate.query("SELECT q.id, q.content, q.question_type, q.jlpt_level, q.skill_type, q.options, q.answer_key FROM questions q "
                         + AVAILABLE_QUESTIONS_WHERE + " ORDER BY q.id DESC LIMIT ? OFFSET ?",
-                (rs, row) -> new ExerciseQuestionRow(
+                (rs, row) -> new QuizQuestionRow(
                         rs.getLong("id"), rs.getString("content"), rs.getString("question_type"),
                         rs.getString("jlpt_level"), rs.getString("skill_type"),
                         rs.getString("options"), rs.getString("answer_key")),
-                exerciseId, jlptLevel, jlptLevel, skillType, skillType, limit, offset);
+                quizId, jlptLevel, jlptLevel, skillType, skillType, limit, offset);
     }
 
-    public long countAvailableQuestions(long exerciseId, String jlptLevel, String skillType) {
+    public long countAvailableQuestions(long quizId, String jlptLevel, String skillType) {
         return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM questions q " + AVAILABLE_QUESTIONS_WHERE,
-                Long.class, exerciseId, jlptLevel, jlptLevel, skillType, skillType);
+                Long.class, quizId, jlptLevel, jlptLevel, skillType, skillType);
     }
 
     /** Câu đơn ACTIVE chưa có trong quiz; bỏ qua bài đọc/nghe dạng PASSAGE vì quiz chưa hiển thị được câu con. */
-    public List<Long> findGeneratableQuestionIds(long exerciseId, String jlptLevel, String skillType) {
+    public List<Long> findGeneratableQuestionIds(long quizId, String jlptLevel, String skillType) {
         return jdbcTemplate.queryForList("""
                 SELECT q.id FROM questions q
                 WHERE q.status = 'ACTIVE'
@@ -211,32 +211,32 @@ public class ManagerQuizRepository {
                   AND q.jlpt_level = ?
                   AND q.skill_type = ?
                   AND q.id NOT IN (SELECT eq.question_id FROM quiz_questions eq WHERE eq.quiz_id = ?)
-                """, Long.class, jlptLevel, skillType, exerciseId);
+                """, Long.class, jlptLevel, skillType, quizId);
     }
 
     /** Existing ids already linked to the quiz, checked in one query. */
-    public Set<Long> findLinkedQuestionIds(long exerciseId, Collection<Long> questionIds) {
+    public Set<Long> findLinkedQuestionIds(long quizId, Collection<Long> questionIds) {
         return new HashSet<>(namedJdbc.queryForList(
-                "SELECT question_id FROM quiz_questions WHERE quiz_id = :exerciseId AND question_id IN (:ids)",
-                Map.of("exerciseId", exerciseId, "ids", questionIds), Long.class));
+                "SELECT question_id FROM quiz_questions WHERE quiz_id = :quizId AND question_id IN (:ids)",
+                Map.of("quizId", quizId, "ids", questionIds), Long.class));
     }
 
     /** Appends the questions after the quiz's current last order in one JDBC batch. */
-    public void insertExerciseQuestions(long exerciseId, List<Long> questionIds) {
+    public void insertQuizQuestions(long quizId, List<Long> questionIds) {
         int maxOrder = jdbcTemplate.queryForObject(
                 "SELECT COALESCE(MAX(question_order), 0) FROM quiz_questions WHERE quiz_id = ?",
-                Integer.class, exerciseId);
+                Integer.class, quizId);
         List<Object[]> rows = new ArrayList<>();
         for (Long questionId : questionIds) {
-            rows.add(new Object[]{exerciseId, questionId, ++maxOrder});
+            rows.add(new Object[]{quizId, questionId, ++maxOrder});
         }
         jdbcTemplate.batchUpdate(
                 "INSERT INTO quiz_questions (quiz_id, question_id, question_order) VALUES (?, ?, ?)", rows);
     }
 
-    public int deleteExerciseQuestion(long exerciseId, long questionId) {
+    public int deleteQuizQuestion(long quizId, long questionId) {
         return jdbcTemplate.update("DELETE FROM quiz_questions WHERE quiz_id = ? AND question_id = ?",
-                exerciseId, questionId);
+                quizId, questionId);
     }
 
     public record QuestionCheck(long id, String status, String questionType) {}
@@ -250,6 +250,21 @@ public class ManagerQuizRepository {
                     result.put(id, new QuestionCheck(id, rs.getString("status"), rs.getString("question_type")));
                 });
         return result;
+    }
+
+    public List<Long> findActiveChildIds(Collection<Long> passageIds) {
+        return namedJdbc.queryForList(
+                "SELECT q.id FROM questions q WHERE q.parent_id IN (:ids) AND q.status = 'ACTIVE' ORDER BY q.id",
+                Map.of("ids", passageIds), Long.class);
+    }
+
+    public List<Long> findLinkedChildIds(long quizId, long passageId) {
+        return jdbcTemplate.queryForList("""
+                SELECT eq.question_id FROM quiz_questions eq
+                JOIN questions q ON q.id = eq.question_id
+                WHERE eq.quiz_id = ? AND q.parent_id = ?
+                ORDER BY eq.question_id
+                """, Long.class, quizId, passageId);
     }
 
     private QuizOption mapQuiz(long id, long lessonId, String lessonTitle, String title,

@@ -85,29 +85,29 @@ class QuizControllerTest {
         mockMvc.perform(get("/quiz/do").param("lessonId", "100"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/quiz/do-quiz"))
-                .andExpect(model().attributeExists("exercise", "questions", "totalQuestions"));
+                .andExpect(model().attributeExists("quiz", "questions", "totalQuestions"));
     }
 
     @Test
-    void doQuiz_byExerciseId_returnsDoQuizView() throws Exception {
+    void doQuiz_byQuizId_returnsDoQuizView() throws Exception {
         when(quizService.getQuiz(1L)).thenReturn(quiz);
         when(quizService.getQuestionsForQuiz(1L)).thenReturn(Collections.emptyList());
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
 
-        mockMvc.perform(get("/quiz/do").param("exerciseId", "1"))
+        mockMvc.perform(get("/quiz/do").param("quizId", "1"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/quiz/do-quiz"))
                 .andExpect(model().attribute("activeMenu", "my-courses"));
     }
 
     @Test
-    void doQuiz_exerciseIdPrioritized_overLessonId() throws Exception {
+    void doQuiz_quizIdPrioritized_overLessonId() throws Exception {
         when(quizService.getQuiz(1L)).thenReturn(quiz);
         when(quizService.getQuestionsForQuiz(1L)).thenReturn(Collections.emptyList());
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/quiz/do")
-                        .param("exerciseId", "1")
+                        .param("quizId", "1")
                         .param("lessonId", "999"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/quiz/do-quiz"));
@@ -177,12 +177,12 @@ class QuizControllerTest {
         when(quizService.getQuiz(1L)).thenReturn(quiz);
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson));
 
-        mockMvc.perform(post("/quiz/submit").with(csrf()).param("exerciseId", "1"))
+        mockMvc.perform(post("/quiz/submit").with(csrf()).param("quizId", "1"))
                 .andExpect(status().isForbidden());
     }
 
     @Test
-    void doQuiz_lessonIdNull_onExercise_courseNull() throws Exception {
+    void doQuiz_lessonIdNull_onQuiz_courseNull() throws Exception {
         Quiz noLessonEx = Quiz.builder()
                 .quizId(2L)
                 .quizTitle("Orphan Quiz")
@@ -194,7 +194,7 @@ class QuizControllerTest {
         when(quizService.getQuiz(2L)).thenReturn(noLessonEx);
         when(quizService.getQuestionsForQuiz(2L)).thenReturn(Collections.emptyList());
 
-        mockMvc.perform(get("/quiz/do").param("exerciseId", "2"))
+        mockMvc.perform(get("/quiz/do").param("quizId", "2"))
                 .andExpect(status().isOk())
                 .andExpect(model().attributeDoesNotExist("course"));
     }
@@ -212,7 +212,7 @@ class QuizControllerTest {
         when(quizService.submitQuiz(eq(1L), eq(5L), any())).thenReturn(result);
 
         mockMvc.perform(post("/quiz/submit").with(csrf())
-                        .param("exerciseId", "1")
+                        .param("quizId", "1")
                         .param("answer_10", "A")
                         .param("answer_11", "B"))
                 .andExpect(status().is3xxRedirection())
@@ -225,7 +225,7 @@ class QuizControllerTest {
         when(quizService.submitQuiz(eq(1L), eq(5L), any())).thenReturn(result);
 
         mockMvc.perform(post("/quiz/submit").with(csrf())
-                        .param("exerciseId", "1")
+                        .param("quizId", "1")
                         .param("answer_10", "A")
                         .param("answer_20", "C")
                         .param("unrelated_param", "ignored"))
@@ -239,7 +239,7 @@ class QuizControllerTest {
         when(quizService.submitQuiz(eq(1L), eq(5L), any())).thenReturn(result);
 
         mockMvc.perform(post("/quiz/submit").with(csrf())
-                        .param("exerciseId", "1")
+                        .param("quizId", "1")
                         .param("answer_abc", "A"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/quiz/result/77"));
@@ -251,7 +251,7 @@ class QuizControllerTest {
         when(userRepository.findByUsername(any())).thenReturn(Optional.empty());
 
         mockMvc.perform(post("/quiz/submit").with(csrf())
-                        .param("exerciseId", "1"))
+                        .param("quizId", "1"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(result -> {
                     String url = result.getResponse().getRedirectedUrl();

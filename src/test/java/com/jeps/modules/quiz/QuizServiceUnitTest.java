@@ -49,7 +49,7 @@ public class QuizServiceUnitTest {
     private QuizServiceImpl quizService;
 
     private final Long lessonId = 101L;
-    private final Long exerciseId = 201L;
+    private final Long quizId = 201L;
     private final Long userId = 55L;
 
     @BeforeEach
@@ -66,33 +66,33 @@ public class QuizServiceUnitTest {
 
     @Test
     @DisplayName("getOrCreateQuizForLesson: Trả về bài tập hiện có nếu đã tồn tại và có câu hỏi")
-    void testGetOrCreateExerciseForLesson_ReturnsExisting() {
+    void testGetOrCreateQuizForLesson_ReturnsExisting() {
         Quiz existing = Quiz.builder()
-                .quizId(exerciseId)
+                .quizId(quizId)
                 .lessonId(lessonId)
                 .quizTitle("Bài tập hiện có")
                 .passingScore(60)
                 .build();
 
         QuizQuestion eq = QuizQuestion.builder()
-                .quizId(exerciseId)
+                .quizId(quizId)
                 .questionId(1L)
                 .questionOrder(1)
                 .build();
 
         when(quizRepository.findByLessonId(lessonId)).thenReturn(Optional.of(existing));
-        when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(exerciseId)).thenReturn(List.of(eq));
+        when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(quizId)).thenReturn(List.of(eq));
 
         Quiz result = quizService.getOrCreateQuizForLesson(lessonId);
 
         assertThat(result).isNotNull();
-        assertThat(result.getQuizId()).isEqualTo(exerciseId);
+        assertThat(result.getQuizId()).isEqualTo(quizId);
         verify(quizRepository, never()).save(any());
     }
 
     @Test
     @DisplayName("getOrCreateQuizForLesson: Tự động khởi tạo bài tập mới nếu bài học chưa có bài tập")
-    void testGetOrCreateExerciseForLesson_CreatesNewWhenNotFound() {
+    void testGetOrCreateQuizForLesson_CreatesNewWhenNotFound() {
         Lesson lesson = Lesson.builder().title("Ngữ pháp N4").build();
         lesson.setId(lessonId);
 
@@ -100,7 +100,7 @@ public class QuizServiceUnitTest {
         when(lessonRepository.findById(lessonId)).thenReturn(Optional.of(lesson));
         when(quizRepository.save(any(Quiz.class))).thenAnswer(inv -> {
             Quiz e= inv.getArgument(0);
-            e.setQuizId(exerciseId);
+            e.setQuizId(quizId);
             return e;
         });
         when(questionRepository.save(any(Question.class))).thenAnswer(inv -> {
@@ -119,9 +119,9 @@ public class QuizServiceUnitTest {
 
     @Test
     @DisplayName("getQuestionsForQuiz: Đọc danh sách câu hỏi theo đúng thứ tự câu và ánh xạ các lựa chọn")
-    void testGetQuestionsForExercise_Success() {
-        QuizQuestion eq1 = QuizQuestion.builder().quizId(exerciseId).questionId(10L).questionOrder(1).build();
-        QuizQuestion eq2 = QuizQuestion.builder().quizId(exerciseId).questionId(20L).questionOrder(2).build();
+    void testGetQuestionsForQuiz_Success() {
+        QuizQuestion eq1 = QuizQuestion.builder().quizId(quizId).questionId(10L).questionOrder(1).build();
+        QuizQuestion eq2 = QuizQuestion.builder().quizId(quizId).questionId(20L).questionOrder(2).build();
 
         Question q1 = Question.builder()
                 .content("Câu hỏi 1").explanation("Giải thích 1").jlptLevel("N5")
@@ -132,10 +132,10 @@ public class QuizServiceUnitTest {
         Question q2 = Question.builder().content("Câu hỏi 2").explanation("Giải thích 2").jlptLevel("N5").build();
         q2.setId(20L);
 
-        when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(exerciseId)).thenReturn(List.of(eq1, eq2));
+        when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(quizId)).thenReturn(List.of(eq1, eq2));
         when(questionRepository.findByIdIn(List.of(10L, 20L))).thenReturn(List.of(q1, q2));
 
-        List<QuizQuestionDto> questions = quizService.getQuestionsForQuiz(exerciseId);
+        List<QuizQuestionDto> questions = quizService.getQuestionsForQuiz(quizId);
 
         assertThat(questions).hasSize(2);
         assertThat(questions.get(0).getContent()).isEqualTo("Câu hỏi 1");
@@ -147,10 +147,10 @@ public class QuizServiceUnitTest {
     @Test
     @DisplayName("submitQuiz: Đúng 2/2 câu -> Đạt 100%, trạng thái PASSED và điểm số 20")
     void testSubmitQuiz_AllCorrect_Passed() {
-        Quiz exercise = Quiz.builder().quizId(exerciseId).lessonId(lessonId).passingScore(60).build();
+        Quiz quiz = Quiz.builder().quizId(quizId).lessonId(lessonId).passingScore(60).build();
 
-        QuizQuestion eq1 = QuizQuestion.builder().quizId(exerciseId).questionId(1L).questionOrder(1).build();
-        QuizQuestion eq2 = QuizQuestion.builder().quizId(exerciseId).questionId(2L).questionOrder(2).build();
+        QuizQuestion eq1 = QuizQuestion.builder().quizId(quizId).questionId(1L).questionOrder(1).build();
+        QuizQuestion eq2 = QuizQuestion.builder().quizId(quizId).questionId(2L).questionOrder(2).build();
 
         Question q1 = Question.builder().content("Q1")
                 .options("[{\"key\":\"A\",\"text\":\"Đúng\"},{\"key\":\"B\",\"text\":\"Sai\"}]")
@@ -161,10 +161,10 @@ public class QuizServiceUnitTest {
                 .answerKey("[\"B\"]").build();
         q2.setId(2L);
 
-        when(quizRepository.findById(exerciseId)).thenReturn(Optional.of(exercise));
-        when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(exerciseId)).thenReturn(List.of(eq1, eq2));
+        when(quizRepository.findById(quizId)).thenReturn(Optional.of(quiz));
+        when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(quizId)).thenReturn(List.of(eq1, eq2));
         when(questionRepository.findByIdIn(List.of(1L, 2L))).thenReturn(List.of(q1, q2));
-        when(quizResultRepository.countByQuizIdAndUserId(exerciseId, userId)).thenReturn(0L);
+        when(quizResultRepository.countByQuizIdAndUserId(quizId, userId)).thenReturn(0L);
 
         when(quizResultRepository.save(any(QuizResult.class))).thenAnswer(inv -> {
             QuizResult er = inv.getArgument(0);
@@ -174,7 +174,7 @@ public class QuizServiceUnitTest {
 
         // Nộp đáp án: Câu 1 chọn A, Câu 2 chọn B
         Map<Long, String> answers = Map.of(1L, "A", 2L, "B");
-        QuizResultDto result = quizService.submitQuiz(exerciseId, userId, answers);
+        QuizResultDto result = quizService.submitQuiz(quizId, userId, answers);
 
         assertThat(result).isNotNull();
         assertThat(result.isPassed()).isTrue();
@@ -189,10 +189,10 @@ public class QuizServiceUnitTest {
     @Test
     @DisplayName("submitQuiz: Đúng 1/2 câu (50%) < Điểm chuẩn (60%) -> Trạng thái FAILED")
     void testSubmitQuiz_BelowPassingThreshold_Failed() {
-        Quiz exercise = Quiz.builder().quizId(exerciseId).lessonId(lessonId).passingScore(60).build();
+        Quiz quiz = Quiz.builder().quizId(quizId).lessonId(lessonId).passingScore(60).build();
 
-        QuizQuestion eq1 = QuizQuestion.builder().quizId(exerciseId).questionId(1L).questionOrder(1).build();
-        QuizQuestion eq2 = QuizQuestion.builder().quizId(exerciseId).questionId(2L).questionOrder(2).build();
+        QuizQuestion eq1 = QuizQuestion.builder().quizId(quizId).questionId(1L).questionOrder(1).build();
+        QuizQuestion eq2 = QuizQuestion.builder().quizId(quizId).questionId(2L).questionOrder(2).build();
 
         Question q1 = Question.builder().content("Q1")
                 .options("[{\"key\":\"A\",\"text\":\"Đúng\"},{\"key\":\"B\",\"text\":\"Sai\"}]")
@@ -203,10 +203,10 @@ public class QuizServiceUnitTest {
                 .answerKey("[\"B\"]").build();
         q2.setId(2L);
 
-        when(quizRepository.findById(exerciseId)).thenReturn(Optional.of(exercise));
-        when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(exerciseId)).thenReturn(List.of(eq1, eq2));
+        when(quizRepository.findById(quizId)).thenReturn(Optional.of(quiz));
+        when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(quizId)).thenReturn(List.of(eq1, eq2));
         when(questionRepository.findByIdIn(List.of(1L, 2L))).thenReturn(List.of(q1, q2));
-        when(quizResultRepository.countByQuizIdAndUserId(exerciseId, userId)).thenReturn(1L);
+        when(quizResultRepository.countByQuizIdAndUserId(quizId, userId)).thenReturn(1L);
 
         when(quizResultRepository.save(any(QuizResult.class))).thenAnswer(inv -> {
             QuizResult er = inv.getArgument(0);
@@ -216,7 +216,7 @@ public class QuizServiceUnitTest {
 
         // Nộp đáp án: Câu 1 chọn A (đúng), Câu 2 chọn C (sai)
         Map<Long, String> answers = Map.of(1L, "A", 2L, "C");
-        QuizResultDto result = quizService.submitQuiz(exerciseId, userId, answers);
+        QuizResultDto result = quizService.submitQuiz(quizId, userId, answers);
 
         assertThat(result.isPassed()).isFalse();
         assertThat(result.getResultStatus()).isEqualTo("FAILED");
@@ -229,7 +229,7 @@ public class QuizServiceUnitTest {
     void testGetResult_Success() {
         QuizResult saved = QuizResult.builder()
                 .quizResultId(888L)
-                .quizId(exerciseId)
+                .quizId(quizId)
                 .userId(userId)
                 .score(20)
                 .percentage(BigDecimal.valueOf(100.0))
@@ -251,7 +251,7 @@ public class QuizServiceUnitTest {
         q.setId(1L);
 
         when(quizResultRepository.findById(888L)).thenReturn(Optional.of(saved));
-        when(quizRepository.findById(exerciseId)).thenReturn(Optional.of(Quiz.builder().quizTitle("Test").build()));
+        when(quizRepository.findById(quizId)).thenReturn(Optional.of(Quiz.builder().quizTitle("Test").build()));
         when(quizResultDetailRepository.findByQuizResultId(888L)).thenReturn(List.of(detail));
         when(questionRepository.findByIdIn(List.of(1L))).thenReturn(List.of(q));
 

@@ -87,7 +87,7 @@ class QuizPaidCourseAccessSecurityTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/courses/" + paidCourse.getId()));
 
-        mockMvc.perform(get("/quiz/do").param("exerciseId", ex.getQuizId().toString())
+        mockMvc.perform(get("/quiz/do").param("quizId", ex.getQuizId().toString())
                         .with(user(learner.getEmail()).roles("LEARNER")))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/courses/" + paidCourse.getId()));
@@ -96,7 +96,7 @@ class QuizPaidCourseAccessSecurityTest {
         mockMvc.perform(post("/quiz/submit")
                         .with(user(learner.getEmail()).roles("LEARNER"))
                         .with(csrf())
-                        .param("exerciseId", ex.getQuizId().toString())
+                        .param("quizId", ex.getQuizId().toString())
                         .param("answer_" + q.getId(), "A"))
                 .andExpect(status().isForbidden());
 
@@ -104,7 +104,7 @@ class QuizPaidCourseAccessSecurityTest {
         reg.setStatus(CourseRegistration.STATUS_ACTIVE);
         courseRegistrationRepository.saveAndFlush(reg);
 
-        mockMvc.perform(get("/quiz/do").param("exerciseId", ex.getQuizId().toString())
+        mockMvc.perform(get("/quiz/do").param("quizId", ex.getQuizId().toString())
                         .with(user(learner.getEmail()).roles("LEARNER")))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/quiz/do-quiz"));
@@ -112,7 +112,7 @@ class QuizPaidCourseAccessSecurityTest {
         mockMvc.perform(post("/quiz/submit")
                         .with(user(learner.getEmail()).roles("LEARNER"))
                         .with(csrf())
-                        .param("exerciseId", ex.getQuizId().toString())
+                        .param("quizId", ex.getQuizId().toString())
                         .param("answer_" + q.getId(), "A"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("/quiz/result/*"));

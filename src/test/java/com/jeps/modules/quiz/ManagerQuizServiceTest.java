@@ -1,7 +1,7 @@
 package com.jeps.modules.quiz;
 
 import com.jeps.modules.quiz.dto.QuizQuestionForm;
-import com.jeps.modules.quiz.dto.ExerciseQuestionRow;
+import com.jeps.modules.quiz.dto.QuizQuestionRow;
 import com.jeps.modules.quiz.dto.ManagerQuizForm;
 import com.jeps.modules.quiz.dto.QuizGenerateForm;
 import com.jeps.modules.quiz.dto.QuizOption;
@@ -67,7 +67,7 @@ class ManagerQuizServiceTest {
     }
 
     @Test
-    void statusesListAllExerciseStatuses() {
+    void statusesListAllQuizStatuses() {
         assertEquals(List.of("DRAFT", "PUBLISHED"), service.statuses());
     }
 
@@ -240,7 +240,7 @@ class ManagerQuizServiceTest {
 
     @Test
     void findAvailableQuestionsReturnsRequestedPageWithTotal() {
-        var row = new ExerciseQuestionRow(21L, "Câu 21", "MULTI_CHOICE", "N5", "VOCABULARY");
+        var row = new QuizQuestionRow(21L, "Câu 21", "MULTI_CHOICE", "N5", "VOCABULARY");
         when(repository.findAvailableQuestions(QUIZ_ID, "", "", ManagerQuizService.PAGE_SIZE, ManagerQuizService.PAGE_SIZE))
                 .thenReturn(List.of(row));
         when(repository.countAvailableQuestions(QUIZ_ID, "", "")).thenReturn(21L);
@@ -592,7 +592,7 @@ class ManagerQuizServiceTest {
     @Test
     void getQuizQuestionsReturnsListFromRepository() {
         stubQuizExists();
-        var expected = List.of(new com.jeps.modules.quiz.dto.ExerciseQuestionRow(10L, "Q1", "MULTI_CHOICE", "N5", "VOCABULARY"));
+        var expected = List.of(new com.jeps.modules.quiz.dto.QuizQuestionRow(10L, "Q1", "MULTI_CHOICE", "N5", "VOCABULARY"));
         when(repository.findQuizQuestions(QUIZ_ID)).thenReturn(expected);
 
         var result = service.getQuizQuestions(QUIZ_ID);
