@@ -290,10 +290,10 @@ public class ManagerExamService {
                 .map(eq -> {
                     Question q = eq.getQuestion();
                     return new ExamQuestionRow(
-                            q.getId(), truncate(q.getContent(), 80), q.getQuestionType(),
+                            q.getId(), q.getContent(), q.getQuestionType(),
                             q.getJlptLevel(), q.getSkillType(),
                             eq.getSection(), eq.getOrderIndex(),
-                            q.getOptions(), q.getAnswerKey());
+                            q.getOptions(), q.getAnswerKey(), q.getParentId());
                 })
                 .toList();
     }
@@ -1004,11 +1004,21 @@ public class ManagerExamService {
         }
     }
 
+    private static final int SECTION_FLEX = 5;
+
     private void validateSectionCounts(ManagerExamForm form) {
+        JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
         for (String section : SECTIONS) {
             Integer count = formCount(form, section);
             if (count == null || count < 0) {
                 throw new IllegalArgumentException("Số câu phần " + SECTION_LABELS.get(section) + " không hợp lệ.");
+            }
+            int defaultCount = jlpt.questions(section);
+            int min = Math.max(0, defaultCount - SECTION_FLEX);
+            int max = defaultCount + SECTION_FLEX;
+            if (count < min || count > max) {
+                throw new IllegalArgumentException("Số câu phần " + SECTION_LABELS.get(section)
+                        + " phải từ " + min + " đến " + max + " câu (mặc định " + defaultCount + " ± " + SECTION_FLEX + ").");
             }
         }
         if (totalQuestions(form) == 0) {
@@ -1082,10 +1092,6 @@ public class ManagerExamService {
     private String norm(String v) { return v == null ? "" : v.trim(); }
     private String clean(String v) { return v == null ? "" : v.trim(); }
     private String optional(String v) { return v == null || v.isBlank() ? null : v.trim(); }
-
-    private String truncate(String text, int maxLen) {
-        return text.length() <= maxLen ? text : text.substring(0, maxLen) + "...";
-    }
 
     public record ManagerExamOptions(List<String> examTypes, List<String> jlptLevels, List<String> statuses) {}
 

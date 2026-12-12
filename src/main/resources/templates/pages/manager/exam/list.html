@@ -74,7 +74,7 @@
                     <td><span class="badge bg-info" th:text="${exam.examType}"></span></td>
                     <td th:text="${exam.jlptLevel}"></td>
                     <td th:text="${jlptStructureMap[exam.jlptLevel]?.durationMinutes + ' phút'}"></td>
-                    <td th:text="${jlptStructureMap[exam.jlptLevel]?.totalQuestions()}"></td>
+                    <td th:text="${exam.totalQuestions}"></td>
                     <td>
                         <form class="mb-0" method="post" th:action="@{/manager/exams/bulk-status}">
                             <input type="hidden" name="ids" th:value="${exam.examId}">

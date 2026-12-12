@@ -80,6 +80,23 @@ class ManagerExamServiceTest {
         lenient().when(entityManager.unwrap(Session.class)).thenReturn(session);
     }
 
+    @Test
+    void getExamQuestions_preservesFullContentAndParentId() {
+        String content = "Nội dung câu hỏi dài\n".repeat(20);
+        Question question = Question.builder().content(content).parentId(15L)
+                .options("{\"A\":\"Đáp án\"}").answerKey("[\"A\"]").build();
+        question.setId(16L);
+        when(examQuestionRepository.findByExamIdWithQuestion(EXAM_ID)).thenReturn(List.of(
+                ExamQuestion.builder().question(question).section("READING").orderIndex(1).build()));
+
+        var row = service.getExamQuestions(EXAM_ID).get(0);
+
+        assertEquals(content, row.content());
+        assertEquals(15L, row.parentId());
+        assertEquals(question.getOptions(), row.options());
+        assertEquals(question.getAnswerKey(), row.answerKey());
+    }
+
     // ── JLPT structure ──
 
     @ParameterizedTest
@@ -772,7 +789,7 @@ class ManagerExamServiceTest {
     // ── NEW: getExamQuestions edge cases ──
 
     @Test
-    void getExamQuestions_truncatesLongContent() {
+    void getExamQuestions_keepsLongContentForDetailModal() {
         Question q = question(100L, "ACTIVE");
         q.setContent("A".repeat(120));
         q.setQuestionType("MULTIPLE_CHOICE");
@@ -786,7 +803,7 @@ class ManagerExamServiceTest {
         var rows = service.getExamQuestions(EXAM_ID);
 
         assertEquals(1, rows.size());
-        assertTrue(rows.get(0).content().length() <= 83);
+        assertEquals(q.getContent(), rows.get(0).content());
     }
 
     @Test
