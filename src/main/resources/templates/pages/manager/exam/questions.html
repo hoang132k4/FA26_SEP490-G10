@@ -80,7 +80,10 @@
                         <span class="order-no" th:text="${row.orderIndex}"></span>
                     </td>
                     <td style="min-width:250px;max-width:400px;">
-                        <div class="text-truncate" style="max-width:400px;" th:text="${row.content}"></div>
+                        <button type="button" class="btn btn-link text-start text-body p-0 d-block text-truncate"
+                                style="max-width:400px;" th:text="${row.content}" title="Xem chi tiết câu hỏi"
+                                th:attr="data-full-content=${row.content}, data-options=${row.options}, data-answer=${row.answerKey}, data-question-type=${row.questionType}, data-parent-id=${row.parentId}, data-question-id=${row.questionId}"
+                                onclick="showDetail(this)"></button>
                         <small class="text-muted" th:text="${(row.jlptLevel ?: '') + ' ' + (row.skillType ?: '')}"></small>
                     </td>
                     <td><span class="badge bg-primary" th:text="${row.questionType}"></span></td>
@@ -94,9 +97,8 @@
                                 <i class="bi bi-stars"></i> Paraphrase
                             </button>
                         </form>
-                        <button th:if="${row.options != null}" class="btn btn-sm btn-outline-success me-1"
-                                th:attr="data-options=${row.options}, data-answer=${row.answerKey}"
-                                onclick="showAnswer(this)" title="Xem đáp án">
+                        <button type="button" class="btn btn-sm btn-outline-success me-1"
+                                onclick="showDetail(this.closest('tr').querySelector('[data-full-content]'))" title="Xem chi tiết câu hỏi" aria-label="Xem chi tiết câu hỏi">
                             <i class="bi bi-eye"></i>
                         </button>
                         <form method="post" th:action="@{/manager/exams/{eid}/questions/{qid}/remove(eid=${exam.examId}, qid=${row.questionId})}"
@@ -247,7 +249,10 @@
                         <td class="ps-4"><input type="checkbox" name="questionIds" th:value="${q.id}"></td>
                         <td th:text="${q.id}"></td>
                         <td style="min-width:200px;max-width:350px;">
-                            <div class="text-truncate" style="max-width:350px;" th:text="${q.content}"></div>
+                            <button type="button" class="btn btn-link text-start text-body p-0 d-block text-truncate"
+                                    style="max-width:350px;" th:text="${q.content}" title="Xem chi tiết câu hỏi"
+                                    th:attr="data-full-content=${q.content}, data-options=${q.options}, data-answer=${q.answerKey}, data-question-type=${q.questionType}, data-parent-id=${q.parentId}, data-question-id=${q.id}"
+                                    onclick="showDetail(this)"></button>
                         </td>
                         <td><span class="badge bg-primary" th:text="${q.questionType}"></span></td>
                         <td th:text="${q.jlptLevel ?: '-'}"></td>
@@ -264,17 +269,22 @@
         <div th:replace="~{fragments/components/page-jump :: pageJump(${availableQuestions}, ${pageUrl})}"></div>
     </div>
 
-    <!-- Modal đáp án -->
-    <div class="modal fade" id="answerModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
-        <div class="modal-header"><h5 class="modal-title">Đáp án</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-        <div class="modal-body" id="answerModalBody"></div>
+    <!-- Chi tiết câu hỏi, bài đọc/nghe và đáp án -->
+    <div class="modal fade" id="detailModal" tabindex="-1" aria-labelledby="detailModalTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="detailModalTitle">Chi tiết câu hỏi</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+        <div class="modal-body" id="detailModalBody"></div>
     </div></div></div>
 
     <style>
         .drag-handle { cursor: grab; font-size: 1.1rem; }
         .sortable-section tr.sortable-ghost { opacity: .4; background: #e8f0fe; }
         .sortable-section tr.sortable-chosen { background: #f8f9fa; }
+        #detailModalBody .question-text { white-space: pre-wrap; overflow-wrap: anywhere; }
     </style>
+    <script th:inline="javascript">
+        var parentData = /*[[${parentData}]]*/ {};
+        var sampleChildData = /*[[${sampleChildData}]]*/ {};
+    </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
     <script>
         const selectAllExamMc = document.getElementById('selectAllExamMc');
@@ -298,39 +308,68 @@
             });
         }
 
-        function showAnswer(btn) {
-            var opts, answer;
-            try { opts = JSON.parse(btn.dataset.options); } catch(e) { opts = null; }
-            try { answer = JSON.parse(btn.dataset.answer); } catch(e) { answer = null; }
-            var html = '';
+        function escapeHtml(value) {
+            var div = document.createElement('div');
+            div.textContent = value == null ? '' : String(value);
+            return div.innerHTML;
+        }
+
+        function parseDetailValue(value) {
+            if (typeof value !== 'string') return value;
+            try { return JSON.parse(value); } catch (e) { return value; }
+        }
+
+        function renderOptions(options, answerKey) {
+            var opts = parseDetailValue(options);
+            var answer = parseDetailValue(answerKey);
+            var correct = (Array.isArray(answer) ? answer : (answer == null ? [] : [answer])).map(String);
+            var entries = [];
             if (Array.isArray(opts)) {
-                var correct = Array.isArray(answer) ? answer : (answer ? [answer] : []);
-                html += '<ul class="list-group mb-2">';
-                opts.forEach(function(o) {
-                    var label = o.label || o.key || '';
-                    var text = o.text || o.value || o.content || '';
-                    var isCorrect = correct.indexOf(label) >= 0;
-                    html += '<li class="list-group-item' + (isCorrect ? ' list-group-item-success fw-bold' : '') + '">';
-                    html += '<span class="me-2">' + label + '.</span>' + text;
-                    if (isCorrect) html += ' <i class="bi bi-check-circle-fill text-success ms-1"></i>';
-                    html += '</li>';
+                entries = opts.map(function(o, index) {
+                    if (o && typeof o === 'object') {
+                        return { label: o.label || o.key || String.fromCharCode(65 + index), text: o.text ?? o.value ?? o.content ?? '' };
+                    }
+                    return { label: String.fromCharCode(65 + index), text: o };
                 });
-                html += '</ul>';
-            } else if (typeof opts === 'object' && opts !== null) {
-                var correct2 = Array.isArray(answer) ? answer : (answer ? [answer] : []);
-                html += '<ul class="list-group mb-2">';
-                Object.keys(opts).forEach(function(k) {
-                    var isCorrect = correct2.indexOf(k) >= 0;
-                    html += '<li class="list-group-item' + (isCorrect ? ' list-group-item-success fw-bold' : '') + '">';
-                    html += '<span class="me-2">' + k + '.</span>' + opts[k];
-                    if (isCorrect) html += ' <i class="bi bi-check-circle-fill text-success ms-1"></i>';
-                    html += '</li>';
-                });
-                html += '</ul>';
+            } else if (opts && typeof opts === 'object') {
+                entries = Object.keys(opts).map(function(key) { return { label: key, text: opts[key] }; });
             }
-            if (!html) html = '<p class="text-muted">Không có dữ liệu đáp án.</p>';
-            document.getElementById('answerModalBody').innerHTML = html;
-            new bootstrap.Modal(document.getElementById('answerModal')).show();
+            if (!entries.length) return '<p class="text-muted">Không có dữ liệu đáp án.</p>';
+            var html = '<ul class="list-group mb-2">';
+            entries.forEach(function(option) {
+                var isCorrect = correct.indexOf(String(option.label)) >= 0;
+                html += '<li class="list-group-item question-text' + (isCorrect ? ' list-group-item-success fw-bold' : '') + '">';
+                html += '<span class="me-2">' + escapeHtml(option.label) + '.</span>' + escapeHtml(option.text);
+                if (isCorrect) html += ' <span class="text-success ms-1" aria-label="Đáp án đúng">✓</span>';
+                html += '</li>';
+            });
+            return html + '</ul>';
+        }
+
+        function showDetail(el) {
+            var html = '';
+            var parent = parentData[el.dataset.parentId];
+            if (parent) {
+                html += '<div class="alert alert-light border mb-3"><strong class="d-block mb-2">Bài đọc/nghe:</strong>';
+                html += '<div class="question-text">' + escapeHtml(parent.content) + '</div></div>';
+            }
+            var isPassage = el.dataset.questionType === 'PASSAGE';
+            html += '<strong class="d-block mb-2">' + (isPassage ? 'Nội dung bài đọc/nghe:' : 'Câu hỏi:') + '</strong>';
+            html += '<div class="question-text mb-3">' + escapeHtml(el.dataset.fullContent) + '</div>';
+            if (isPassage) {
+                var child = sampleChildData[el.dataset.questionId];
+                if (child) {
+                    html += '<hr><strong class="d-block mb-2">Câu hỏi con mẫu:</strong>';
+                    html += '<div class="question-text mb-3">' + escapeHtml(child.content) + '</div>';
+                    html += renderOptions(child.options, child.answerKey);
+                } else {
+                    html += '<p class="text-muted">Chưa có câu hỏi con.</p>';
+                }
+            } else {
+                html += renderOptions(el.dataset.options, el.dataset.answer);
+            }
+            document.getElementById('detailModalBody').innerHTML = html;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('detailModal')).show();
         }
 
         (function () {

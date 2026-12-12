@@ -12,6 +12,8 @@ import com.jeps.modules.exam.entity.Exam;
 import com.jeps.modules.exam.service.ManagerExamService;
 import com.jeps.modules.exam.service.ManagerExamService.ManagerExamOptions;
 import com.jeps.modules.question.dto.QuestionImportException;
+import com.jeps.modules.question.entity.Question;
+import com.jeps.modules.question.repository.QuestionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -64,6 +66,7 @@ class ManagerExamControllerTest {
 
     @Autowired private MockMvc mockMvc;
     @MockBean private ManagerExamService managerExamService;
+    @MockBean private QuestionRepository questionRepository;
     @MockBean private com.jeps.modules.user.repository.UserRepository userRepository;
     @MockBean private com.jeps.modules.notification.service.NotificationService notificationService;
 
@@ -312,7 +315,7 @@ class ManagerExamControllerTest {
     void questionsPage_found_filtersAvailableQuestionsByExamLevel() throws Exception {
         when(managerExamService.findById(EXAM_ID)).thenReturn(exam);
         when(managerExamService.getExamQuestions(EXAM_ID)).thenReturn(List.of(
-                new ExamQuestionRow(10L, "Câu 10", "SINGLE_CHOICE", "N5", "VOCABULARY", "LANGUAGE", 1)));
+                new ExamQuestionRow(10L, "Câu 10", "MULTI_CHOICE", "N5", "VOCABULARY", "LANGUAGE", 1, null, null, null)));
         when(managerExamService.findAvailableQuestions(EXAM_ID, "N5", "GRAMMAR", 1)).thenReturn(Page.empty());
 
         mockMvc.perform(get(QUESTIONS_URL).param("jlptLevel", "N3").param("skillType", "GRAMMAR").param("page", "1"))
@@ -320,9 +323,35 @@ class ManagerExamControllerTest {
                 .andExpect(view().name("pages/manager/exam/questions"))
                 .andExpect(model().attribute("exam", exam))
                 .andExpect(model().attributeExists("examQuestions", "availableQuestions", "addForm",
-                        "sectionProgress", "jlptLevels", "skillTypes"))
+                        "sectionProgress", "jlptLevels", "skillTypes", "parentData", "sampleChildData"))
                 .andExpect(model().attribute("filterSkillType", "GRAMMAR"));
         verify(managerExamService).findAvailableQuestions(EXAM_ID, "N5", "GRAMMAR", 1);
+    }
+
+    @Test
+    void questionsPage_includesParentsFromBothTablesAndSampleChild() throws Exception {
+        Question examParent = Question.builder().content("Bài đọc trong đề").questionType("PASSAGE").build();
+        examParent.setId(20L);
+        Question bankParent = Question.builder().content("Bài đọc ngân hàng").questionType("PASSAGE").build();
+        bankParent.setId(30L);
+        Question bankChild = Question.builder().content("Câu con ngân hàng").parentId(30L).build();
+        bankChild.setId(31L);
+        Question sample = Question.builder().content("Câu con mẫu").options("{\"A\":\"Đúng\"}").answerKey("[\"A\"]").build();
+        when(managerExamService.findById(EXAM_ID)).thenReturn(exam);
+        when(managerExamService.getExamQuestions(EXAM_ID)).thenReturn(List.of(
+                new ExamQuestionRow(21L, "Câu con", "MULTI_CHOICE", "N5", "READING", "READING", 1, null, null, 20L),
+                new ExamQuestionRow(20L, "Bài đọc trong đề", "PASSAGE", "N5", "READING", "READING", 2, null, null, null)));
+        when(managerExamService.findAvailableQuestions(EXAM_ID, "N5", "", 0)).thenReturn(new PageImpl<>(List.of(bankChild)));
+        when(questionRepository.findAllById(java.util.Set.of(20L, 30L))).thenReturn(List.of(examParent, bankParent));
+        when(questionRepository.findByParentIdOrderById(20L)).thenReturn(List.of(sample));
+
+        mockMvc.perform(get(QUESTIONS_URL))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("parentData", org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.hasKey(20L), org.hamcrest.Matchers.hasKey(30L))))
+                .andExpect(model().attribute("sampleChildData", Map.of(20L, Map.of(
+                        "content", sample.getContent(), "options", sample.getOptions(), "answerKey", sample.getAnswerKey()))));
+        verify(questionRepository).findAllById(java.util.Set.of(20L, 30L));
     }
 
     @Test

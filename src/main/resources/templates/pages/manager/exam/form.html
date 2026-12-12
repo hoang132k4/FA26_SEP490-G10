@@ -77,30 +77,30 @@
                 <div class="col-md-4">
                     <label class="form-label" for="languageQuestions">Kiến thức ngôn ngữ (Từ vựng · Ngữ pháp)</label>
                     <div class="input-group">
-                        <input class="form-control section-count" type="number" min="0" max="200" th:field="*{languageQuestions}" required>
+                        <input class="form-control section-count" type="number" min="0" th:field="*{languageQuestions}" required>
                         <span class="input-group-text">câu</span>
                     </div>
-                    <small class="text-muted">Mặc định: <span data-default="languageQuestions"></span> câu</small>
+                    <small class="text-muted">Mặc định: <span data-default="languageQuestions"></span> câu · Cho phép ±5</small>
                     <small class="text-muted" th:if="${isEdit}"> · Đã gắn <strong th:text="${sectionProgress[0].linked}">0</strong></small>
                     <div class="text-danger small" th:errors="*{languageQuestions}"></div>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" for="readingQuestions">Đọc hiểu</label>
                     <div class="input-group">
-                        <input class="form-control section-count" type="number" min="0" max="200" th:field="*{readingQuestions}" required>
+                        <input class="form-control section-count" type="number" min="0" th:field="*{readingQuestions}" required>
                         <span class="input-group-text">câu</span>
                     </div>
-                    <small class="text-muted">Mặc định: <span data-default="readingQuestions"></span> câu</small>
+                    <small class="text-muted">Mặc định: <span data-default="readingQuestions"></span> câu · Cho phép ±5</small>
                     <small class="text-muted" th:if="${isEdit}"> · Đã gắn <strong th:text="${sectionProgress[1].linked}">0</strong></small>
                     <div class="text-danger small" th:errors="*{readingQuestions}"></div>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" for="listeningQuestions">Nghe hiểu</label>
                     <div class="input-group">
-                        <input class="form-control section-count" type="number" min="0" max="200" th:field="*{listeningQuestions}" required>
+                        <input class="form-control section-count" type="number" min="0" th:field="*{listeningQuestions}" required>
                         <span class="input-group-text">câu</span>
                     </div>
-                    <small class="text-muted">Mặc định: <span data-default="listeningQuestions"></span> câu</small>
+                    <small class="text-muted">Mặc định: <span data-default="listeningQuestions"></span> câu · Cho phép ±5</small>
                     <small class="text-muted" th:if="${isEdit}"> · Đã gắn <strong th:text="${sectionProgress[2].linked}">0</strong></small>
                     <div class="text-danger small" th:errors="*{listeningQuestions}"></div>
                 </div>
@@ -126,13 +126,13 @@
             </div>
             <small class="text-muted d-block mt-3">
                 Không cần nhập điểm từng câu: điểm mỗi phần được quy đổi theo tỉ lệ câu đúng của phần đó, tổng 180 điểm như JLPT.
-                Số câu mặc định là số tham khảo (JLPT không cố định số câu mỗi kỳ), có thể chỉnh nếu muốn.
+                Số câu mặc định là số tham khảo (JLPT không cố định số câu mỗi kỳ), có thể chỉnh ±5 câu so với mặc định.
             </small>
         </div>
 
         <div class="mt-3">
             <label class="form-label">Mô tả</label>
-            <textarea class="form-control" rows="4" th:field="*{description}"></textarea>
+            <textarea class="form-control" rows="4" th:field="*{description}" maxlength="255"></textarea>
             <div class="text-danger small" th:errors="*{description}"></div>
         </div>
 
@@ -159,6 +159,8 @@
         document.getElementById('totalQuestions').textContent = total;
     }
 
+    var FLEX = 5;
+
     function renderStructure() {
         var s = current();
         document.getElementById('structureLevel').textContent = s.level;
@@ -166,8 +168,11 @@
             isEdit && levelSelect.value === initialLevel && storedDuration != null
                 ? storedDuration : s.durationMinutes;
         document.getElementById('passingScore').textContent = s.passingScore;
-        FIELDS.forEach(function (id) {
-            document.querySelector('[data-default="' + id + '"]').textContent = s[id];
+        FIELDS.forEach(function (id, i) {
+            var def = s[id];
+            document.querySelector('[data-default="' + id + '"]').textContent = def;
+            inputs[i].min = Math.max(0, def - FLEX);
+            inputs[i].max = def + FLEX;
         });
         var groups = s.languageReadingCombined
             ? [{ name: 'Ngôn ngữ + Đọc hiểu', max: 120 }, { name: 'Nghe hiểu', max: 60 }]

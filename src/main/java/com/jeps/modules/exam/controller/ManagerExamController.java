@@ -12,6 +12,8 @@ import com.jeps.modules.exam.service.ManagerExamService;
 import com.jeps.modules.exam.service.ExamImportArchive;
 import com.jeps.modules.question.controller.ManagerQuestionController;
 import com.jeps.modules.question.dto.QuestionImportException;
+import com.jeps.modules.question.entity.Question;
+import com.jeps.modules.question.repository.QuestionRepository;
 import jakarta.validation.Valid;
 import com.jeps.common.util.PageLinks;
 import com.jeps.common.util.UserMessages;
@@ -28,15 +30,21 @@ import jakarta.servlet.http.HttpSession;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 
 @Controller
 @RequestMapping("/manager/exams")
 public class ManagerExamController {
 
     private final ManagerExamService managerExamService;
+    private final QuestionRepository questionRepository;
 
-    public ManagerExamController(ManagerExamService managerExamService) {
+    public ManagerExamController(ManagerExamService managerExamService, QuestionRepository questionRepository) {
         this.managerExamService = managerExamService;
+        this.questionRepository = questionRepository;
     }
 
     // ── Exam CRUD ──
@@ -135,8 +143,10 @@ public class ManagerExamController {
         try {
             var exam = managerExamService.findById(examId);
             model.addAttribute("exam", exam);
-            model.addAttribute("examQuestions", managerExamService.getExamQuestions(examId));
-            model.addAttribute("availableQuestions", managerExamService.findAvailableQuestions(examId, exam.getJlptLevel(), skillType, page));
+            var examQuestions = managerExamService.getExamQuestions(examId);
+            var availableQuestions = managerExamService.findAvailableQuestions(examId, exam.getJlptLevel(), skillType, page);
+            model.addAttribute("examQuestions", examQuestions);
+            model.addAttribute("availableQuestions", availableQuestions);
             model.addAttribute("aiSourceQuestions", managerExamService.findAiSourceQuestions(exam.getJlptLevel(), skillType));
             model.addAttribute("pageUrl", PageLinks.of("/manager/exams/" + examId + "/questions",
                     "skillType", skillType));
@@ -146,11 +156,41 @@ public class ManagerExamController {
             model.addAttribute("skillTypes", SkillTypeEnum.questionSkillNames());
             model.addAttribute("filterJlptLevel", jlptLevel);
             model.addAttribute("filterSkillType", skillType);
+            Set<Long> parentIds = new HashSet<>();
+            Set<Long> passageIds = new HashSet<>();
+            examQuestions.forEach(row -> {
+                if (row.parentId() != null) parentIds.add(row.parentId());
+                if ("PASSAGE".equals(row.questionType())) passageIds.add(row.questionId());
+            });
+            availableQuestions.forEach(question -> {
+                if (question.getParentId() != null) parentIds.add(question.getParentId());
+                if ("PASSAGE".equals(question.getQuestionType())) passageIds.add(question.getId());
+            });
+            Map<Long, Map<String, String>> parentData = new HashMap<>();
+            if (!parentIds.isEmpty()) {
+                questionRepository.findAllById(parentIds)
+                        .forEach(question -> parentData.put(question.getId(), questionDetailData(question)));
+            }
+            Map<Long, Map<String, String>> sampleChildData = new HashMap<>();
+            for (Long passageId : passageIds) {
+                var children = questionRepository.findByParentIdOrderById(passageId);
+                if (!children.isEmpty()) sampleChildData.put(passageId, questionDetailData(children.get(0)));
+            }
+            model.addAttribute("parentData", parentData);
+            model.addAttribute("sampleChildData", sampleChildData);
             return "pages/manager/exam/questions";
         } catch (IllegalArgumentException exception) {
             redirectAttributes.addFlashAttribute("examError", exception.getMessage());
             return "redirect:/manager/exams";
         }
+    }
+
+    private Map<String, String> questionDetailData(Question question) {
+        Map<String, String> data = new HashMap<>();
+        data.put("content", question.getContent());
+        data.put("options", question.getOptions());
+        data.put("answerKey", question.getAnswerKey());
+        return data;
     }
 
     @PostMapping("/{examId}/questions/add")

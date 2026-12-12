@@ -9,5 +9,6 @@ public record ExamQuestionRow(
         String section,
         Integer orderIndex,
         String options,
-        String answerKey
+        String answerKey,
+        Long parentId
 ) {}
