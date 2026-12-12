@@ -101,7 +101,7 @@ class QuizNotificationCsrfSecurityTest {
         // 2. Missing CSRF on POST /quiz/submit -> 403 & 0 DB mutations
         mockMvc.perform(post("/quiz/submit")
                         .with(user(learner.getEmail()).roles("LEARNER"))
-                        .param("exerciseId", ex.getQuizId().toString())
+                        .param("quizId", ex.getQuizId().toString())
                         .param("answer_" + q.getId(), "A"))
                 .andExpect(status().isForbidden());
 
@@ -109,7 +109,7 @@ class QuizNotificationCsrfSecurityTest {
         mockMvc.perform(post("/quiz/submit")
                         .with(user(learner.getEmail()).roles("LEARNER"))
                         .with(csrf().useInvalidToken())
-                        .param("exerciseId", ex.getQuizId().toString())
+                        .param("quizId", ex.getQuizId().toString())
                         .param("answer_" + q.getId(), "A"))
                 .andExpect(status().isForbidden());
 
@@ -120,7 +120,7 @@ class QuizNotificationCsrfSecurityTest {
         mockMvc.perform(post("/quiz/submit")
                         .with(user(learner.getEmail()).roles("LEARNER"))
                         .with(csrf())
-                        .param("exerciseId", ex.getQuizId().toString())
+                        .param("quizId", ex.getQuizId().toString())
                         .param("answer_" + q.getId(), "A"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("/quiz/result/*"));

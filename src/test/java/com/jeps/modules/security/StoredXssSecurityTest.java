@@ -139,7 +139,7 @@ class StoredXssSecurityTest {
         MvcResult submitResult = mockMvc.perform(post("/quiz/submit")
                         .with(user(learner.getEmail()).roles("LEARNER"))
                         .with(csrf())
-                        .param("exerciseId", ex.getQuizId().toString())
+                        .param("quizId", ex.getQuizId().toString())
                         .param("answer_" + quizQ.getId(), "A"))
                 .andExpect(status().is3xxRedirection())
                 .andReturn();

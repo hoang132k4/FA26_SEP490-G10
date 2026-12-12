@@ -79,7 +79,7 @@ public class QuizController {
             Model model
     ) {
         if (exerciseId != null && quizId == null) {
-            quizId = exerciseId;
+            quizId = exerciseId; // backward-compat: teammate code gọi ?exerciseId=...
         }
         if (lessonId == null && quizId == null) {
             return "redirect:/learning/my-courses";
@@ -130,7 +130,7 @@ public class QuizController {
         }
         Course course = (lesson != null) ? lesson.getCourse() : null;
 
-        model.addAttribute("exercise", quiz);
+        model.addAttribute("quiz", quiz);
         model.addAttribute("questions", questions);
         model.addAttribute("totalQuestions", questions.size());
         model.addAttribute("lesson", lesson);
@@ -149,7 +149,7 @@ public class QuizController {
             Principal principal,
             HttpSession session
     ) {
-        if (quizId == null) quizId = exerciseId;
+        if (quizId == null) quizId = exerciseId; // backward-compat
         Long userId = resolveUserId(userDetails, principal, session);
         if (userId == null) {
             return "redirect:/auth/login?continue=/quiz/do?quizId=" + quizId;
@@ -198,7 +198,7 @@ public class QuizController {
         }
 
         Long quizId = toLong(body == null ? null : body.get("quizId"));
-        if (quizId == null) quizId = toLong(body == null ? null : body.get("exerciseId"));
+        if (quizId == null) quizId = toLong(body == null ? null : body.get("exerciseId")); // backward-compat
         if (quizId == null) {
             return org.springframework.http.ResponseEntity.badRequest().body(Map.of("message", "Thiếu mã bài tập."));
         }

@@ -180,7 +180,7 @@ public class LearnerQuizFullIntegrationTest {
         mockMvc.perform(get("/quiz/do").param("lessonId", testLessonId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/quiz/do-quiz"))
-                .andExpect(model().attributeExists("exercise", "questions", "lesson", "course"))
+                .andExpect(model().attributeExists("quiz", "questions", "lesson", "course"))
                 .andExpect(model().attribute("totalQuestions", is(2)))
                 .andExpect(model().attribute("activeMenu", is("my-courses")));
     }
@@ -188,11 +188,11 @@ public class LearnerQuizFullIntegrationTest {
     @Test
     @DisplayName("Start Quiz: Mở bài tập trực tiếp theo exerciseId")
     @WithMockUser(username = "learner_quiz_a@jeps.edu.vn", roles = {"LEARNER"})
-    void testDoQuiz_WithExerciseId() throws Exception {
-        mockMvc.perform(get("/quiz/do").param("exerciseId", testQuiz.getQuizId().toString()))
+    void testDoQuiz_WithQuizId() throws Exception {
+        mockMvc.perform(get("/quiz/do").param("quizId", testQuiz.getQuizId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/quiz/do-quiz"))
-                .andExpect(model().attributeExists("exercise", "questions"))
+                .andExpect(model().attributeExists("quiz", "questions"))
                 .andExpect(model().attribute("totalQuestions", greaterThanOrEqualTo(2)));
     }
 
@@ -215,7 +215,7 @@ public class LearnerQuizFullIntegrationTest {
     void testSubmitQuiz_Unauthenticated_RedirectsToLogin() throws Exception {
         mockMvc.perform(post("/quiz/submit")
                         .with(csrf())
-                        .param("exerciseId", testQuiz.getQuizId().toString()))
+                        .param("quizId", testQuiz.getQuizId().toString()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("http*://*/auth/login*"));
     }
@@ -226,7 +226,7 @@ public class LearnerQuizFullIntegrationTest {
     void testSubmitQuiz_AllCorrect_Passed100Percent() throws Exception {
         mockMvc.perform(post("/quiz/submit")
                         .with(csrf())
-                        .param("exerciseId", testQuiz.getQuizId().toString())
+                        .param("quizId", testQuiz.getQuizId().toString())
                         .param("answer_" + q1.getId(), "A") // đúng
                         .param("answer_" + q2.getId(), "B")) // đúng
                 .andExpect(status().is3xxRedirection())
@@ -252,7 +252,7 @@ public class LearnerQuizFullIntegrationTest {
     void testSubmitQuiz_AllWrong_Failed0Percent() throws Exception {
         mockMvc.perform(post("/quiz/submit")
                         .with(csrf())
-                        .param("exerciseId", testQuiz.getQuizId().toString())
+                        .param("quizId", testQuiz.getQuizId().toString())
                         .param("answer_" + q1.getId(), "B") // sai
                         .param("answer_" + q2.getId(), "A")) // sai
                 .andExpect(status().is3xxRedirection())
@@ -275,14 +275,14 @@ public class LearnerQuizFullIntegrationTest {
         // Lần 1
         mockMvc.perform(post("/quiz/submit")
                         .with(csrf())
-                        .param("exerciseId", testQuiz.getQuizId().toString())
+                        .param("quizId", testQuiz.getQuizId().toString())
                         .param("answer_" + q1.getId(), "B"))
                 .andExpect(status().is3xxRedirection());
 
         // Lần 2
         mockMvc.perform(post("/quiz/submit")
                         .with(csrf())
-                        .param("exerciseId", testQuiz.getQuizId().toString())
+                        .param("quizId", testQuiz.getQuizId().toString())
                         .param("answer_" + q1.getId(), "A")
                         .param("answer_" + q2.getId(), "B"))
                 .andExpect(status().is3xxRedirection());

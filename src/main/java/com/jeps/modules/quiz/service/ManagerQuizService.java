@@ -118,7 +118,7 @@ public class ManagerQuizService {
     // ── Quiz-Question Management ──
 
     @Transactional(readOnly = true)
-    public List<ExerciseQuestionRow> getQuizQuestions(long quizId) {
+    public List<QuizQuestionRow> getQuizQuestions(long quizId) {
         findById(quizId);
         return repository.findQuizQuestions(quizId);
     }
@@ -131,7 +131,7 @@ public class ManagerQuizService {
     public static final int PAGE_SIZE = 20;
 
     @Transactional(readOnly = true)
-    public Page<ExerciseQuestionRow> findAvailableQuestions(long quizId, String jlptLevel, String skillType, int page) {
+    public Page<QuizQuestionRow> findAvailableQuestions(long quizId, String jlptLevel, String skillType, int page) {
         PageRequest pageable = PageRequest.of(Math.max(page, 0), PAGE_SIZE);
         String level = norm(jlptLevel);
         String skill = norm(skillType);

@@ -38,11 +38,11 @@ class QuizServiceImplTest {
     @InjectMocks
     private QuizServiceImpl quizService;
 
-    private Quiz exercise;
+    private Quiz quiz;
 
     @BeforeEach
     void setUp() {
-        exercise = Quiz.builder()
+        quiz = Quiz.builder()
                 .quizId(1L)
                 .lessonId(100L)
                 .quizTitle("Bài tập trắc nghiệm: Hiragana")
@@ -62,9 +62,9 @@ class QuizServiceImplTest {
     }
 
     @Test
-    @DisplayName("getOrCreateQuizForLesson - exercise đã tồn tại và có câu hỏi → trả về luôn")
+    @DisplayName("getOrCreateQuizForLesson - quiz đã tồn tại và có câu hỏi → trả về luôn")
     void getOrCreate_existingWithQuestions_returnsImmediately() {
-        when(quizRepository.findByLessonId(100L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findByLessonId(100L)).thenReturn(Optional.of(quiz));
         when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(1L))
                 .thenReturn(List.of(new QuizQuestion(1L, 10L, 1)));
 
@@ -75,15 +75,15 @@ class QuizServiceImplTest {
     }
 
     @Test
-    @DisplayName("getOrCreateQuizForLesson - exercise tồn tại nhưng chưa có câu hỏi → seed")
+    @DisplayName("getOrCreateQuizForLesson - quiz tồn tại nhưng chưa có câu hỏi → seed")
     void getOrCreate_existingWithoutQuestions_seeds() {
-        when(quizRepository.findByLessonId(100L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findByLessonId(100L)).thenReturn(Optional.of(quiz));
         when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(1L))
                 .thenReturn(Collections.emptyList());
         // seed calls findByLessonId again internally
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
-        when(quizRepository.findByLessonId(100L)).thenReturn(Optional.of(exercise));
-        // seed finds exercise already exists with no questions, creates seeds
+        when(quizRepository.findByLessonId(100L)).thenReturn(Optional.of(quiz));
+        // seed finds quiz already exists with no questions, creates seeds
         when(questionRepository.save(any())).thenAnswer(inv -> {
             Question q = inv.getArgument(0);
             q.setId(99L);
@@ -100,9 +100,9 @@ class QuizServiceImplTest {
     // ── getQuiz ──
 
     @Test
-    @DisplayName("getQuiz - id tồn tại → trả về exercise")
+    @DisplayName("getQuiz - id tồn tại → trả về quiz")
     void getQuiz_found() {
-        when(quizRepository.findById(1L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findById(1L)).thenReturn(Optional.of(quiz));
 
         Quiz result = quizService.getQuiz(1L);
 
@@ -168,8 +168,8 @@ class QuizServiceImplTest {
     // ── submitQuiz ──
 
     @Test
-    @DisplayName("submitQuiz - exercise không tồn tại → ném exception")
-    void submitQuiz_exerciseNotFound_throws() {
+    @DisplayName("submitQuiz - quiz không tồn tại → ném exception")
+    void submitQuiz_quizNotFound_throws() {
         when(quizRepository.findById(999L)).thenReturn(Optional.empty());
 
         assertThrows(IllegalArgumentException.class,
@@ -186,7 +186,7 @@ class QuizServiceImplTest {
         Question q2 = Question.builder().id(11L).content("Q2")
                 .options("[{\"key\":\"B\",\"text\":\"Đ2\"}]").answerKey("[\"B\"]").build();
 
-        when(quizRepository.findById(1L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findById(1L)).thenReturn(Optional.of(quiz));
         when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq1, eq2));
         when(questionRepository.findByIdIn(List.of(10L, 11L))).thenReturn(List.of(q1, q2));
         when(quizResultRepository.countByQuizIdAndUserId(1L, 5L)).thenReturn(0L);
@@ -214,7 +214,7 @@ class QuizServiceImplTest {
                 .options("[{\"key\":\"A\",\"text\":\"Đúng\"},{\"key\":\"B\",\"text\":\"Sai\"}]")
                 .answerKey("[\"A\"]").build();
 
-        when(quizRepository.findById(1L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findById(1L)).thenReturn(Optional.of(quiz));
         when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
         when(quizResultRepository.countByQuizIdAndUserId(1L, 5L)).thenReturn(0L);
@@ -239,7 +239,7 @@ class QuizServiceImplTest {
         Question q = Question.builder().id(10L).content("Q1")
                 .options("[{\"key\":\"A\",\"text\":\"Đ1\"}]").answerKey("[\"A\"]").build();
 
-        when(quizRepository.findById(1L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findById(1L)).thenReturn(Optional.of(quiz));
         when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
         when(quizResultRepository.countByQuizIdAndUserId(1L, 5L)).thenReturn(2L);
@@ -293,7 +293,7 @@ class QuizServiceImplTest {
                 .options("[{\"key\":\"A\",\"text\":\"Đ1\"}]").answerKey("[\"A\"]").build();
 
         when(quizResultRepository.findById(77L)).thenReturn(Optional.of(savedResult));
-        when(quizRepository.findById(1L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findById(1L)).thenReturn(Optional.of(quiz));
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson(100L, "Hiragana")));
         when(quizResultDetailRepository.findByQuizResultId(77L)).thenReturn(List.of(detail));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
@@ -308,11 +308,11 @@ class QuizServiceImplTest {
         assertTrue(result.getQuestions().get(0).isUserCorrect());
     }
 
-    // ── getOrCreateQuizForLesson — new exercise creation ──
+    // ── getOrCreateQuizForLesson — new quiz creation ──
 
     @Test
-    @DisplayName("getOrCreateQuizForLesson - không có exercise → tạo mới và seed")
-    void getOrCreate_noExistingExercise_createsNewAndSeeds() {
+    @DisplayName("getOrCreateQuizForLesson - không có quiz → tạo mới và seed")
+    void getOrCreate_noExistingQuiz_createsNewAndSeeds() {
         when(quizRepository.findByLessonId(200L)).thenReturn(Optional.empty());
         when(lessonRepository.findById(200L)).thenReturn(Optional.of(lesson(200L, "Katakana")));
         when(quizRepository.save(any())).thenAnswer(inv -> {
@@ -320,7 +320,7 @@ class QuizServiceImplTest {
             e.setQuizId(50L);
             return e;
         });
-        // seed path: findByLessonId returns the newly saved exercise
+        // seed path: findByLessonId returns the newly saved quiz
         when(quizRepository.findByLessonId(200L)).thenReturn(Optional.empty())
                 .thenReturn(Optional.of(Quiz.builder().quizId(50L).lessonId(200L).totalQuestions(5).passingScore(60).status("PUBLISHED").build()));
         // seed internals
@@ -340,7 +340,7 @@ class QuizServiceImplTest {
 
     @Test
     @DisplayName("getOrCreateQuizForLesson - có lesson → title chứa tên lesson")
-    void getOrCreate_noExistingExercise_withLesson_usesLessonTitle() {
+    void getOrCreate_noExistingQuiz_withLesson_usesLessonTitle() {
         when(quizRepository.findByLessonId(200L)).thenReturn(Optional.empty());
         when(lessonRepository.findById(200L)).thenReturn(Optional.of(lesson(200L, "Katakana")));
         List<Quiz> saved = new ArrayList<>();
@@ -350,7 +350,7 @@ class QuizServiceImplTest {
             saved.add(e);
             return e;
         });
-        // seed calls findByLessonId again — returns the newly created exercise
+        // seed calls findByLessonId again — returns the newly created quiz
         when(quizRepository.findByLessonId(200L)).thenReturn(Optional.empty());
         lenient().when(quizRepository.findByLessonId(200L)).thenReturn(Optional.empty());
         when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(50L)).thenReturn(Collections.emptyList());
@@ -364,7 +364,7 @@ class QuizServiceImplTest {
 
     @Test
     @DisplayName("getOrCreateQuizForLesson - lesson không tìm thấy → fallback title chứa lessonId")
-    void getOrCreate_noExistingExercise_lessonNotFound_usesDefault() {
+    void getOrCreate_noExistingQuiz_lessonNotFound_usesDefault() {
         when(quizRepository.findByLessonId(300L)).thenReturn(Optional.empty());
         when(lessonRepository.findById(300L)).thenReturn(Optional.empty());
         when(quizRepository.save(any())).thenAnswer(inv -> {
@@ -382,8 +382,8 @@ class QuizServiceImplTest {
     }
 
     @Test
-    @DisplayName("getOrCreateQuizForLesson - exercise mới tạo có đúng defaults (totalQ=5, passingScore=60, PUBLISHED)")
-    void getOrCreate_exerciseSavedWithCorrectDefaults() {
+    @DisplayName("getOrCreateQuizForLesson - quiz mới tạo có đúng defaults (totalQ=5, passingScore=60, PUBLISHED)")
+    void getOrCreate_quizSavedWithCorrectDefaults() {
         when(quizRepository.findByLessonId(200L)).thenReturn(Optional.empty());
         when(lessonRepository.findById(200L)).thenReturn(Optional.of(lesson(200L, "Test")));
         List<Quiz> captured = new ArrayList<>();
@@ -754,7 +754,7 @@ class QuizServiceImplTest {
         Question q = Question.builder().id(10L).content("Q1")
                 .options("[{\"key\":\"A\",\"text\":\"Opt\"}]").answerKey("[]").build();
 
-        when(quizRepository.findById(1L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findById(1L)).thenReturn(Optional.of(quiz));
         when(quizRepository.findById(1L)).thenReturn(Optional.of(ex1));
         when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(1L)).thenReturn(List.of(eq));
         when(questionRepository.findByIdIn(List.of(10L))).thenReturn(List.of(q));
@@ -860,8 +860,8 @@ class QuizServiceImplTest {
     // ── getResult — additional tests ──
 
     @Test
-    @DisplayName("getResult - exercise null → fallback exerciseTitle và lessonTitle")
-    void getResult_exerciseNull_fallbackDefaults() {
+    @DisplayName("getResult - quiz null → fallback quizTitle và lessonTitle")
+    void getResult_quizNull_fallbackDefaults() {
         QuizResult savedResult = QuizResult.builder()
                 .quizResultId(77L).quizId(999L).userId(5L).attemptNumber(1)
                 .score(10).percentage(new BigDecimal("100.0")).resultStatus("PASSED").feedback("OK")
@@ -887,7 +887,7 @@ class QuizServiceImplTest {
                 .submittedDate(ZonedDateTime.now()).build();
 
         when(quizResultRepository.findById(77L)).thenReturn(Optional.of(savedResult));
-        when(quizRepository.findById(1L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findById(1L)).thenReturn(Optional.of(quiz));
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
         when(quizResultDetailRepository.findByQuizResultId(77L)).thenReturn(Collections.emptyList());
         when(questionRepository.findByIdIn(Collections.emptyList())).thenReturn(Collections.emptyList());
@@ -912,7 +912,7 @@ class QuizServiceImplTest {
         Question q3 = Question.builder().id(12L).content("Q3").build();
 
         when(quizResultRepository.findById(77L)).thenReturn(Optional.of(savedResult));
-        when(quizRepository.findById(1L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findById(1L)).thenReturn(Optional.of(quiz));
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson(100L, "Bài")));
         when(quizResultDetailRepository.findByQuizResultId(77L)).thenReturn(List.of(d1, d2, d3));
         when(questionRepository.findByIdIn(List.of(10L, 11L, 12L))).thenReturn(List.of(q1, q2, q3));
@@ -932,7 +932,7 @@ class QuizServiceImplTest {
                 .submittedDate(ZonedDateTime.now()).build();
 
         when(quizResultRepository.findById(78L)).thenReturn(Optional.of(failedResult));
-        when(quizRepository.findById(1L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findById(1L)).thenReturn(Optional.of(quiz));
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson(100L, "Bài")));
         when(quizResultDetailRepository.findByQuizResultId(78L)).thenReturn(Collections.emptyList());
         when(questionRepository.findByIdIn(Collections.emptyList())).thenReturn(Collections.emptyList());
@@ -988,10 +988,10 @@ class QuizServiceImplTest {
     }
 
     @Test
-    @DisplayName("seed - exercise đã có câu hỏi → return ngay, không seed")
-    void seed_exerciseAlreadyHasQuestions_returnsImmediately() {
+    @DisplayName("seed - quiz đã có câu hỏi → return ngay, không seed")
+    void seed_quizAlreadyHasQuestions_returnsImmediately() {
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson(100L, "Bài")));
-        when(quizRepository.findByLessonId(100L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findByLessonId(100L)).thenReturn(Optional.of(quiz));
         when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(1L))
                 .thenReturn(List.of(new QuizQuestion(1L, 10L, 1)));
 
@@ -1001,8 +1001,8 @@ class QuizServiceImplTest {
     }
 
     @Test
-    @DisplayName("seed - không có exercise → tạo mới rồi seed")
-    void seed_createsExerciseWhenNoneExists() {
+    @DisplayName("seed - không có quiz → tạo mới rồi seed")
+    void seed_createsQuizWhenNoneExists() {
         when(lessonRepository.findById(400L)).thenReturn(Optional.of(lesson(400L, "Bài mới")));
         Quiz newEx = Quiz.builder().quizId(80L).lessonId(400L).totalQuestions(5).passingScore(60).status("PUBLISHED").build();
         when(quizRepository.findByLessonId(400L)).thenReturn(Optional.empty());
@@ -1021,7 +1021,7 @@ class QuizServiceImplTest {
     @DisplayName("seed - lưu câu hỏi với JSON options và liên kết quiz")
     void seed_savesCanonicalQuestionsAndOptions() {
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
-        when(quizRepository.findByLessonId(100L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findByLessonId(100L)).thenReturn(Optional.of(quiz));
         when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(1L)).thenReturn(Collections.emptyList());
         when(questionRepository.save(any())).thenAnswer(inv -> {
             Question q = inv.getArgument(0);
@@ -1041,10 +1041,10 @@ class QuizServiceImplTest {
     }
 
     @Test
-    @DisplayName("seed - cập nhật exercise.totalQuestions = seeds.size()")
-    void seed_setsExerciseTotalQuestions() {
+    @DisplayName("seed - cập nhật quiz.totalQuestions = seeds.size()")
+    void seed_setsQuizTotalQuestions() {
         when(lessonRepository.findById(100L)).thenReturn(Optional.empty());
-        when(quizRepository.findByLessonId(100L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findByLessonId(100L)).thenReturn(Optional.of(quiz));
         when(quizQuestionLinkRepository.findByQuizIdOrderByQuestionOrderAsc(1L)).thenReturn(Collections.emptyList());
         when(questionRepository.save(any())).thenAnswer(inv -> { Question q = inv.getArgument(0); q.setId(99L); return q; });
         when(quizQuestionLinkRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -1121,7 +1121,7 @@ class QuizServiceImplTest {
                 .quizResultId(50L).quizId(1L).userId(5L)
                 .score(null).percentage(null).resultStatus("FAILED").build();
         when(quizResultRepository.findById(50L)).thenReturn(Optional.of(er));
-        when(quizRepository.findById(1L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findById(1L)).thenReturn(Optional.of(quiz));
         when(quizResultDetailRepository.findByQuizResultId(50L)).thenReturn(Collections.emptyList());
         when(questionRepository.findByIdIn(any())).thenReturn(Collections.emptyList());
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson(100L, "Hiragana")));
@@ -1139,7 +1139,7 @@ class QuizServiceImplTest {
                 .quizResultId(51L).quizId(1L).userId(5L)
                 .score(50).percentage(BigDecimal.valueOf(50)).resultStatus(null).build();
         when(quizResultRepository.findById(51L)).thenReturn(Optional.of(er));
-        when(quizRepository.findById(1L)).thenReturn(Optional.of(exercise));
+        when(quizRepository.findById(1L)).thenReturn(Optional.of(quiz));
         when(quizResultDetailRepository.findByQuizResultId(51L)).thenReturn(Collections.emptyList());
         when(questionRepository.findByIdIn(any())).thenReturn(Collections.emptyList());
         when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson(100L, "Hiragana")));
@@ -1163,7 +1163,7 @@ class QuizServiceImplTest {
     }
 
     @Test
-    @DisplayName("getOrCreateQuizForLesson - exercise chưa tồn tại → tạo mới")
+    @DisplayName("getOrCreateQuizForLesson - quiz chưa tồn tại → tạo mới")
     void getOrCreate_noExisting_createsNew() {
         when(quizRepository.findByLessonId(200L)).thenReturn(Optional.empty());
         when(lessonRepository.findById(200L)).thenReturn(Optional.of(lesson(200L, "Lesson 2")));

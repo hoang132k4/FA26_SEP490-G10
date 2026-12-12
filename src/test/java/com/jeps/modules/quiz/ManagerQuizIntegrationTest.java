@@ -2,7 +2,7 @@ package com.jeps.modules.quiz;
 
 import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.repository.QuestionRepository;
-import com.jeps.modules.quiz.dto.ExerciseQuestionRow;
+import com.jeps.modules.quiz.dto.QuizQuestionRow;
 import com.jeps.modules.quiz.dto.LessonOption;
 import com.jeps.modules.quiz.service.ManagerQuizService;
 import org.junit.jupiter.api.BeforeEach;
@@ -156,11 +156,11 @@ class ManagerQuizIntegrationTest {
                 .andExpect(content().string(containsString("skillType=LISTENING")))
                 .andExpect(content().string(containsString("Đến trang")))
                 .andReturn();
-        var first = (org.springframework.data.domain.Page<ExerciseQuestionRow>) result.getModelAndView().getModel().get("availableQuestions");
+        var first = (org.springframework.data.domain.Page<QuizQuestionRow>) result.getModelAndView().getModel().get("availableQuestions");
         assertEquals(20, first.getContent().size());
         assertTrue(first.getTotalElements() >= 21);
 
-        var second = (org.springframework.data.domain.Page<ExerciseQuestionRow>) mockMvc
+        var second = (org.springframework.data.domain.Page<QuizQuestionRow>) mockMvc
                 .perform(get("/manager/quizzes/{id}/questions", quizId)
                         .param("jlptLevel", "N1").param("skillType", "LISTENING").param("page", "1"))
                 .andReturn().getModelAndView().getModel().get("availableQuestions");
@@ -176,14 +176,14 @@ class ManagerQuizIntegrationTest {
         Question available = saveQuestion("ACTIVE", "N5", "VOCABULARY");
         mockMvc.perform(addQuestions(quizId, linked));
 
-        var rows = ((org.springframework.data.domain.Page<ExerciseQuestionRow>) mockMvc.perform(get("/manager/quizzes/{id}/questions", quizId)
+        var rows = ((org.springframework.data.domain.Page<QuizQuestionRow>) mockMvc.perform(get("/manager/quizzes/{id}/questions", quizId)
                         .param("jlptLevel", "N5").param("skillType", "VOCABULARY"))
                 .andReturn().getModelAndView().getModel().get("availableQuestions")).getContent();
 
-        List<Long> ids = rows.stream().map(ExerciseQuestionRow::questionId).toList();
+        List<Long> ids = rows.stream().map(QuizQuestionRow::questionId).toList();
         assertTrue(ids.contains(available.getId()));
         assertTrue(!ids.contains(linked.getId()));
-        ExerciseQuestionRow row = rows.stream().filter(r -> r.questionId() == available.getId()).findFirst().orElseThrow();
+        QuizQuestionRow row = rows.stream().filter(r -> r.questionId() == available.getId()).findFirst().orElseThrow();
         assertEquals("N5", row.jlptLevel());
         assertEquals("VOCABULARY", row.skillType());
     }
@@ -318,10 +318,10 @@ class ManagerQuizIntegrationTest {
                 "SELECT question_order FROM quiz_questions WHERE quiz_id = ? ORDER BY question_order",
                 Integer.class, quizId));
         @SuppressWarnings("unchecked")
-        List<ExerciseQuestionRow> rows = (List<ExerciseQuestionRow>) mockMvc
+        List<QuizQuestionRow> rows = (List<QuizQuestionRow>) mockMvc
                 .perform(get("/manager/quizzes/{id}/questions", quizId))
                 .andReturn().getModelAndView().getModel().get("quizQuestions");
-        assertEquals(List.of(q3.getId(), q1.getId(), q2.getId()), rows.stream().map(ExerciseQuestionRow::questionId).toList());
+        assertEquals(List.of(q3.getId(), q1.getId(), q2.getId()), rows.stream().map(QuizQuestionRow::questionId).toList());
     }
 
     @Test

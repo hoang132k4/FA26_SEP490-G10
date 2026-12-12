@@ -1,6 +1,6 @@
 package com.jeps.modules.quiz;
 
-import com.jeps.modules.quiz.dto.ExerciseQuestionRow;
+import com.jeps.modules.quiz.dto.QuizQuestionRow;
 import com.jeps.modules.quiz.dto.LessonOption;
 import com.jeps.modules.quiz.dto.ManagerQuizForm;
 import com.jeps.modules.quiz.dto.QuizOption;
@@ -199,7 +199,7 @@ class ManagerQuizControllerTest {
     void create_serviceThrowsDataAccess_showsError() throws Exception {
         when(managerQuizService.lessonGroups()).thenReturn(Collections.emptyMap());
         when(managerQuizService.statuses()).thenReturn(List.of("DRAFT"));
-        doThrow(new DataIntegrityViolationException("ERROR: null value in column \"x\" of relation \"exercises\""))
+        doThrow(new DataIntegrityViolationException("ERROR: null value in column \"x\" of relation \"quizzes\""))
                 .when(managerQuizService).create(any());
 
         mockMvc.perform(post("/manager/quizzes").with(csrf())
@@ -264,7 +264,7 @@ class ManagerQuizControllerTest {
     void questionsPage_quizFound_returnsView() throws Exception {
         when(managerQuizService.findById(1L)).thenReturn(QUIZ);
         when(managerQuizService.getQuizQuestions(1L)).thenReturn(List.of(
-                new ExerciseQuestionRow(10L, "Câu hỏi?", "MULTI_CHOICE", "N4", "VOCABULARY")));
+                new QuizQuestionRow(10L, "Câu hỏi?", "MULTI_CHOICE", "N4", "VOCABULARY", null, null, null, null)));
         when(managerQuizService.findAvailableQuestions(eq(1L), anyString(), anyString(), anyInt()))
                 .thenReturn(org.springframework.data.domain.Page.empty());
         when(managerQuizService.questionFilterOptions()).thenReturn(new QuizQuestionOptions(List.of("N4"), List.of("VOCABULARY")));

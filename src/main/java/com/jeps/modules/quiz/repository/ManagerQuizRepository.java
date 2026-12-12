@@ -1,6 +1,6 @@
 package com.jeps.modules.quiz.repository;
 
-import com.jeps.modules.quiz.dto.ExerciseQuestionRow;
+import com.jeps.modules.quiz.dto.QuizQuestionRow;
 import com.jeps.modules.quiz.dto.LessonOption;
 import com.jeps.modules.quiz.dto.QuizOption;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -137,17 +137,17 @@ public class ManagerQuizRepository {
                 """, lessonId, title, passingScore, status, id);
     }
 
-    public void syncTotalQuestions(long exerciseId) {
+    public void syncTotalQuestions(long quizId) {
         jdbcTemplate.update("""
                 UPDATE quizzes
                 SET total_questions = (SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?)
                 WHERE quiz_id = ?
-                """, exerciseId, exerciseId);
+                """, quizId, quizId);
     }
 
     // ── Quiz-Question linkage ──
 
-    public List<ExerciseQuestionRow> findQuizQuestions(long quizId) {
+    public List<QuizQuestionRow> findQuizQuestions(long quizId) {
         return jdbcTemplate.query("""
                 SELECT q.id, q.content, q.question_type, q.jlpt_level, q.skill_type,
                        q.options, q.answer_key, q.parent_id, q.audio_url
@@ -155,7 +155,7 @@ public class ManagerQuizRepository {
                 JOIN questions q ON q.id = eq.question_id
                 WHERE eq.quiz_id = ?
                 ORDER BY eq.question_order, eq.question_id
-                """, (rs, row) -> new ExerciseQuestionRow(
+                """, (rs, row) -> new QuizQuestionRow(
                         rs.getLong("id"), rs.getString("content"), rs.getString("question_type"),
                         rs.getString("jlpt_level"), rs.getString("skill_type"),
                         rs.getString("options"), rs.getString("answer_key"),
@@ -186,14 +186,14 @@ public class ManagerQuizRepository {
               AND (? = '' OR q.skill_type = ?)
             """;
 
-    public List<ExerciseQuestionRow> findAvailableQuestions(long quizId, String jlptLevel, String skillType,
+    public List<QuizQuestionRow> findAvailableQuestions(long quizId, String jlptLevel, String skillType,
                                                             int limit, long offset) {
         return jdbcTemplate.query("""
                         SELECT q.id, q.content, q.question_type, q.jlpt_level, q.skill_type,
                                q.options, q.answer_key, q.parent_id, q.audio_url
                         FROM questions q
                         """ + AVAILABLE_QUESTIONS_WHERE + " ORDER BY q.id DESC LIMIT ? OFFSET ?",
-                (rs, row) -> new ExerciseQuestionRow(
+                (rs, row) -> new QuizQuestionRow(
                         rs.getLong("id"), rs.getString("content"), rs.getString("question_type"),
                         rs.getString("jlpt_level"), rs.getString("skill_type"),
                         rs.getString("options"), rs.getString("answer_key"),
@@ -218,22 +218,6 @@ public class ManagerQuizRepository {
                   AND q.skill_type = ?
                   AND q.id NOT IN (SELECT eq.question_id FROM quiz_questions eq WHERE eq.quiz_id = ?)
                 """, Long.class, jlptLevel, skillType, quizId);
-    }
-
-    public List<Long> findActiveChildIds(Collection<Long> parentIds) {
-        if (parentIds.isEmpty()) return List.of();
-        return namedJdbc.queryForList(
-                "SELECT id FROM questions WHERE parent_id IN (:ids) AND status = 'ACTIVE' ORDER BY id",
-                Map.of("ids", parentIds), Long.class);
-    }
-
-    public List<Long> findLinkedChildIds(long quizId, long parentId) {
-        return jdbcTemplate.queryForList(
-                """
-                SELECT eq.question_id FROM quiz_questions eq
-                JOIN questions q ON q.id = eq.question_id
-                WHERE eq.quiz_id = ? AND q.parent_id = ?
-                """, Long.class, quizId, parentId);
     }
 
     /** Existing ids already linked to the quiz, checked in one query. */
@@ -272,6 +256,21 @@ public class ManagerQuizRepository {
                     result.put(id, new QuestionCheck(id, rs.getString("status"), rs.getString("question_type")));
                 });
         return result;
+    }
+
+    public List<Long> findActiveChildIds(Collection<Long> passageIds) {
+        return namedJdbc.queryForList(
+                "SELECT q.id FROM questions q WHERE q.parent_id IN (:ids) AND q.status = 'ACTIVE' ORDER BY q.id",
+                Map.of("ids", passageIds), Long.class);
+    }
+
+    public List<Long> findLinkedChildIds(long quizId, long passageId) {
+        return jdbcTemplate.queryForList("""
+                SELECT eq.question_id FROM quiz_questions eq
+                JOIN questions q ON q.id = eq.question_id
+                WHERE eq.quiz_id = ? AND q.parent_id = ?
+                ORDER BY eq.question_id
+                """, Long.class, quizId, passageId);
     }
 
     private QuizOption mapQuiz(long id, long lessonId, String lessonTitle, String title,

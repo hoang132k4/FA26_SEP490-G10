@@ -137,7 +137,7 @@ public class LearnerQuizUnitTest {
         mockMvc.perform(get("/quiz/do").param("lessonId", String.valueOf(testLesson.getId())))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/quiz/do-quiz"))
-                .andExpect(model().attributeExists("exercise"))
+                .andExpect(model().attributeExists("quiz"))
                 .andExpect(model().attributeExists("questions"))
                 .andExpect(model().attributeExists("lesson"))
                 .andExpect(model().attributeExists("course"));
@@ -165,11 +165,11 @@ public class LearnerQuizUnitTest {
     @Test
     @DisplayName("UTC0915 [SCR-18]: Kiểm tra mở bài tập trắc nghiệm trực tiếp theo exerciseId")
     @WithMockUser(username = "learner_quiz_a@jeps.edu.vn", roles = {"LEARNER"})
-    void test_UTC0915_loadQuestionsByExerciseId() throws Exception {
-        mockMvc.perform(get("/quiz/do").param("exerciseId", String.valueOf(testQuiz.getQuizId())))
+    void test_UTC0915_loadQuestionsByQuizId() throws Exception {
+        mockMvc.perform(get("/quiz/do").param("quizId", String.valueOf(testQuiz.getQuizId())))
                 .andExpect(status().isOk())
                 .andExpect(view().name("pages/quiz/do-quiz"))
-                .andExpect(model().attribute("exercise", hasProperty("quizId", is(testQuiz.getQuizId()))));
+                .andExpect(model().attribute("quiz", hasProperty("quizId", is(testQuiz.getQuizId()))));
     }
 
     @Test
@@ -187,7 +187,7 @@ public class LearnerQuizUnitTest {
     void test_UTC0920_submitUnauthenticated_redirectsToLogin() throws Exception {
         mockMvc.perform(post("/quiz/submit")
                         .with(csrf())
-                        .param("exerciseId", String.valueOf(testQuiz.getQuizId())))
+                        .param("quizId", String.valueOf(testQuiz.getQuizId())))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("**/auth/login**"));
     }
@@ -211,7 +211,7 @@ public class LearnerQuizUnitTest {
 
         var req = post("/quiz/submit")
                 .with(csrf())
-                .param("exerciseId", String.valueOf(testQuiz.getQuizId()));
+                .param("quizId", String.valueOf(testQuiz.getQuizId()));
 
         for (QuizQuestionDto q : questions) {
             req.param("answer_" + q.getQuestionId(), resolveCorrectOption(q));
