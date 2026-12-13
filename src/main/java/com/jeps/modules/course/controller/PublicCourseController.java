@@ -72,6 +72,7 @@ public class PublicCourseController {
         List<Course> featuredCourses = "ALL".equals(normalizedFeaturedLevel)
                 ? catalogService.getFeaturedCourses()
                 : catalogService.getFeaturedCourses(normalizedFeaturedLevel);
+        courseService.populateVisibleLessonCounts(featuredCourses);
         model.addAttribute("featuredCourses", featuredCourses);
         model.addAttribute("featuredLevel", normalizedFeaturedLevel);
 
@@ -98,7 +99,7 @@ public class PublicCourseController {
 
             if (activeReg != null) {
                 activeCourse = activeReg.getCourse();
-                List<Lesson> lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(activeCourse.getId());
+                List<Lesson> lessons = courseService.getCourseLessons(activeCourse.getId());
                 totalLessons = lessons.size();
                 int progress = activeReg.getProgressPercent() != null ? activeReg.getProgressPercent() : 0;
                 completedLessons = (int) Math.round((totalLessons * progress) / 100.0);
@@ -135,7 +136,9 @@ public class PublicCourseController {
 
     @GetMapping("/about")
     public String about(Model model) {
-        model.addAttribute("featuredCourses", catalogService.getFeaturedCourses());
+        List<Course> featuredCourses = catalogService.getFeaturedCourses();
+        courseService.populateVisibleLessonCounts(featuredCourses);
+        model.addAttribute("featuredCourses", featuredCourses);
         model.addAttribute("activeMenu", "about");
         return "pages/public/public-about";
     }
@@ -153,6 +156,7 @@ public class PublicCourseController {
         String keyword = q == null ? "" : q.trim();
         List<Course> courses = catalogService.findCourses(selectedLevel, keyword);
         catalogService.populateRegisteredLearnerCounts(courses);
+        courseService.populateVisibleLessonCounts(courses);
 
         User currentUser = resolveCurrentUser(principal, session);
         Set<Long> enrolledCourseIds = Set.of();
@@ -191,7 +195,9 @@ public class PublicCourseController {
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Không tìm thấy khóa học"));
         java.math.BigDecimal finalPrice = priceCalculator.calculateFinalPrice(course);
         List<Lesson> lessons = courseService.getCourseLessons(id);
+        course.setVisibleLessonCount(lessons.size());
         List<Course> relatedCourses = courseService.getOtherCourses(id, course.getLevel(), 3);
+        courseService.populateVisibleLessonCounts(relatedCourses);
 
         Map<String, List<Lesson>> groupedLessons = courseService.groupLessonsBySection(lessons);
 

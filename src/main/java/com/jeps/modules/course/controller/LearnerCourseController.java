@@ -347,6 +347,8 @@ public class LearnerCourseController {
 
         User learner = getCurrentLearner(principal, session);
         List<CourseRegistration> registrations = registrationService.getUserRegistrations(learner.getId());
+        courseService.populateVisibleLessonCounts(
+                registrations.stream().map(CourseRegistration::getCourse).toList());
 
         Long targetCourseId = courseId;
         if (targetCourseId == null) {
@@ -932,6 +934,8 @@ public class LearnerCourseController {
     public String myCourses(Principal principal, HttpSession session, Model model) {
         User learner = getCurrentLearner(principal, session);
         List<CourseRegistration> registrations = registrationService.getUserRegistrations(learner.getId());
+        courseService.populateVisibleLessonCounts(
+                registrations.stream().map(CourseRegistration::getCourse).toList());
 
         long inProgressCount = registrations.stream()
                 .filter(r -> !"COMPLETED".equalsIgnoreCase(r.getStatus())
