@@ -20,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -63,6 +64,47 @@ class BattleServiceImplMatchmakingTest {
         battleService.getLeaderboard("1V1", "DAILY");
 
         verify(leaderboardRepository).findRankingForPeriod("1V1", "DAILY", vietnamToday);
+    }
+
+    @Test
+    void matchResultIsUnavailableWhileMatchIsInProgress() {
+        Long matchId=40L;
+        Long userId=12L;
+        BattleMatch match=BattleMatch.builder()
+                .matchId(matchId).matchStatus(BattleStatus.Match.IN_PROGRESS).build();
+        when(matchPlayerRepository.findByMatchIdAndUserId(matchId,userId))
+                .thenReturn(Optional.of(BattleMatchPlayer.builder().matchId(matchId).userId(userId).build()));
+        when(matchRepository.findById(matchId)).thenReturn(Optional.of(match));
+
+        ResponseStatusException exception=assertThrows(ResponseStatusException.class,
+                ()->battleService.getMatchResult(userId,matchId));
+
+        assertEquals(409,exception.getStatusCode().value());
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void resultCountsTimedOutQuestionsAsUnanswered() {
+        Long matchId=41L;
+        Long userId=12L;
+        BattleMatch match=BattleMatch.builder()
+                .matchId(matchId).battleMode("1V1").matchStatus(BattleStatus.Match.FINISHED)
+                .questionCount(10).build();
+        BattleMatchPlayer player=BattleMatchPlayer.builder()
+                .matchId(matchId).userId(userId).score(30).correctAnswers(2).wrongAnswers(1)
+                .unansweredQuestions(0).rankPosition(1).playerStatus(BattleStatus.Player.FINISHED).build();
+        when(matchPlayerRepository.findByMatchIdAndUserId(matchId,userId))
+                .thenReturn(Optional.of(player));
+        when(matchRepository.findById(matchId)).thenReturn(Optional.of(match));
+        when(matchPlayerRepository.findByMatchId(matchId)).thenReturn(List.of(player));
+        when(userRepository.findAllById(any())).thenReturn(List.of());
+        when(teamMemberRepository.findByMatchId(matchId)).thenReturn(List.of());
+        when(teamRepository.findByMatchIdOrderByTeamNumberAsc(matchId)).thenReturn(List.of());
+
+        Map<?,?> result=(Map<?,?>)battleService.getMatchResult(userId,matchId);
+        Map<?,?> playerResult=(Map<?,?>)((List<?>)result.get("players")).get(0);
+
+        assertEquals(7,playerResult.get("unansweredQuestions"));
     }
 
     @Test

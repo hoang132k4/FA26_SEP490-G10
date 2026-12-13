@@ -35,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -240,6 +241,25 @@ class CoinServiceImplTest {
         assertEquals(5L, wallet.getAvailableBalance());
         verify(coinRecords, times(1)).saveAndFlush(
                 eq("WALLET"), eq(10L), eq(5L), isNull(), any(CoinWallet.class));
+    }
+
+    @Test
+    void doesNotUseCourseCompletionRuleForLessonCompletionWhenLessonRuleIsDisabled() {
+        CoinRewardRule courseCompletionRule = CoinRewardRule.builder()
+                .ruleId(21L)
+                .ruleCode("LESSON_COURSE_COMPLETION")
+                .activityType("LESSON")
+                .rewardAmount(10L)
+                .isActive(true)
+                .build();
+        when(coinRecords.findAll("REWARD_RULE", CoinRewardRule.class))
+                .thenReturn(List.of(courseCompletionRule));
+
+        assertFalse(coinService.processVerifiedRewardByActivity(
+                5L, "LESSON", "LESSON_COMPLETION", "44:7", BigDecimal.valueOf(100)));
+
+        verify(coinRecords, never())
+                .findByUserForUpdate("WALLET", 5L, CoinWallet.class);
     }
 
     private CoinSystemConfig config() {

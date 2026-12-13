@@ -380,11 +380,19 @@ public class CoinServiceImpl implements CoinService {
                 .sorted(Comparator.comparing(CoinRewardRule::getRuleId))
                 .toList();
         Optional<CoinRewardRule> rule = activeRules.stream()
-                .filter(item -> item.getRuleCode().equalsIgnoreCase(
-                        activityType.trim() + "_" + sourceType.trim()))
+                .filter(item -> (activityType.trim() + "_" + sourceType.trim())
+                        .equalsIgnoreCase(item.getRuleCode()))
                 .findFirst();
         if (rule.isEmpty() && activeRules.size() == 1) {
-            rule = Optional.of(activeRules.get(0));
+            CoinRewardRule onlyRule = activeRules.get(0);
+            String activityCodePrefix = activityType.trim() + "_";
+            String onlyRuleCode = onlyRule.getRuleCode();
+            boolean scopedToActivity = onlyRuleCode != null
+                    && onlyRuleCode.regionMatches(
+                    true, 0, activityCodePrefix, 0, activityCodePrefix.length());
+            if (!scopedToActivity) {
+                rule = Optional.of(onlyRule);
+            }
         }
         return rule.isPresent()
                 && processVerifiedReward(userId, rule.get().getRuleCode(), sourceType, sourceId, score);

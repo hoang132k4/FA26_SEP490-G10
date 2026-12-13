@@ -1317,33 +1317,47 @@
 
         async function api(url, method='GET', params=null) {
             const csrf=document.getElementById('battleCsrfToken');
+            const controller=new AbortController();
+            const timeoutId=setTimeout(()=>controller.abort(),8000);
             let options = {method, cache:'no-store', headers:{
                 'X-Requested-With':'XMLHttpRequest',
                 'X-CSRF-TOKEN':csrf ? csrf.value : ''
             }};
+            options.signal=controller.signal;
             if (params) {
                 const body = new URLSearchParams(params);
                 options.body = body;
                 options.headers['Content-Type']='application/x-www-form-urlencoded';
             }
-            const response = await fetch(url, options);
-            if (response.redirected && new URL(response.url).pathname.startsWith('/auth/login')) {
-                const error = new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-                error.status = 401;
+            try {
+                const response = await fetch(url, options);
+                if (response.redirected && new URL(response.url).pathname.startsWith('/auth/login')) {
+                    const error = new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+                    error.status = 401;
+                    throw error;
+                }
+                if (!response.ok) {
+                    const text = await response.text();
+                    let message = text;
+                    try {
+                        const body = JSON.parse(text);
+                        message = body.detail || body.message || body.error || text;
+                    } catch (ignored) {}
+                    const error = new Error(message || 'Yêu cầu không thành công.');
+                    error.status = response.status;
+                    throw error;
+                }
+                return response.status === 204 ? null : await response.json();
+            } catch(error) {
+                if(error.name==='AbortError') {
+                    const timeoutError=new Error('Yêu cầu quá thời gian chờ. Vui lòng thử đồng bộ lại.');
+                    timeoutError.status=408;
+                    throw timeoutError;
+                }
                 throw error;
+            } finally {
+                clearTimeout(timeoutId);
             }
-            if (!response.ok) {
-                const text = await response.text();
-                let message = text;
-                try {
-                    const body = JSON.parse(text);
-                    message = body.detail || body.message || body.error || text;
-                } catch (ignored) {}
-                const error = new Error(message || 'Yêu cầu không thành công.');
-                error.status = response.status;
-                throw error;
-            }
-            return response.status === 204 ? null : response.json();
         }
 
         function showBattleMessage(message, type='danger') {
@@ -1473,9 +1487,11 @@
             const correct=Boolean(isCorrect);
             const displayedId=Number(aiMode?displayedAiQuestionId:displayedQuestionId);
             if(displayedId===numericQuestionId) setAnswerOptionsResult(label,correct);
-            setAnswerFeedback(
-                correct?'Chính xác · +'+(Number(points)||0)+' điểm':'Đáp án chưa chính xác',
-                correct?'correct':'wrong',numericQuestionId);
+            if(displayedId===numericQuestionId) {
+                setAnswerFeedback(
+                    correct?'Chính xác · +'+(Number(points)||0)+' điểm':'Đáp án chưa chính xác',
+                    correct?'correct':'wrong',numericQuestionId);
+            }
             const eventId=matchId+':'+numericQuestionId;
             if(aiMode) {
                 if(correct&&window.JepsSamuraiScene) {
@@ -1501,12 +1517,16 @@
                 document.getElementById('samuraiPlayerScore').textContent=retained.humanScore+' điểm';
                 return;
             }
-            const stageScore=teamScore==null?safeScore:(Number(teamScore)||0);
-            document.getElementById('samuraiPlayerScore').textContent=stageScore+' điểm';
             const badge=document.getElementById('score-user-'+currentUserId);
             if(!badge) return;
+            const currentCorrectAnswers=Number(badge.dataset.correctAnswers)||0;
+            const incomingCorrectAnswers=Number(correctAnswers)||0;
+            if(incomingCorrectAnswers<currentCorrectAnswers
+                    ||safeScore<(Number(badge.dataset.score)||0)) return;
+            const stageScore=teamScore==null?safeScore:(Number(teamScore)||0);
+            document.getElementById('samuraiPlayerScore').textContent=stageScore+' điểm';
             badge.dataset.score=String(safeScore);
-            badge.dataset.correctAnswers=String(Number(correctAnswers)||0);
+            badge.dataset.correctAnswers=String(incomingCorrectAnswers);
             badge.dataset.answered='true';
             badge.textContent=(badge.dataset.teamName?badge.dataset.teamName+' · ':'')+
                 (badge.dataset.displayName||'Bạn')+' · '+badge.dataset.score+
@@ -2043,23 +2063,46 @@
             stompClient.subscribe('/topic/battle/match.'+matchId+'.scores', message => {
                 const event=JSON.parse(message.body);
                 const existing=document.getElementById('score-user-'+event.userId);
-                if (existing) {
+                let applyScoreSnapshot=true;
+                if(existing) {
+                    const currentAnswers=(Number(existing.dataset.correctAnswers)||0)
+                        +(Number(existing.dataset.wrongAnswers)||0);
+                    const incomingAnswers=(Number(event.correctAnswers)||0)
+                        +(Number(event.wrongAnswers)||0);
+                    applyScoreSnapshot=incomingAnswers>=currentAnswers
+                        &&Number(event.score)>=Number(existing.dataset.score||0);
+                    if(Number(event.userId)===Number(currentUserId)) answerStateEpoch++;
+                }
+                if (existing&&applyScoreSnapshot) {
                     existing.dataset.score=event.score;
                     existing.dataset.correctAnswers=event.correctAnswers;
+                    existing.dataset.wrongAnswers=event.wrongAnswers;
                     existing.textContent=(existing.dataset.teamName?existing.dataset.teamName+' · ':'')+
                         (existing.dataset.displayName||'Người chơi')+' · '+event.score+
                         ' điểm · đúng '+event.correctAnswers+
                         (existing.dataset.answered==='true'?' · Đã trả lời':' · Đang chọn');
                 }
-                if(event.teamId && event.teamScore!=null) {
+                if(applyScoreSnapshot&&event.teamId && event.teamScore!=null) {
                     const teamBadge=document.getElementById('team-score-'+event.teamId);
                     if(teamBadge) teamBadge.textContent=event.teamName+' · '+event.teamScore+' điểm';
+                }
+                if(event.healthByUser) {
+                    const ownHealth=event.healthByUser[String(currentUserId)];
+                    if(ownHealth!=null) updateDuelHealth('human',ownHealth,100);
+                    const ownTeamId=pvpSceneTeams.get(String(currentUserId));
+                    const opponentEntry=Object.entries(event.healthByUser).find(([userId])=>{
+                        if(Number(userId)===Number(currentUserId)) return false;
+                        const opponentTeamId=pvpSceneTeams.get(String(userId));
+                        return ownTeamId==null||opponentTeamId==null
+                            ||String(ownTeamId)!==String(opponentTeamId);
+                    });
+                    if(opponentEntry) updateDuelHealth('ai',opponentEntry[1],100);
                 }
                 const ownTeamId=pvpSceneTeams.get(String(currentUserId));
                 const isOwnPlayer=Number(event.userId)===Number(currentUserId);
                 const isOwnTeamMember=event.teamId!=null&&ownTeamId!=null
                     &&String(event.teamId)===String(ownTeamId);
-                if(isOwnPlayer||isOwnTeamMember) {
+                if(applyScoreSnapshot&&(isOwnPlayer||isOwnTeamMember)) {
                     const stageScore=event.teamScore==null?event.score:event.teamScore;
                     document.getElementById('samuraiPlayerScore').textContent=
                         (Number(stageScore)||0)+' điểm';
@@ -2067,7 +2110,7 @@
             });
             stompClient.subscribe('/topic/battle/match.'+matchId+'.event', message => {
                 const event=JSON.parse(message.body);
-                if (event.type==='ANSWER_RESULT') {
+                if (event.type==='ANSWER_RESULT'&&!showingPvpResult) {
                     if(!aiMode && event.isCorrect) {
                         animatePvpSamuraiAttack(event.userId,
                             matchId+':'+event.battleQuestionId+':'+event.userId);
@@ -2090,12 +2133,6 @@
                             acceptedAnswerIds.add(questionId);
                             answerStateEpoch++;
                             showSubmittedAnswerResult(event.battleQuestionId,event.isCorrect,event.points);
-                            const ownBadge=document.getElementById('score-user-'+currentUserId);
-                            if(ownBadge) {
-                                updateOwnScore(
-                                    (Number(ownBadge.dataset.score)||0)+(Number(event.points)||0),
-                                    (Number(ownBadge.dataset.correctAnswers)||0)+(event.isCorrect?1:0));
-                            }
                             scheduleAnswerQuestionRefresh();
                         }
                     }
@@ -2120,7 +2157,9 @@
                     }
                 }
                 if (event.type==='MATCH_FINISHED') {
-                    if(!answerTransitionTimer&&!pendingAnswerIds.size) showResult();
+                    pendingAnswerIds.clear();
+                    answerStateEpoch++;
+                    showResult();
                 }
             });
         }
@@ -2444,9 +2483,11 @@
             }
             loadingMatchState=true;
             const requestEpoch=answerStateEpoch;
+            const requestStartedAt=performance.now();
             try {
                 const data=await api('/api/battle/matches/'+matchId+'/state');
                 if(answerTransitionTimer||pendingAnswerIds.size||requestEpoch!==answerStateEpoch) return;
+                const roundTripTimeMs=performance.now()-requestStartedAt;
                 enterMatchView();
                 document.getElementById('roomPanel').classList.add('d-none');
                 document.getElementById('battleSetup').classList.add('d-none');
@@ -2467,6 +2508,7 @@
                 }
                 const q=data.question || {};
                 displayedQuestionRemainingMs=Math.max(0,Number(data.questionRemainingMs)||0);
+                const clientQuestionRemainingMs=Math.max(0,displayedQuestionRemainingMs-roundTripTimeMs/2);
                 document.getElementById('matchContextLabel').textContent=
                     (data.battleMode==='TEAM'?'Team Battle':'1 VS 1')+' · '+
                     (data.jlptLevel||'—')+' · '+(roomId?'Phòng '+roomId:'Trận #'+matchId);
@@ -2520,7 +2562,7 @@
                 renderScoreboard(data.scores || []);
                 updateMatchProgress(data.currentQuestionIndex,data.questionCount);
                 if(!data.playerFinished) {
-                    const questionDeadlineMonotonic=performance.now()+Math.max(0,Number(data.questionRemainingMs)||0);
+                    const questionDeadlineMonotonic=performance.now()+clientQuestionRemainingMs;
                     if(timerPoll) clearInterval(timerPoll);
                     const updateTimer=()=>{
                         const seconds=Math.max(0,Math.ceil((questionDeadlineMonotonic-performance.now())/1000));
@@ -2582,6 +2624,7 @@
                 badge.dataset.displayName=player.displayName||('Người chơi #'+player.userId);
                 badge.dataset.score=player.score||0;
                 badge.dataset.correctAnswers=player.correctAnswers||0;
+                badge.dataset.wrongAnswers=player.wrongAnswers||0;
                 badge.dataset.answered=String(Boolean(player.answeredCurrentQuestion));
                 badge.textContent=(player.teamName ? player.teamName+' · ' : '')+
                     badge.dataset.displayName+' · '+(player.score||0)+' điểm · đúng '+(player.correctAnswers||0)+
@@ -2773,9 +2816,13 @@
                     battleQuestionId:questionId,
                     answer:label
                 });
-                if(String(matchId)!==requestMatchId) return;
+                if(String(matchId)!==requestMatchId||showingPvpResult) return;
                 if(!result||typeof result.is_correct!=='boolean') {
                     throw new Error('Máy chủ chưa trả kết quả chấm đáp án hợp lệ.');
+                }
+                if(acceptedAnswerIds.has(numericQuestionId)) {
+                    pendingAnswerIds.delete(numericQuestionId);
+                    return;
                 }
                 pendingAnswerIds.delete(numericQuestionId);
                 acceptedAnswerIds.add(numericQuestionId);
@@ -2805,6 +2852,7 @@
             } catch (error) {
                 if(String(matchId)!==requestMatchId) return;
                 pendingAnswerIds.delete(numericQuestionId);
+                if(showingPvpResult) return;
                 if(acceptedAnswerIds.has(numericQuestionId)) return;
                 const confirmed=await confirmAnswerSubmission(numericQuestionId,label,error,requestMatchId);
                 if(!confirmed) {
@@ -2821,6 +2869,8 @@
         async function showResult() {
             if(showingPvpResult) return;
             showingPvpResult=true;
+            pendingAnswerIds.clear();
+            answerStateEpoch++;
             if(answerTransitionTimer) {
                 clearTimeout(answerTransitionTimer);
                 answerTransitionTimer=null;
@@ -2852,7 +2902,7 @@
                     modeLabel:(isTeam?'Team Battle':'1 VS 1')+' · '+(result.questionCount||0)+' câu',
                     opponentName:isTeam?(opponent?opponent.teamName:'Đội đối thủ')
                         :opponent?(opponent.displayName||('Người chơi #'+opponent.userId)):'Đối thủ',
-                    score:self.score||0,
+                    score:isTeam?(ownTeam?ownTeam.totalScore:0):(self.score||0),
                     opponentScore:opponent?(isTeam?opponent.totalScore:opponent.score):0,
                     correct:self.correctAnswers||0,
                     wrong:self.wrongAnswers||0,
