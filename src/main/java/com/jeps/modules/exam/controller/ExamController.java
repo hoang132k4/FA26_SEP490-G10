@@ -766,7 +766,8 @@ public class ExamController {
                 questionRepository.findById(qId).ifPresent(q -> {
                     String existing = q.getExplanation();
                     if (existing == null || existing.isBlank() || !isLikelyVietnamese(existing)) {
-                        q.setExplanation(result.explanation());
+                        String raw = result.explanation().trim();
+                        q.setExplanation(raw.startsWith("[AI]") ? raw : "[AI] " + raw);
                         questionRepository.save(q);
                     }
                 });
@@ -774,7 +775,7 @@ public class ExamController {
             }
         }
 
-        return Map.of("ok", true, "explanation", result.explanation());
+        return Map.of("ok", true, "explanation", result.explanation(), "aiGenerated", true);
     }
 
     private boolean isLikelyVietnamese(String text) {
