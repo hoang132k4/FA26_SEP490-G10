@@ -408,6 +408,10 @@ public class LearnerCourseController {
                 unlockedExamIds,
                 examPrereqMap);
 
+        Set<Long> milestoneLockedLessonIds = new HashSet<>();
+        Map<Long, String> milestoneLockMessages = new HashMap<>();
+        populateMilestoneLockedLessons(lessons, completedLessonIds, milestoneLockedLessonIds, milestoneLockMessages);
+
         model.addAttribute("learner", learner);
         model.addAttribute("course", course);
         model.addAttribute("lessons", lessons);
@@ -422,8 +426,39 @@ public class LearnerCourseController {
         model.addAttribute("finalExam", finalExam);
         model.addAttribute("unlockedExamIds", unlockedExamIds);
         model.addAttribute("examPrereqMap", examPrereqMap);
+        model.addAttribute("milestoneLockedLessonIds", milestoneLockedLessonIds);
+        model.addAttribute("milestoneLockMessages", milestoneLockMessages);
         model.addAttribute("activeMenu", "my-courses");
         return "pages/learning/lesson-list";
+    }
+
+    private void populateMilestoneLockedLessons(
+            List<Lesson> orderedLessons,
+            Set<Long> completedLessonIds,
+            Set<Long> lockedIds,
+            Map<Long, String> lockMessages) {
+        if (orderedLessons == null || orderedLessons.isEmpty()) {
+            return;
+        }
+        String blockingTitle = null;
+        for (Lesson item : orderedLessons) {
+            if (item == null || item.getId() == null) {
+                continue;
+            }
+            if (blockingTitle != null && !item.isExam()) {
+                lockedIds.add(item.getId());
+                lockMessages.put(item.getId(),
+                        "Cần hoàn thành \"" + blockingTitle + "\" để mở khóa bài học này.");
+            }
+            if (item.isMilestoneExam()
+                    && (completedLessonIds == null || !completedLessonIds.contains(item.getId()))) {
+                if (blockingTitle == null) {
+                    blockingTitle = (item.getTitle() != null && !item.getTitle().isBlank())
+                            ? item.getTitle()
+                            : "Bài thi giữa kì";
+                }
+            }
+        }
     }
 
     /**
@@ -596,8 +631,14 @@ public class LearnerCourseController {
         model.addAttribute("totalLessonsCount", courseLessons.size());
         model.addAttribute("completedLessonsCount", completedLessonsCount);
         model.addAttribute("completedLessonIds", completedLessonIds);
+        Set<Long> milestoneLockedLessonIds = new HashSet<>();
+        Map<Long, String> milestoneLockMessages = new HashMap<>();
+        populateMilestoneLockedLessons(courseLessons, completedLessonIds, milestoneLockedLessonIds, milestoneLockMessages);
+
         model.addAttribute("unlockedExamIds", unlockedExamIds);
         model.addAttribute("examPrereqMap", examPrereqMap);
+        model.addAttribute("milestoneLockedLessonIds", milestoneLockedLessonIds);
+        model.addAttribute("milestoneLockMessages", milestoneLockMessages);
         model.addAttribute("progressPercent", effectiveProgress);
         model.addAttribute("prevLesson", prevLesson);
         model.addAttribute("nextLesson", nextLesson);
