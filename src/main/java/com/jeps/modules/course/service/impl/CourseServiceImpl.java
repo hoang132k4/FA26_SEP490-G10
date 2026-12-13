@@ -58,7 +58,38 @@ public class CourseServiceImpl implements CourseService {
         if (lessonRepository == null || courseId == null) {
             return List.of();
         }
-        return lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
+        return lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId).stream()
+                .filter(lesson -> lesson.getStatus() == null
+                        || !"INACTIVE".equalsIgnoreCase(lesson.getStatus().trim()))
+                .toList();
+    }
+
+    @Override
+    public void populateVisibleLessonCounts(List<Course> courses) {
+        if (courses == null || courses.isEmpty() || lessonRepository == null) {
+            return;
+        }
+        java.util.Set<Long> courseIds = courses.stream()
+                .filter(Objects::nonNull)
+                .map(Course::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (courseIds.isEmpty()) {
+            return;
+        }
+        Map<Long, Integer> counts = new java.util.HashMap<>();
+        List<Object[]> rows = lessonRepository.countVisibleByCourseIds(courseIds);
+        if (rows != null) {
+            for (Object[] row : rows) {
+                if (row != null && row.length >= 2 && row[0] instanceof Number courseId
+                        && row[1] instanceof Number count) {
+                    counts.put(courseId.longValue(), count.intValue());
+                }
+            }
+        }
+        courses.stream()
+                .filter(c -> c != null && c.getId() != null)
+                .forEach(course -> course.setVisibleLessonCount(counts.getOrDefault(course.getId(), 0)));
     }
 
     @Override

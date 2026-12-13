@@ -52,7 +52,7 @@
                         <a th:if="${nextLesson != null}" th:href="@{/learning/lessons/{id}(id=${nextLesson.id})}" class="btn btn-sakura btn-lg px-4 py-2 rounded-pill shadow-sm fw-bold">
                             <i class="bi bi-play-fill fs-5 me-1 align-middle"></i> Tiếp tục học ngay
                         </a>
-                        <a th:unless="${nextLesson != null}" th:href="@{/learning/courses/{id}/lessons(id=${activeCourse.id})}" class="btn btn-sakura btn-lg px-4 py-2 rounded-pill shadow-sm fw-bold">
+                        <a th:unless="${nextLesson != null}" th:href="@{/courses/{id}(id=${activeCourse.id})}" class="btn btn-sakura btn-lg px-4 py-2 rounded-pill shadow-sm fw-bold">
                             <i class="bi bi-journal-text me-1"></i> Vào danh sách bài học
                         </a>
                     </div>

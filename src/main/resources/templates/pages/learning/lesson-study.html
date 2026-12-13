@@ -11,14 +11,14 @@
                     <li class="breadcrumb-item"><a th:href="@{/learning/courses}" class="text-decoration-none">Tổng
                             quan</a></li>
                     <li class="breadcrumb-item"><a
-                            th:href="@{/learning/courses/{id}/lessons(id=${course != null ? course.id : (lesson.course != null ? lesson.course.id : 1)})}"
+                            th:href="@{/courses/{id}(id=${course != null ? course.id : (lesson.course != null ? lesson.course.id : 1)})}"
                             class="text-decoration-none" th:text="${course != null ? course.title : 'Khóa học'}">Khóa
                             học</a></li>
                     <li class="breadcrumb-item active" aria-current="page" th:text="${lesson.title}">Bài học</li>
                 </ol>
             </nav>
 
-            <a th:href="@{/learning/courses/{id}/lessons(id=${course != null ? course.id : (lesson.course != null ? lesson.course.id : 1)})}"
+            <a th:href="@{/courses/{id}(id=${course != null ? course.id : (lesson.course != null ? lesson.course.id : 1)})}"
                 class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1.5">
                 <i class="bi bi-list-ul"></i>
                 <span>Xem toàn bộ giáo trình</span>
@@ -1207,7 +1207,7 @@
 
                     <!-- Bottom Link to Full Syllabus -->
                     <div class="mt-3 pt-2 border-top text-center">
-                        <a th:href="@{/learning/courses/{id}/lessons(id=${course != null ? course.id : (lesson.course != null ? lesson.course.id : 1)})}"
+                        <a th:href="@{/courses/{id}(id=${course != null ? course.id : (lesson.course != null ? lesson.course.id : 1)})}"
                             class="text-decoration-none text-muted small fw-medium d-inline-flex align-items-center gap-1 hover-primary">
                             <i class="bi bi-list-columns-reverse"></i>
                             <span>Xem toàn bộ giáo trình khóa học</span>
