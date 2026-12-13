@@ -143,19 +143,25 @@
             <!-- Explanation & Auto AI Local Detailed Explanation -->
             <div class="p-3 rounded-3 mt-1 quiz-explain-box"
                  style="background-color: #ECFDF5; border: 1px solid #A7F3D0;"
-                 th:data-needs-ai="${q.explanation == null or q.explanation.isBlank()}"
+                 th:with="hasQuizExp=${q.explanation != null and !q.explanation.isBlank()},
+                          isCachedQuizAiExp=${hasQuizExp and (#strings.startsWith(q.explanation, '[AI]') or (#strings.contains(q.explanation, '- Nghĩa câu:') and #strings.contains(q.explanation, '- Đáp án đúng')))}"
+                 th:data-needs-ai="${!hasQuizExp}"
                  th:data-question-id="${q.questionId}"
                  th:data-skill-type="${q.category}"
                  th:data-csrf-header="${_csrf != null ? _csrf.headerName : ''}"
                  th:data-csrf-token="${_csrf != null ? _csrf.token : ''}">
-                <div class="d-flex align-items-center gap-1 text-success fw-bold small mb-1">
-                    <i class="bi bi-stars"></i> Lời giải AI:
+                <div class="d-flex align-items-center gap-2 text-success fw-bold small mb-1 flex-wrap">
+                    <span><i class="bi bi-check-circle-fill me-1"></i>Giải thích chi tiết:</span>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 quiz-ai-badge"
+                          th:classappend="${isCachedQuizAiExp} ? '' : 'd-none'">
+                        <i class="bi bi-stars me-1"></i>Do AI sinh
+                    </span>
                 </div>
-                <p th:if="${q.explanation != null and !q.explanation.isBlank()}"
+                <p th:if="${hasQuizExp}"
                    class="mb-0 text-dark small"
                    style="line-height: 1.65; white-space: pre-line;"
-                   th:text="${q.explanation}"></p>
-                <div th:if="${q.explanation == null or q.explanation.isBlank()}"
+                   th:text="${#strings.startsWith(q.explanation, '[AI]') ? #strings.trim(#strings.substringAfter(q.explanation, '[AI]')) : q.explanation}"></p>
+                <div th:if="${!hasQuizExp}"
                      class="ai-quiz-explain-output small text-dark"
                      style="line-height: 1.65;">
                     <span class="text-muted"><span class="spinner-border spinner-border-sm me-1"></span>AI đang tự động phân tích và tạo lời giải tiếng Việt...</span>
@@ -202,7 +208,10 @@
                     });
                     const data = await resp.json();
                     if (data.ok && data.explanation) {
-                        out.innerHTML = '<div style="white-space: pre-line;">' + escapeQuizHtml(data.explanation) + '</div>';
+                        const aiBadge = box.querySelector('.quiz-ai-badge');
+                        if (aiBadge) aiBadge.classList.remove('d-none');
+                        out.innerHTML = '<div class="fw-bold text-primary mb-1"><i class="bi bi-cpu me-1"></i>Giải thích do AI sinh:</div>'
+                            + '<div style="white-space: pre-line;">' + escapeQuizHtml(data.explanation) + '</div>';
                     } else {
                         out.innerHTML = '<span class="text-danger">' + escapeQuizHtml(data.message || 'Không thể tạo lời giải AI.') + '</span>';
                     }
