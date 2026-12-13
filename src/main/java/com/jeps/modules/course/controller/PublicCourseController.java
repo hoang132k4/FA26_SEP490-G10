@@ -44,6 +44,11 @@ public class PublicCourseController {
     private final CoursePriceCalculator priceCalculator;
     private final com.jeps.modules.exam.service.ExamService examService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.manager.lessons.service.LessonService managerLessonService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.aisupplementary.service.LessonProgressService lessonProgressService;
+
     @ModelAttribute("currentRole")
     public String currentRole(HttpSession session) {
         Object role = session.getAttribute("role");
@@ -228,12 +233,45 @@ public class PublicCourseController {
                 unlockedExamIds,
                 examPrereqMap);
 
+        Set<Long> completedLessonIds = Set.of();
+        int completedCount = 0;
+        int progressPercent = 0;
+        Set<Long> milestoneLockedLessonIds = new HashSet<>();
+        Map<Long, String> milestoneLockMessages = new HashMap<>();
+        if (isEnrolled && currentUser != null) {
+            if (lessonProgressService != null) {
+                completedLessonIds = lessonProgressService.getCompletedLessonIds(currentUser.getId(), id);
+            }
+            int recorded = completedLessonIds.size();
+            int regProgress = registration != null && registration.getProgressPercent() != null
+                    ? registration.getProgressPercent()
+                    : 0;
+            completedCount = recorded > 0
+                    ? Math.min(recorded, lessons.size())
+                    : (int) Math.round((lessons.size() * regProgress) / 100.0);
+            boolean alreadyCompleted = regProgress >= 100
+                    || (registration != null && "COMPLETED".equalsIgnoreCase(registration.getStatus()));
+            progressPercent = alreadyCompleted
+                    ? 100
+                    : (lessons.isEmpty() ? 0 : Math.min(100, (int) Math.round((completedCount * 100.0) / lessons.size())));
+            CourseViewHelper.populateMilestoneLockedLessons(
+                    lessons, completedLessonIds, milestoneLockedLessonIds, milestoneLockMessages);
+        }
+
         model.addAttribute("course", course);
         model.addAttribute("finalCoursePrice", finalPrice);
         model.addAttribute("isFreeCourse", finalPrice.signum() == 0);
         model.addAttribute("lessons", lessons);
         model.addAttribute("groupedLessons", groupedLessons);
+        model.addAttribute("sectionSkillGroups", CourseViewHelper.buildSectionSkillGroups(
+                managerLessonService, groupedLessons, completedLessonIds, completedCount, null, id));
         model.addAttribute("lessonCount", lessons.size());
+        model.addAttribute("totalCount", lessons.size());
+        model.addAttribute("completedLessonIds", completedLessonIds);
+        model.addAttribute("completedCount", completedCount);
+        model.addAttribute("progressPercent", progressPercent);
+        model.addAttribute("milestoneLockedLessonIds", milestoneLockedLessonIds);
+        model.addAttribute("milestoneLockMessages", milestoneLockMessages);
         model.addAttribute("midtermExam", midtermExam);
         model.addAttribute("finalExam", finalExam);
         model.addAttribute("unlockedExamIds", unlockedExamIds);

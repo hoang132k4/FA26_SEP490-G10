@@ -638,7 +638,7 @@ public class ExamController {
         String nextUrl = "/learning/courses";
         String nextLabel = "Tiếp tục bài học tiếp theo";
         if (courseId != null) {
-            nextUrl = "/learning/courses/" + courseId + "/lessons";
+            nextUrl = "/courses/" + courseId;
             if (lessonRepository != null) {
                 var lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId).stream()
                         .filter(l -> !"INACTIVE".equalsIgnoreCase(l.getStatus()))
@@ -798,7 +798,7 @@ public class ExamController {
             }
         }
         if (exam != null && exam.getCourseId() != null) {
-            return "redirect:/learning/courses/" + exam.getCourseId() + "/lessons";
+            return "redirect:/courses/" + exam.getCourseId();
         }
         return "redirect:/courses";
     }

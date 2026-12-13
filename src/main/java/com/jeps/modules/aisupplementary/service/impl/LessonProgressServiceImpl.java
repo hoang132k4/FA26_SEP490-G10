@@ -253,7 +253,11 @@ public class LessonProgressServiceImpl implements LessonProgressService {
                     .count();
 
             int calculatedPercent = Math.min(100, (int) Math.round((completedCount * 100.0) / totalLessons));
-            int newPercent = Math.max(currentPercent, calculatedPercent);
+            int newPercent = (wasCourseCompleted || currentPercent >= 100)
+                    ? 100
+                    : (!progressDto.getLessons().isEmpty()
+                            ? calculatedPercent
+                            : Math.max(currentPercent, calculatedPercent));
             reg.setProgressPercent(newPercent);
             if (newPercent >= 100) {
                 reg.setStatus("COMPLETED");
@@ -411,9 +415,9 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         int inferredFromPercent = (totalLessons > 0 && progressPercent > 0)
                 ? (int) Math.round((progressPercent / 100.0) * totalLessons)
                 : 0;
-        if (dto.getLegacyInferredCount() == null) {
-            dto.setLegacyInferredCount(Math.max(0, inferredFromPercent - dto.getLessons().size()));
-        } else if (dto.getLegacyInferredCount() < inferredFromPercent && dto.getLessons().isEmpty()) {
+        if (dto.getLegacyInferredCount() == null && dto.getLessons().isEmpty()) {
+            dto.setLegacyInferredCount(inferredFromPercent);
+        } else if (dto.getLegacyInferredCount() != null && dto.getLegacyInferredCount() < inferredFromPercent && dto.getLessons().isEmpty()) {
             dto.setLegacyInferredCount(inferredFromPercent);
         }
     }
