@@ -50,14 +50,12 @@ class ManagerExamAudioImportIntegrationTest {
         exam.setReadingQuestions(0);
         exam.setListeningQuestions(1);
 
-        var workbook = QuestionExcel.xlsx(
-                List.of("group", "question_type", "content", "jlpt_level", "skill_type",
-                        "option_a", "option_b", "answer", "audio_url", "section"),
+        var workbook = QuestionExcel.xlsx(QuestionExcel.EXAM_HEADER,
                 List.of(
                         List.of("listen_01", "PASSAGE", "音声を聞いてください。", "N4", "LISTENING",
-                                "", "", "", "clip.mp3", ""),
+                                "", "", "", "", "", "", "clip.mp3", "DRAFT", ""),
                         List.of("listen_01", "MULTI_CHOICE", "何時ですか。", "N4", "LISTENING",
-                                "十時", "九時", "A", "clip.mp3", "LISTENING")));
+                                "十時", "九時", "八時", "七時", "A", "", "clip.mp3", "DRAFT", "LISTENING")));
         byte[] audioBytes = {'I', 'D', '3', 3};
         var audio = new MockMultipartFile("audioFiles", "clip.mp3", "audio/mpeg", audioBytes);
 
@@ -92,14 +90,12 @@ class ManagerExamAudioImportIntegrationTest {
         exam.setReadingQuestions(0);
         exam.setListeningQuestions(1);
         exam = examRepository.save(exam);
-        var workbook = QuestionExcel.xlsx(
-                List.of("group", "question_type", "content", "jlpt_level", "skill_type",
-                        "option_a", "option_b", "answer", "audio_url", "section"),
+        var workbook = QuestionExcel.xlsx(QuestionExcel.EXAM_HEADER,
                 List.of(
                         List.of("zip_01", "PASSAGE", "Bài nghe trong ZIP", "N4", "LISTENING",
-                                "", "", "", "clip.mp3", ""),
+                                "", "", "", "", "", "", "clip.mp3", "DRAFT", ""),
                         List.of("zip_01", "MULTI_CHOICE", "Câu nghe trong ZIP", "N4", "LISTENING",
-                                "十時", "九時", "A", "clip.mp3", "LISTENING")));
+                                "十時", "九時", "八時", "七時", "A", "", "clip.mp3", "DRAFT", "LISTENING")));
         byte[] audioBytes = {'I', 'D', '3', 4};
         var archive = zip(workbook.getBytes(), audioBytes);
 
@@ -120,14 +116,12 @@ class ManagerExamAudioImportIntegrationTest {
         exam.setLanguageQuestions(0);
         exam.setReadingQuestions(0);
         exam.setListeningQuestions(1);
-        var workbook = QuestionExcel.xlsx(
-                List.of("group", "question_type", "content", "jlpt_level", "skill_type",
-                        "option_a", "option_b", "answer", "audio_url", "section"),
+        var workbook = QuestionExcel.xlsx(QuestionExcel.EXAM_HEADER,
                 List.of(
                         List.of("missing_01", "PASSAGE", "Bài nghe thiếu file", "N4", "LISTENING",
-                                "", "", "", "missing.mp3", ""),
+                                "", "", "", "", "", "", "missing.mp3", "DRAFT", ""),
                         List.of("missing_01", "MULTI_CHOICE", "Câu nghe thiếu file", "N4", "LISTENING",
-                                "A", "B", "A", "missing.mp3", "LISTENING")));
+                                "A", "B", "C", "D", "A", "", "missing.mp3", "DRAFT", "LISTENING")));
         var otherAudio = new MockMultipartFile("audioFiles", "other.mp3", "audio/mpeg", new byte[]{1});
 
         mockMvc.perform(multipart("/manager/exams/{id}/import", exam.getExamId())
@@ -148,16 +142,14 @@ class ManagerExamAudioImportIntegrationTest {
         exam = examRepository.save(exam);
         long filesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM question_audio_files", Long.class);
         try {
-            var workbook = QuestionExcel.xlsx(
-                    List.of("group", "question_type", "content", "jlpt_level", "skill_type",
-                            "option_a", "option_b", "answer", "audio_url", "section"),
+            var workbook = QuestionExcel.xlsx(QuestionExcel.EXAM_HEADER,
                     List.of(
                             List.of("rollback_01", "PASSAGE", "Bài nghe rollback", "N4", "LISTENING",
-                                    "", "", "", "rollback.mp3", ""),
+                                    "", "", "", "", "", "", "rollback.mp3", "DRAFT", ""),
                             List.of("rollback_01", "MULTI_CHOICE", "Câu nghe rollback 1", "N4", "LISTENING",
-                                    "A", "B", "A", "rollback.mp3", "LISTENING"),
+                                    "A", "B", "C", "D", "A", "", "rollback.mp3", "DRAFT", "LISTENING"),
                             List.of("rollback_01", "MULTI_CHOICE", "Câu nghe rollback 2", "N4", "LISTENING",
-                                    "A", "B", "A", "rollback.mp3", "LISTENING")));
+                                    "A", "B", "C", "D", "A", "", "rollback.mp3", "DRAFT", "LISTENING")));
             var audio = new MockMultipartFile("audioFiles", "rollback.mp3", "audio/mpeg", new byte[]{1, 2, 3});
 
             mockMvc.perform(multipart("/manager/exams/{id}/import", exam.getExamId())

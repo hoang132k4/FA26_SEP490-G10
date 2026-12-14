@@ -160,7 +160,7 @@ class ManagerExamServiceTest {
     @Test
     void createStoresSectionCountsAndTheirSumAsTotal() {
         when(examRepository.save(any(Exam.class))).thenAnswer(inv -> inv.getArgument(0));
-        ManagerExamForm form = examForm("PLACEMENT_TEST", "N4", "DRAFT", 10, 4, 6);
+        ManagerExamForm form = examForm("PLACEMENT_TEST", "N4", "DRAFT", 48, 7, 26);
         form.setExamTitle("  Đề đầu vào  ");
         form.setDescription("   ");
 
@@ -169,10 +169,10 @@ class ManagerExamServiceTest {
         assertEquals("Đề đầu vào", saved.getExamTitle());
         assertNull(saved.getDescription());
         assertEquals("PLACEMENT_TEST", saved.getExamType());
-        assertEquals(10, saved.getLanguageQuestions());
-        assertEquals(4, saved.getReadingQuestions());
-        assertEquals(6, saved.getListeningQuestions());
-        assertEquals(20, saved.getTotalQuestions());
+        assertEquals(48, saved.getLanguageQuestions());
+        assertEquals(7, saved.getReadingQuestions());
+        assertEquals(26, saved.getListeningQuestions());
+        assertEquals(81, saved.getTotalQuestions());
         assertEquals(180, saved.getTotalPoints());
         assertEquals(90, saved.getPassingScore());
         assertEquals("DRAFT", saved.getStatus());
@@ -183,14 +183,14 @@ class ManagerExamServiceTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.create(examForm("JLPT_MOCK", "N5", "DRAFT", 0, 0, 0)));
 
-        assertEquals("Đề thi phải có ít nhất 1 câu hỏi.", ex.getMessage());
+        assertTrue(ex.getMessage().contains("phải từ 33 đến 43"));
         verify(examRepository, never()).save(any());
     }
 
     @Test
     void createRejectsNegativeSectionCount() {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> service.create(examForm("JLPT_MOCK", "N5", "DRAFT", 5, -1, 5)));
+                () -> service.create(examForm("JLPT_MOCK", "N5", "DRAFT", 38, -1, 24)));
 
         assertTrue(ex.getMessage().contains("Đọc hiểu"));
         verify(examRepository, never()).save(any());
@@ -226,11 +226,37 @@ class ManagerExamServiceTest {
     // ── update ──
 
     @Test
+    void draftCannotReduceLanguageBelowLinkedCount() {
+        Exam existing = exam(EXAM_ID, "DRAFT");
+        when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(existing));
+        existing.setJlptLevel("N4");
+        stubLinked("LANGUAGE", 50);
+
+        var error = assertThrows(IllegalArgumentException.class, () ->
+                service.update(EXAM_ID, examForm("JLPT_MOCK", "N4", "DRAFT", 49, 8, 28)));
+        assertTrue(error.getMessage().contains("gỡ bớt 1 câu"));
+        verify(examRepository, never()).save(existing);
+    }
+
+    @Test
+    void draftCanKeepReadingCountEqualToLinkedCount() {
+        Exam existing = exam(EXAM_ID, "DRAFT");
+        when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(existing));
+        when(examRepository.save(existing)).thenReturn(existing);
+        stubLinked("LANGUAGE", 0);
+        stubLinked("READING", 5);
+        stubLinked("LISTENING", 0);
+
+        Exam saved = service.update(EXAM_ID, examForm("JLPT_MOCK", "N5", "DRAFT", 38, 5, 24));
+        assertEquals(5, saved.getReadingQuestions());
+    }
+
+    @Test
     void updateDraftOverwritesFieldsAndRecomputesJlptSettings() {
         Exam existing = exam(EXAM_ID, "DRAFT");
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(existing));
         when(examRepository.save(existing)).thenReturn(existing);
-        ManagerExamForm form = examForm("JLPT_MOCK", "N1", "DRAFT", 20, 5, 5);
+        ManagerExamForm form = examForm("JLPT_MOCK", "N1", "DRAFT", 44, 24, 36);
         form.setDescription(" Mô tả ");
 
         Exam saved = service.update(EXAM_ID, form);
@@ -239,35 +265,35 @@ class ManagerExamServiceTest {
         assertEquals("N1", saved.getJlptLevel());
         assertEquals(165, saved.getDurationMinutes());
         assertEquals(100, saved.getPassingScore());
-        assertEquals(30, saved.getTotalQuestions());
+        assertEquals(104, saved.getTotalQuestions());
         assertEquals(180, saved.getTotalPoints());
-        assertEquals(20, saved.getLanguageQuestions());
+        assertEquals(44, saved.getLanguageQuestions());
         assertEquals("Mô tả", saved.getDescription());
     }
 
     @Test
     void updateToPublishedSucceedsWhenEverySectionMatches() {
         Exam existing = exam(EXAM_ID, "DRAFT");
-        stubLinked("LANGUAGE", 3);
-        stubLinked("READING", 2);
-        stubLinked("LISTENING", 1);
+        stubLinked("LANGUAGE", 38);
+        stubLinked("READING", 5);
+        stubLinked("LISTENING", 24);
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(existing));
         when(examRepository.save(existing)).thenReturn(existing);
 
-        Exam saved = service.update(EXAM_ID, examForm("JLPT_MOCK", "N5", "PUBLISHED", 3, 2, 1));
+        Exam saved = service.update(EXAM_ID, examForm("JLPT_MOCK", "N5", "PUBLISHED", 38, 5, 24));
 
         assertEquals("PUBLISHED", saved.getStatus());
     }
 
     @Test
     void updateToPublishedRejectsExamWithQuestionsNoLongerActive() {
-        stubLinked("LANGUAGE", 3);
-        stubLinked("READING", 2);
-        stubLinked("LISTENING", 1);
+        stubLinked("LANGUAGE", 38);
+        stubLinked("READING", 5);
+        stubLinked("LISTENING", 24);
         when(examQuestionRepository.findInactiveQuestionIds(EXAM_ID)).thenReturn(List.of(12L, 15L));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> service.update(EXAM_ID, examForm("JLPT_MOCK", "N5", "PUBLISHED", 3, 2, 1)));
+                () -> service.update(EXAM_ID, examForm("JLPT_MOCK", "N5", "PUBLISHED", 38, 5, 24)));
 
         assertEquals("Không thể chuyển sang PUBLISHED: đề còn câu hỏi không ở trạng thái ACTIVE (#12, #15). "
                 + "Hãy gỡ các câu này khỏi đề hoặc kích hoạt lại trước.", ex.getMessage());
@@ -277,28 +303,28 @@ class ManagerExamServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"PUBLISHED", "ACTIVE"})
     void updateToPublishableStatusFailsWhenASectionIsIncomplete(String status) {
-        stubLinked("LANGUAGE", 3);
+        stubLinked("LANGUAGE", 38);
         stubLinked("READING", 0);
-        stubLinked("LISTENING", 1);
+        stubLinked("LISTENING", 24);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> service.update(EXAM_ID, examForm("JLPT_MOCK", "N5", status, 3, 2, 1)));
+                () -> service.update(EXAM_ID, examForm("JLPT_MOCK", "N5", status, 38, 5, 24)));
 
-        assertTrue(ex.getMessage().contains("Đọc hiểu 0/2"));
+        assertTrue(ex.getMessage().contains("Đọc hiểu 0/5"));
         assertFalse(ex.getMessage().contains("Nghe hiểu"));
         verify(examRepository, never()).save(any());
     }
 
     @Test
     void updateToPublishedFailsWhenASectionHasMoreQuestionsThanConfigured() {
-        stubLinked("LANGUAGE", 5);
-        stubLinked("READING", 2);
-        stubLinked("LISTENING", 1);
+        stubLinked("LANGUAGE", 40);
+        stubLinked("READING", 5);
+        stubLinked("LISTENING", 24);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> service.update(EXAM_ID, examForm("JLPT_MOCK", "N5", "PUBLISHED", 3, 2, 1)));
+                () -> service.update(EXAM_ID, examForm("JLPT_MOCK", "N5", "PUBLISHED", 38, 5, 24)));
 
-        assertTrue(ex.getMessage().contains("Kiến thức ngôn ngữ (Từ vựng · Ngữ pháp) 5/3"));
+        assertTrue(ex.getMessage().contains("Kiến thức ngôn ngữ (Từ vựng · Ngữ pháp) 40/38"));
     }
 
     @Test
@@ -574,18 +600,18 @@ class ManagerExamServiceTest {
     }
 
     @Test
-    void updateUsesJlptDurationWhenLevelIsUnchanged() {
+    void updatePreservesDurationWhenLevelIsUnchanged() {
         Exam midterm = new Exam(EXAM_ID, "Giữa kỳ", "MIDTERM", "N5", 35, 5, 50, "DRAFT", null);
         midterm.setTotalPoints(180);
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(midterm));
         when(examRepository.save(midterm)).thenReturn(midterm);
 
-        Exam saved = service.update(EXAM_ID, examForm("MIDTERM", "N5", "DRAFT", 5, 0, 0));
+        Exam saved = service.update(EXAM_ID, examForm("MIDTERM", "N5", "DRAFT"));
 
-        assertEquals(90, saved.getDurationMinutes());
+        assertEquals(35, saved.getDurationMinutes());
         assertEquals(50, saved.getPassingScore());
         assertEquals(180, saved.getTotalPoints());
-        assertEquals(5, saved.getTotalQuestions());
+        assertEquals(67, saved.getTotalQuestions());
     }
 
     @ParameterizedTest
@@ -605,7 +631,6 @@ class ManagerExamServiceTest {
 
     @Test
     void toFormUsesLinkedCountsForExamWithoutSectionCounts() {
-        when(examQuestionRepository.countByExamId(EXAM_ID)).thenReturn(5L);
         stubLinked("LANGUAGE", 4);
         stubLinked("READING", 1);
 
@@ -686,7 +711,7 @@ class ManagerExamServiceTest {
 
     @Test
     void importLinksChoiceQuestionsIncludingChildrenButSkipsPassages() {
-        stubExamExists();
+        when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(exam(EXAM_ID, "DRAFT", 1, 1, 1)));
         Question passage = question(1L, "ACTIVE");
         passage.setQuestionType("PASSAGE");
         Question child = question(2L, "ACTIVE");
@@ -697,7 +722,7 @@ class ManagerExamServiceTest {
         stubQuestion(child);
         stubQuestion(reading);
         stubQuestion(explicit);
-        when(questionImportService.importFile(any(), eq("ACTIVE"))).thenReturn(List.of(
+        when(questionImportService.importExamFile(any(), eq("N5"), any())).thenReturn(List.of(
                 row(2, passage, Map.of()),
                 row(3, child, Map.of()),
                 row(4, reading, Map.of()),
@@ -706,6 +731,7 @@ class ManagerExamServiceTest {
         int linked = service.importQuestions(EXAM_ID, excelFile());
 
         assertEquals(3, linked);
+        verify(examQuestionRepository).countPerSection(EXAM_ID);
         List<ExamQuestion> saved = captureSavedExamQuestions(3);
         assertEquals(2L, saved.get(0).getId().getQuestionId());
         assertEquals("LANGUAGE", saved.get(0).getSection());
@@ -718,11 +744,12 @@ class ManagerExamServiceTest {
     @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {"VOCABULARY,LANGUAGE", "GRAMMAR,LANGUAGE", "NULL,LANGUAGE", "LISTENING,LISTENING"})
     void importDerivesSectionFromSkillTypeWhenColumnBlank(String skillType, String expectedSection) {
-        stubExamExists();
+        when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(exam(EXAM_ID, "DRAFT",
+                "LANGUAGE".equals(expectedSection) ? 1 : 0, 0, "LISTENING".equals(expectedSection) ? 1 : 0)));
         Question q = question(3L, "ACTIVE");
         q.setSkillType(skillType);
         stubQuestion(q);
-        when(questionImportService.importFile(any(), eq("ACTIVE"))).thenReturn(List.of(row(2, q, Map.of("section", "  "))));
+        when(questionImportService.importExamFile(any(), eq("N5"), any())).thenReturn(List.of(row(2, q, Map.of("section", "  "))));
 
         service.importQuestions(EXAM_ID, excelFile());
 
@@ -736,19 +763,35 @@ class ManagerExamServiceTest {
         r1.setSkillType("READING");
         Question r2 = question(4L, "ACTIVE");
         r2.setSkillType("READING");
-        when(questionImportService.importFile(any(), eq("ACTIVE"))).thenReturn(List.of(row(2, r1, Map.of()), row(3, r2, Map.of())));
+        when(questionImportService.importExamFile(any(), eq("N5"), any())).thenReturn(List.of(row(2, r1, Map.of()), row(3, r2, Map.of())));
 
         QuestionImportException ex = assertThrows(QuestionImportException.class,
                 () -> service.importQuestions(EXAM_ID, excelFile()));
 
-        assertTrue(ex.getErrors().get(0).contains("Đọc hiểu chỉ cần 1 câu"));
+        assertTrue(ex.getErrors().stream().anyMatch(msg -> msg.contains("Đọc hiểu chỉ cần 1 câu")));
+        verify(examQuestionRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void importChecksEvenSectionsMissingFromTheFile() {
+        when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(exam(EXAM_ID, "DRAFT", 2, 5, 3)));
+        stubLinked("LANGUAGE", 1);
+        stubLinked("READING", 4);
+        stubLinked("LISTENING", 1);
+        when(questionImportService.importExamFile(any(), eq("N5"), any()))
+                .thenReturn(List.of(row(2, question(3L, "ACTIVE"), Map.of("section", "LANGUAGE"))));
+
+        var error = assertThrows(QuestionImportException.class, () -> service.importQuestions(EXAM_ID, excelFile()));
+        assertEquals(2, error.getErrors().size());
+        assertTrue(error.getErrors().get(0).contains("bổ sung 1 câu"));
+        assertTrue(error.getErrors().get(1).contains("bổ sung 2 câu"));
         verify(examQuestionRepository, never()).saveAll(any());
     }
 
     @Test
     void importReportsInvalidSectionWithRowNumber() {
         stubExamExists();
-        when(questionImportService.importFile(any(), eq("ACTIVE")))
+        when(questionImportService.importExamFile(any(), eq("N5"), any()))
                 .thenReturn(List.of(row(9, question(3L, "ACTIVE"), Map.of("section", "writing"))));
 
         QuestionImportException ex = assertThrows(QuestionImportException.class,
@@ -762,7 +805,7 @@ class ManagerExamServiceTest {
         stubExamExists();
         Question passage = question(1L, "ACTIVE");
         passage.setQuestionType("PASSAGE");
-        when(questionImportService.importFile(any(), eq("ACTIVE"))).thenReturn(List.of(row(2, passage, Map.of())));
+        when(questionImportService.importExamFile(any(), eq("N5"), any())).thenReturn(List.of(row(2, passage, Map.of())));
 
         QuestionImportException ex = assertThrows(QuestionImportException.class,
                 () -> service.importQuestions(EXAM_ID, excelFile()));
@@ -775,7 +818,7 @@ class ManagerExamServiceTest {
         when(examRepository.findById(999L)).thenReturn(Optional.empty());
 
         assertThrows(IllegalArgumentException.class, () -> service.importQuestions(999L, excelFile()));
-        verify(questionImportService, never()).importFile(any(), any());
+        verify(questionImportService, never()).importExamFile(any(), any(), any());
     }
 
     @Test
@@ -818,7 +861,6 @@ class ManagerExamServiceTest {
     void addQuestions_forcedSectionOverridesDefault() {
         stubExamExists();
         stubQuestion(200L, "ACTIVE", "READING");
-        when(examQuestionRepository.countByExamIdAndSection(EXAM_ID, "LISTENING")).thenReturn(0L);
         when(examQuestionRepository.maxOrderIndex(EXAM_ID, "LISTENING")).thenReturn(0);
 
         service.addQuestionsToExam(EXAM_ID, questionForm(List.of(200L), "LISTENING"));
@@ -1188,11 +1230,19 @@ class ManagerExamServiceTest {
     // ── course and placement exams use the unified JLPT 180-point scale ──
 
     @ParameterizedTest
-    @ValueSource(strings = {"MILESTONE", "MIDTERM", "FINAL"})
-    void createCourseExamIsScoredOutOf180WithJlptPassingScore(String type) {
+    @ValueSource(strings = {"MIDTERM", "FINAL"})
+    void rejectsManualCreationOfCourseExams(String type) {
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> service.create(examForm(type, "N5", "DRAFT")));
+        assertTrue(error.getMessage().contains("tạo tự động"));
+        verify(examRepository, never()).save(any());
+    }
+
+    @Test
+    void createMilestoneIsScoredOutOf180WithJlptPassingScore() {
         when(examRepository.save(any(Exam.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Exam saved = service.create(examForm(type, "N5", "DRAFT", 5, 0, 0));
+        Exam saved = service.create(examForm("MILESTONE", "N5", "DRAFT"));
 
         assertEquals(180, saved.getTotalPoints());
         assertEquals(80, saved.getPassingScore());
@@ -1206,7 +1256,7 @@ class ManagerExamServiceTest {
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(milestone));
         when(examRepository.save(milestone)).thenReturn(milestone);
 
-        Exam saved = service.update(EXAM_ID, examForm("MILESTONE", "N5", "DRAFT", 5, 0, 0));
+        Exam saved = service.update(EXAM_ID, examForm("MILESTONE", "N5", "DRAFT"));
 
         assertEquals(90, saved.getDurationMinutes());
         assertEquals(180, saved.getTotalPoints());
@@ -1220,9 +1270,9 @@ class ManagerExamServiceTest {
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(finalExam));
         when(examRepository.save(finalExam)).thenReturn(finalExam);
 
-        Exam saved = service.update(EXAM_ID, examForm("FINAL", "N5", "DRAFT", 5, 0, 0));
+        Exam saved = service.update(EXAM_ID, examForm("FINAL", "N5", "DRAFT"));
 
-        assertEquals(90, saved.getDurationMinutes());
+        assertEquals(40, saved.getDurationMinutes());
         assertEquals(180, saved.getTotalPoints());
         assertEquals(80, saved.getPassingScore());
     }
@@ -1234,7 +1284,7 @@ class ManagerExamServiceTest {
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(placement));
         when(examRepository.save(placement)).thenReturn(placement);
 
-        Exam saved = service.update(EXAM_ID, examForm("PLACEMENT_TEST", "N5", "DRAFT", 5, 0, 0));
+        Exam saved = service.update(EXAM_ID, examForm("PLACEMENT_TEST", "N5", "DRAFT"));
 
         assertEquals(180, saved.getTotalPoints());
         assertEquals(70, saved.getPassingScore());
@@ -1373,8 +1423,11 @@ class ManagerExamServiceTest {
         when(examRepository.findById(EXAM_ID)).thenReturn(Optional.of(exam(EXAM_ID, "DRAFT")));
     }
 
+    private final List<Object[]> linkedRows = new java.util.ArrayList<>();
+
     private void stubLinked(String section, long count) {
-        when(examQuestionRepository.countByExamIdAndSection(EXAM_ID, section)).thenReturn(count);
+        if (linkedRows.isEmpty()) when(examQuestionRepository.countPerSection(EXAM_ID)).thenReturn(linkedRows);
+        linkedRows.add(new Object[]{section, count});
     }
 
     private final Map<Long, Question> stubbedQuestions = new java.util.HashMap<>();
@@ -1411,7 +1464,9 @@ class ManagerExamServiceTest {
     }
 
     private static ManagerExamForm examForm(String type, String level, String status) {
-        return examForm(type, level, status, 3, 2, 1);
+        JlptExamStructure structure = JlptExamStructure.of(level);
+        return examForm(type, level, status, structure.languageQuestions(),
+                structure.readingQuestions(), structure.listeningQuestions());
     }
 
     private static ManagerExamForm examForm(String type, String level, String status, int language, int reading, int listening) {
