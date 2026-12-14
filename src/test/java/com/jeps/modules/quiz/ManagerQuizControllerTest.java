@@ -38,6 +38,7 @@ class ManagerQuizControllerTest {
 
     @Autowired private MockMvc mockMvc;
     @MockBean private ManagerQuizService managerQuizService;
+    @MockBean private com.jeps.modules.question.repository.QuestionRepository questionRepository;
     @MockBean private com.jeps.modules.user.repository.UserRepository userRepository;
     @MockBean private com.jeps.modules.notification.service.NotificationService notificationService;
 

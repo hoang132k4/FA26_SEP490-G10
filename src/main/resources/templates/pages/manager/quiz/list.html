@@ -95,9 +95,15 @@
                     </td>
                     <td th:text="${quiz.passingScore + '%'}"></td>
                     <td>
-                        <span class="badge"
-                              th:classappend="${quiz.status == 'PUBLISHED' ? 'bg-success' : (quiz.status == 'DRAFT' ? 'bg-warning text-dark' : 'bg-secondary')}"
-                              th:text="${quiz.status}"></span>
+                        <form class="mb-0" method="post" th:action="@{/manager/quizzes/bulk-status}">
+                            <input type="hidden" name="ids" th:value="${quiz.id}">
+                            <select class="form-select form-select-sm" name="status" style="min-width: 135px;"
+                                    th:attr="aria-label=|Trạng thái quiz #${quiz.id}|"
+                                    onchange="this.form.requestSubmit()">
+                                <option th:each="item : ${statuses}" th:value="${item}"
+                                        th:selected="${item == quiz.status}" th:text="${item}"></option>
+                            </select>
+                        </form>
                     </td>
                     <td class="pe-4">
                         <div class="btn-group btn-group-sm">

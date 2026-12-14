@@ -147,7 +147,6 @@ public class ManagerQuizService {
         }
         List<Long> ids = new ArrayList<>(new LinkedHashSet<>(form.getQuestionIds()));
         Map<Long, QuestionCheck> checks = repository.findQuestionChecks(ids);
-        List<Long> passageIds = new ArrayList<>();
         for (Long questionId : ids) {
             QuestionCheck check = checks.get(questionId);
             if (check == null) {
@@ -157,16 +156,8 @@ public class ManagerQuizService {
                 throw new IllegalArgumentException("Câu hỏi #" + questionId + " chưa được kích hoạt (ACTIVE).");
             }
             if ("PASSAGE".equals(check.questionType())) {
-                passageIds.add(questionId);
-            }
-        }
-        if (!passageIds.isEmpty()) {
-            List<Long> childIds = repository.findActiveChildIds(passageIds);
-            if (childIds.isEmpty()) {
-                throw new IllegalArgumentException("Bài đọc/nghe đã chọn không có câu hỏi con ACTIVE nào.");
-            }
-            for (Long childId : childIds) {
-                if (!ids.contains(childId)) ids.add(childId);
+                throw new IllegalArgumentException("Câu hỏi #" + questionId
+                        + " là bài đọc/nghe (PASSAGE), quiz chỉ gắn được câu trắc nghiệm.");
             }
         }
         Set<Long> linked = repository.findLinkedQuestionIds(quizId, ids);
@@ -226,9 +217,7 @@ public class ManagerQuizService {
         if (repository.deleteQuizQuestion(quizId, questionId) == 0) {
             throw new IllegalArgumentException("Câu hỏi này không nằm trong quiz.");
         }
-        for (Long childId : childIds) {
-            repository.deleteQuizQuestion(quizId, childId);
-        }
+        if (!childIds.isEmpty()) repository.deleteQuizQuestions(quizId, childIds);
         repository.syncTotalQuestions(quizId);
     }
 
@@ -240,23 +229,23 @@ public class ManagerQuizService {
         if (Arrays.stream(QuizStatusEnum.values()).noneMatch(v -> v.name().equals(newStatus))) {
             throw new IllegalArgumentException("Trạng thái không hợp lệ.");
         }
-        int updated = 0;
-        for (Long id : ids) {
-            QuizOption quiz = findById(id);
+        Set<Long> uniqueIds = new LinkedHashSet<>(ids);
+        boolean publishing = "PUBLISHED".equals(newStatus);
+        var checks = repository.findStatusChecks(uniqueIds, publishing);
+        List<Long> changes = new ArrayList<>();
+        for (Long id : uniqueIds) {
+            var quiz = checks.get(id);
+            if (quiz == null) throw new IllegalArgumentException("Không tìm thấy quiz.");
             if (quiz.status().equals(newStatus)) continue;
-            if ("PUBLISHED".equals(newStatus)) {
-                if (repository.countQuizQuestions(id) == 0) {
-                    throw new IllegalArgumentException("Quiz #" + id + " chưa có câu hỏi. Không thể chuyển sang PUBLISHED.");
-                }
-                List<Long> inactive = repository.findInactiveQuestionIds(id);
-                if (!inactive.isEmpty()) {
-                    throw new IllegalArgumentException("Quiz #" + id + " còn câu hỏi không ACTIVE. Không thể chuyển sang PUBLISHED.");
-                }
+            if (publishing && quiz.linked() == 0) {
+                throw new IllegalArgumentException("Quiz #" + id + " chưa có câu hỏi. Không thể chuyển sang PUBLISHED.");
             }
-            repository.updateStatus(id, newStatus);
-            updated++;
+            if (publishing && quiz.hasInactive()) {
+                throw new IllegalArgumentException("Quiz #" + id + " còn câu hỏi không ACTIVE. Không thể chuyển sang PUBLISHED.");
+            }
+            changes.add(id);
         }
-        return updated;
+        return changes.isEmpty() ? 0 : repository.updateStatuses(changes, newStatus);
     }
 
     public QuizQuestionOptions questionFilterOptions() {
