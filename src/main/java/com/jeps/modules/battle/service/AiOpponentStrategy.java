@@ -6,10 +6,10 @@ public final class AiOpponentStrategy {
     private AiOpponentStrategy() {}
 
     public static final Map<String, AiProfile> PROFILES = Map.of(
-            "EASY", new AiProfile(0.45, 12_000, 35_000),
-            "NORMAL", new AiProfile(0.60, 8_000, 20_000),
-            "HARD", new AiProfile(0.78, 5_000, 12_000),
-            "EXPERT", new AiProfile(0.88, 3_000, 8_000)
+            "EASY", new AiProfile(0.45, 1_500, 3_000),
+            "NORMAL", new AiProfile(0.60, 1_000, 2_500),
+            "HARD", new AiProfile(0.78, 750, 1_750),
+            "EXPERT", new AiProfile(0.88, 500, 1_250)
     );
 
     public record AiProfile(double accuracy, int minResponseMs, int maxResponseMs) {}

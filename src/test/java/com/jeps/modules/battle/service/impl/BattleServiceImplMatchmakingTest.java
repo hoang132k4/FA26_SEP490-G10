@@ -5,6 +5,7 @@ import com.jeps.modules.battle.dto.BattleAnswerResult;
 import com.jeps.modules.battle.entity.*;
 import com.jeps.modules.battle.repository.*;
 import com.jeps.modules.battle.service.AiBattleService;
+import com.jeps.modules.battle.service.BattleRoundState;
 import com.jeps.modules.battle.service.BattleStatus;
 import com.jeps.modules.coin.service.CoinService;
 import com.jeps.modules.question.entity.Question;
@@ -12,9 +13,14 @@ import com.jeps.modules.question.repository.QuestionRepository;
 import com.jeps.modules.quiz.entity.QuestionOption;
 import com.jeps.modules.quiz.repository.QuestionOptionRepository;
 import com.jeps.modules.user.repository.UserRepository;
+import jakarta.persistence.EntityManager;
+import org.hibernate.Session;
+import org.hibernate.jdbc.ReturningWork;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -26,6 +32,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -54,8 +62,25 @@ class BattleServiceImplMatchmakingTest {
     @Mock private CoinService coinService;
     @Spy private ObjectMapper objectMapper = new ObjectMapper();
     @Mock private SimpMessagingTemplate messagingTemplate;
+    @Mock private EntityManager entityManager;
 
     @InjectMocks private BattleServiceImpl battleService;
+
+    @BeforeEach
+    void configureH2DatabaseDetection() throws Exception {
+        lenient().when(matchRepository.findById(anyLong())).thenAnswer(invocation ->
+                matchRepository.findForUpdateByMatchId(invocation.getArgument(0)));
+        Session session=mock(Session.class);
+        Connection connection=mock(Connection.class);
+        DatabaseMetaData metadata=mock(DatabaseMetaData.class);
+        lenient().when(entityManager.unwrap(Session.class)).thenReturn(session);
+        lenient().when(connection.getMetaData()).thenReturn(metadata);
+        lenient().when(metadata.getDatabaseProductName()).thenReturn("H2");
+        lenient().when(session.doReturningWork(any())).thenAnswer(invocation->{
+            ReturningWork<?> work=invocation.getArgument(0);
+            return work.execute(connection);
+        });
+    }
 
     @Test
     void dailyLeaderboardUsesVietnamCalendarDay() {
@@ -84,6 +109,28 @@ class BattleServiceImplMatchmakingTest {
     }
 
     @Test
+    void roomBackedMatchFinalizationLocksRoomBeforeMatch() {
+        Long matchId=43L;
+        Long roomId=9L;
+        BattleMatch match=BattleMatch.builder()
+                .matchId(matchId).roomId(roomId)
+                .matchStatus(BattleStatus.Match.FINISHED).build();
+        when(matchRepository.findById(matchId)).thenReturn(Optional.of(match));
+        when(roomRepository.findByRoomIdForUpdate(roomId))
+                .thenReturn(Optional.of(BattleRoom.builder().roomId(roomId).build()));
+        when(matchRepository.findForUpdateByMatchId(matchId)).thenReturn(Optional.of(match));
+        clearInvocations(matchRepository,roomRepository,entityManager);
+
+        battleService.finalizeExpiredMatch(matchId);
+
+        InOrder lockOrder=inOrder(matchRepository,roomRepository,entityManager);
+        lockOrder.verify(matchRepository).findById(matchId);
+        lockOrder.verify(roomRepository).findByRoomIdForUpdate(roomId);
+        lockOrder.verify(matchRepository).findForUpdateByMatchId(matchId);
+        lockOrder.verify(entityManager).refresh(match);
+    }
+
+    @Test
     void resultCountsTimedOutQuestionsAsUnanswered() {
         Long matchId=41L;
         Long userId=12L;
@@ -100,6 +147,20 @@ class BattleServiceImplMatchmakingTest {
         when(userRepository.findAllById(any())).thenReturn(List.of());
         when(teamMemberRepository.findByMatchId(matchId)).thenReturn(List.of());
         when(teamRepository.findByMatchIdOrderByTeamNumberAsc(matchId)).thenReturn(List.of());
+        List<BattleQuestion> questions=new ArrayList<>();
+        for(long questionId=1;questionId<=10;questionId++) {
+            questions.add(BattleQuestion.builder().matchId(matchId)
+                    .battleQuestionId(questionId).questionOrder((int)questionId).points(15).build());
+        }
+        when(battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(matchId))
+                .thenReturn(questions);
+        when(answerRepository.findByMatchId(matchId)).thenReturn(List.of(
+                BattleAnswer.builder().matchId(matchId).battleQuestionId(1L).userId(userId)
+                        .isCorrect(true).pointsAwarded(15).build(),
+                BattleAnswer.builder().matchId(matchId).battleQuestionId(2L).userId(userId)
+                        .isCorrect(true).pointsAwarded(15).build(),
+                BattleAnswer.builder().matchId(matchId).battleQuestionId(3L).userId(userId)
+                        .isCorrect(false).pointsAwarded(0).build()));
 
         Map<?,?> result=(Map<?,?>)battleService.getMatchResult(userId,matchId);
         Map<?,?> playerResult=(Map<?,?>)((List<?>)result.get("players")).get(0);
@@ -110,7 +171,7 @@ class BattleServiceImplMatchmakingTest {
     @Test
     void firstPlayerEntersPublicMatchmakingQueueAsReady() {
         when(roomPlayerRepository.findByUserIdAndLeftAtIsNull(10L)).thenReturn(List.of());
-        when(roomRepository.findWaitingPublicRoomsForMatchmaking(BattleStatus.Room.WAITING, "1V1"))
+        when(roomRepository.findWaitingPublicRoomsForMatchmaking(BattleStatus.Room.WAITING, "1V1", 2))
                 .thenReturn(List.of());
         when(roomRepository.save(any(BattleRoom.class))).thenAnswer(invocation -> {
             BattleRoom room = invocation.getArgument(0);
@@ -164,17 +225,18 @@ class BattleServiceImplMatchmakingTest {
         question.setQuestionType("MULTI_CHOICE");
         question.setStatus("ACTIVE");
         question.setJlptLevel("N5");
-        List<QuestionOption> options = List.of(
-                QuestionOption.builder().label("A").optionText("Correct").isCorrect(true).build(),
-                QuestionOption.builder().label("B").optionText("Other").isCorrect(false).build());
+        question.setOptions("[{\"key\":\"A\",\"text\":\"Correct\"},{\"key\":\"B\",\"text\":\"Other\"}]");
+        question.setAnswerKey("[\"A\"]");
 
         when(roomPlayerRepository.findByUserIdAndLeftAtIsNull(13L)).thenReturn(List.of());
-        when(roomRepository.findWaitingPublicRoomsForMatchmaking(BattleStatus.Room.WAITING, "1V1"))
+        when(roomRepository.findWaitingPublicRoomsForMatchmaking(BattleStatus.Room.WAITING, "1V1", 2))
                 .thenReturn(List.of(room));
         when(roomPlayerRepository.findByRoomIdAndLeftAtIsNull(51L)).thenReturn(players);
         when(roomPlayerRepository.findByRoomIdAndUserId(51L, 13L)).thenReturn(Optional.empty());
-        when(questionRepository.findByStatusOrderByIdAsc("ACTIVE")).thenReturn(List.of(question));
-        when(optionRepository.findByQuestionIdOrderByLabelAsc(88L)).thenReturn(options);
+        when(questionRepository.findByStatusAndJlptLevelIgnoreCaseOrderByIdAsc("ACTIVE","N5"))
+                .thenReturn(List.of(question));
+        when(optionRepository.findByQuestionIdInOrderByQuestionIdAscLabelAsc(List.of(88L)))
+                .thenReturn(List.of());
         when(matchRepository.save(any(BattleMatch.class))).thenAnswer(invocation -> {
             BattleMatch match = invocation.getArgument(0);
             match.setMatchId(61L);
@@ -185,28 +247,35 @@ class BattleServiceImplMatchmakingTest {
 
         assertSame(room, matchedRoom);
         assertEquals(BattleStatus.Room.IN_PROGRESS, room.getRoomStatus());
-        verify(matchPlayerRepository, times(2)).save(any(BattleMatchPlayer.class));
-        verify(battleQuestionRepository, times(2)).save(any(BattleQuestion.class));
-        verify(matchRepository, times(2)).save(any(BattleMatch.class));
+        verify(matchPlayerRepository).saveAll(anyList());
+        ArgumentCaptor<List<BattleQuestion>> questionCaptor=ArgumentCaptor.forClass(List.class);
+        verify(battleQuestionRepository).saveAll(questionCaptor.capture());
+        assertEquals(88L,questionCaptor.getValue().get(0).getLegacyQuestionId());
+        verify(matchRepository).save(any(BattleMatch.class));
     }
 
     @Test
-    void matchStateIncludesOwnAnswerResultForRestFallback() {
+    void matchStateUsesPersistedAnswerToSelectNextQuestionForRestFallback() {
         Long matchId = 61L;
         Long userId = 12L;
         Long questionId = 101L;
         BattleMatchPlayer player = BattleMatchPlayer.builder()
-                .matchId(matchId).userId(userId).score(1).correctAnswers(1).wrongAnswers(0)
+                .matchId(matchId).userId(userId).score(0).correctAnswers(1).wrongAnswers(0)
                 .unansweredQuestions(9).playerStatus(BattleStatus.Player.ACTIVE).build();
         BattleMatch match = BattleMatch.builder()
                 .matchId(matchId).battleMode("1V1").matchStatus(BattleStatus.Match.IN_PROGRESS)
-                .questionCount(10).durationSeconds(180)
+                .questionCount(2).durationSeconds(180)
                 .startedAt(OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(1))
                 .matchConfig(Map.of("jlptLevel", "N5")).build();
         BattleQuestion question = BattleQuestion.builder()
                 .matchId(matchId).battleQuestionId(questionId).questionOrder(1)
                 .questionType("MULTI_CHOICE").promptSnapshot(Map.of("content", "Question"))
                 .optionsSnapshot(List.of(Map.of("label", "A", "text", "Correct")))
+                .points(1).build();
+        BattleQuestion nextQuestion=BattleQuestion.builder()
+                .matchId(matchId).battleQuestionId(102L).questionOrder(2)
+                .questionType("MULTI_CHOICE").promptSnapshot(Map.of("content","Next question"))
+                .optionsSnapshot(List.of(Map.of("label","A","text","Correct")))
                 .points(1).build();
         BattleAnswer answer = BattleAnswer.builder()
                 .matchId(matchId).battleQuestionId(questionId).userId(userId)
@@ -216,7 +285,7 @@ class BattleServiceImplMatchmakingTest {
                 .thenReturn(Optional.of(player));
         when(matchRepository.findById(matchId)).thenReturn(Optional.of(match));
         when(battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(matchId))
-                .thenReturn(List.of(question));
+                .thenReturn(List.of(question,nextQuestion));
         when(answerRepository.findByMatchId(matchId)).thenReturn(List.of(answer));
         when(teamMemberRepository.findByMatchId(matchId)).thenReturn(List.of());
         when(teamRepository.findByMatchIdOrderByTeamNumberAsc(matchId)).thenReturn(List.of());
@@ -224,8 +293,12 @@ class BattleServiceImplMatchmakingTest {
 
         Map<String, Object> state = battleService.getMatchState(userId, matchId);
 
-        assertEquals(true, state.get("answeredCurrentQuestion"));
-        assertEquals(Map.of("isCorrect", true, "pointsAwarded", 1), state.get("myAnswer"));
+        assertEquals(1,state.get("currentQuestionIndex"));
+        assertEquals(102L,((Map<?,?>)state.get("question")).get("battleQuestionId"));
+        assertEquals(Map.of("battleQuestionId",questionId,"isCorrect",true,"pointsAwarded",1),
+                state.get("lastAnswer"));
+        List<?> scores=(List<?>)state.get("scores");
+        assertEquals(1,((Map<?,?>)scores.get(0)).get("score"));
     }
 
     @Test
@@ -384,22 +457,20 @@ class BattleServiceImplMatchmakingTest {
     }
 
     @Test
-    void pvpAdvancesOnlyThePlayerWhoAnswered() {
+    void pvpAnswerIsAcceptedWithoutWaitingForOpponentProgress() {
         Long matchId = 101L;
         Long previousQuestionId=200L;
         Long questionId = 201L;
         Long firstUserId = 12L;
         Long secondUserId = 13L;
-        OffsetDateTime questionStartedAt = OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(1);
+        OffsetDateTime questionStartedAt = OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(31);
         OffsetDateTime matchStartedAt=questionStartedAt.minusSeconds(30);
         BattleMatch match = BattleMatch.builder()
                 .matchId(matchId).battleMode("1V1").matchStatus(BattleStatus.Match.IN_PROGRESS)
-                .questionCount(2).durationSeconds(60).startedAt(matchStartedAt)
-                .matchConfig(Map.of("jlptLevel", "N5", "currentQuestionIndex", 1,
-                        "questionStartedAt", matchStartedAt.toString(),
-                        "playerQuestionProgress",Map.of(
-                                String.valueOf(firstUserId),Map.of("index",1,"startedAt",questionStartedAt.toString()),
-                                String.valueOf(secondUserId),Map.of("index",0,"startedAt",matchStartedAt.toString()))))
+                .questionCount(3).durationSeconds(180).startedAt(matchStartedAt)
+                .matchConfig(Map.of("jlptLevel", "N5", "roundLifecycle","SHARED_V1",
+                        "currentQuestionIndex", 1,"stateVersion",10,
+                        "questionStartedAt", matchStartedAt.toString()))
                 .build();
         BattleMatchPlayer firstPlayer = BattleMatchPlayer.builder()
                 .matchId(matchId).userId(firstUserId).score(1).correctAnswers(1).wrongAnswers(0)
@@ -414,6 +485,8 @@ class BattleServiceImplMatchmakingTest {
                 .optionsSnapshot(List.of(Map.of("label", "A", "text", "Correct"),
                         Map.of("label", "B", "text", "Other")))
                 .correctAnswerSnapshot(Map.of("label", "A")).build();
+        BattleQuestion finalQuestion=BattleQuestion.builder()
+                .matchId(matchId).battleQuestionId(202L).questionOrder(3).points(1).build();
         BattleAnswer previousAnswer=BattleAnswer.builder()
                 .matchId(matchId).battleQuestionId(previousQuestionId).userId(firstUserId)
                 .isCorrect(true).pointsAwarded(1).build();
@@ -426,17 +499,19 @@ class BattleServiceImplMatchmakingTest {
         when(battleQuestionRepository.findByMatchIdAndBattleQuestionId(matchId, questionId))
                 .thenReturn(Optional.of(question));
         when(battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(matchId))
-                .thenReturn(List.of(previousQuestion,question));
+                .thenReturn(List.of(previousQuestion,question,finalQuestion));
         when(answerRepository.findByMatchIdAndBattleQuestionIdAndUserId(matchId, questionId, firstUserId))
-                .thenReturn(Optional.empty(), Optional.of(firstAnswer));
-        when(answerRepository.findByMatchIdAndUserId(matchId,firstUserId))
-                .thenReturn(List.of(previousAnswer,firstAnswer));
+                .thenReturn(Optional.empty());
         when(answerRepository.findByMatchId(matchId))
-                .thenReturn(List.of(previousAnswer,firstAnswer));
+                .thenReturn(List.of(previousAnswer),List.of(previousAnswer,firstAnswer));
+        when(answerRepository.save(any(BattleAnswer.class),same(match))).thenAnswer(invocation->{
+            BattleAnswer answer=invocation.getArgument(0);
+            answer.setAnswerId(2L);
+            return answer;
+        });
         when(matchPlayerRepository.findByMatchId(matchId))
                 .thenReturn(List.of(firstPlayer, secondPlayer));
 
-        OffsetDateTime answerSubmittedAt=OffsetDateTime.now(ZoneOffset.UTC);
         BattleAnswerResult result=battleService.submitAnswer(firstUserId, matchId, questionId, "A", null);
 
         assertTrue(result.isCorrect());
@@ -446,21 +521,20 @@ class BattleServiceImplMatchmakingTest {
         assertEquals(100,result.humanHealth());
         assertEquals(80,result.aiHealth());
         assertNull(result.teamScore());
+        verify(entityManager).refresh(match);
         assertTrue(objectMapper.valueToTree(result).get("is_correct").asBoolean());
         assertEquals(2,objectMapper.valueToTree(result).get("correct_answers").asInt());
         assertTrue(objectMapper.valueToTree(result).get("team_score").isNull());
-        Map<?,?> progressByUser=(Map<?,?>)match.getMatchConfig().get("playerQuestionProgress");
-        Map<?,?> firstProgress=(Map<?,?>)progressByUser.get(String.valueOf(firstUserId));
-        assertEquals(2, ((Number)firstProgress.get("index")).intValue());
-        assertEquals(0, ((Number)((Map<?,?>)progressByUser.get(String.valueOf(secondUserId)))
-                .get("index")).intValue());
-        OffsetDateTime nextQuestionStartedAt=OffsetDateTime.parse((String) firstProgress.get("startedAt"));
-        assertTrue(nextQuestionStartedAt.isAfter(questionStartedAt));
-        assertTrue(nextQuestionStartedAt.isAfter(answerSubmittedAt.plusNanos(1_300_000_000L)));
+        assertFalse(match.getMatchConfig().containsKey("currentQuestionIndex"));
+        assertEquals(11L,match.getMatchConfig().get("stateVersion"));
+        ArgumentCaptor<Object> eventCaptor=ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate).convertAndSend(
+                eq("/topic/battle/match."+matchId+".event"),eventCaptor.capture());
+        assertEquals("ANSWER_RESULT",((Map<?,?>)eventCaptor.getValue()).get("type"));
     }
 
     @Test
-    void aiMatchAdvancesHumanImmediatelyAfterAnswerSubmission() {
+    void aiAnswerSubmissionDoesNotWaitForAiToAnswer() {
         Long matchId = 106L;
         Long questionId = 206L;
         Long userId = 12L;
@@ -468,18 +542,30 @@ class BattleServiceImplMatchmakingTest {
         BattleMatch match = BattleMatch.builder()
                 .matchId(matchId).battleMode("1V1").matchStatus(BattleStatus.Match.IN_PROGRESS)
                 .questionCount(2).durationSeconds(60).startedAt(startedAt)
-                .matchConfig(Map.of("mode", "AI", "jlptLevel", "N5")).build();
+                .matchConfig(Map.of("mode", "AI", "jlptLevel", "N5",
+                        "playerQuestionIds",Map.of(String.valueOf(userId),List.of(206L,207L))))
+                .build();
         BattleMatchPlayer player = BattleMatchPlayer.builder()
                 .matchId(matchId).userId(userId).score(0).correctAnswers(0).wrongAnswers(0)
-                .unansweredQuestions(2).playerStatus(BattleStatus.Player.ACTIVE).build();
+                .unansweredQuestions(2).playerStatus(BattleStatus.Player.DISCONNECTED).build();
         BattleQuestion question = BattleQuestion.builder()
                 .matchId(matchId).battleQuestionId(questionId).questionOrder(1).points(1)
                 .optionsSnapshot(List.of(Map.of("label", "A", "text", "Correct"),
                         Map.of("label", "B", "text", "Other")))
                 .correctAnswerSnapshot(Map.of("label", "A")).build();
-        BattleAnswer answer = BattleAnswer.builder()
+        BattleQuestion secondQuestion=BattleQuestion.builder()
+                .matchId(matchId).battleQuestionId(207L).questionOrder(2).points(1).build();
+        BattleAnswer answer = BattleAnswer.builder().answerId(1L)
                 .matchId(matchId).battleQuestionId(questionId).userId(userId)
-                .isCorrect(true).pointsAwarded(1).build();
+                .isCorrect(true).pointsAwarded(1).submittedAt(startedAt.plusSeconds(1)).build();
+        when(battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(matchId))
+                .thenReturn(List.of(question,secondQuestion));
+        when(answerRepository.findByMatchId(matchId)).thenReturn(List.of(),List.of(answer));
+        when(answerRepository.save(any(BattleAnswer.class),same(match))).thenAnswer(invocation->{
+            BattleAnswer saved=invocation.getArgument(0);
+            saved.setAnswerId(2L);
+            return saved;
+        });
 
         when(matchRepository.findForUpdateByMatchId(matchId)).thenReturn(Optional.of(match));
         when(matchPlayerRepository.findByMatchIdAndUserId(matchId, userId))
@@ -487,58 +573,146 @@ class BattleServiceImplMatchmakingTest {
         when(battleQuestionRepository.findByMatchIdAndBattleQuestionId(matchId, questionId))
                 .thenReturn(Optional.of(question));
         when(battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(matchId))
-                .thenReturn(List.of(question));
+                .thenReturn(List.of(question,secondQuestion));
         when(answerRepository.findByMatchIdAndBattleQuestionIdAndUserId(matchId, questionId, userId))
-                .thenReturn(Optional.empty(), Optional.of(answer));
-        when(answerRepository.findByMatchIdAndUserId(matchId,userId)).thenReturn(List.of(answer));
-        when(matchPlayerRepository.findByMatchId(matchId)).thenReturn(List.of(player));
-        when(aiBattleService.getAiMatchState(userId,matchId))
-                .thenReturn(Map.of("humanHealth",90,"aiHealth",100));
-
+                .thenReturn(Optional.empty());
         BattleAnswerResult result=battleService.submitAnswer(userId, matchId, questionId, "A", null);
 
         assertTrue(result.isCorrect());
         assertEquals(1,result.score());
-        assertEquals(90,result.humanHealth());
-        assertEquals(100,result.aiHealth());
-        assertEquals(90,objectMapper.valueToTree(result).get("human_health").asInt());
-        assertEquals(100,objectMapper.valueToTree(result).get("ai_health").asInt());
-        Map<?,?> progressByUser=(Map<?,?>)match.getMatchConfig().get("playerQuestionProgress");
-        Map<?,?> userProgress=(Map<?,?>)progressByUser.get(String.valueOf(userId));
-        assertEquals(1,((Number)userProgress.get("index")).intValue());
-        verify(aiBattleService).resolveHumanAnswer(userId,matchId,questionId);
-        verify(matchRepository,times(2)).save(match);
-        verify(matchRepository).flush();
+        assertEquals(BattleStatus.Player.ACTIVE,player.getPlayerStatus());
+        assertNull(result.humanHealth());
+        assertNull(result.aiHealth());
+        verify(aiBattleService,never()).getAiMatchState(userId,matchId);
+        assertEquals(1L,BattleRoundState.stateVersion(match));
+        verify(answerRepository).save(any(BattleAnswer.class),same(match));
+        verify(aiBattleService,never()).finalizeIfRequired(matchId);
+        verify(matchRepository,never()).save(match);
+        verify(matchRepository,never()).flush();
+        verify(matchPlayerRepository).saveAnswerStats(player);
     }
 
     @Test
-    void timedOutQuestionAdvancesFromPersistedProgress() {
-        Long matchId = 111L;
-        OffsetDateTime matchStartedAt = OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(70);
-        OffsetDateTime questionStartedAt = matchStartedAt.plusSeconds(1);
-        BattleMatch match = BattleMatch.builder()
+    void aiMatchWebSocketDisconnectDoesNotDeactivateOrForfeitPlayer() {
+        Long matchId=113L;
+        Long userId=12L;
+        BattleMatch match=BattleMatch.builder()
                 .matchId(matchId).battleMode("1V1").matchStatus(BattleStatus.Match.IN_PROGRESS)
-                .questionCount(3).durationSeconds(180).startedAt(matchStartedAt)
-                .matchConfig(Map.of("currentQuestionIndex", 0,
-                        "questionStartedAt", questionStartedAt.toString())).build();
+                .matchConfig(Map.of("mode","AI")).build();
         BattleMatchPlayer player=BattleMatchPlayer.builder()
-                .matchId(matchId).userId(12L).playerStatus(BattleStatus.Player.ACTIVE)
-                .unansweredQuestions(3).build();
-        BattleQuestion question=BattleQuestion.builder()
-                .matchId(matchId).battleQuestionId(1L).questionOrder(1).build();
+                .matchId(matchId).userId(userId).playerStatus(BattleStatus.Player.DISCONNECTED).build();
         when(matchRepository.findForUpdateByMatchId(matchId)).thenReturn(Optional.of(match));
-        when(matchPlayerRepository.findByMatchId(matchId)).thenReturn(List.of(player));
+
+        battleService.markPlayerDisconnected(matchId,userId);
+        battleService.forfeitDisconnectedPlayer(matchId,userId);
+
+        assertEquals(BattleStatus.Player.DISCONNECTED,player.getPlayerStatus());
+        verify(matchPlayerRepository,never()).save(any(BattleMatchPlayer.class));
+        verify(matchPlayerRepository,never()).findByMatchId(matchId);
+    }
+
+    @Test
+    void aiMatchAcceptsCurrentQuestionAnswerBeforeWholeMatchDeadline() {
+        Long matchId=112L;
+        Long userId=12L;
+        OffsetDateTime matchStartedAt=OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(100);
+        BattleMatch match=BattleMatch.builder()
+                .matchId(matchId).battleMode("1V1").matchStatus(BattleStatus.Match.IN_PROGRESS)
+                .questionCount(2).durationSeconds(180).startedAt(matchStartedAt)
+                .matchConfig(Map.of("mode","AI","jlptLevel","N5","roundLifecycle","SHARED_V1",
+                        "currentQuestionIndex",1,"stateVersion",1,
+                        "questionStartedAt",matchStartedAt.toString(),
+                        "playerQuestionIds",Map.of(String.valueOf(userId),List.of(1L,2L))))
+                .build();
+        BattleMatchPlayer player=BattleMatchPlayer.builder()
+                .matchId(matchId).userId(userId).score(1).correctAnswers(1).wrongAnswers(0)
+                .unansweredQuestions(1).playerStatus(BattleStatus.Player.ACTIVE).build();
+        BattleQuestion first=BattleQuestion.builder()
+                .matchId(matchId).battleQuestionId(1L).questionOrder(1).points(1).build();
+        BattleQuestion last=BattleQuestion.builder()
+                .matchId(matchId).battleQuestionId(2L).questionOrder(2).points(1)
+                .optionsSnapshot(List.of(Map.of("label","A","text","Correct"),
+                        Map.of("label","B","text","Other")))
+                .correctAnswerSnapshot(Map.of("label","A")).build();
+        BattleAnswer firstAnswer=BattleAnswer.builder()
+                .matchId(matchId).battleQuestionId(1L).userId(userId)
+                .isCorrect(true).pointsAwarded(1).build();
+        BattleAnswer secondAnswer=BattleAnswer.builder().answerId(2L)
+                .matchId(matchId).battleQuestionId(2L).userId(userId)
+                .isCorrect(true).pointsAwarded(1).build();
+
+        when(matchRepository.findForUpdateByMatchId(matchId)).thenReturn(Optional.of(match));
+        when(matchPlayerRepository.findByMatchIdAndUserId(matchId,userId)).thenReturn(Optional.of(player));
+        when(battleQuestionRepository.findByMatchIdAndBattleQuestionId(matchId,2L))
+                .thenReturn(Optional.of(last));
         when(battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(matchId))
-                .thenReturn(List.of(question));
+                .thenReturn(List.of(first,last));
+        when(answerRepository.findByMatchIdAndBattleQuestionIdAndUserId(matchId,2L,userId))
+                .thenReturn(Optional.empty());
+        when(answerRepository.findByMatchId(matchId))
+                .thenReturn(List.of(firstAnswer),List.of(firstAnswer,secondAnswer));
+        when(answerRepository.save(any(BattleAnswer.class),same(match))).thenAnswer(invocation->{
+            BattleAnswer saved=invocation.getArgument(0);
+            saved.setAnswerId(2L);
+            return saved;
+        });
+        BattleAnswerResult result=battleService.submitAnswer(userId,matchId,2L,"A",null);
 
-        battleService.advanceTimedOutQuestion(matchId);
+        assertTrue(result.isCorrect());
+        assertEquals(2,result.score());
+        verify(aiBattleService,never()).getAiMatchState(userId,matchId);
+    }
 
-        Map<?,?> progressByUser=(Map<?,?>)match.getMatchConfig().get("playerQuestionProgress");
-        Map<?,?> userProgress=(Map<?,?>)progressByUser.get("12");
-        assertEquals(1,((Number)userProgress.get("index")).intValue());
-        assertTrue(OffsetDateTime.parse((String)userProgress.get("startedAt"))
-                .isAfter(questionStartedAt.plusSeconds(60)));
-        assertEquals(2,player.getUnansweredQuestions());
+    @Test
+    void repeatedSubmissionOfSameAnswerIsRejectedWithoutScoringAgain() {
+        Long matchId=109L;
+        Long userId=12L;
+        Long questionId=301L;
+        BattleMatch match=BattleMatch.builder()
+                .matchId(matchId).battleMode("1V1").matchStatus(BattleStatus.Match.IN_PROGRESS)
+                .questionCount(10).durationSeconds(300)
+                .startedAt(OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(10)).build();
+        BattleMatchPlayer player=BattleMatchPlayer.builder()
+                .matchId(matchId).userId(userId).score(2).correctAnswers(2)
+                .unansweredQuestions(8).playerStatus(BattleStatus.Player.ACTIVE).build();
+        BattleAnswer recorded=BattleAnswer.builder()
+                .matchId(matchId).battleQuestionId(questionId).userId(userId)
+                .answerSnapshot(Map.of("label","A")).isCorrect(true).pointsAwarded(1).build();
+        when(matchRepository.findForUpdateByMatchId(matchId)).thenReturn(Optional.of(match));
+        when(matchPlayerRepository.findByMatchIdAndUserId(matchId,userId)).thenReturn(Optional.of(player));
+        when(answerRepository.findByMatchIdAndBattleQuestionIdAndUserId(matchId,questionId,userId))
+                .thenReturn(Optional.of(recorded));
+
+        ResponseStatusException duplicate=assertThrows(ResponseStatusException.class,
+                ()->battleService.submitAnswer(userId,matchId,questionId,"A",null));
+
+        assertEquals(409,duplicate.getStatusCode().value());
+        assertEquals(2,player.getScore());
+        assertEquals(2,player.getCorrectAnswers());
+        verify(answerRepository,never()).save(any(BattleAnswer.class),any(BattleMatch.class));
+        verifyNoInteractions(battleQuestionRepository);
+    }
+
+    @Test
+    void matchDoesNotTimeoutWhenAnIndividualQuestionWouldHaveExpired() {
+        BattleMatch match=BattleMatch.builder()
+                .matchStatus(BattleStatus.Match.IN_PROGRESS)
+                .questionCount(3).durationSeconds(180)
+                .startedAt(OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(70))
+                .build();
+
+        assertFalse(battleService.isMatchTimedOut(match));
+    }
+
+    @Test
+    void matchTimeoutUsesTheSelectedWholeMatchDuration() {
+        BattleMatch match=BattleMatch.builder()
+                .matchStatus(BattleStatus.Match.IN_PROGRESS)
+                .questionCount(3).durationSeconds(180)
+                .startedAt(OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(181))
+                .build();
+
+        assertTrue(battleService.isMatchTimedOut(match));
     }
 
     @Test
@@ -547,7 +721,11 @@ class BattleServiceImplMatchmakingTest {
         Long forfeitingTeamId = 1L;
         Long remainingTeamId = 2L;
         BattleMatch match = BattleMatch.builder()
-                .matchId(matchId).battleMode("TEAM").matchStatus(BattleStatus.Match.IN_PROGRESS).build();
+                .matchId(matchId).battleMode("TEAM").matchStatus(BattleStatus.Match.IN_PROGRESS)
+                .questionCount(1).matchConfig(Map.of("playerQuestionIds",Map.of(
+                        "12",List.of(1L),"13",List.of(1L)))).build();
+        BattleQuestion question=BattleQuestion.builder().matchId(matchId)
+                .battleQuestionId(1L).questionOrder(1).points(100).build();
         BattleTeam forfeitingTeam = BattleTeam.builder()
                 .matchId(matchId).teamId(forfeitingTeamId).teamNumber((short) 1)
                 .teamName("Team 1").totalScore(100).build();
@@ -563,6 +741,11 @@ class BattleServiceImplMatchmakingTest {
                 BattleMatchPlayer.builder().matchId(matchId).userId(13L).score(0)
                         .correctAnswers(0).wrongAnswers(0).playerStatus(BattleStatus.Player.ACTIVE).build()));
         when(matchRepository.findForUpdateByMatchId(matchId)).thenReturn(Optional.of(match));
+        when(battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(matchId))
+                .thenReturn(List.of(question));
+        when(answerRepository.findByMatchId(matchId)).thenReturn(List.of(BattleAnswer.builder()
+                .matchId(matchId).battleQuestionId(1L).userId(12L)
+                .isCorrect(true).pointsAwarded(100).build()));
         when(matchPlayerRepository.findByMatchId(matchId)).thenReturn(players);
         when(teamRepository.findByMatchIdOrderByTeamNumberAsc(matchId))
                 .thenReturn(new ArrayList<>(List.of(forfeitingTeam, remainingTeam)));

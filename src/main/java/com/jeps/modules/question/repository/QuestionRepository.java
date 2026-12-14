@@ -70,6 +70,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
 
     List<Question> findByParentIdOrderById(Long parentId);
     List<Question> findByStatusOrderByIdAsc(String status);
+    List<Question> findByStatusAndJlptLevelIgnoreCaseOrderByIdAsc(String status, String jlptLevel);
 
     @Query("select count(q) from Question q where q.parentId is null")
     long countTopLevel();
