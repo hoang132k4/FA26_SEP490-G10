@@ -15,6 +15,14 @@ public interface BattleLeaderboardRepository extends JpaRepository<BattleLeaderb
     Optional<BattleLeaderboard> findByUserIdAndBattleModeAndPeriodType(Long userId,String battleMode,String periodType);
     Optional<BattleLeaderboard> findByUserIdAndBattleModeAndPeriodTypeAndPeriodStart(
             Long userId, String battleMode, String periodType, java.time.LocalDate periodStart);
+    List<BattleLeaderboard> findAllByUserIdAndBattleModeAndPeriodType(
+            Long userId, String battleMode, String periodType);
+    List<BattleLeaderboard> findAllByUserIdAndBattleModeAndPeriodTypeAndPeriodStart(
+            Long userId, String battleMode, String periodType, java.time.LocalDate periodStart);
+    @Query(value = """
+        select 1 from pg_advisory_xact_lock(cast(:userId as bigint))
+        """, nativeQuery = true)
+    Integer lockLeaderboardUser(@Param("userId") Long userId);
     @Query("""
         select b from BattleLeaderboard b
         where b.battleMode=:battleMode and b.periodType=:periodType

@@ -44,9 +44,10 @@ public class BattleAnswerRepository {
     }
 
     @Transactional
-    public BattleAnswer save(BattleAnswer answer) {
-        BattleMatch match = matchRepository.findForUpdateByMatchId(answer.getMatchId())
-                .orElseThrow(() -> new IllegalStateException("Battle match does not exist."));
+    public BattleAnswer save(BattleAnswer answer, BattleMatch match) {
+        if (!Objects.equals(answer.getMatchId(), match.getMatchId())) {
+            throw new IllegalArgumentException("Answer and Battle match IDs must match.");
+        }
         List<BattleAnswer> answers = new ArrayList<>(
                 match.getAnswersData() == null ? List.of() : match.getAnswersData());
         BattleAnswer existing = answers.stream()
@@ -64,7 +65,7 @@ public class BattleAnswerRepository {
                 && Objects.equals(answer.getUserId(), item.getUserId()));
         answers.add(answer);
         match.setAnswersData(answers);
-        matchRepository.save(match);
+        matchRepository.saveAndFlush(match);
         return answer;
     }
 

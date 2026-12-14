@@ -32,10 +32,8 @@ class BattleAnswerRepositoryTest {
                         BattleAnswer.builder().answerId(3L).matchId(1L)
                                 .battleQuestionId(11L).userId(20L).build())))
                 .build();
-        when(matchRepository.findForUpdateByMatchId(1L)).thenReturn(Optional.of(match));
-
         answerRepository.save(BattleAnswer.builder()
-                .matchId(1L).battleQuestionId(12L).userId(20L).build());
+                .matchId(1L).battleQuestionId(12L).userId(20L).build(),match);
 
         assertEquals(List.of(1L,3L,4L),match.getAnswersData().stream()
                 .map(BattleAnswer::getAnswerId).sorted().toList());
@@ -52,10 +50,8 @@ class BattleAnswerRepositoryTest {
                         BattleAiAnswer.builder().aiAnswerId(3L).matchId(2L)
                                 .battleQuestionId(11L).aiParticipantId(30L).build())))
                 .build();
-        when(matchRepository.findForUpdateByMatchId(2L)).thenReturn(Optional.of(match));
-
         aiAnswerRepository.save(BattleAiAnswer.builder()
-                .matchId(2L).battleQuestionId(12L).aiParticipantId(30L).build());
+                .matchId(2L).battleQuestionId(12L).aiParticipantId(30L).build(),match);
 
         assertEquals(List.of(1L,3L,4L),match.getAiAnswersData().stream()
                 .map(BattleAiAnswer::getAiAnswerId).sorted().toList());

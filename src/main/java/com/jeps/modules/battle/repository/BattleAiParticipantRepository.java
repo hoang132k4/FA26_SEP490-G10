@@ -24,9 +24,10 @@ public class BattleAiParticipantRepository {
     }
 
     @Transactional
-    public BattleAiParticipant save(BattleAiParticipant participant) {
-        BattleMatch match = matchRepository.findForUpdateByMatchId(participant.getMatchId())
-                .orElseThrow(() -> new IllegalStateException("Battle match does not exist."));
+    public BattleAiParticipant save(BattleAiParticipant participant, BattleMatch match) {
+        if (!java.util.Objects.equals(participant.getMatchId(), match.getMatchId())) {
+            throw new IllegalArgumentException("AI participant and Battle match IDs must match.");
+        }
         if (participant.getAiParticipantId() == null) {
             participant.setAiParticipantId(1L);
         }
@@ -35,7 +36,25 @@ public class BattleAiParticipantRepository {
                 participant.getAiParticipantId().equals(existing.getAiParticipantId()));
         participants.add(participant);
         match.setAiParticipantsData(participants);
-        matchRepository.save(match);
+        matchRepository.saveAndFlush(match);
+        return participant;
+    }
+
+    @Transactional
+    public BattleAiParticipant saveAnswerProgress(
+            BattleAiParticipant participant, BattleMatch match) {
+        if (!java.util.Objects.equals(participant.getMatchId(), match.getMatchId())) {
+            throw new IllegalArgumentException("AI participant and Battle match IDs must match.");
+        }
+        if(participant.getAiParticipantId()==null) {
+            participant.setAiParticipantId(1L);
+        }
+        List<BattleAiParticipant> participants=new ArrayList<>(participants(match));
+        participants.removeIf(existing->participant.getAiParticipantId()
+                .equals(existing.getAiParticipantId()));
+        participants.add(participant);
+        match.setAiParticipantsData(participants);
+        matchRepository.saveAndFlush(match);
         return participant;
     }
 

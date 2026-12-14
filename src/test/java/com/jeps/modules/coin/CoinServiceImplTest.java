@@ -10,12 +10,14 @@ import com.jeps.modules.coin.exception.CoinException;
 import com.jeps.modules.coin.service.CoinRecordStore;
 import com.jeps.modules.coin.service.CoinService;
 import com.jeps.modules.coin.service.impl.CoinServiceImpl;
+import com.jeps.modules.notification.service.NotificationService;
 import com.jeps.modules.payment.repository.PaymentRepository;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
@@ -45,12 +47,14 @@ class CoinServiceImplTest {
     @Mock private CoinRecordStore coinRecords;
     @Mock private UserRepository userRepository;
     @Mock private PaymentRepository paymentRepository;
+    @Mock private NotificationService notificationService;
 
     private CoinServiceImpl coinService;
 
     @BeforeEach
     void setUp() {
-        coinService = new CoinServiceImpl(coinRecords, userRepository, paymentRepository);
+        coinService = new CoinServiceImpl(
+                coinRecords, userRepository, paymentRepository, notificationService);
     }
 
     @Test
@@ -71,6 +75,8 @@ class CoinServiceImplTest {
         when(coinRecords.findAllByUser("TRANSACTION", 5L, CoinTransaction.class))
                 .thenReturn(List.of(CoinTransaction.builder()
                         .transactionId(1L)
+                        .transactionType("REWARD")
+                        .referenceType("LESSON_COMPLETION")
                         .createdAt(utcTimestamp)
                         .build()));
 
@@ -81,6 +87,7 @@ class CoinServiceImplTest {
                 result.getContent().get(0).getCreatedAt());
         assertEquals(ZoneId.of("Asia/Ho_Chi_Minh").getRules().getOffset(utcTimestamp.toInstant()),
                 result.getContent().get(0).getCreatedAt().getOffset());
+        assertEquals("Hoàn thành bài học", result.getContent().get(0).getDescription());
     }
 
     @Test
@@ -202,6 +209,7 @@ class CoinServiceImplTest {
                 .ruleId(20L)
                 .ruleCode("LESSON_LESSON_COMPLETION")
                 .activityType("LESSON")
+                .displayName("Hoàn thành bài học")
                 .rewardAmount(5L)
                 .isActive(true)
                 .build();
@@ -241,6 +249,19 @@ class CoinServiceImplTest {
         assertEquals(5L, wallet.getAvailableBalance());
         verify(coinRecords, times(1)).saveAndFlush(
                 eq("WALLET"), eq(10L), eq(5L), isNull(), any(CoinWallet.class));
+        ArgumentCaptor<CoinTransaction> transactionCaptor =
+                ArgumentCaptor.forClass(CoinTransaction.class);
+        verify(coinRecords).saveAndFlush(
+                eq("TRANSACTION"), eq(21L), eq(5L), isNull(), transactionCaptor.capture());
+        assertEquals("Hoàn thành bài học", transactionCaptor.getValue().getDescription());
+        verify(notificationService, times(1)).createUserNotification(
+                5L,
+                "Đã cộng 5 JEPS Coin vào ví",
+                "Phần thưởng được cộng do: Hoàn thành bài học.",
+                "COIN",
+                "bi-coin",
+                "text-warning",
+                "/coins");
     }
 
     @Test

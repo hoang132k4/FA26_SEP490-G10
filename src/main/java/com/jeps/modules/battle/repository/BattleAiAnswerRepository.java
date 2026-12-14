@@ -33,9 +33,10 @@ public class BattleAiAnswerRepository {
     }
 
     @Transactional
-    public BattleAiAnswer save(BattleAiAnswer answer) {
-        BattleMatch match = matchRepository.findForUpdateByMatchId(answer.getMatchId())
-                .orElseThrow(() -> new IllegalStateException("Battle match does not exist."));
+    public BattleAiAnswer save(BattleAiAnswer answer, BattleMatch match) {
+        if (!Objects.equals(answer.getMatchId(), match.getMatchId())) {
+            throw new IllegalArgumentException("AI answer and Battle match IDs must match.");
+        }
         List<BattleAiAnswer> answers = new ArrayList<>(
                 match.getAiAnswersData() == null ? List.of() : match.getAiAnswersData());
         BattleAiAnswer existing = answers.stream()
@@ -53,7 +54,7 @@ public class BattleAiAnswerRepository {
                 && Objects.equals(answer.getAiParticipantId(), item.getAiParticipantId()));
         answers.add(answer);
         match.setAiAnswersData(answers);
-        matchRepository.save(match);
+        matchRepository.saveAndFlush(match);
         return answer;
     }
 

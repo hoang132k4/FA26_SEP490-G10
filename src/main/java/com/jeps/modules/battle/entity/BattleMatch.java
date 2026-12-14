@@ -3,6 +3,7 @@ package com.jeps.modules.battle.entity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -12,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
-@Entity @Table(name = "battle_matches")
+@Entity @Table(name = "battle_matches") @DynamicUpdate
 public class BattleMatch {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name="match_id") private Long matchId;
