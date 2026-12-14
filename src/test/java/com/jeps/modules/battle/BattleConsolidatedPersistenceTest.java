@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.dao.DataAccessException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -225,7 +226,7 @@ class BattleConsolidatedPersistenceTest {
     }
 
     @Test
-    void storesRoomAndMatchChildrenInTheirJsonArrays() {
+    void storesRoomParticipantsAndRelationalMatchChildren() {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         BattleRoom room = roomRepository.save(BattleRoom.builder()
                 .roomCode("ROOM01")
@@ -267,7 +268,9 @@ class BattleConsolidatedPersistenceTest {
                 .build());
         BattleQuestion question = questionRepository.save(BattleQuestion.builder()
                 .matchId(match.getMatchId())
+                .battleQuestionId(1L)
                 .questionId(501L)
+                .legacyQuestionId(501L)
                 .questionOrder(1)
                 .questionType("MULTI_CHOICE")
                 .promptSnapshot(Map.of("content", "Prompt"))
@@ -301,6 +304,7 @@ class BattleConsolidatedPersistenceTest {
                 .build());
         BattleAiParticipant participant = aiParticipantRepository.save(BattleAiParticipant.builder()
                 .matchId(match.getMatchId())
+                .aiParticipantId(1L)
                 .aiName("JEPS Challenger")
                 .difficulty("NORMAL")
                 .jlptLevel("N5")
@@ -346,9 +350,11 @@ class BattleConsolidatedPersistenceTest {
 
         questionRepository.saveAll(List.of(
                 BattleQuestion.builder().matchId(match.getMatchId()).battleQuestionId(2L)
-                        .questionOrder(2).promptSnapshot(Map.of("content", "Second prompt")).build(),
+                        .legacyQuestionId(2L).questionOrder(2)
+                        .promptSnapshot(Map.of("content", "Second prompt")).build(),
                 BattleQuestion.builder().matchId(match.getMatchId()).battleQuestionId(3L)
-                        .questionOrder(3).promptSnapshot(Map.of("content", "Third prompt")).build()));
+                        .legacyQuestionId(3L).questionOrder(3)
+                        .promptSnapshot(Map.of("content", "Third prompt")).build()));
         matchPlayerRepository.saveAll(List.of(
                 BattleMatchPlayer.builder().matchId(match.getMatchId()).userId(102L)
                         .score(0).correctAnswers(0).wrongAnswers(0).unansweredQuestions(1).build(),
@@ -357,14 +363,19 @@ class BattleConsolidatedPersistenceTest {
 
         BattleMatch storedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
         assertEquals("N5", storedMatch.getMatchConfig().get("jlptLevel"));
-        assertEquals(101L, storedMatch.getPlayersData().get(0).getUserId());
+        assertTrue(matchPlayerRepository.findByMatchId(match.getMatchId()).stream()
+                .anyMatch(player -> player.getUserId().equals(101L)));
+        List<BattleQuestion> storedQuestions =
+                questionRepository.findByMatchIdOrderByQuestionOrderAsc(match.getMatchId());
         assertEquals(question.getBattleQuestionId(),
-                storedMatch.getQuestionsData().get(0).getBattleQuestionId());
-        assertEquals(3,storedMatch.getQuestionsData().size());
-        assertEquals("A", storedMatch.getAnswersData().get(0).getAnswerSnapshot().get("label"));
+                storedQuestions.get(0).getBattleQuestionId());
+        assertEquals(3,storedQuestions.size());
+        assertEquals("A", answerRepository.findByMatchId(match.getMatchId()).get(0)
+                .getAnswerSnapshot().get("label"));
         assertEquals(team.getTeamId(), storedMatch.getTeamMembersData().get(0).getTeamId());
-        assertEquals(1L, storedMatch.getAiParticipantsData().get(0).getAiParticipantId());
-        assertEquals("A", storedMatch.getAiAnswersData().get(0).getAnswerLabel());
+        assertEquals(1L, aiParticipantRepository.findByMatchId(match.getMatchId())
+                .orElseThrow().getAiParticipantId());
+        assertEquals("A", aiAnswerRepository.findByMatchId(match.getMatchId()).get(0).getAnswerLabel());
         assertEquals(List.of(101L,102L,103L),matchPlayerRepository.findByMatchId(match.getMatchId())
                 .stream().map(BattleMatchPlayer::getUserId).sorted().toList());
         teamRepository.findByMatchIdOrderByTeamNumberAsc(match.getMatchId())
@@ -372,6 +383,90 @@ class BattleConsolidatedPersistenceTest {
         JsonNode responseJson = objectMapper.valueToTree(storedMatch);
         assertFalse(responseJson.has("answersData"));
         assertFalse(responseJson.has("answers_data"));
+    }
+
+    @Test
+    void relationalChildrenPreserveQuestionSnapshotsAndRejectCrossMatchAnswers() {
+        OffsetDateTime createdAt=OffsetDateTime.now(ZoneOffset.UTC);
+        BattleMatch match=matchRepository.saveAndFlush(BattleMatch.builder()
+                .battleMode("1V1").matchStatus("IN_PROGRESS").questionCount(2)
+                .durationSeconds(60).matchConfig(Map.of()).createdAt(createdAt)
+                .startedAt(createdAt).build());
+        matchPlayerRepository.save(BattleMatchPlayer.builder()
+                .matchId(match.getMatchId()).userId(81101L).score(0).joinedAt(createdAt).build());
+        BattleAiParticipant ai=aiParticipantRepository.save(BattleAiParticipant.builder()
+                .matchId(match.getMatchId()).aiParticipantId(71L).aiName("Test AI")
+                .createdAt(createdAt).updatedAt(createdAt).build(),match);
+
+        BattleQuestion canonical=BattleQuestion.builder()
+                .matchId(match.getMatchId()).battleQuestionId(901L).questionId(55L).legacyQuestionId(55L)
+                .questionOrder(1).promptSnapshot(Map.of("content","Canonical snapshot"))
+                .createdAt(createdAt).build();
+        BattleQuestion historical=BattleQuestion.builder()
+                .matchId(match.getMatchId()).battleQuestionId(902L).questionId(null)
+                .legacyQuestionId(24L).questionOrder(2).questionType("SINGLE_CHOICE")
+                .promptSnapshot(Map.of("content","Historical question"))
+                .optionsSnapshot(List.of(Map.of("label","A","text","Choice")))
+                .correctAnswerSnapshot(Map.of("label","A"))
+                .explanationSnapshot(objectMapper.valueToTree("Historical explanation"))
+                .points(2).createdAt(createdAt).build();
+        questionRepository.saveAll(List.of(historical,canonical));
+
+        List<BattleQuestion> orderedQuestions=
+                questionRepository.findByMatchIdOrderByQuestionOrderAsc(match.getMatchId());
+        assertEquals(List.of(901L,902L),orderedQuestions.stream()
+                .map(BattleQuestion::getBattleQuestionId).toList());
+        assertNotNull(orderedQuestions.get(0).getId());
+        assertEquals(24L,orderedQuestions.get(1).getLegacyQuestionId());
+        assertEquals("Historical question",
+                orderedQuestions.get(1).getPromptSnapshot().get("content"));
+        assertEquals("Historical explanation",
+                orderedQuestions.get(1).getExplanationSnapshot().textValue());
+        assertEquals(Map.of("label","A"),orderedQuestions.get(1).getCorrectAnswerSnapshot());
+
+        BattleAnswer answer=BattleAnswer.builder().matchId(match.getMatchId())
+                .battleQuestionId(901L).userId(81101L).answerSnapshot(Map.of("label","A"))
+                .isCorrect(true).pointsAwarded(1).submittedAt(createdAt).build();
+        answerRepository.save(answer,match);
+        answerRepository.save(answer,match);
+        List<BattleAnswer> savedAnswers=answerRepository.findByMatchId(match.getMatchId());
+        assertEquals(1,savedAnswers.size());
+        assertNotNull(savedAnswers.get(0).getId());
+        assertNotNull(savedAnswers.get(0).getAnswerId());
+        assertThrows(DataAccessException.class,()->answerRepository.save(
+                BattleAnswer.builder().matchId(match.getMatchId()).battleQuestionId(901L)
+                        .userId(99999L).submittedAt(createdAt).build(),match));
+
+        BattleAiAnswer aiAnswer=aiAnswerRepository.save(BattleAiAnswer.builder()
+                .matchId(match.getMatchId())
+                .aiParticipantId(71L).battleQuestionId(902L).answerLabel("A")
+                .isCorrect(true).pointsAwarded(2).submittedAt(createdAt).build(),match);
+        assertEquals(1,aiAnswerRepository.findByMatchId(match.getMatchId()).size());
+        assertNotNull(ai.getId());
+        assertNotNull(aiAnswer.getId());
+        assertNotNull(aiAnswer.getAiAnswerId());
+        assertThrows(DataAccessException.class,()->aiAnswerRepository.save(
+                BattleAiAnswer.builder().matchId(match.getMatchId()).aiParticipantId(72L)
+                        .battleQuestionId(902L).submittedAt(createdAt).build(),match));
+
+        BattleMatch otherMatch=matchRepository.saveAndFlush(BattleMatch.builder()
+                .battleMode("1V1").matchStatus("IN_PROGRESS").questionCount(1)
+                .durationSeconds(60).matchConfig(Map.of()).createdAt(createdAt)
+                .startedAt(createdAt).build());
+        matchPlayerRepository.save(BattleMatchPlayer.builder()
+                .matchId(otherMatch.getMatchId()).userId(81101L).joinedAt(createdAt).build());
+        aiParticipantRepository.save(BattleAiParticipant.builder()
+                .matchId(otherMatch.getMatchId()).aiParticipantId(71L).createdAt(createdAt)
+                .updatedAt(createdAt).build(),otherMatch);
+        questionRepository.save(BattleQuestion.builder().matchId(otherMatch.getMatchId())
+                .battleQuestionId(903L).legacyQuestionId(903L)
+                .questionOrder(1).createdAt(createdAt).build());
+        assertThrows(DataAccessException.class,()->answerRepository.save(
+                BattleAnswer.builder().matchId(otherMatch.getMatchId())
+                        .battleQuestionId(901L).userId(81101L).submittedAt(createdAt).build(),otherMatch));
+        assertThrows(DataAccessException.class,()->aiAnswerRepository.save(
+                BattleAiAnswer.builder().matchId(otherMatch.getMatchId()).aiParticipantId(71L)
+                        .battleQuestionId(901L).submittedAt(createdAt).build(),otherMatch));
     }
 
     @Test
@@ -422,7 +517,7 @@ class BattleConsolidatedPersistenceTest {
         List<BattleQuestion> questions=List.of(
                 answerableQuestion(match.getMatchId(),1L,1),
                 answerableQuestion(match.getMatchId(),2L,2));
-        match.setQuestionsData(questions);
+        questionRepository.saveAll(questions);
         matchRepository.save(match);
 
         BattleAnswerResult first=battleService.submitAnswer(
@@ -694,7 +789,7 @@ class BattleConsolidatedPersistenceTest {
                 .createdAt(startedAt).updatedAt(startedAt).build(),match);
         BattleQuestion question=answerableQuestion(match.getMatchId(),1L,1);
         questionRepository.save(question);
-        match.setQuestionsData(List.of(question));
+        questionRepository.save(question);
         BattleRoundState.initialize(match);
         matchRepository.save(match);
         answerRepository.save(BattleAnswer.builder()
@@ -793,12 +888,19 @@ class BattleConsolidatedPersistenceTest {
 
     @Test
     @Transactional(propagation=Propagation.NOT_SUPPORTED)
-    void aiJsonUpdateFromStaleMatchEntityCannotEraseHumanAnswers() {
+    void answersRemainIndependentOfStaleMatchEntityUpdates() {
         OffsetDateTime startedAt=OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(1);
         BattleMatch created=matchRepository.save(BattleMatch.builder()
                 .battleMode("1V1").matchStatus("IN_PROGRESS").questionCount(1)
                 .durationSeconds(60).matchConfig(Map.of("mode","AI"))
                 .createdAt(startedAt).startedAt(startedAt).build());
+        matchPlayerRepository.save(BattleMatchPlayer.builder()
+                .matchId(created.getMatchId()).userId(7203L).build());
+        aiParticipantRepository.save(BattleAiParticipant.builder()
+                .aiParticipantId(1L).matchId(created.getMatchId()).build(),created);
+        questionRepository.save(BattleQuestion.builder()
+                .matchId(created.getMatchId()).battleQuestionId(1L)
+                .legacyQuestionId(1L).questionOrder(1).build());
 
         EntityManager staleEntityManager=entityManagerFactory.createEntityManager();
         EntityManager writerEntityManager=entityManagerFactory.createEntityManager();
@@ -810,20 +912,17 @@ class BattleConsolidatedPersistenceTest {
             BattleMatch staleMatch=staleEntityManager.find(BattleMatch.class,created.getMatchId());
 
             writerTransaction.begin();
-            BattleMatch currentMatch=writerEntityManager.find(BattleMatch.class,created.getMatchId());
-            currentMatch.setAnswersData(List.of(BattleAnswer.builder()
-                    .answerId(1L).matchId(created.getMatchId()).battleQuestionId(1L)
-                    .userId(7203L).isCorrect(true).pointsAwarded(1).build()));
+            writerEntityManager.persist(BattleAnswer.builder()
+                    .matchId(created.getMatchId()).battleQuestionId(1L)
+                    .userId(7203L).isCorrect(true).pointsAwarded(1).build());
             writerTransaction.commit();
 
-            staleMatch.setAiAnswersData(List.of(BattleAiAnswer.builder()
-                    .aiAnswerId(1L).matchId(created.getMatchId()).aiParticipantId(1L)
-                    .battleQuestionId(1L).isCorrect(true).pointsAwarded(1).build()));
+            staleMatch.setMatchConfig(Map.of("mode","AI","stateVersion",2));
             staleTransaction.commit();
 
-            BattleMatch persisted=verifyEntityManager.find(BattleMatch.class,created.getMatchId());
-            assertEquals(1,persisted.getAnswersData().size());
-            assertEquals(1,persisted.getAiAnswersData().size());
+            assertEquals(1,answerRepository.findByMatchId(created.getMatchId()).size());
+            assertEquals(2,((Number)matchRepository.findById(created.getMatchId()).orElseThrow()
+                    .getMatchConfig().get("stateVersion")).intValue());
         } finally {
             if(staleTransaction.isActive()) staleTransaction.rollback();
             if(writerTransaction.isActive()) writerTransaction.rollback();
@@ -923,7 +1022,7 @@ class BattleConsolidatedPersistenceTest {
     }
 
     @Test
-    void jpaAggregateFlushPersistsJsonbAndPreservesUnrelatedConfig() {
+    void relationalAnswersPersistWithoutChangingMatchConfig() {
         OffsetDateTime startedAt=OffsetDateTime.now(ZoneOffset.UTC);
         BattleMatch created=matchRepository.saveAndFlush(BattleMatch.builder()
                 .battleMode("1V1").matchStatus("IN_PROGRESS").questionCount(1)
@@ -931,21 +1030,27 @@ class BattleConsolidatedPersistenceTest {
                 .createdAt(startedAt).startedAt(startedAt).build());
         BattleMatch managed=matchRepository.findForUpdateByMatchId(created.getMatchId()).orElseThrow();
         managed.setMatchConfig(Map.of("stateVersion",2,"jlptLevel","N5"));
-        managed.setAnswersData(new ArrayList<>(List.of(BattleAnswer.builder()
-                .answerId(1L).matchId(created.getMatchId()).battleQuestionId(1L)
-                .userId(7001L).answerSnapshot(Map.of("label","A"))
-                .isCorrect(true).pointsAwarded(1).submittedAt(startedAt).build())));
         matchRepository.saveAndFlush(managed);
+        matchPlayerRepository.save(BattleMatchPlayer.builder()
+                .matchId(created.getMatchId()).userId(7001L).build());
+        questionRepository.save(BattleQuestion.builder()
+                .matchId(created.getMatchId()).battleQuestionId(1L)
+                .legacyQuestionId(1L).questionOrder(1).build());
+        answerRepository.save(BattleAnswer.builder()
+                .matchId(created.getMatchId()).battleQuestionId(1L).userId(7001L)
+                .answerSnapshot(Map.of("label","A")).isCorrect(true).pointsAwarded(1)
+                .submittedAt(startedAt).build(),managed);
         entityManager.clear();
         BattleMatch persisted=matchRepository.findById(created.getMatchId()).orElseThrow();
         assertEquals(2,((Number)persisted.getMatchConfig().get("stateVersion")).intValue());
         assertEquals("N5",persisted.getMatchConfig().get("jlptLevel"));
-        assertEquals(1,persisted.getAnswersData().size());
+        assertEquals(1,answerRepository.findByMatchId(created.getMatchId()).size());
     }
 
     private static BattleQuestion answerableQuestion(Long matchId,Long questionId,int order) {
         return BattleQuestion.builder()
                 .matchId(matchId).battleQuestionId(questionId).questionId(questionId)
+                .legacyQuestionId(questionId)
                 .questionOrder(order).questionType("MULTI_CHOICE")
                 .promptSnapshot(Map.of("content","Question "+order))
                 .optionsSnapshot(List.of(Map.of("label","A","text","Correct"),

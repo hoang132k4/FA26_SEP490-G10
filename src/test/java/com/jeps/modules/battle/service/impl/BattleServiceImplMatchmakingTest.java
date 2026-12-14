@@ -248,7 +248,9 @@ class BattleServiceImplMatchmakingTest {
         assertSame(room, matchedRoom);
         assertEquals(BattleStatus.Room.IN_PROGRESS, room.getRoomStatus());
         verify(matchPlayerRepository).saveAll(anyList());
-        verify(battleQuestionRepository).saveAll(anyList());
+        ArgumentCaptor<List<BattleQuestion>> questionCaptor=ArgumentCaptor.forClass(List.class);
+        verify(battleQuestionRepository).saveAll(questionCaptor.capture());
+        assertEquals(88L,questionCaptor.getValue().get(0).getLegacyQuestionId());
         verify(matchRepository).save(any(BattleMatch.class));
     }
 

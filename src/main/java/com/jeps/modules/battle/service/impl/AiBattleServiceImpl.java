@@ -102,10 +102,10 @@ public class AiBattleServiceImpl implements AiBattleService {
         saved.setQuestionCount(actualQuestionCount);
         player.setUnansweredQuestions(actualQuestionCount);
         ai.setUnansweredQuestions(actualQuestionCount);
-        saved.setQuestionsData(snapshots);
-        saved.setPlayersData(List.of(player));
-        saved.setAiParticipantsData(List.of(ai));
         saved.setStartedAt(now());
+        battleQuestionRepository.saveAll(snapshots);
+        matchPlayerRepository.save(player);
+        aiParticipantRepository.save(ai, saved);
         BattleRoundState.initialize(saved);
         return Map.of(
                 "matchId",saved.getMatchId(),
@@ -125,16 +125,10 @@ public class AiBattleServiceImpl implements AiBattleService {
         entityManager.clear();
         BattleMatch match=matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND,"Không tìm thấy trận."));
-        List<BattleAnswer> persistedAnswers=match.getAnswersData()==null
-                ?List.of():match.getAnswersData();
-        List<BattleAiAnswer> persistedAiAnswers=match.getAiAnswersData()==null
-                ?List.of():match.getAiAnswersData();
         BattleAiParticipant ai=aiParticipantRepository.findByMatchId(matchId).orElse(null);
-        List<BattleAnswer> humanMatchAnswers=persistedAnswers.stream()
-                .filter(answer->Objects.equals(answer.getUserId(),userId)).toList();
-        List<BattleAiAnswer> aiMatchAnswers=persistedAiAnswers.stream()
-                .filter(answer->Objects.equals(answer.getAiParticipantId(),
-                        ai==null?null:ai.getAiParticipantId())).toList();
+        List<BattleAnswer> humanMatchAnswers=answerRepository.findByMatchIdAndUserId(matchId,userId);
+        List<BattleAiAnswer> aiMatchAnswers=ai==null?List.of():
+                aiAnswerRepository.findByMatchIdAndAiParticipantId(matchId,ai.getAiParticipantId());
         OffsetDateTime now=now();
         BattleMatchPlayer human=matchPlayerRepository.findByMatchIdAndUserId(matchId,userId).orElseThrow();
         int count=match.getQuestionCount()==null?0:match.getQuestionCount();
@@ -519,19 +513,21 @@ public class AiBattleServiceImpl implements AiBattleService {
         if(!currentTime.isBefore(matchDeadline(match))) return true;
         int count=match.getQuestionCount()==null?0:match.getQuestionCount();
         if(count<=0) return false;
-        List<BattleAiParticipant> participants=match.getAiParticipantsData();
-        List<BattleQuestion> questions=match.getQuestionsData();
+        List<BattleAiParticipant> participants=aiParticipantRepository.findAllByMatchId(match.getMatchId());
+        List<BattleQuestion> questions=
+                battleQuestionRepository.findByMatchIdOrderByQuestionOrderAsc(match.getMatchId());
         if(participants==null || participants.isEmpty() || questions==null || questions.isEmpty()) return false;
         if(matchPlayerRepository.findByMatchId(match.getMatchId()).isEmpty()) return false;
         BattleAiParticipant ai=participants.get(0);
         List<BattleQuestion> aiQuestions=questionsForPlayer(
                 match,"AI:"+ai.getAiParticipantId(),questions);
-        List<BattleAiAnswer> aiAnswers=match.getAiAnswersData()==null
-                ?List.of():match.getAiAnswersData();
+        List<BattleAiAnswer> aiAnswers=
+                aiAnswerRepository.findByMatchIdAndAiParticipantId(
+                        match.getMatchId(),ai.getAiParticipantId());
         int aiIndex=currentAiQuestionIndex(aiQuestions,aiAnswers);
         if(aiIndex>=count || aiIndex>=aiQuestions.size()) return false;
         BattleQuestion question=aiQuestions.get(aiIndex);
-        if(match.getAiAnswersData()!=null && match.getAiAnswersData().stream().anyMatch(answer->
+        if(aiAnswers.stream().anyMatch(answer->
                 Objects.equals(answer.getBattleQuestionId(),question.getBattleQuestionId())
                         && Objects.equals(answer.getAiParticipantId(),ai.getAiParticipantId()))) {
             return false;
@@ -598,19 +594,13 @@ public class AiBattleServiceImpl implements AiBattleService {
                 answerLabel,correctLabel,question.getPoints());
         boolean correct=answerOutcome.correct();
         int points=answerOutcome.pointsAwarded();
-        BattleAiAnswer savedAiAnswer=aiAnswerRepository.save(BattleAiAnswer.builder()
+        aiAnswerRepository.save(BattleAiAnswer.builder()
                 .aiParticipantId(ai.getAiParticipantId()).matchId(match.getMatchId())
                 .battleQuestionId(question.getBattleQuestionId()).answerLabel(answerLabel)
                 .isCorrect(correct).pointsAwarded(points).responseTimeMs(responseMs)
                 .submittedAt(now()).build(),match);
-        List<BattleAiAnswer> aiAnswerHistory=new ArrayList<>(
-                match.getAiAnswersData()==null?List.of():match.getAiAnswersData());
-        if(aiAnswerHistory.stream().noneMatch(answer->
-                Objects.equals(answer.getAiParticipantId(),ai.getAiParticipantId())
-                        &&Objects.equals(answer.getBattleQuestionId(),
-                                question.getBattleQuestionId()))) {
-            aiAnswerHistory.add(savedAiAnswer);
-        }
+        List<BattleAiAnswer> aiAnswerHistory=aiAnswerRepository.findByMatchIdAndAiParticipantId(
+                match.getMatchId(),ai.getAiParticipantId());
         BattleEngine.ScoreSummary progress=summarizeAiAnswers(
                 match,ai,aiAnswerHistory,questions);
         warnScoreMismatch("AI",match.getMatchId(),ai.getAiParticipantId(),
@@ -824,7 +814,7 @@ public class AiBattleServiceImpl implements AiBattleService {
                 throw new IllegalStateException("Human combat answer has no question snapshot.");
             }
             attacks.add(new BattleEngine.AiAttack(
-                    answer.getAnswerId(),answer.getBattleQuestionId(),
+                    answer.getId(),answer.getBattleQuestionId(),
                     question.getQuestionOrder(),BattleEngine.Combatant.PLAYER,
                     answer.getSubmittedAt()));
         }
@@ -837,7 +827,7 @@ public class AiBattleServiceImpl implements AiBattleService {
                     throw new IllegalStateException("AI combat answer has no question snapshot.");
                 }
                 attacks.add(new BattleEngine.AiAttack(
-                        answer.getAiAnswerId(),answer.getBattleQuestionId(),
+                        answer.getId(),answer.getBattleQuestionId(),
                         question.getQuestionOrder(),BattleEngine.Combatant.AI,
                         answer.getSubmittedAt()));
             }
@@ -956,11 +946,12 @@ public class AiBattleServiceImpl implements AiBattleService {
             questionIds.add(questionId);
             snapshots.add(BattleQuestion.builder()
                     .matchId(match.getMatchId()).battleQuestionId(questionId)
-                    .questionId(q.getId()).questionOrder(order++)
+                    .questionId(q.getId()).legacyQuestionId(q.getId()).questionOrder(order++)
                     .questionType(q.getQuestionType()).promptSnapshot(Map.of("content",q.getContent()))
                     .optionsSnapshot(options.options())
                     .correctAnswerSnapshot(Map.of("label",options.correctLabel()))
-                    .explanationSnapshot(q.getExplanation()).points(1).createdAt(now()).build());
+                    .explanationSnapshot(objectMapper.valueToTree(q.getExplanation()))
+                    .points(1).createdAt(now()).build());
         }
         match.setQuestionCount(order-1);
         if(order==1){

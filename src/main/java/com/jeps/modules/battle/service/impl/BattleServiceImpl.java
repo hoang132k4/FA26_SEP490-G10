@@ -746,7 +746,7 @@ public class BattleServiceImpl implements BattleService {
         int nextIndex=currentQuestionIndexForPlayer(
                 match,userId,questions,currentMatchAnswers);
         scoreUpdate.put("currentQuestionIndex",nextIndex);
-        String answerEventId=matchId+":answer:"+userId+":"+battleQuestionId+":"+savedAnswer.getAnswerId();
+        String answerEventId=matchId+":answer:"+userId+":"+battleQuestionId+":"+savedAnswer.getId();
         scoreUpdate.put("eventId",answerEventId);
         if ("TEAM".equals(match.getBattleMode())) {
             Optional<BattleTeamMember> teamMember=teamMemberRepository.findByMatchId(matchId).stream()
@@ -1172,7 +1172,7 @@ public class BattleServiceImpl implements BattleService {
             BattleAiParticipant ai=aiParticipantRepository.findByMatchId(match.getMatchId()).orElse(null);
             String result;
             String opponentName;
-            Integer recentScore;
+            Integer recentScore=null;
             if(ai!=null) {
                 Map<String,Object> aiResult=aiBattleService.getAiMatchResult(userId,match.getMatchId());
                 result=String.valueOf(aiResult.get("result"));
@@ -1682,11 +1682,13 @@ public class BattleServiceImpl implements BattleService {
                 assignedIds.add(id);
                 snapshots.add(BattleQuestion.builder()
                         .matchId(match.getMatchId()).battleQuestionId(id).questionId(source.getId())
+                        .legacyQuestionId(source.getId())
                         .questionOrder(index+1).questionType(source.getQuestionType())
                         .promptSnapshot(Map.of("content",source.getContent()))
                         .optionsSnapshot(options.options())
                         .correctAnswerSnapshot(Map.of("label",options.correctLabel()))
-                        .explanationSnapshot(source.getExplanation()).points(1).createdAt(now()).build());
+                        .explanationSnapshot(objectMapper.valueToTree(source.getExplanation()))
+                        .points(1).createdAt(now()).build());
             }
             assignments.put(String.valueOf(player.getUserId()),assignedIds);
         }

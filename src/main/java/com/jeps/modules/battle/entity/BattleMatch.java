@@ -31,30 +31,10 @@ public class BattleMatch {
     @Column(name="created_at", nullable=false) private OffsetDateTime createdAt;
     @Builder.Default
     @JsonIgnore
-    @JdbcTypeCode(SqlTypes.JSON) @Column(name="players_data", nullable=false, columnDefinition="jsonb")
-    private List<BattleMatchPlayer> playersData = new ArrayList<>();
-    @Builder.Default
-    @JsonIgnore
     @JdbcTypeCode(SqlTypes.JSON) @Column(name="teams_data", nullable=false, columnDefinition="jsonb")
     private List<BattleTeam> teamsData = new ArrayList<>();
     @Builder.Default
     @JsonIgnore
     @JdbcTypeCode(SqlTypes.JSON) @Column(name="team_members_data", nullable=false, columnDefinition="jsonb")
     private List<BattleTeamMember> teamMembersData = new ArrayList<>();
-    @Builder.Default
-    @JsonIgnore
-    @JdbcTypeCode(SqlTypes.JSON) @Column(name="questions_data", nullable=false, columnDefinition="jsonb")
-    private List<BattleQuestion> questionsData = new ArrayList<>();
-    @Builder.Default
-    @JsonIgnore
-    @JdbcTypeCode(SqlTypes.JSON) @Column(name="answers_data", nullable=false, columnDefinition="jsonb")
-    private List<BattleAnswer> answersData = new ArrayList<>();
-    @Builder.Default
-    @JsonIgnore
-    @JdbcTypeCode(SqlTypes.JSON) @Column(name="ai_participants_data", nullable=false, columnDefinition="jsonb")
-    private List<BattleAiParticipant> aiParticipantsData = new ArrayList<>();
-    @Builder.Default
-    @JsonIgnore
-    @JdbcTypeCode(SqlTypes.JSON) @Column(name="ai_answers_data", nullable=false, columnDefinition="jsonb")
-    private List<BattleAiAnswer> aiAnswersData = new ArrayList<>();
 }

@@ -131,19 +131,26 @@ class BattlePostgresIntegrationTest {
     }
 
     @Test
-    void concurrentJpaAggregateJsonbUpdatesRemainVisibleAfterCommit() throws Exception {
+    void concurrentRelationalAnswerUpdatesRemainVisibleAfterCommit() throws Exception {
         OffsetDateTime now=OffsetDateTime.now(ZoneOffset.UTC);
         BattleMatch match=matchRepository.saveAndFlush(BattleMatch.builder()
                 .battleMode("1V1").matchStatus("IN_PROGRESS").questionCount(1)
                 .durationSeconds(60).matchConfig(Map.of("stateVersion",1))
                 .createdAt(now).startedAt(now).build());
         Long matchId=match.getMatchId();
+        matchPlayerRepository.save(BattleMatchPlayer.builder()
+                .matchId(matchId).userId(7001L).joinedAt(now).build());
+        aiParticipantRepository.save(BattleAiParticipant.builder()
+                .aiParticipantId(1L).matchId(matchId).createdAt(now).updatedAt(now).build(),match);
+        questionRepository.save(BattleQuestion.builder()
+                .matchId(matchId).battleQuestionId(1L).legacyQuestionId(1L)
+                .questionOrder(1).createdAt(now).build());
         BattleAnswer answer=BattleAnswer.builder()
-                .answerId(1L).matchId(matchId).battleQuestionId(1L).userId(7001L)
+                .matchId(matchId).battleQuestionId(1L).userId(7001L)
                 .answerSnapshot(Map.of("label","A")).isCorrect(true).pointsAwarded(1)
                 .responseTimeMs(100).submittedAt(now).build();
         BattleAiAnswer aiAnswer=BattleAiAnswer.builder()
-                .aiAnswerId(1L).matchId(matchId).aiParticipantId(1L).battleQuestionId(1L)
+                .matchId(matchId).aiParticipantId(1L).battleQuestionId(1L)
                 .answerLabel("B").isCorrect(false).pointsAwarded(0).responseTimeMs(200)
                 .submittedAt(now).build();
 
@@ -163,10 +170,9 @@ class BattlePostgresIntegrationTest {
             executor.shutdownNow();
         }
 
-        BattleMatch committed=matchRepository.findById(matchId).orElseThrow();
-        assertEquals(1,committed.getAnswersData().size());
-        assertEquals(1,committed.getAiAnswersData().size());
-        assertNotNull(committed.getAnswersData().get(0).getSubmittedAt());
+        assertEquals(1,answerRepository.findByMatchId(matchId).size());
+        assertEquals(1,aiAnswerRepository.findByMatchId(matchId).size());
+        assertNotNull(answerRepository.findByMatchId(matchId).get(0).getSubmittedAt());
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status->{
             BattleMatch locked=matchRepository.findForUpdateByMatchId(matchId).orElseThrow();
@@ -245,7 +251,8 @@ class BattlePostgresIntegrationTest {
     void separateAiWorkersCannotAnswerTheSameTurnTwice() throws Exception {
         OffsetDateTime startedAt=OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(30);
         BattleQuestion question=BattleQuestion.builder()
-                .matchId(1L).battleQuestionId(1L).questionOrder(1).points(1)
+                .matchId(1L).battleQuestionId(1L).legacyQuestionId(1L)
+                .questionOrder(1).points(1)
                 .optionsSnapshot(List.of(Map.of("label","A","text","Correct"),
                         Map.of("label","B","text","Other")))
                 .correctAnswerSnapshot(Map.of("label","A")).build();
@@ -262,14 +269,13 @@ class BattlePostgresIntegrationTest {
                         String.valueOf(userId),List.of(1L),"AI:1",List.of(1L)))).build());
         question.setMatchId(match.getMatchId());
         ai.setMatchId(match.getMatchId());
-        match.setQuestionsData(List.of(question));
-        match.setAiParticipantsData(List.of(ai));
-        match.setAiAnswersData(List.of());
         matchRepository.saveAndFlush(match);
         matchPlayerRepository.save(BattleMatchPlayer.builder()
                 .matchId(match.getMatchId()).userId(userId).score(0)
                 .correctAnswers(0).wrongAnswers(0).unansweredQuestions(1)
                 .playerStatus("ACTIVE").joinedAt(startedAt).build());
+        questionRepository.save(question);
+        aiParticipantRepository.save(ai,match);
 
         AiBattleServiceImpl firstWorker=newAiWorker();
         AiBattleServiceImpl secondWorker=newAiWorker();
@@ -289,8 +295,6 @@ class BattlePostgresIntegrationTest {
 
         assertEquals(1,aiAnswerRepository.findByMatchIdAndAiParticipantId(
                 match.getMatchId(),1L).size());
-        assertEquals(1,matchRepository.findById(match.getMatchId()).orElseThrow()
-                .getAiAnswersData().size());
     }
 
     private Long createMatch(OffsetDateTime startedAt,List<BattleMatchPlayer> players) {
@@ -313,10 +317,10 @@ class BattlePostgresIntegrationTest {
                 .durationSeconds(durationSeconds)
                 .matchConfig(Map.of("mode","PVP","playerQuestionIds",assignments))
                 .createdAt(startedAt).startedAt(startedAt).build());
-        match.setQuestionsData(questionIds.stream().map(questionId->BattleQuestion.builder()
+        questionRepository.saveAll(questionIds.stream().map(questionId->BattleQuestion.builder()
                 .matchId(match.getMatchId()).battleQuestionId(questionId)
+                .legacyQuestionId(questionId)
                 .questionOrder(Math.toIntExact(questionId)).points(1).build()).toList());
-        List<BattleAnswer> answers=new java.util.ArrayList<>();
         long answerId=1L;
         for(BattleMatchPlayer player:players) {
             player.setMatchId(match.getMatchId());
@@ -334,14 +338,13 @@ class BattlePostgresIntegrationTest {
             for(int index=0;index<correct+wrong;index++) {
                 boolean isCorrect=index<correct;
                 int points=isCorrect?basePoints+(index<remainder?1:0):0;
-                answers.add(BattleAnswer.builder().answerId(answerId++)
+                answerRepository.save(BattleAnswer.builder().answerId(answerId++)
                         .matchId(match.getMatchId()).battleQuestionId(questionIds.get(index))
                         .userId(player.getUserId()).isCorrect(isCorrect).pointsAwarded(points)
                         .answerSnapshot(Map.of("label",isCorrect?"A":"B"))
-                        .submittedAt(startedAt.plusSeconds(index+1L)).build());
+                        .submittedAt(startedAt.plusSeconds(index+1L)).build(),match);
             }
         }
-        match.setAnswersData(answers);
         matchRepository.saveAndFlush(match);
         return match.getMatchId();
     }
