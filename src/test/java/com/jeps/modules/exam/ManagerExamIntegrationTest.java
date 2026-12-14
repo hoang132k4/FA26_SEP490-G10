@@ -437,12 +437,11 @@ class ManagerExamIntegrationTest {
 
     @Test
     void importCreatesActiveQuestionsAndLinksThemToExam() throws Exception {
-        Exam exam = saveExam("Đề import", "JLPT_MOCK", "N5", "DRAFT", 10, 5, 5);
-        var file = QuestionExcel.xlsx(
-                List.of("question_type", "content", "jlpt_level", "skill_type", "option_a", "option_b", "answer", "status", "section"),
+        Exam exam = saveExam("Đề import", "JLPT_MOCK", "N5", "DRAFT", 1, 1, 0);
+        var file = QuestionExcel.xlsx(QuestionExcel.EXAM_HEADER,
                 List.of(
-                        List.of("MULTI_CHOICE", MARK + "Câu import 1", "N5", "VOCABULARY", "あ", "い", "A", "DRAFT", ""),
-                        List.of("MULTI_CHOICE", MARK + "Câu import 2", "N5", "READING", "う", "え", "B", "", "")));
+                        List.of("", "MULTI_CHOICE", MARK + "Câu import 1", "N5", "VOCABULARY", "あ", "い", "う", "え", "A", "", "", "DRAFT", ""),
+                        List.of("", "MULTI_CHOICE", MARK + "Câu import 2", "N5", "READING", "う", "え", "あ", "い", "B", "", "", "DRAFT", "")));
 
         mockMvc.perform(multipart("/manager/exams/{id}/import", exam.getExamId()).file(file).with(csrf()))
                 .andExpect(flash().attribute("examSuccess", "Đã import và gắn 2 câu hỏi vào đề thi."));
@@ -461,14 +460,12 @@ class ManagerExamIntegrationTest {
     @Test
     void importLinksListeningChildrenButNotTheirPassage() throws Exception {
         Exam exam = saveExam("Đề nghe nhóm", "JLPT_MOCK", "N5", "DRAFT", 0, 0, 1);
-        var file = QuestionExcel.xlsx(
-                List.of("group", "question_type", "content", "jlpt_level", "skill_type",
-                        "option_a", "option_b", "answer", "audio_url", "section"),
+        var file = QuestionExcel.xlsx(QuestionExcel.EXAM_HEADER,
                 List.of(
                         List.of("listen_01", "PASSAGE", "音声を聞いてください。", "N5", "LISTENING",
-                                "", "", "", "/audio/exam-n5/listening-01.mp3", ""),
+                                "", "", "", "", "", "", "/audio/exam-n5/listening-01.mp3", "DRAFT", ""),
                         List.of("listen_01", "MULTI_CHOICE", "いつ あいますか。", "N5", "LISTENING",
-                                "あした", "きょう", "A", "", "LISTENING")));
+                                "あした", "きょう", "きのう", "あさって", "A", "", "", "DRAFT", "LISTENING")));
 
         mockMvc.perform(multipart("/manager/exams/{id}/import", exam.getExamId()).file(file).with(csrf()))
                 .andExpect(flash().attribute("examSuccess", "Đã import và gắn 1 câu hỏi vào đề thi."));
@@ -490,12 +487,10 @@ class ManagerExamIntegrationTest {
     @Test
     void readingChildDisplaysItsParentPassage() throws Exception {
         Exam exam = saveExam("Đề đọc nhóm", "JLPT_MOCK", "N5", "DRAFT", 0, 1, 0);
-        var file = QuestionExcel.xlsx(
-                List.of("group", "question_type", "content", "jlpt_level", "skill_type",
-                        "option_a", "option_b", "answer", "section"),
+        var file = QuestionExcel.xlsx(QuestionExcel.EXAM_HEADER,
                 List.of(
-                        List.of("read_01", "PASSAGE", "たなかさんは 7じに おきます。", "N5", "READING", "", "", "", ""),
-                        List.of("read_01", "MULTI_CHOICE", "なんじに おきますか。", "N5", "READING", "7じ", "8じ", "A", "READING")));
+                        List.of("read_01", "PASSAGE", "たなかさんは 7じに おきます。", "N5", "READING", "", "", "", "", "", "", "", "DRAFT", ""),
+                        List.of("read_01", "MULTI_CHOICE", "なんじに おきますか。", "N5", "READING", "7じ", "8じ", "9じ", "10じ", "A", "", "", "DRAFT", "READING")));
 
         mockMvc.perform(multipart("/manager/exams/{id}/import", exam.getExamId()).file(file).with(csrf()))
                 .andExpect(flash().attribute("examSuccess", "Đã import và gắn 1 câu hỏi vào đề thi."));
@@ -511,16 +506,15 @@ class ManagerExamIntegrationTest {
     void importWithInvalidRowSavesNothing() throws Exception {
         Exam exam = examRepository.save(new Exam(null, MARK + "Đề import lỗi", "JLPT_MOCK", "N5", 90, 67, 80, "DRAFT", null));
         try {
-            var file = QuestionExcel.xlsx(
-                    List.of("content", "jlpt_level", "skill_type", "option_a", "option_b", "answer", "section"),
+            var file = QuestionExcel.xlsx(QuestionExcel.EXAM_HEADER,
                     List.of(
-                            List.of(MARK + "Câu hợp lệ", "N5", "VOCABULARY", "あ", "い", "A", ""),
-                            List.of(MARK + "Câu sai phần", "N5", "VOCABULARY", "う", "え", "A", "WRITING")));
+                            List.of("", "MULTI_CHOICE", MARK + "Câu hợp lệ", "N5", "VOCABULARY", "あ", "い", "う", "え", "A", "", "", "DRAFT", ""),
+                            List.of("", "MULTI_CHOICE", MARK + "Câu sai phần", "N5", "VOCABULARY", "う", "え", "あ", "い", "A", "", "", "DRAFT", "WRITING")));
 
             mockMvc.perform(multipart("/manager/exams/{id}/import", exam.getExamId()).file(file).with(csrf()))
                     .andExpect(flash().attribute("examError", containsString("Import thất bại")))
                     .andExpect(flash().attribute("importErrors",
-                            List.of("Dòng 3: section 'WRITING' không hợp lệ (LANGUAGE, READING, LISTENING).")));
+                            List.of("Dòng 3: section 'WRITING' không hợp lệ cho VOCABULARY. Hãy dùng LANGUAGE.")));
 
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM questions WHERE content LIKE ?", Long.class, MARK + "Câu%"));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM exam_questions WHERE exam_id = ?", Long.class, exam.getExamId()));

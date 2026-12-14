@@ -383,6 +383,10 @@
             }
 
             document.querySelectorAll('.sortable-section').forEach(function (tbody) {
+                var rows = Array.from(tbody.querySelectorAll('tr[data-qid]'));
+                rows.forEach(function (row, i) { row.querySelector('.order-no').textContent = i + 1; });
+            });
+            document.querySelectorAll('.sortable-section').forEach(function (tbody) {
                 Sortable.create(tbody, {
                     handle: '.drag-handle',
                     draggable: 'tr[data-qid]',
