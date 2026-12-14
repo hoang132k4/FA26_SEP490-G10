@@ -405,6 +405,37 @@ class ManagerQuizIntegrationTest {
     }
 
     @Test
+    void removePassageOnlyUnlinksChildrenFromSelectedQuiz() throws Exception {
+        long first = saveQuiz("Quiz nhóm một", "DRAFT", 0);
+        saveLesson(LESSON_ID + 1, SEED_COURSE_ID, MARK + "Chương 2");
+        long second = saveQuiz(LESSON_ID + 1, "Quiz nhóm hai", "DRAFT", 0);
+        Question passage = questionRepository.saveAndFlush(Question.builder()
+                .content(MARK + "Đọc hiểu").questionType("PASSAGE").status("ACTIVE").build());
+        // Simulate existing links from before quizzes stopped accepting passages.
+        List<Long> group = new java.util.ArrayList<>(List.of(passage.getId()));
+        for (int n = 0; n < 2; n++) {
+            Question child = saveQuestion("ACTIVE");
+            group.add(child.getId());
+            child.setParentId(passage.getId());
+            questionRepository.saveAndFlush(child);
+        }
+        for (long quizId : List.of(first, second)) {
+            int order = 0;
+            for (long id : group) {
+                jdbc.update("INSERT INTO quiz_questions (quiz_id, question_id, question_order) VALUES (?, ?, ?)",
+                        quizId, id, ++order);
+            }
+        }
+        mockMvc.perform(addQuestions(first, saveQuestion("ACTIVE")));
+        assertEquals(4L, linkCount(first));
+        mockMvc.perform(post("/manager/quizzes/{id}/questions/{q}/remove", first, passage.getId()).with(csrf()))
+                .andExpect(flash().attributeExists("quizSuccess"));
+        assertEquals(1L, linkCount(first));
+        assertEquals(1, totalQuestionsOf(first));
+        assertEquals(3L, linkCount(second));
+    }
+
+    @Test
     void removeUnlinksQuestion() throws Exception {
         long quizId = saveQuiz("Quiz gỡ câu", "DRAFT", 5);
         Question q = saveQuestion("ACTIVE");
@@ -474,6 +505,27 @@ class ManagerQuizIntegrationTest {
     }
 
     @Test
+    void bulkStatusValidatesEveryQuizBeforeUpdatingAndSkipsDuplicateIds() throws Exception {
+        long first = saveQuiz("Quiz đủ", "DRAFT", 0);
+        saveLesson(LESSON_ID + 1, SEED_COURSE_ID, MARK + "Chương 2");
+        long second = saveQuiz(LESSON_ID + 1, "Quiz thiếu", "DRAFT", 0);
+        mockMvc.perform(addQuestions(first, saveQuestion("ACTIVE")));
+        mockMvc.perform(post("/manager/quizzes/bulk-status").with(csrf())
+                        .param("ids", String.valueOf(first), String.valueOf(second)).param("status", "PUBLISHED"))
+                .andExpect(flash().attributeExists("quizError"));
+        assertEquals("DRAFT", statusOf(first));
+        mockMvc.perform(addQuestions(second, saveQuestion("ACTIVE")));
+        for (String status : List.of("PUBLISHED", "DRAFT")) {
+            mockMvc.perform(post("/manager/quizzes/bulk-status").with(csrf())
+                            .param("ids", String.valueOf(first), String.valueOf(second), String.valueOf(first))
+                            .param("status", status))
+                    .andExpect(flash().attribute("quizSuccess", "Đã cập nhật trạng thái 2 quiz sang " + status + "."));
+            assertEquals(status, statusOf(first));
+            assertEquals(status, statusOf(second));
+        }
+    }
+
+    @Test
     void bulkStatusPublishesQuizzesThatAreReady() throws Exception {
         long quizId = saveQuiz("Quiz publish hàng loạt", "DRAFT", 0);
         mockMvc.perform(addQuestions(quizId, saveQuestion("ACTIVE")));
@@ -531,12 +583,16 @@ class ManagerQuizIntegrationTest {
     }
 
     private long saveQuiz(String title, String status, int totalQuestions) {
+        return saveQuiz(LESSON_ID, title, status, totalQuestions);
+    }
+
+    private long saveQuiz(long lessonId, String title, String status, int totalQuestions) {
         GeneratedKeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
                     "INSERT INTO quizzes (lesson_id, quiz_title, total_questions, passing_score, status) VALUES (?, ?, ?, 60, ?)",
                     Statement.RETURN_GENERATED_KEYS);
-            ps.setLong(1, LESSON_ID);
+            ps.setLong(1, lessonId);
             ps.setString(2, MARK + title);
             ps.setInt(3, totalQuestions);
             ps.setString(4, status);
