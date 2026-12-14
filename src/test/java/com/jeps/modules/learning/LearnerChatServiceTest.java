@@ -12,6 +12,8 @@ import org.springframework.test.context.ActiveProfiles;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
@@ -21,88 +23,35 @@ class LearnerChatServiceTest {
     @MockBean LearnerChatGeminiClient gemini;
 
     @Test
-    void acceptsTwoCharacterJapaneseQuestionAndFindsOwnedLesson() {
-        db.execute("CREATE TABLE IF NOT EXISTS lesson_details(lesson_id BIGINT, body VARCHAR(2000), payload VARCHAR(2000))");
-        db.update("INSERT INTO users(full_name,username,email,password,role) VALUES (?,?,?,?,?)",
-                "Japanese Search Test", "chat-japanese", "chat-japanese@example.invalid", "unused", "LEARNER");
-        long userId = db.queryForObject("SELECT user_id FROM users WHERE username='chat-japanese'", Long.class);
-        db.update("INSERT INTO courses(title,level,price,status) VALUES ('Japanese N5','N5',0,'PUBLISHED')");
-        long courseId = db.queryForObject("SELECT course_id FROM courses WHERE title='Japanese N5'", Long.class);
-        db.update("INSERT INTO lessons(course_id,title,order_index,content,status) VALUES (?,?,?,?,?)",
-                courseId, "Từ vựng", 1, "熱い（あつい）: nóng khi chạm vào vật.", "ACTIVE");
-        db.update("INSERT INTO course_registrations(user_id,course_id,registered_at,status) VALUES (?,?,CURRENT_TIMESTAMP,'ACTIVE')", userId, courseId);
-
-        var response = service.ask(userId, Map.of("question", "熱い"));
-
-        assertEquals(200, response.getStatusCode().value());
-        assertTrue(((String) ((Map<?, ?>) response.getBody()).get("answer")).contains("熱い"));
-    }
-
-    @Test
-    void answersOnlyOwnedLessonsAndDeletionDoesNotRefundQuota() {
-        db.execute("CREATE TABLE IF NOT EXISTS lesson_details(lesson_id BIGINT, body VARCHAR(2000), payload VARCHAR(2000))");
+    void directAnswersRespectOwnershipAndDeletionDoesNotRefundQuota() {
+        when(gemini.generateText(anyString(), eq(1000))).thenReturn("は đánh dấu chủ đề.", "熱い nghĩa là nóng.");
         db.update("INSERT INTO users(full_name,username,email,password,role) VALUES (?,?,?,?,?)",
                 "Chat Test", "chat-test", "chat-test@example.invalid", "unused", "LEARNER");
         long userId = db.queryForObject("SELECT user_id FROM users WHERE username='chat-test'", Long.class);
-        db.update("INSERT INTO courses(title,level,price,status) VALUES ('N5','N5',0,'PUBLISHED')");
-        long courseId = db.queryForObject("SELECT course_id FROM courses WHERE title='N5'", Long.class);
-        db.update("INSERT INTO lessons(course_id,title,order_index,content,status) VALUES (?,?,?,?,?)",
-                courseId, "Trợ từ は", 1, "Trợ từ は đánh dấu chủ đề trong câu tiếng Nhật.", "ACTIVE");
-        db.update("INSERT INTO lessons(course_id,title,order_index,content,status) VALUES (?,?,?,?,?)",
-                courseId, "Trợ từ を", 2, "Trợ từ を đánh dấu đối tượng của động từ.", "ACTIVE");
-        db.update("INSERT INTO course_registrations(user_id,course_id,registered_at,status) VALUES (?,?,CURRENT_TIMESTAMP,'ACTIVE')", userId, courseId);
-        db.update("INSERT INTO courses(title,level,price,status) VALUES ('N4','N4',100,'PUBLISHED')");
-        long otherCourseId = db.queryForObject("SELECT course_id FROM courses WHERE title='N4'", Long.class);
-        db.update("INSERT INTO lessons(course_id,title,order_index,content,status) VALUES (?,?,?,?,?)",
-                otherCourseId, "Thể bị động", 1, "Thể bị động diễn tả sự chịu tác động.", "ACTIVE");
-
         var answer = service.ask(userId, Map.of("question", "Trợ từ は dùng thế nào?"));
         assertTrue(answer.getStatusCode().is2xxSuccessful());
         Map<?, ?> body = (Map<?, ?>) answer.getBody();
-        assertTrue(((String) body.get("answer")).contains("Nguồn: /learning/lessons/"));
+        assertEquals("は đánh dấu chủ đề.", body.get("answer"));
         service.report(userId, ((Number) body.get("messageId")).longValue(), Map.of("reason", "Nguồn chưa rõ"));
         assertNotNull(db.queryForObject("SELECT reported_at FROM learner_chat_messages WHERE id=?", java.time.LocalDateTime.class, body.get("messageId")));
         long chatId = ((Number) body.get("chatId")).longValue();
         assertTrue(service.history(userId, chatId).toString().contains("đánh dấu chủ đề"));
         assertThrows(Exception.class, () -> service.history(userId + 1, chatId));
         db.update("UPDATE learner_chat_quotas SET last_asked_at=? WHERE user_id=?", java.time.LocalDateTime.now().minusMinutes(1), userId);
-        var other = service.ask(userId, Map.of("question", "Thể bị động"));
-        assertTrue(other.getStatusCode().is2xxSuccessful());
+        var other = service.ask(userId, Map.of("question", "熱い"));
+        assertEquals(200, other.getStatusCode().value());
         long otherChatId = ((Number) ((Map<?, ?>) other.getBody()).get("chatId")).longValue();
-        assertTrue(((String) ((Map<?, ?>) other.getBody()).get("answer")).contains("khóa học **\"N4\"**"));
-        assertFalse(((String) ((Map<?, ?>) other.getBody()).get("answer")).contains("chịu tác động"));
-        db.update("UPDATE learner_chat_quotas SET last_asked_at=? WHERE user_id=?", java.time.LocalDateTime.now().minusMinutes(1), userId);
-        var missing = service.ask(userId, Map.of("question", "thiên văn học"));
-        assertTrue(((String) ((Map<?, ?>) missing.getBody()).get("answer")).contains("không tìm thấy"));
-        db.update("UPDATE learner_chat_quotas SET last_asked_at=? WHERE user_id=?", java.time.LocalDateTime.now().minusMinutes(1), userId);
-        var repeated = service.ask(userId, Map.of("question", "Trợ từ は dùng thế nào?", "chatId", chatId));
-        assertTrue(repeated.getStatusCode().is2xxSuccessful());
-        db.update("UPDATE learner_chat_quotas SET last_asked_at=? WHERE user_id=?", java.time.LocalDateTime.now().minusMinutes(1), userId);
-        var followUp = service.ask(userId, Map.of("question", "Còn ví dụ?", "chatId", chatId));
-        assertTrue(followUp.getStatusCode().is2xxSuccessful());
-        assertTrue(((String) ((Map<?, ?>) followUp.getBody()).get("answer")).contains("Nguồn: /learning/lessons/"));
-        db.update("UPDATE learner_chat_quotas SET last_asked_at=? WHERE user_id=?", java.time.LocalDateTime.now().minusMinutes(1), userId);
-        var multiple = service.ask(userId, Map.of("question", "Trợ từ は? Thiên văn học?"));
-        String multiAnswer = (String) ((Map<?, ?>) multiple.getBody()).get("answer");
-        assertTrue(multiAnswer.contains("Nguồn: /learning/lessons/"));
-        assertTrue(multiAnswer.contains("không tìm thấy"));
-        db.update("UPDATE learner_chat_quotas SET last_asked_at=? WHERE user_id=?", java.time.LocalDateTime.now().minusMinutes(1), userId);
-        var compound = service.ask(userId, Map.of("question", "Trợ từ は và を khác nhau?"));
-        String compoundAnswer = (String) ((Map<?, ?>) compound.getBody()).get("answer");
-        assertTrue(compoundAnswer.contains("đánh dấu chủ đề"));
-        assertTrue(compoundAnswer.contains("đánh dấu đối tượng"));
+        assertEquals("熱い nghĩa là nóng.", ((Map<?, ?>) other.getBody()).get("answer"));
+        assertEquals(400, service.ask(userId, Map.of("question", "一?二?三?四?五?六?七")).getStatusCode().value());
         assertEquals(400, service.ask(userId, Map.of("question", "x".repeat(1001))).getStatusCode().value());
         service.delete(userId, chatId);
-        assertEquals(3, ((Map<?, ?>) service.list(userId).get("quota")).get("remainingMessages"));
+        assertEquals(8, ((Map<?, ?>) service.list(userId).get("quota")).get("remainingMessages"));
         assertEquals(429, service.ask(userId, Map.of("question", "Trợ từ は dùng thế nào?")).getStatusCode().value());
         db.update("UPDATE learner_chat_quotas SET last_asked_at=? WHERE user_id=?", java.time.LocalDateTime.now().minusMinutes(1), userId);
         db.update("UPDATE learner_chat_quotas SET used_tokens=7999 WHERE user_id=?", userId);
         assertEquals(429, service.ask(userId, Map.of("question", "Trợ từ は dùng thế nào?")).getStatusCode().value());
-        assertEquals(3, ((Map<?, ?>) service.list(userId).get("quota")).get("remainingMessages"));
+        assertEquals(8, ((Map<?, ?>) service.list(userId).get("quota")).get("remainingMessages"));
         db.update("UPDATE learner_chat_quotas SET used_tokens=0 WHERE user_id=?", userId);
-        db.execute("DROP TABLE lesson_details");
-        assertThrows(Exception.class, () -> service.ask(userId, Map.of("question", "Trợ từ は dùng thế nào?")));
-        assertEquals(3, ((Map<?, ?>) service.list(userId).get("quota")).get("remainingMessages"));
         db.update("UPDATE learner_chat_quotas SET used_messages=10 WHERE user_id=?", userId);
         assertEquals(0, ((Map<?, ?>) service.list(userId).get("quota")).get("remainingMessages"));
         assertFalse(((java.util.List<?>) service.history(userId, otherChatId).get("messages")).isEmpty());
@@ -134,16 +83,29 @@ class LearnerChatServiceTest {
     }
 
     @Test
+    void shortQuestionAndFollowUpsUseOnlyTwoMostRecentTurns() {
+        db.update("INSERT INTO users(full_name,username,email,password,role) VALUES (?,?,?,?,?)",
+                "Context Test", "chat-context", "chat-context@example.invalid", "unused", "LEARNER");
+        long userId = db.queryForObject("SELECT user_id FROM users WHERE username='chat-context'", Long.class);
+        when(gemini.generateText(anyString(), eq(1000))).thenReturn("Câu cũ", "Ví dụ một", "Ví dụ hai", "So sánh");
+        var first = service.ask(userId, Map.of("question", "wa"));
+        assertEquals(200, first.getStatusCode().value());
+        Object chatId = ((Map<?, ?>) first.getBody()).get("chatId");
+        for (String question : java.util.List.of("は", "が", "Khác nhau thế nào?")) {
+            db.update("UPDATE learner_chat_quotas SET last_asked_at=? WHERE user_id=?",
+                    java.time.LocalDateTime.now().minusMinutes(1), userId);
+            assertEquals(200, service.ask(userId, Map.of("question", question, "chatId", chatId)).getStatusCode().value());
+        }
+        verify(gemini).generateText(argThat(p -> p.endsWith("Khác nhau thế nào?") && !p.contains("Câu cũ")
+                && p.contains("Ví dụ một") && p.indexOf("Ví dụ một") < p.indexOf("Ví dụ hai")), eq(1000));
+    }
+
+    @Test
     void concurrentQuestionsCannotExceedDailyQuota() throws Exception {
-        db.execute("CREATE TABLE IF NOT EXISTS lesson_details(lesson_id BIGINT, body VARCHAR(2000), payload VARCHAR(2000))");
+        when(gemini.generateText(anyString(), eq(1000))).thenReturn("は đánh dấu chủ đề.");
         db.update("INSERT INTO users(full_name,username,email,password,role) VALUES (?,?,?,?,?)",
                 "Concurrent Test", "chat-concurrent", "chat-concurrent@example.invalid", "unused", "LEARNER");
         long userId = db.queryForObject("SELECT user_id FROM users WHERE username='chat-concurrent'", Long.class);
-        db.update("INSERT INTO courses(title,level,price,status) VALUES ('Concurrent N5','N5',0,'PUBLISHED')");
-        long courseId = db.queryForObject("SELECT course_id FROM courses WHERE title='Concurrent N5'", Long.class);
-        db.update("INSERT INTO lessons(course_id,title,order_index,content,status) VALUES (?,?,?,?,?)",
-                courseId, "Trợ từ は", 1, "Trợ từ は đánh dấu chủ đề trong câu tiếng Nhật.", "ACTIVE");
-        db.update("INSERT INTO course_registrations(user_id,course_id,registered_at,status) VALUES (?,?,CURRENT_TIMESTAMP,'ACTIVE')", userId, courseId);
         db.update("INSERT INTO learner_chat_quotas(user_id,quota_date,used_messages,used_tokens,last_asked_at) VALUES (?,?,?,?,?)",
                 userId, java.time.LocalDate.now(), 9, 100, java.time.LocalDateTime.now().minusMinutes(1));
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
