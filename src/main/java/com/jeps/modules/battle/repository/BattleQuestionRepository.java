@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Optional;
@@ -27,6 +28,18 @@ public class BattleQuestionRepository {
                 order by q.questionOrder asc, q.battleQuestionId asc
                 """, BattleQuestion.class)
                 .setParameter("matchId", matchId)
+                .getResultList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<BattleQuestion> findByMatchIdIn(Collection<Long> matchIds) {
+        if (matchIds.isEmpty()) return List.of();
+        return entityManager.createQuery("""
+                select q from BattleQuestion q
+                where q.matchId in :matchIds
+                order by q.matchId, q.questionOrder asc, q.battleQuestionId asc
+                """, BattleQuestion.class)
+                .setParameter("matchIds", matchIds)
                 .getResultList();
     }
 

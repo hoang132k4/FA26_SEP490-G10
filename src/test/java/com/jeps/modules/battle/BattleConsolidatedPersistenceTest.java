@@ -53,6 +53,7 @@ class BattleConsolidatedPersistenceTest {
     @Autowired private BattleRoomPlayerRepository roomPlayerRepository;
     @Autowired private BattleMatchRepository matchRepository;
     @Autowired private BattleMatchPlayerRepository matchPlayerRepository;
+    @Autowired private BattleLeaderboardRepository leaderboardRepository;
     @Autowired private BattleQuestionRepository questionRepository;
     @Autowired private BattleAnswerRepository answerRepository;
     @Autowired private BattleTeamRepository teamRepository;
@@ -66,6 +67,84 @@ class BattleConsolidatedPersistenceTest {
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private ObjectMapper objectMapper;
     @MockBean private CoinService coinService;
+
+    @Test
+    void overviewQueriesLimitHistoryAndLeaderboardRowsInTheDatabase() {
+        Long userId=98401L;
+        OffsetDateTime now=OffsetDateTime.now(ZoneOffset.UTC);
+        List<Long> expectedRecentMatchIds=new ArrayList<>();
+        for(int index=0;index<7;index++) {
+            OffsetDateTime endedAt=now.minusSeconds(index+1L);
+            BattleMatch match=matchRepository.saveAndFlush(BattleMatch.builder()
+                    .battleMode("1V1").matchStatus(BattleStatus.Match.FINISHED)
+                    .questionCount(1).durationSeconds(60).matchConfig(Map.of())
+                    .createdAt(endedAt.minusMinutes(1)).startedAt(endedAt.minusMinutes(1))
+                    .endedAt(endedAt).build());
+            matchPlayerRepository.save(BattleMatchPlayer.builder()
+                    .matchId(match.getMatchId()).userId(userId).joinedAt(endedAt.minusMinutes(1)).build());
+            expectedRecentMatchIds.add(match.getMatchId());
+
+            leaderboardRepository.save(BattleLeaderboard.builder()
+                    .userId(userId+index).battleMode("1V1").periodType("ALL_TIME")
+                    .matchesPlayed(10).wins(index).losses(0).draws(0)
+                    .totalScore(index*100L).totalCorrectAnswers(index*10L)
+                    .updatedAt(now).build());
+        }
+
+        List<BattleMatchPlayer> recent=matchPlayerRepository.findRecentFinishedByUserId(
+                userId,PageRequest.of(0,5));
+        List<BattleLeaderboard> top=leaderboardRepository.findRanking(
+                "1V1","ALL_TIME",PageRequest.of(0,5));
+
+        assertEquals(expectedRecentMatchIds.subList(0,5),
+                recent.stream().map(BattleMatchPlayer::getMatchId).toList());
+        assertEquals(5,top.size());
+        assertEquals(List.of(userId+6,userId+5,userId+4,userId+3,userId+2),
+                top.stream().map(BattleLeaderboard::getUserId).toList());
+        assertEquals(3,leaderboardRepository.countHigherRanked(
+                "1V1","ALL_TIME",userId+3,3,300L,30L));
+    }
+
+    @Test
+    void overviewBuildsAiHistoryFromBatchedBattleRecords() {
+        Long userId=98402L;
+        OffsetDateTime startedAt=OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(2);
+        BattleMatch match=matchRepository.saveAndFlush(BattleMatch.builder()
+                .battleMode("1V1").matchStatus(BattleStatus.Match.FINISHED)
+                .questionCount(1).durationSeconds(60)
+                .matchConfig(Map.of("mode","AI","playerQuestionIds",
+                        Map.of(String.valueOf(userId),List.of(1L),"AI:1",List.of(1L))))
+                .winnerUserId(userId).createdAt(startedAt).startedAt(startedAt)
+                .endedAt(startedAt.plusSeconds(60)).build());
+        matchPlayerRepository.save(BattleMatchPlayer.builder()
+                .matchId(match.getMatchId()).userId(userId).score(2).correctAnswers(1)
+                .wrongAnswers(0).unansweredQuestions(0).playerStatus("FINISHED")
+                .joinedAt(startedAt).finishedAt(match.getEndedAt()).build());
+        BattleAiParticipant ai=BattleAiParticipant.builder()
+                .aiParticipantId(1L).matchId(match.getMatchId()).aiName("JEPS Rookie")
+                .difficulty("EASY").jlptLevel("N5").score(0).correctAnswers(0)
+                .wrongAnswers(1).unansweredQuestions(0).participantStatus("FINISHED")
+                .aiSeed(1L).createdAt(startedAt).updatedAt(match.getEndedAt()).build();
+        aiParticipantRepository.save(ai,match);
+        questionRepository.save(answerableQuestion(match.getMatchId(),1L,1));
+        answerRepository.save(BattleAnswer.builder()
+                .matchId(match.getMatchId()).battleQuestionId(1L).userId(userId)
+                .answerSnapshot(Map.of("label","A")).isCorrect(true).pointsAwarded(2)
+                .submittedAt(startedAt.plusSeconds(5)).build(),match);
+        aiAnswerRepository.save(BattleAiAnswer.builder()
+                .matchId(match.getMatchId()).aiParticipantId(ai.getAiParticipantId())
+                .battleQuestionId(1L).answerLabel("B").isCorrect(false).pointsAwarded(0)
+                .submittedAt(startedAt.plusSeconds(6)).build(),match);
+
+        Map<String,Object> overview=battleService.getPlayerOverview(userId);
+        @SuppressWarnings("unchecked")
+        List<Map<String,Object>> recentBattles=(List<Map<String,Object>>)overview.get("recentBattles");
+
+        assertEquals(1,recentBattles.size());
+        assertEquals("AI",recentBattles.get(0).get("gameType"));
+        assertEquals("WIN",recentBattles.get(0).get("result"));
+        assertEquals(2,recentBattles.get(0).get("score"));
+    }
 
     @Test
     @Transactional(propagation=Propagation.NOT_SUPPORTED)

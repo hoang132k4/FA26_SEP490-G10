@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -51,6 +52,18 @@ public class BattleAiParticipantRepository {
                 order by p.id
                 """, BattleAiParticipant.class)
                 .setParameter("matchId", matchId)
+                .getResultList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<BattleAiParticipant> findAllByMatchIdIn(Collection<Long> matchIds) {
+        if (matchIds.isEmpty()) return List.of();
+        return entityManager.createQuery("""
+                select p from BattleAiParticipant p
+                where p.matchId in :matchIds
+                order by p.matchId, p.id
+                """, BattleAiParticipant.class)
+                .setParameter("matchIds", matchIds)
                 .getResultList();
     }
 

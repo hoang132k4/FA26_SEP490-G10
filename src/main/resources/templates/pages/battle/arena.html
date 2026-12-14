@@ -1318,6 +1318,7 @@
                 const overview=await api('/api/battle/me/overview');
                 renderOverview(overview);
             } catch(error) {
+                console.error('Không thể tải Battle overview.',error);
                 document.getElementById('overviewState').textContent='Không thể tải thống kê thi đấu.';
                 document.getElementById('recentBattles').textContent='Không thể tải lịch sử trận đấu.';
                 document.getElementById('leaderboardPreview').textContent='Không thể tải bảng xếp hạng.';

@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Collection;
 
 @Repository
 @RequiredArgsConstructor
@@ -78,6 +79,18 @@ public class BattleAnswerRepository {
                 order by a.submittedAt, a.id
                 """, BattleAnswer.class)
                 .setParameter("matchId", matchId)
+                .getResultList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<BattleAnswer> findByMatchIdIn(Collection<Long> matchIds) {
+        if (matchIds.isEmpty()) return List.of();
+        return entityManager.createQuery("""
+                select a from BattleAnswer a
+                where a.matchId in :matchIds
+                order by a.matchId, a.submittedAt, a.id
+                """, BattleAnswer.class)
+                .setParameter("matchIds", matchIds)
                 .getResultList();
     }
 

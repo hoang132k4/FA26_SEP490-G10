@@ -16,6 +16,7 @@ import com.jeps.modules.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import org.hibernate.Session;
 import org.hibernate.jdbc.ReturningWork;
+import org.springframework.data.domain.PageRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,6 +55,7 @@ class BattleServiceImplMatchmakingTest {
     @Mock private BattleTeamRepository teamRepository;
     @Mock private BattleTeamMemberRepository teamMemberRepository;
     @Mock private BattleLeaderboardRepository leaderboardRepository;
+    @Mock private BattleAiAnswerRepository aiAnswerRepository;
     @Mock private BattleAiParticipantRepository aiParticipantRepository;
     @Mock private AiBattleService aiBattleService;
     @Mock private QuestionRepository questionRepository;
@@ -89,6 +91,44 @@ class BattleServiceImplMatchmakingTest {
         battleService.getLeaderboard("1V1", "DAILY");
 
         verify(leaderboardRepository).findRankingForPeriod("1V1", "DAILY", vietnamToday);
+    }
+
+    @Test
+    void playerOverviewUsesBoundedHistoryAndLeaderboardQueries() {
+        Long userId=12L;
+        BattleLeaderboard oneVsOne=BattleLeaderboard.builder()
+                .userId(userId).battleMode("1V1").periodType("ALL_TIME")
+                .wins(5).totalScore(100L).totalCorrectAnswers(20L)
+                .matchesPlayed(7).losses(1).draws(1).build();
+        BattleLeaderboard duplicateOneVsOne=BattleLeaderboard.builder()
+                .userId(userId).battleMode("1V1").periodType("ALL_TIME")
+                .wins(2).totalScore(40L).totalCorrectAnswers(8L)
+                .matchesPlayed(3).losses(2).draws(1).build();
+        when(leaderboardRepository.findAllByUserIdAndBattleModeAndPeriodType(userId,"1V1","ALL_TIME"))
+                .thenReturn(List.of(oneVsOne,duplicateOneVsOne));
+        when(leaderboardRepository.findAllByUserIdAndBattleModeAndPeriodType(userId,"TEAM","ALL_TIME"))
+                .thenReturn(List.of());
+        when(leaderboardRepository.findRanking("1V1","ALL_TIME",PageRequest.of(0,5)))
+                .thenReturn(List.of());
+        when(leaderboardRepository.countHigherRanked("1V1","ALL_TIME",userId,7,140L,28L))
+                .thenReturn(2L);
+        when(matchPlayerRepository.findRecentFinishedByUserId(userId,PageRequest.of(0,5)))
+                .thenReturn(List.of());
+
+        Map<String,Object> overview=battleService.getPlayerOverview(userId);
+        @SuppressWarnings("unchecked")
+        Map<String,Object> statistics=(Map<String,Object>)overview.get("statistics");
+
+        assertEquals(3,statistics.get("rank1v1"));
+        assertEquals(10L,statistics.get("matchesPlayed"));
+        assertEquals(140L,statistics.get("totalScore"));
+        assertNull(statistics.get("rankTeam"));
+        assertTrue(((List<?>)overview.get("recentBattles")).isEmpty());
+        verify(leaderboardRepository).findRanking("1V1","ALL_TIME",PageRequest.of(0,5));
+        verify(leaderboardRepository,never()).findRanking("1V1","ALL_TIME");
+        verify(leaderboardRepository,never()).findRanking("TEAM","ALL_TIME");
+        verify(matchPlayerRepository).findRecentFinishedByUserId(userId,PageRequest.of(0,5));
+        verify(matchPlayerRepository,never()).findByUserId(userId);
     }
 
     @Test

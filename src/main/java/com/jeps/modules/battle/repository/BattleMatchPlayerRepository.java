@@ -4,6 +4,7 @@ import com.jeps.modules.battle.entity.BattleMatch;
 import com.jeps.modules.battle.entity.BattleMatchPlayer;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,6 +62,22 @@ public class BattleMatchPlayerRepository {
                 order by p.joinedAt desc, p.matchId desc
                 """, BattleMatchPlayer.class)
                 .setParameter("userId", userId)
+                .getResultList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<BattleMatchPlayer> findRecentFinishedByUserId(Long userId, Pageable pageable) {
+        return entityManager.createQuery("""
+                select p from BattleMatchPlayer p
+                join BattleMatch m on m.matchId = p.matchId
+                where p.userId = :userId
+                  and m.matchStatus = 'FINISHED'
+                  and m.endedAt is not null
+                order by m.endedAt desc, m.matchId desc
+                """, BattleMatchPlayer.class)
+                .setParameter("userId", userId)
+                .setFirstResult(Math.toIntExact(pageable.getOffset()))
+                .setMaxResults(pageable.getPageSize())
                 .getResultList();
     }
 
