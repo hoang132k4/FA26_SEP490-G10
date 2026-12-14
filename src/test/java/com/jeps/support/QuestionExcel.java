@@ -13,6 +13,10 @@ public final class QuestionExcel {
 
     private QuestionExcel() {}
 
+    public static final List<String> EXAM_HEADER = List.of("group", "question_type", "content", "jlpt_level",
+            "skill_type", "option_a", "option_b", "option_c", "option_d", "answer", "explanation", "audio_url",
+            "status", "section");
+
     public static MockMultipartFile xlsx(List<String> header, List<List<String>> rows) {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = wb.createSheet("Questions");

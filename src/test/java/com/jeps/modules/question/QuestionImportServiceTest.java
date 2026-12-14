@@ -39,12 +39,50 @@ import static org.mockito.Mockito.when;
 class QuestionImportServiceTest {
 
     @Test
+    void examRejectsReorderedOrIncompleteHeaders() {
+        var swapped = new ArrayList<>(QuestionExcel.EXAM_HEADER);
+        java.util.Collections.swap(swapped, 0, 1);
+        for (var header : List.of(swapped, QuestionExcel.EXAM_HEADER.subList(0, 13))) {
+            var file = QuestionExcel.xlsx(header, List.of());
+            var error = assertThrows(QuestionImportException.class,
+                    () -> importService.importExamFile(file, "N5", value -> value));
+            assertTrue(error.getErrors().get(0).contains("14 cột"));
+        }
+    }
+
+    @Test
+    void examRejectsInvalidChoicesAndLevelBeforeSaving() {
+        var file = QuestionExcel.xlsx(QuestionExcel.EXAM_HEADER, List.of(
+                List.of("", "MULTI_CHOICE", "一", "N4", "GRAMMAR", "Ａ", "a", "C", "", "A,B", "", "", "", "READING")));
+        var error = assertThrows(QuestionImportException.class,
+                () -> importService.importExamFile(file, "N5", value -> value));
+        for (String expected : List.of("jlpt_level", "trùng", "option_d", "answer", "section")) {
+            assertTrue(error.getErrors().stream().anyMatch(msg -> msg.startsWith("Dòng 2:") && msg.contains(expected)));
+        }
+        verify(questionRepository, never()).findImportedKeys(any());
+    }
+
+    @Test
+    void examRejectsOrphanPassageAndMismatchedChildren() {
+        var file = QuestionExcel.xlsx(QuestionExcel.EXAM_HEADER, List.of(
+                List.of("R", "PASSAGE", "一", "N5", "READING", "A"),
+                List.of("L", "PASSAGE", "二", "N5", "LISTENING", "", "", "", "", "", "", "a.mp3"),
+                List.of("L", "MULTI_CHOICE", "三", "N5", "READING", "A", "B", "C", "D", "B", "", "b.mp3")));
+        var error = assertThrows(QuestionImportException.class,
+                () -> importService.importExamFile(file, "N5", value -> value));
+        for (String expected : List.of("chưa có câu hỏi con", "phải để trống", "không khớp", "audio_url phải trùng")) {
+            assertTrue(error.getErrors().stream().anyMatch(msg -> msg.contains(expected)));
+        }
+    }
+
+    @Test
     void rejectsRepeatedQuestionInWorkbook() {
         stubCreateReturns("MULTI_CHOICE");
         var file = QuestionExcel.xlsx(List.of("content", "option_a", "option_b", "answer"),
                 List.of(List.of("同じ質問", "A", "B", "A"), List.of("同じ質問", "A", "B", "A")));
         var ex = assertThrows(QuestionImportException.class, () -> importService.importFile(file, null));
         assertTrue(ex.getErrors().stream().anyMatch(error -> error.contains("trùng")));
+        verify(questionRepository).findImportedKeys(java.util.Set.of("同じ質問"));
     }
 
     @Mock private ManagerQuestionService questionService;
@@ -158,7 +196,7 @@ class QuestionImportServiceTest {
     void passageThenChildren_setsParentIdCorrectly() {
         Question passage = question(10L, "PASSAGE");
         Question child = question(11L, "MULTI_CHOICE");
-        when(questionService.create(any())).thenReturn(passage, child);
+        when(questionService.createImported(any(), any(), any())).thenReturn(passage, child);
 
         var file = QuestionExcel.xlsx(
                 List.of("group", "question_type", "content", "option_a", "option_b", "answer"),
@@ -176,7 +214,7 @@ class QuestionImportServiceTest {
     @Test
     void duplicatePassageInSameGroup_throwsError() {
         Question passage = question(10L, "PASSAGE");
-        when(questionService.create(any())).thenReturn(passage);
+        when(questionService.createImported(any(), any(), any())).thenReturn(passage);
 
         var file = QuestionExcel.xlsx(
                 List.of("group", "question_type", "content", "option_a", "option_b", "answer"),
@@ -192,7 +230,7 @@ class QuestionImportServiceTest {
     @Test
     void childBeforePassage_throwsError() {
         Question passage = question(10L, "PASSAGE");
-        when(questionService.create(any())).thenReturn(passage);
+        when(questionService.createImported(any(), any(), any())).thenReturn(passage);
 
         var file = QuestionExcel.xlsx(
                 List.of("group", "question_type", "content", "option_a", "option_b", "answer"),
@@ -207,7 +245,7 @@ class QuestionImportServiceTest {
 
     @Test
     void failedPassageCascadesToChildren() {
-        when(questionService.create(any())).thenThrow(new IllegalArgumentException("Lỗi passage"));
+        when(questionService.createImported(any(), any(), any())).thenThrow(new IllegalArgumentException("Lỗi passage"));
 
         var file = QuestionExcel.xlsx(
                 List.of("group", "question_type", "content", "option_a", "option_b", "answer"),
@@ -227,7 +265,7 @@ class QuestionImportServiceTest {
         Question c1 = question(11L, "MULTI_CHOICE");
         Question p2 = question(20L, "PASSAGE");
         Question c2 = question(21L, "MULTI_CHOICE");
-        when(questionService.create(any())).thenReturn(p1, c1, p2, c2);
+        when(questionService.createImported(any(), any(), any())).thenReturn(p1, c1, p2, c2);
 
         var file = QuestionExcel.xlsx(
                 List.of("group", "question_type", "content", "option_a", "option_b", "answer"),
@@ -244,7 +282,7 @@ class QuestionImportServiceTest {
     @Test
     void mixedValidAndInvalid_rollsBackAll() {
         Question good = question(1L, "MULTI_CHOICE");
-        when(questionService.create(any()))
+        when(questionService.createImported(any(), any(), any()))
                 .thenReturn(good)
                 .thenThrow(new IllegalArgumentException("Câu lỗi"));
 
@@ -306,7 +344,7 @@ class QuestionImportServiceTest {
     @Test
     void passageType_dropsOptionsAndAnswerFromForm() {
         Question passage = question(10L, "PASSAGE");
-        when(questionService.create(any())).thenReturn(passage);
+        when(questionService.createImported(any(), any(), any())).thenReturn(passage);
 
         var file = QuestionExcel.xlsx(
                 List.of("question_type", "content", "option_a", "option_b", "answer"),
@@ -473,7 +511,7 @@ class QuestionImportServiceTest {
         Question c1 = question(11L, "MULTI_CHOICE");
         Question c2 = question(12L, "MULTI_CHOICE");
         Question c3 = question(13L, "MULTI_CHOICE");
-        when(questionService.create(any())).thenReturn(passage, c1, c2, c3);
+        when(questionService.createImported(any(), any(), any())).thenReturn(passage, c1, c2, c3);
 
         var file = QuestionExcel.xlsx(
                 List.of("group", "question_type", "content", "option_a", "option_b", "answer"),
@@ -504,7 +542,7 @@ class QuestionImportServiceTest {
     @Test
     void threeGroups_mixedValidAndInvalid_reportsAllErrors() {
         Question p1 = question(10L, "PASSAGE");
-        when(questionService.create(any()))
+        when(questionService.createImported(any(), any(), any()))
                 .thenReturn(p1)
                 .thenThrow(new IllegalArgumentException("Lỗi child A"))
                 .thenThrow(new IllegalArgumentException("Lỗi passage B"));
@@ -670,7 +708,7 @@ class QuestionImportServiceTest {
     }
 
     private void stubCreateReturns(String questionType, String status) {
-        when(questionService.create(any())).thenAnswer(inv -> {
+        when(questionService.createImported(any(), any(), any())).thenAnswer(inv -> {
             var form = inv.getArgument(0, com.jeps.modules.question.dto.ManagerQuestionForm.class);
             Question q = Question.builder()
                     .content(form.getContent())

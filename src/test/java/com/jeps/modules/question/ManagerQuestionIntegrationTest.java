@@ -32,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -72,6 +73,44 @@ class ManagerQuestionIntegrationTest {
     @Autowired private EntityManager entityManager;
 
     @Test
+    void detailReturnsFullChoiceAndHandlesMissingQuestions() throws Exception {
+        Question question = saveChoice("校長\n" + "日本語".repeat(100), "DRAFT");
+        mockMvc.perform(get("/manager/questions/{id}/detail", question.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").value(question.getContent()))
+                .andExpect(jsonPath("$.questionType").value("MULTI_CHOICE"))
+                .andExpect(jsonPath("$.answerKey").value(question.getAnswerKey()))
+                .andExpect(jsonPath("$.options").value(question.getOptions()))
+                .andExpect(jsonPath("$.children").isEmpty());
+        mockMvc.perform(get("/manager/questions/-1/detail")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void passageWithoutOptionsHasDetailButtonAndOrderedChildren() throws Exception {
+        Question parent = savePassage("Hội thoại\n駅で会いましょう。");
+        parent.setAudioUrl("/audio/meeting.mp3");
+        Question first = saveChoice("何時ですか。", "ACTIVE");
+        first.setParentId(parent.getId());
+        first.setExplanation("Giờ hẹn");
+        Question second = saveChoice("どこですか。", "DRAFT");
+        second.setParentId(parent.getId());
+        entityManager.flush();
+
+        mockMvc.perform(get("/manager/questions").param("search", "Hội thoại"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-detail-url=\"/manager/questions/" + parent.getId() + "/detail\"")));
+        mockMvc.perform(get("/manager/questions/{id}/detail", parent.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.questionType").value("PASSAGE"))
+                .andExpect(jsonPath("$.audioUrl").value(parent.getAudioUrl()))
+                .andExpect(jsonPath("$.children", hasSize(2)))
+                .andExpect(jsonPath("$.children[0].content").value(first.getContent()))
+                .andExpect(jsonPath("$.children[0].explanation").value(first.getExplanation()))
+                .andExpect(jsonPath("$.children[1].content").value(second.getContent()))
+                .andExpect(jsonPath("$.children[1].answerKey").value(second.getAnswerKey()));
+    }
+
+    @Test
     void editListeningQuestionShowsLinkedChildrenEvenForOlderQuestionType() throws Exception {
         Question parent = questionRepository.save(Question.builder()
                 .questionType("MULTI_CHOICE")
@@ -105,6 +144,7 @@ class ManagerQuestionIntegrationTest {
     @WithMockUser(username = "learner@jeps.edu.vn", roles = "LEARNER")
     void learnerIsForbiddenFromQuestionBank() throws Exception {
         mockMvc.perform(get("/manager/questions")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/manager/questions/1/detail")).andExpect(status().isForbidden());
     }
 
     @Test
@@ -316,6 +356,32 @@ class ManagerQuestionIntegrationTest {
         assertEquals("ACTIVE", multi.getStatus());
         assertEquals("DRAFT", child.getStatus());
         assertEquals(passage.getId(), child.getParentId());
+        assertEquals(List.of("A", "B"), jdbc.queryForList(
+                "SELECT label FROM question_options WHERE question_id=? ORDER BY label", String.class, child.getId()));
+        assertEquals("B", jdbc.queryForObject(
+                "SELECT label FROM question_options WHERE question_id=? AND is_correct", String.class, child.getId()));
+        assertEquals("A", jdbc.queryForObject(
+                "SELECT label FROM question_options WHERE question_id=? AND is_correct", String.class, multi.getId()));
+    }
+
+    @Test
+    void importChecksExistingContentWithLevelAndSkill() throws Exception {
+        var header = List.of("content", "jlpt_level", "skill_type", "option_a", "option_b", "answer");
+        String text = MARK + "Duplicate check";
+        var file = QuestionExcel.xlsx(header, List.of(List.of(text, "N5", "GRAMMAR", "A", "B", "A")));
+        mockMvc.perform(multipart("/manager/questions/import").file(file).with(csrf()))
+                .andExpect(flash().attributeExists("questionSuccess"));
+
+        var other = QuestionExcel.xlsx(header, List.of(
+                List.of(text, "N4", "GRAMMAR", "A", "B", "A"),
+                List.of(text, "N5", "VOCABULARY", "A", "B", "A")));
+        mockMvc.perform(multipart("/manager/questions/import").file(other).with(csrf()))
+                .andExpect(flash().attributeExists("questionSuccess"));
+
+        var duplicate = QuestionExcel.xlsx(header, List.of(
+                List.of("  " + text.toUpperCase(java.util.Locale.ROOT) + "  ", "N5", "GRAMMAR", "A", "B", "A")));
+        mockMvc.perform(multipart("/manager/questions/import").file(duplicate).with(csrf()))
+                .andExpect(flash().attribute("importErrors", hasSize(1)));
     }
 
     @Test
