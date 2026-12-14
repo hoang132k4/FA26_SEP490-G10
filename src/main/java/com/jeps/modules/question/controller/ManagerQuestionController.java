@@ -1,6 +1,7 @@
 package com.jeps.modules.question.controller;
 
 import com.jeps.modules.question.dto.ManagerQuestionForm;
+import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.dto.QuestionImportException;
 import com.jeps.modules.question.service.ManagerQuestionService;
 import com.jeps.modules.question.service.QuestionAudioStorageService;
@@ -37,6 +38,31 @@ public class ManagerQuestionController {
         this.audioStorageService = audioStorageService;
     }
 
+    public record QuestionDetail(Long id, String content, String questionType, String options,
+                                 String answerKey, String explanation, String audioUrl,
+                                 List<QuestionDetail> children) {
+        static QuestionDetail of(Question question, List<QuestionDetail> children) {
+            return new QuestionDetail(question.getId(), question.getContent(), question.getQuestionType(),
+                    question.getOptions(), question.getAnswerKey(), question.getExplanation(),
+                    question.getAudioUrl(), children);
+        }
+    }
+
+    @GetMapping("/{id}/detail")
+    public ResponseEntity<QuestionDetail> detail(@PathVariable long id) {
+        Question question;
+        try {
+            question = managerQuestionService.findById(id);
+        } catch (IllegalArgumentException missing) {
+            return ResponseEntity.notFound().build();
+        }
+        List<QuestionDetail> children = "PASSAGE".equals(question.getQuestionType())
+                ? managerQuestionService.findChildren(id).stream()
+                    .map(child -> QuestionDetail.of(child, List.of())).toList()
+                : List.of();
+        return ResponseEntity.ok(QuestionDetail.of(question, children));
+    }
+
     @GetMapping
     public String list(@RequestParam(defaultValue = "") String search,
                        @RequestParam(defaultValue = "") String questionType,
@@ -45,6 +71,7 @@ public class ManagerQuestionController {
                        @RequestParam(defaultValue = "") String status,
                        @RequestParam(defaultValue = "0") int page,
                        Model model) {
+        model.addAttribute("questionCount", managerQuestionService.count());
         model.addAttribute("questions", managerQuestionService.search(search, questionType, jlptLevel, skillType, status, page));
         model.addAttribute("pageUrl", PageLinks.of("/manager/questions", "search", search, "questionType", questionType,
                 "jlptLevel", jlptLevel, "skillType", skillType, "status", status));

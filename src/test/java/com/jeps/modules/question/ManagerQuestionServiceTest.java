@@ -780,7 +780,6 @@ class ManagerQuestionServiceTest {
             q.setId(20L);
             return q;
         });
-        when(questionOptionRepository.findByQuestionIdOrderByLabelAsc(20L)).thenReturn(List.of());
 
         ManagerQuestionForm form = choiceForm("MULTI_CHOICE", List.of("A"));
         form.setParentId(10L);
@@ -800,7 +799,6 @@ class ManagerQuestionServiceTest {
             q.setId(20L);
             return q;
         });
-        when(questionOptionRepository.findByQuestionIdOrderByLabelAsc(20L)).thenReturn(List.of());
 
         ManagerQuestionForm form = choiceForm("MULTI_CHOICE", List.of("A"));
         form.setParentId(10L);
@@ -820,7 +818,6 @@ class ManagerQuestionServiceTest {
             q.setId(20L);
             return q;
         });
-        when(questionOptionRepository.findByQuestionIdOrderByLabelAsc(20L)).thenReturn(List.of());
 
         ManagerQuestionForm form = choiceForm("MULTI_CHOICE", List.of("A"));
         form.setParentId(10L);
@@ -840,7 +837,6 @@ class ManagerQuestionServiceTest {
             q.setId(20L);
             return q;
         });
-        when(questionOptionRepository.findByQuestionIdOrderByLabelAsc(20L)).thenReturn(List.of());
 
         ManagerQuestionForm form = choiceForm("MULTI_CHOICE", List.of("A"));
         form.setParentId(10L);
@@ -859,7 +855,6 @@ class ManagerQuestionServiceTest {
             q.setId(1L);
             return q;
         });
-        when(questionOptionRepository.findByQuestionIdOrderByLabelAsc(1L)).thenReturn(List.of());
 
         ManagerQuestionForm form = choiceForm("MULTI_CHOICE", List.of("A"));
         form.setOptionC("C");
@@ -867,6 +862,7 @@ class ManagerQuestionServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<QuestionOption>> captor = ArgumentCaptor.forClass(List.class);
+        verify(questionOptionRepository, never()).findByQuestionIdOrderByLabelAsc(any());
         verify(questionOptionRepository).saveAll(captor.capture());
         List<QuestionOption> saved = captor.getValue();
         assertEquals(3, saved.size());
@@ -1263,7 +1259,7 @@ class ManagerQuestionServiceTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.bulkUpdateStatus(List.of(1L, 2L), "ACTIVE"));
 
-        assertEquals("Không có câu hỏi nào đủ điều kiện để chuyển sang ACTIVE (thiếu cấp độ JLPT, kỹ năng hoặc đáp án).",
+        assertEquals("Không có câu hỏi nào đủ điều kiện để chuyển sang ACTIVE (thiếu cấp độ JLPT, kỹ năng, đáp án, audio hoặc câu hỏi con).",
                 ex.getMessage());
         verify(questionRepository, never()).bulkSetStatus(anyList(), anyString());
     }
@@ -1300,11 +1296,9 @@ class ManagerQuestionServiceTest {
         Question passage = question(1L, "PASSAGE", "DRAFT");
         when(questionRepository.findById(1L)).thenReturn(Optional.of(passage));
         when(questionRepository.findByParentIdOrderById(1L)).thenReturn(List.of());
-        when(questionRepository.save(passage)).thenReturn(passage);
-
-        service.update(1L, passageForm("ACTIVE"));
-
-        assertEquals("ACTIVE", passage.getStatus());
+        var error = assertThrows(IllegalArgumentException.class, () -> service.update(1L, passageForm("ACTIVE")));
+        assertTrue(error.getMessage().contains("câu hỏi con"));
+        assertEquals("DRAFT", passage.getStatus());
         verify(questionRepository, never()).findIdsWithIncompleteInfo(anyList());
         verify(questionRepository, never()).saveAll(anyList());
     }
@@ -1355,18 +1349,16 @@ class ManagerQuestionServiceTest {
     }
 
     @Test
-    void activeListeningPassageWithAudioIsCreated() {
+    void activeListeningPassageWithAudioStillRequiresChildren() {
         ManagerQuestionForm form = new ManagerQuestionForm();
         form.setQuestionType("PASSAGE");
         form.setJlptLevel("N5");
         form.setSkillType("LISTENING");
         form.setStatus("ACTIVE");
         form.setAudioUrl("/uploads/questions/audio/a.mp3");
-        when(questionRepository.save(any(Question.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        Question saved = service.create(form);
-
-        assertEquals("/uploads/questions/audio/a.mp3", saved.getAudioUrl());
+        var error = assertThrows(IllegalArgumentException.class, () -> service.create(form));
+        assertTrue(error.getMessage().contains("câu hỏi con"));
+        verify(questionRepository, never()).save(any());
         verify(questionOptionRepository, never()).findByQuestionIdOrderByLabelAsc(any());
     }
 
