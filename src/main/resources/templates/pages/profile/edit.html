@@ -32,17 +32,12 @@
                                 <div class="position-relative mb-2">
                                     <div id="avatarPreviewContainer"
                                          class="rounded-circle overflow-hidden shadow-sm d-flex align-items-center justify-content-center border"
-                                         style="width: 100px; height: 100px; background-color: #F8FAFC;">
+                                         style="width: 100px; height: 100px; background-color: #E5E7EB;">
                                         <img id="avatarPreview"
-                                             th:if="${profile.avatarUrl != null and !profile.avatarUrl.isBlank()}"
-                                             th:src="${profile.avatarUrl}" alt="Avatar"
-                                             style="width: 100%; height: 100%; object-fit: cover;">
-                                        <div id="avatarPlaceholder"
-                                             th:unless="${profile.avatarUrl != null and !profile.avatarUrl.isBlank()}"
-                                             class="d-flex align-items-center justify-content-center w-100 h-100 text-white"
-                                             style="background: linear-gradient(135deg, #173B57 0%, #244F70 100%); font-size: 40px; font-weight: bold;">
-                                            <span th:text="${profile.fullName != null and !profile.fullName.isEmpty() ? profile.fullName.substring(0, 1).toUpperCase() : 'U'}">U</span>
-                                        </div>
+                                             th:src="${(profile.avatarUrl != null and !profile.avatarUrl.isBlank()) ? profile.avatarUrl : '/images/default-avatar.png'}"
+                                             alt="Avatar"
+                                             style="width: 100%; height: 100%; object-fit: cover;"
+                                             onerror="this.onerror=null;this.src='/images/default-avatar.png';">
                                     </div>
                                     <label for="avatarFile"
                                            class="btn btn-sm btn-dark rounded-circle position-absolute bottom-0 end-0 shadow-sm"

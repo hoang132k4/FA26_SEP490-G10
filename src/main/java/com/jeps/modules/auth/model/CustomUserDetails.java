@@ -1,6 +1,7 @@
 package com.jeps.modules.auth.model;
 
 import com.jeps.common.constants.RoleEnum;
+import com.jeps.common.util.DefaultAvatarSupport;
 import com.jeps.modules.user.entity.User;
 import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;
@@ -33,7 +34,7 @@ public class CustomUserDetails implements UserDetails {
         this.role = user.getRole();
         this.status = user.getStatus();
         this.accountStatus = user.getAccountStatus();
-        this.avatarUrl = user.getAvatarUrl();
+        this.avatarUrl = DefaultAvatarSupport.resolveAvatarUrl(user.getAvatarUrl());
         this.authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
     }
 

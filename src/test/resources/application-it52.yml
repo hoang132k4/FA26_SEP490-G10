@@ -1,0 +1,41 @@
+# Report 5.2 integration tests (mvn -Pintegration52 test).
+# Database: local PostgreSQL jeps_test only. Credentials come from .env.local (gitignored), either in the
+# working directory or in the main checkout when the tests run from a worktree (.claude/worktrees/<name>).
+# TestEnvironmentSafetyGuard (jeps.test-guard.enabled) refuses any other database, SMTP host or upload dir.
+spring:
+  config:
+    import:
+      - "optional:file:./.env.local[.properties]"
+      - "optional:file:../../../.env.local[.properties]"
+  jpa:
+    hibernate:
+      ddl-auto: none
+  mail:
+    host: localhost
+    port: 1025
+    # empty username = EmailServiceImpl simulation mode; tests replace EmailService with a mock anyway
+    username: ""
+    password: ""
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: it52-google-client
+            client-secret: it52-google-secret
+
+jeps:
+  test-guard:
+    enabled: true
+
+app:
+  base-url: http://localhost:8081
+  upload-dir: ${java.io.tmpdir}/jeps-it-uploads
+
+BANK_ACCOUNT_NUMBER: ${LOCAL_BANK_ACCOUNT_NUMBER:900000123456}
+SEPAY_WEBHOOK_SECRET: it52-local-sepay-webhook-secret
+
+logging:
+  level:
+    root: WARN
+    com.jeps: WARN

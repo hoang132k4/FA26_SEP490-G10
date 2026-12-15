@@ -571,11 +571,26 @@ document.addEventListener('DOMContentLoaded', function () {
                 var explanationSrc = q.querySelector('.lq-explanation-src');
                 var existingExplain = explanationSrc ? explanationSrc.textContent.trim() : '';
                 var cachedAi = q.getAttribute('data-ai-explanation') || '';
+                var rawExplain = existingExplain || cachedAi;
+                var isAiExplain = Boolean(cachedAi)
+                    || (rawExplain.indexOf('[AI]') === 0)
+                    || (rawExplain.indexOf('- Nghĩa câu:') !== -1 && rawExplain.indexOf('- Đáp án đúng') !== -1);
+                var cleanExplain = rawExplain.indexOf('[AI]') === 0 ? rawExplain.substring(4).trim() : rawExplain;
+
                 var explain = el('div', 'lq-review-explain');
-                explain.appendChild(el('div', 'lq-review-explain-title', '* Giải thích'));
+                var titleRow = el('div', 'lq-review-explain-title d-flex align-items-center gap-2 flex-wrap');
+                titleRow.appendChild(document.createTextNode('* Giải thích'));
+                var aiBadge = el('span', 'badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-0.5');
+                aiBadge.style.fontSize = '0.72rem';
+                aiBadge.innerHTML = '<i class="bi bi-stars me-1"></i>Do AI sinh';
+                if (!isAiExplain) {
+                    aiBadge.classList.add('d-none');
+                }
+                titleRow.appendChild(aiBadge);
+                explain.appendChild(titleRow);
                 explain.appendChild(el('div', 'lq-review-explain-answer', 'Đáp án: ' + (correctIndex >= 0 ? correctIndex + 1 : '—')));
-                if (existingExplain || cachedAi) {
-                    var textEl = el('div', 'lq-review-explain-text', existingExplain || cachedAi);
+                if (cleanExplain) {
+                    var textEl = el('div', 'lq-review-explain-text', cleanExplain);
                     textEl.style.whiteSpace = 'pre-line';
                     explain.appendChild(textEl);
                 } else {
@@ -585,6 +600,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     pendingAiTasks.push({
                         qEl: q,
                         targetEl: aiEl,
+                        badgeEl: aiBadge,
                         questionId: questionId,
                         content: questionContent,
                         options: optTexts,
@@ -633,7 +649,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     .then(function (data) {
                         if (data && data.ok && data.explanation) {
                             task.targetEl.textContent = data.explanation;
-                            task.qEl.setAttribute('data-ai-explanation', data.explanation);
+                            task.qEl.setAttribute('data-ai-explanation', '[AI] ' + data.explanation);
+                            if (task.badgeEl) {
+                                task.badgeEl.classList.remove('d-none');
+                            }
                         } else {
                             task.targetEl.textContent = (data && data.message) ? data.message : 'Không thể tạo lời giải AI.';
                         }

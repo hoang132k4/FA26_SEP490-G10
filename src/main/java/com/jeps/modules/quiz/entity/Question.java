@@ -7,7 +7,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
-@Entity(name = "QuizQuestion")
+@Entity(name = "QuizModuleQuestion")
 @Table(name = "questions")
 @Getter
 @Setter

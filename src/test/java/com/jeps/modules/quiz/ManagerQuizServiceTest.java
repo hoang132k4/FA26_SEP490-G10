@@ -1,11 +1,12 @@
 package com.jeps.modules.quiz;
 
-import com.jeps.modules.quiz.dto.ExerciseQuestionForm;
-import com.jeps.modules.quiz.dto.ExerciseQuestionRow;
+import com.jeps.modules.quiz.dto.QuizQuestionForm;
+import com.jeps.modules.quiz.dto.QuizQuestionRow;
 import com.jeps.modules.quiz.dto.ManagerQuizForm;
 import com.jeps.modules.quiz.dto.QuizGenerateForm;
 import com.jeps.modules.quiz.dto.QuizOption;
 import com.jeps.modules.quiz.repository.ManagerQuizRepository;
+import com.jeps.modules.quiz.repository.ManagerQuizRepository.StatusCheck;
 import com.jeps.modules.quiz.repository.ManagerQuizRepository.QuestionCheck;
 import com.jeps.modules.quiz.service.ManagerQuizService;
 import org.junit.jupiter.api.Test;
@@ -67,7 +68,7 @@ class ManagerQuizServiceTest {
     }
 
     @Test
-    void statusesListAllExerciseStatuses() {
+    void statusesListAllQuizStatuses() {
         assertEquals(List.of("DRAFT", "PUBLISHED"), service.statuses());
     }
 
@@ -175,7 +176,7 @@ class ManagerQuizServiceTest {
     @Test
     void updateToPublishedSucceedsWhenQuizHasQuestions() {
         when(repository.lessonExists(LESSON_ID)).thenReturn(true);
-        when(repository.countExerciseQuestions(QUIZ_ID)).thenReturn(1L);
+        when(repository.countQuizQuestions(QUIZ_ID)).thenReturn(1L);
         when(repository.update(QUIZ_ID, LESSON_ID, "Quiz bài 1", 70, "PUBLISHED")).thenReturn(1);
 
         service.update(QUIZ_ID, quizForm("PUBLISHED"));
@@ -186,7 +187,7 @@ class ManagerQuizServiceTest {
     @Test
     void updateToPublishedFailsWhenQuizHasQuestionsNoLongerActive() {
         when(repository.lessonExists(LESSON_ID)).thenReturn(true);
-        when(repository.countExerciseQuestions(QUIZ_ID)).thenReturn(2L);
+        when(repository.countQuizQuestions(QUIZ_ID)).thenReturn(2L);
         when(repository.findInactiveQuestionIds(QUIZ_ID)).thenReturn(List.of(7L));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
@@ -200,7 +201,7 @@ class ManagerQuizServiceTest {
     @Test
     void updateToPublishedFailsWhenQuizHasNoQuestions() {
         when(repository.lessonExists(LESSON_ID)).thenReturn(true);
-        when(repository.countExerciseQuestions(QUIZ_ID)).thenReturn(0L);
+        when(repository.countQuizQuestions(QUIZ_ID)).thenReturn(0L);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.update(QUIZ_ID, quizForm("PUBLISHED")));
@@ -227,7 +228,7 @@ class ManagerQuizServiceTest {
         when(repository.findById(999L)).thenReturn(Optional.empty());
 
         assertThrows(IllegalArgumentException.class, () -> service.getQuizQuestions(999L));
-        verify(repository, never()).findExerciseQuestions(anyLong());
+        verify(repository, never()).findQuizQuestions(anyLong());
     }
 
     @Test
@@ -240,7 +241,7 @@ class ManagerQuizServiceTest {
 
     @Test
     void findAvailableQuestionsReturnsRequestedPageWithTotal() {
-        var row = new ExerciseQuestionRow(21L, "Câu 21", "MULTI_CHOICE", "N5", "VOCABULARY");
+        var row = new QuizQuestionRow(21L, "Câu 21", "MULTI_CHOICE", "N5", "VOCABULARY", null, null, null, null);
         when(repository.findAvailableQuestions(QUIZ_ID, "", "", ManagerQuizService.PAGE_SIZE, ManagerQuizService.PAGE_SIZE))
                 .thenReturn(List.of(row));
         when(repository.countAvailableQuestions(QUIZ_ID, "", "")).thenReturn(21L);
@@ -259,7 +260,7 @@ class ManagerQuizServiceTest {
 
         service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(1L, 2L)));
 
-        verify(repository).insertExerciseQuestions(QUIZ_ID, List.of(1L, 2L));
+        verify(repository).insertQuizQuestions(QUIZ_ID, List.of(1L, 2L));
     }
 
     @Test
@@ -270,7 +271,7 @@ class ManagerQuizServiceTest {
         service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(1L, 2L, 1L)));
 
         verify(repository).findQuestionChecks(List.of(1L, 2L));
-        verify(repository).insertExerciseQuestions(QUIZ_ID, List.of(1L, 2L));
+        verify(repository).insertQuizQuestions(QUIZ_ID, List.of(1L, 2L));
     }
 
     @Test
@@ -281,7 +282,7 @@ class ManagerQuizServiceTest {
 
         service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(1L)));
 
-        verify(repository, never()).insertExerciseQuestions(anyLong(), any());
+        verify(repository, never()).insertQuizQuestions(anyLong(), any());
     }
 
     @ParameterizedTest
@@ -304,31 +305,56 @@ class ManagerQuizServiceTest {
                 () -> service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(99L))));
 
         assertEquals("Câu hỏi #99 không tồn tại.", ex.getMessage());
-        verify(repository, never()).insertExerciseQuestions(anyLong(), any());
+        verify(repository, never()).insertQuizQuestions(anyLong(), any());
     }
 
     @Test
     void addQuestionsRejectsInactiveQuestion() {
         stubQuizExists();
-        stubQuestions(new QuestionCheck(1L, "ARCHIVED", "MULTI_CHOICE"));
+        stubQuestions(new QuestionCheck(1L, "ARCHIVED", "MULTI_CHOICE", null));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(1L))));
 
         assertEquals("Câu hỏi #1 chưa được kích hoạt (ACTIVE).", ex.getMessage());
-        verify(repository, never()).insertExerciseQuestions(anyLong(), any());
+        verify(repository, never()).insertQuizQuestions(anyLong(), any());
     }
 
     @Test
-    void addQuestionsRejectsPassage() {
+    void passageExpandsActiveChildren() {
         stubQuizExists();
-        stubQuestions(new QuestionCheck(1L, "ACTIVE", "PASSAGE"));
+        stubQuestions(new QuestionCheck(1L, "ACTIVE", "PASSAGE", null));
+        when(repository.findActiveChildIds(List.of(1L))).thenReturn(List.of(2L, 3L));
+        when(repository.findLinkedQuestionIds(eq(QUIZ_ID), any())).thenReturn(Set.of());
+
+        service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(1L)));
+
+        verify(repository).insertQuizQuestions(eq(QUIZ_ID), eq(List.of(1L, 2L, 3L)));
+    }
+
+    @Test
+    void passageWithNoActiveChildrenIsRejected() {
+        stubQuizExists();
+        stubQuestions(new QuestionCheck(1L, "ACTIVE", "PASSAGE", null));
+        when(repository.findActiveChildIds(List.of(1L))).thenReturn(List.of());
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(1L))));
 
-        assertEquals("Câu hỏi #1 là bài đọc/nghe (PASSAGE), quiz chỉ gắn được câu trắc nghiệm.", ex.getMessage());
-        verify(repository, never()).insertExerciseQuestions(anyLong(), any());
+        assertEquals("Bài đọc/nghe #1 chưa có câu con ACTIVE nào.", ex.getMessage());
+        verify(repository, never()).insertQuizQuestions(anyLong(), any());
+    }
+
+    @Test
+    void childQuestionIsRejected() {
+        stubQuizExists();
+        stubQuestions(new QuestionCheck(5L, "ACTIVE", "MULTI_CHOICE", 1L));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(5L))));
+
+        assertEquals("Câu hỏi #5 là câu con. Hãy chọn câu cha (PASSAGE) để gắn cả nhóm.", ex.getMessage());
+        verify(repository, never()).insertQuizQuestions(anyLong(), any());
     }
 
     @Test
@@ -349,30 +375,42 @@ class ManagerQuizServiceTest {
     @Test
     void removeQuestionDeletesLinkAndSyncsCount() {
         stubQuizExists();
-        when(repository.deleteExerciseQuestion(QUIZ_ID, 1L)).thenReturn(1);
+        when(repository.findQuestionChecks(List.of(1L))).thenReturn(Map.of());
+        when(repository.deleteQuizQuestion(QUIZ_ID, 1L)).thenReturn(1);
 
         service.removeQuestionFromQuiz(QUIZ_ID, 1L);
 
-        verify(repository).deleteExerciseQuestion(QUIZ_ID, 1L);
+        verify(repository).deleteQuizQuestion(QUIZ_ID, 1L);
         verify(repository).syncTotalQuestions(QUIZ_ID);
     }
 
     @Test
-    void removeLastQuestionOfPublishedQuizIsRejected() {
+    void removeQuestionFromPublishedQuizIsRejected() {
         when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("PUBLISHED")));
-        when(repository.countExerciseQuestions(QUIZ_ID)).thenReturn(1L);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.removeQuestionFromQuiz(QUIZ_ID, 1L));
 
-        assertTrue(ex.getMessage().contains("câu hỏi cuối cùng"));
-        verify(repository, never()).deleteExerciseQuestion(anyLong(), anyLong());
+        assertTrue(ex.getMessage().contains("PUBLISHED"));
+        verify(repository, never()).deleteQuizQuestion(anyLong(), anyLong());
+    }
+
+    @Test
+    void addQuestionToPublishedQuizIsRejected() {
+        when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("PUBLISHED")));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(1L))));
+
+        assertTrue(ex.getMessage().contains("PUBLISHED"));
+        verify(repository, never()).insertQuizQuestions(anyLong(), any());
     }
 
     @Test
     void removeQuestionThrowsWhenNotInQuiz() {
         stubQuizExists();
-        when(repository.deleteExerciseQuestion(QUIZ_ID, 1L)).thenReturn(0);
+        when(repository.findQuestionChecks(List.of(1L))).thenReturn(Map.of());
+        when(repository.deleteQuizQuestion(QUIZ_ID, 1L)).thenReturn(0);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.removeQuestionFromQuiz(QUIZ_ID, 1L));
@@ -464,11 +502,11 @@ class ManagerQuizServiceTest {
     @Test
     void removingOnlyQuestionFromDraftQuizIsAllowed() {
         when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("DRAFT")));
-        when(repository.deleteExerciseQuestion(QUIZ_ID, 1L)).thenReturn(1);
+        when(repository.deleteQuizQuestion(QUIZ_ID, 1L)).thenReturn(1);
 
         service.removeQuestionFromQuiz(QUIZ_ID, 1L);
 
-        verify(repository).deleteExerciseQuestion(QUIZ_ID, 1L);
+        verify(repository).deleteQuizQuestion(QUIZ_ID, 1L);
         verify(repository).syncTotalQuestions(QUIZ_ID);
     }
 
@@ -476,7 +514,7 @@ class ManagerQuizServiceTest {
 
     @Test
     void countQuizQuestionsDelegatesToRepository() {
-        when(repository.countExerciseQuestions(QUIZ_ID)).thenReturn(7L);
+        when(repository.countQuizQuestions(QUIZ_ID)).thenReturn(7L);
 
         assertEquals(7L, service.countQuizQuestions(QUIZ_ID));
     }
@@ -591,8 +629,8 @@ class ManagerQuizServiceTest {
     @Test
     void getQuizQuestionsReturnsListFromRepository() {
         stubQuizExists();
-        var expected = List.of(new com.jeps.modules.quiz.dto.ExerciseQuestionRow(10L, "Q1", "MULTI_CHOICE", "N5", "VOCABULARY"));
-        when(repository.findExerciseQuestions(QUIZ_ID)).thenReturn(expected);
+        var expected = List.of(new QuizQuestionRow(10L, "Q1", "MULTI_CHOICE", "N5", "VOCABULARY", null, null, null, null));
+        when(repository.findQuizQuestions(QUIZ_ID)).thenReturn(expected);
 
         var result = service.getQuizQuestions(QUIZ_ID);
 
@@ -626,7 +664,7 @@ class ManagerQuizServiceTest {
 
         service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(1L, 2L)));
 
-        verify(repository).insertExerciseQuestions(QUIZ_ID, List.of(2L));
+        verify(repository).insertQuizQuestions(QUIZ_ID, List.of(2L));
     }
 
     // ── generate additional ──
@@ -692,26 +730,40 @@ class ManagerQuizServiceTest {
     // ── remove additional ──
 
     @Test
-    void removeQuestionFromArchivedQuiz_succeeds() {
-        when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("ARCHIVED")));
-        when(repository.deleteExerciseQuestion(QUIZ_ID, 1L)).thenReturn(1);
+    void removesLinkedChildrenInOneBatchAfterCheckingParent() {
+        when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("DRAFT")));
+        stubQuestions(new QuestionCheck(1L, "ACTIVE", "PASSAGE", null));
+        when(repository.findLinkedChildIds(QUIZ_ID, 1L)).thenReturn(List.of(2L, 3L));
+        when(repository.deleteQuizQuestion(QUIZ_ID, 1L)).thenReturn(1);
 
         service.removeQuestionFromQuiz(QUIZ_ID, 1L);
 
-        verify(repository).deleteExerciseQuestion(QUIZ_ID, 1L);
+        verify(repository).deleteQuizQuestions(QUIZ_ID, List.of(2L, 3L));
+        verify(repository).deleteQuizQuestion(anyLong(), anyLong());
         verify(repository).syncTotalQuestions(QUIZ_ID);
     }
 
     @Test
-    void removePublished_withMultipleQuestions_succeeds() {
-        when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("PUBLISHED")));
-        when(repository.countExerciseQuestions(QUIZ_ID)).thenReturn(3L);
-        when(repository.deleteExerciseQuestion(QUIZ_ID, 1L)).thenReturn(1);
+    void removeQuestionFromArchivedQuiz_succeeds() {
+        when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("ARCHIVED")));
+        when(repository.findQuestionChecks(List.of(1L))).thenReturn(Map.of());
+        when(repository.deleteQuizQuestion(QUIZ_ID, 1L)).thenReturn(1);
 
         service.removeQuestionFromQuiz(QUIZ_ID, 1L);
 
-        verify(repository).deleteExerciseQuestion(QUIZ_ID, 1L);
+        verify(repository).deleteQuizQuestion(QUIZ_ID, 1L);
         verify(repository).syncTotalQuestions(QUIZ_ID);
+    }
+
+    @Test
+    void removePublished_isAlwaysRejected() {
+        when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("PUBLISHED")));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.removeQuestionFromQuiz(QUIZ_ID, 1L));
+
+        assertTrue(ex.getMessage().contains("PUBLISHED"));
+        verify(repository, never()).deleteQuizQuestion(anyLong(), anyLong());
     }
 
     // ── NEW: additional edge cases ──
@@ -798,58 +850,58 @@ class ManagerQuizServiceTest {
 
     @Test
     void bulkUpdateStatusSkipsQuizzesAlreadyInTargetStatus() {
-        when(repository.findById(1L)).thenReturn(Optional.of(quiz(1L, "DRAFT")));
-        when(repository.findById(2L)).thenReturn(Optional.of(quiz(2L, "PUBLISHED")));
+        when(repository.findStatusChecks(Set.of(1L, 2L), false)).thenReturn(Map.of(
+                1L, new StatusCheck("DRAFT", 0, false), 2L, new StatusCheck("PUBLISHED", 3, false)));
+        when(repository.updateStatuses(List.of(2L), "DRAFT")).thenReturn(1);
 
-        int updated = service.bulkUpdateStatus(List.of(1L, 2L), "DRAFT");
+        int updated = service.bulkUpdateStatus(List.of(1L, 2L, 2L), "DRAFT");
 
         assertEquals(1, updated);
-        verify(repository).updateStatus(2L, "DRAFT");
-        verify(repository, never()).updateStatus(1L, "DRAFT");
-        verify(repository, never()).countExerciseQuestions(anyLong());
+        verify(repository).updateStatuses(List.of(2L), "DRAFT");
+        verify(repository, never()).findById(anyLong());
+        verify(repository, never()).countQuizQuestions(anyLong());
     }
 
     @Test
     void bulkPublishUpdatesQuizzesWithOnlyActiveQuestions() {
-        when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("DRAFT")));
-        when(repository.countExerciseQuestions(QUIZ_ID)).thenReturn(3L);
-        when(repository.findInactiveQuestionIds(QUIZ_ID)).thenReturn(List.of());
+        when(repository.findStatusChecks(Set.of(QUIZ_ID), true))
+                .thenReturn(Map.of(QUIZ_ID, new StatusCheck("DRAFT", 3, false)));
+        when(repository.updateStatuses(List.of(QUIZ_ID), "PUBLISHED")).thenReturn(1);
 
         assertEquals(1, service.bulkUpdateStatus(List.of(QUIZ_ID), "PUBLISHED"));
-        verify(repository).updateStatus(QUIZ_ID, "PUBLISHED");
+        verify(repository).updateStatuses(List.of(QUIZ_ID), "PUBLISHED");
     }
 
     @Test
     void bulkPublishRejectsQuizWithoutQuestions() {
-        when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("DRAFT")));
-        when(repository.countExerciseQuestions(QUIZ_ID)).thenReturn(0L);
+        when(repository.findStatusChecks(Set.of(QUIZ_ID), true))
+                .thenReturn(Map.of(QUIZ_ID, new StatusCheck("DRAFT", 0, false)));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.bulkUpdateStatus(List.of(QUIZ_ID), "PUBLISHED"));
 
         assertEquals("Quiz #" + QUIZ_ID + " chưa có câu hỏi. Không thể chuyển sang PUBLISHED.", ex.getMessage());
-        verify(repository, never()).updateStatus(anyLong(), anyString());
+        verify(repository, never()).updateStatuses(any(), anyString());
     }
 
     @Test
     void bulkPublishRejectsQuizWithInactiveQuestions() {
-        when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("DRAFT")));
-        when(repository.countExerciseQuestions(QUIZ_ID)).thenReturn(2L);
-        when(repository.findInactiveQuestionIds(QUIZ_ID)).thenReturn(List.of(7L));
+        when(repository.findStatusChecks(Set.of(QUIZ_ID), true))
+                .thenReturn(Map.of(QUIZ_ID, new StatusCheck("DRAFT", 2, true)));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.bulkUpdateStatus(List.of(QUIZ_ID), "PUBLISHED"));
 
         assertEquals("Quiz #" + QUIZ_ID + " còn câu hỏi không ACTIVE. Không thể chuyển sang PUBLISHED.", ex.getMessage());
-        verify(repository, never()).updateStatus(anyLong(), anyString());
+        verify(repository, never()).updateStatuses(any(), anyString());
     }
 
     @Test
     void bulkUpdateStatusFailsWhenAQuizIsMissing() {
-        when(repository.findById(999L)).thenReturn(Optional.empty());
+        when(repository.findStatusChecks(Set.of(999L), false)).thenReturn(Map.of());
 
         assertThrows(IllegalArgumentException.class, () -> service.bulkUpdateStatus(List.of(999L), "DRAFT"));
-        verify(repository, never()).updateStatus(anyLong(), anyString());
+        verify(repository, never()).updateStatuses(any(), anyString());
     }
 
     private static QuizOption quiz(long id, String status) {
@@ -861,7 +913,7 @@ class ManagerQuizServiceTest {
     }
 
     private void stubActiveQuestions(Long... ids) {
-        stubQuestions(Arrays.stream(ids).map(id -> new QuestionCheck(id, "ACTIVE", "MULTI_CHOICE"))
+        stubQuestions(Arrays.stream(ids).map(id -> new QuestionCheck(id, "ACTIVE", "MULTI_CHOICE", null))
                 .toArray(QuestionCheck[]::new));
     }
 
@@ -874,7 +926,7 @@ class ManagerQuizServiceTest {
     private void stubAllQuestionsActive() {
         when(repository.findQuestionChecks(any())).thenAnswer(inv -> {
             Collection<Long> ids = inv.getArgument(0);
-            return ids.stream().collect(Collectors.toMap(id -> id, id -> new QuestionCheck(id, "ACTIVE", "MULTI_CHOICE")));
+            return ids.stream().collect(Collectors.toMap(id -> id, id -> new QuestionCheck(id, "ACTIVE", "MULTI_CHOICE", null)));
         });
     }
 
@@ -891,8 +943,8 @@ class ManagerQuizServiceTest {
         return form;
     }
 
-    private static ExerciseQuestionForm questionForm(List<Long> ids) {
-        ExerciseQuestionForm form = new ExerciseQuestionForm();
+    private static QuizQuestionForm questionForm(List<Long> ids) {
+        QuizQuestionForm form = new QuizQuestionForm();
         form.setQuestionIds(ids);
         return form;
     }

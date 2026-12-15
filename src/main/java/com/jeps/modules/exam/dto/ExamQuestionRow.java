@@ -7,5 +7,8 @@ public record ExamQuestionRow(
         String jlptLevel,
         String skillType,
         String section,
-        Integer orderIndex
+        Integer orderIndex,
+        String options,
+        String answerKey,
+        Long parentId
 ) {}

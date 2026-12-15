@@ -25,8 +25,8 @@ import com.jeps.modules.manager.lessons.service.LessonAudioStorageService;
 import com.jeps.modules.manager.lessons.service.LessonService;
 import com.jeps.modules.manager.courses.service.CourseService;
 import com.jeps.modules.quiz.dto.ManagerQuizForm;
-import com.jeps.modules.quiz.entity.Exercise;
-import com.jeps.modules.quiz.repository.ExerciseRepository;
+import com.jeps.modules.quiz.entity.Quiz;
+import com.jeps.modules.quiz.repository.QuizRepository;
 import com.jeps.modules.quiz.service.ManagerQuizService;
 import com.jeps.modules.quiz.service.QuizService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -73,7 +73,7 @@ public class ManagerLessonController {
     private final LessonDetailService lessonDetailService;
     private final LessonAudioStorageService lessonAudioStorageService;
     private final FlashcardRepository flashcardRepository;
-    private final ExerciseRepository exerciseRepository;
+    private final QuizRepository exerciseRepository;
     private final QuizService quizService;
     private final ManagerFlashcardService managerFlashcardService;
     private final ManagerQuizService managerQuizService;
@@ -85,7 +85,7 @@ public class ManagerLessonController {
                                    LessonDetailService lessonDetailService,
                                    LessonAudioStorageService lessonAudioStorageService,
                                    FlashcardRepository flashcardRepository,
-                                   ExerciseRepository exerciseRepository,
+                                   QuizRepository exerciseRepository,
                                    QuizService quizService,
                                    ManagerFlashcardService managerFlashcardService,
                                    ManagerQuizService managerQuizService) {
@@ -387,9 +387,9 @@ public class ManagerLessonController {
                 return "redirect:/manager/flashcards";
             }
             if (practiceLessonIds.contains(editLessonId) || titleLower.startsWith("luyện tập") || titleLower.startsWith("quiz")) {
-                Optional<Exercise> ex = exerciseRepository.findByLessonId(editLessonId);
+                Optional<Quiz> ex = exerciseRepository.findByLessonId(editLessonId);
                 if (ex.isPresent()) {
-                    return "redirect:/manager/quizzes/" + ex.get().getExerciseId() + "/edit";
+                    return "redirect:/manager/quizzes/" + ex.get().getQuizId() + "/edit";
                 }
                 return "redirect:/manager/quizzes?lessonId=" + editLessonId;
             }
@@ -1586,9 +1586,9 @@ public class ManagerLessonController {
      */
     @GetMapping("/{lessonId}/quiz/edit")
     public String editQuizForLesson(@PathVariable(name = "lessonId") long lessonId) {
-        Optional<Exercise> exercise = exerciseRepository.findByLessonId(lessonId);
+        Optional<Quiz> exercise = exerciseRepository.findByLessonId(lessonId);
         if (exercise.isPresent()) {
-            return "redirect:/manager/quizzes/" + exercise.get().getExerciseId() + "/edit";
+            return "redirect:/manager/quizzes/" + exercise.get().getQuizId() + "/edit";
         }
         return "redirect:/manager/quizzes?lessonId=" + lessonId;
     }

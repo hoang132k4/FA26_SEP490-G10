@@ -5,7 +5,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const panel = root.querySelector('.jlpt-chat-panel');
   const close = root.querySelector('.jlpt-chat-close');
   const form = root.querySelector('form');
-  const input = root.querySelector('input');
+  const input = root.querySelector('textarea');
   const messages = root.querySelector('.jlpt-chat-messages');
   const history = root.querySelector('.jlpt-chat-history');
   const moreChats = root.querySelector('.jlpt-chat-more-chats');
@@ -15,6 +15,21 @@ document.addEventListener('DOMContentLoaded', () => {
   let nextChats = null;
   let nextMessages = null;
   let remaining = 0;
+  let sending = false;
+  const resizeInput = () => {
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(input.scrollHeight, 84)}px`;
+  };
+  input.addEventListener('input', resizeInput);
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !panel.hidden) setOpen(false);
+  });
   const headers = () => {
     const result = {'Content-Type': 'application/json'};
     if (root.dataset.csrfToken) result[root.dataset.csrfHeader] = root.dataset.csrfToken;
@@ -31,13 +46,29 @@ document.addEventListener('DOMContentLoaded', () => {
     const p = document.createElement('p');
     p.className = 'jlpt-chat-message ' + who;
     if (who === 'ai') {
-      text.split(/(\/(?:learning\/lessons|courses)\/\d+)/g).forEach(part => {
-        if (/^\/(?:learning\/lessons|courses)\/\d+$/.test(part)) {
-          const link = document.createElement('a');
-          link.href = part;
-          link.textContent = part.startsWith('/courses/') ? 'Xem khóa học' : 'Xem bài học';
-          p.append(link);
-        } else p.append(document.createTextNode(part));
+      const appendInline = (parent, value) => {
+        value.split(/(\*\*[^*]+\*\*|\/(?:learning\/lessons|courses)\/\d+|\/courses\b)/g).forEach(part => {
+          if (/^\*\*[^*]+\*\*$/.test(part)) {
+            const strong = document.createElement('strong');
+            appendInline(strong, part.slice(2, -2));
+            parent.append(strong);
+          } else if (/^\/(?:learning\/lessons|courses)\/\d+$|^\/courses$/.test(part)) {
+            const link = document.createElement('a');
+            link.href = part;
+            link.textContent = part.startsWith('/courses') ? 'Xem khóa học' : 'Xem bài học';
+            parent.append(link);
+          } else parent.append(document.createTextNode(part));
+        });
+      };
+      text.split('\n').forEach((line, index) => {
+        if (index) p.append(document.createElement('br'));
+        const bullet = line.match(/^\s*[-*] (.*)$/);
+        if (bullet) {
+          const item = document.createElement('span');
+          item.className = 'jlpt-chat-bullet';
+          appendInline(item, bullet[1]);
+          p.append(item);
+        } else appendInline(p, line);
       });
     } else p.textContent = text;
     if (messageId) {
@@ -55,7 +86,7 @@ document.addEventListener('DOMContentLoaded', () => {
       p.appendChild(report);
     }
     destination.appendChild(p);
-    if (destination === messages) messages.scrollTop = messages.scrollHeight;
+    if (destination === messages) messages.scrollTo({top: messages.scrollHeight, behavior: 'smooth'});
     return p;
   };
   const setOpen = open => { panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); if (open) input.focus(); };
@@ -122,10 +153,15 @@ document.addEventListener('DOMContentLoaded', () => {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const question = input.value.trim();
-    if (!question || remaining === 0) return;
+    if (!question || remaining === 0 || sending) return;
+    sending = true;
     const asked = add(question, 'user');
     input.value = '';
-    const pending = add('Đang trả lời...', 'ai');
+    resizeInput();
+    const pending = add('', 'ai');
+    pending.classList.add('jlpt-chat-typing');
+    pending.setAttribute('aria-label', 'Đang trả lời');
+    pending.innerHTML = '<span></span><span></span><span></span>';
     const button = form.querySelector('button');
     button.disabled = true;
     try {
@@ -134,6 +170,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!response.ok) {
         asked.remove();
         input.value = question;
+        resizeInput();
+        pending.classList.remove('jlpt-chat-typing');
         pending.textContent = data.error || 'Không thể trả lời lúc này.';
         if (response.status === 429) await loadList();
         return;
@@ -142,12 +180,20 @@ document.addEventListener('DOMContentLoaded', () => {
       pending.remove();
       add(data.answer, 'ai', data.messageId);
       showQuota(data.quota);
-      await loadList();
+      await loadList().catch(() => {});
     } catch (_) {
       asked.remove();
       input.value = question;
+      resizeInput();
+      pending.classList.remove('jlpt-chat-typing');
       pending.textContent = 'Không thể kết nối trợ lý AI. Vui lòng thử lại.';
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'jlpt-chat-retry';
+      retry.textContent = 'Thử lại';
+      retry.addEventListener('click', () => { pending.remove(); form.requestSubmit(); });
+      pending.append(retry);
     }
-    finally { button.disabled = remaining === 0; if (!input.disabled) input.focus(); }
+    finally { sending = false; button.disabled = remaining === 0; if (!input.disabled) input.focus(); }
   });
 });

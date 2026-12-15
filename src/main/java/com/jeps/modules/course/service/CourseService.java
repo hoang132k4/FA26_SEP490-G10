@@ -11,4 +11,5 @@ public interface CourseService {
     List<Course> getOtherCourses(Long excludedId, String level, int limit);
     List<Lesson> getCourseLessons(Long courseId);
     Map<String, List<Lesson>> groupLessonsBySection(List<Lesson> lessons);
+    default void populateVisibleLessonCounts(List<Course> courses) {}
 }

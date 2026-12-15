@@ -16,15 +16,21 @@ import java.util.Set;
 @Repository
 public interface QuestionRepository extends JpaRepository<Question, Long> {
 
+    interface ImportedKey {
+        String getContent();
+        String getQuestionType();
+        String getJlptLevel();
+        String getSkillType();
+        Long getParentId();
+    }
+
     @Query("""
-            select (count(q) > 0) from Question q
-            where lower(trim(q.content)) = :content and q.questionType = :type
-              and coalesce(q.jlptLevel, '') = :level and coalesce(q.skillType, '') = :skill
-              and (q.parentId = :parentId or (q.parentId is null and :parentId is null))
+            select lower(trim(q.content)) as content, q.questionType as questionType,
+                   coalesce(q.jlptLevel, '') as jlptLevel, coalesce(q.skillType, '') as skillType,
+                   q.parentId as parentId
+            from Question q where lower(trim(q.content)) in :contents
             """)
-    boolean existsImportedQuestion(@Param("content") String content, @Param("type") String type,
-                                   @Param("level") String level, @Param("skill") String skill,
-                                   @Param("parentId") Long parentId);
+    List<ImportedKey> findImportedKeys(@Param("contents") Set<String> contents);
 
     @Query("""
             select q from Question q
@@ -64,6 +70,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
 
     List<Question> findByParentIdOrderById(Long parentId);
     List<Question> findByStatusOrderByIdAsc(String status);
+    List<Question> findByStatusAndJlptLevelIgnoreCaseOrderByIdAsc(String status, String jlptLevel);
 
     @Query("select count(q) from Question q where q.parentId is null")
     long countTopLevel();
@@ -134,9 +141,16 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     @Query(value = """
             SELECT id FROM questions
             WHERE id IN (:ids) AND (jlpt_level IS NULL OR jlpt_level = '' OR skill_type IS NULL OR skill_type = ''
-              OR (question_type = 'PASSAGE' AND skill_type = 'LISTENING' AND (audio_url IS NULL OR audio_url = '')))
+              OR (skill_type = 'LISTENING' AND (audio_url IS NULL OR BTRIM(audio_url) = '')))
             """, nativeQuery = true)
     List<Long> findIdsWithIncompleteInfo(@Param("ids") List<Long> ids);
+
+    @Query(value = """
+            SELECT q.id FROM questions q
+            WHERE q.id IN (:ids) AND q.question_type = 'PASSAGE'
+              AND NOT EXISTS (SELECT 1 FROM questions child WHERE child.parent_id = q.id)
+            """, nativeQuery = true)
+    List<Long> findPassageIdsWithoutChildren(@Param("ids") List<Long> ids);
 
     @Query(value = """
             SELECT id FROM questions

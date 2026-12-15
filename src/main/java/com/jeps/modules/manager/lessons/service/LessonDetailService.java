@@ -13,8 +13,8 @@ import com.jeps.modules.manager.lessons.dto.LessonDtos.PracticeQuizView;
 import com.jeps.modules.manager.lessons.repository.LessonDetailRepository;
 import com.jeps.modules.manager.lessons.repository.LessonLibraryRepository;
 import com.jeps.modules.manager.lessons.repository.LessonRepository;
-import com.jeps.modules.quiz.entity.Exercise;
-import com.jeps.modules.quiz.repository.ExerciseRepository;
+import com.jeps.modules.quiz.entity.Quiz;
+import com.jeps.modules.quiz.repository.QuizRepository;
 import com.jeps.modules.quiz.service.QuizService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,7 +42,7 @@ public class LessonDetailService {
     private final LessonLibraryRepository libraryRepository;
     private final ObjectMapper objectMapper;
     private final FlashcardRepository flashcardRepository;
-    private final ExerciseRepository exerciseRepository;
+    private final QuizRepository exerciseRepository;
     private final QuizService quizService;
     private final LessonRepository managerLessonRepository;
 
@@ -53,7 +53,7 @@ public class LessonDetailService {
                                LessonLibraryRepository libraryRepository,
                                ObjectMapper objectMapper,
                                FlashcardRepository flashcardRepository,
-                               ExerciseRepository exerciseRepository,
+                               QuizRepository exerciseRepository,
                                QuizService quizService,
                                @Qualifier("managerLessonRepository") LessonRepository managerLessonRepository) {
         this.detailRepository = detailRepository;
@@ -89,9 +89,9 @@ public class LessonDetailService {
             log.warn("Could not read flashcards for lesson {}", lesson.id(), exception);
         }
         try {
-            for (Exercise exercise : exerciseRepository.findAllByLessonId(lesson.id())) {
+            for (Quiz exercise : exerciseRepository.findAllByLessonId(lesson.id())) {
                 practiceQuizzes.add(new PracticeQuizView(exercise,
-                        quizService.getQuestionsForExercise(exercise.getExerciseId())));
+                        quizService.getQuestionsForQuiz(exercise.getQuizId())));
             }
         } catch (Exception exception) {
             log.warn("Could not read practice quizzes for lesson {}", lesson.id(), exception);

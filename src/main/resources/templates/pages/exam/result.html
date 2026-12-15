@@ -286,9 +286,6 @@
                     </h5>
                     <p class="text-muted small mb-0">Đối chiếu từng câu hỏi với đáp án bạn đã chọn và đáp án chính xác từ hệ thống.</p>
                 </div>
-                <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1 shadow-none" onclick="window.print()">
-                    <i class="bi bi-printer me-1"></i> In kết quả
-                </button>
             </div>
 
             <!-- Empty state when no questions details -->
@@ -381,10 +378,16 @@
                     </div>
 
                     <!-- Detailed Explanation Box (Image 3 Style) -->
-                    <div class="p-3 rounded-3" style="background-color: #ECFDF5; border: 1px solid #A7F3D0;">
+                    <div class="p-3 rounded-3" style="background-color: #ECFDF5; border: 1px solid #A7F3D0;"
+                         th:with="hasBaseExp=${q.explanation != null and !q.explanation.isBlank()},
+                                  isCachedAiExp=${hasBaseExp and (#strings.startsWith(q.explanation, '[AI]') or (#strings.contains(q.explanation, '- Nghĩa câu:') and #strings.contains(q.explanation, '- Đáp án đúng')))}">
                         <div class="d-flex justify-content-between align-items-center gap-2 mb-1 flex-wrap">
-                            <div class="d-flex align-items-center gap-1 text-success fw-bold small">
-                                <i class="bi bi-check-circle-fill"></i> Giải thích chi tiết:
+                            <div class="d-flex align-items-center gap-2 text-success fw-bold small">
+                                <span><i class="bi bi-check-circle-fill me-1"></i>Giải thích chi tiết:</span>
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 exam-ai-badge"
+                                      th:classappend="${isCachedAiExp} ? '' : 'd-none'">
+                                    <i class="bi bi-stars me-1"></i>Do AI sinh
+                                </span>
                             </div>
                             <button type="button"
                                     class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 fw-semibold ai-explain-btn"
@@ -393,18 +396,18 @@
                                     th:data-skill-type="${q.category != null ? q.category : q.skillGroupLabel}"
                                     th:data-csrf-header="${_csrf != null ? _csrf.headerName : ''}"
                                     th:data-csrf-token="${_csrf != null ? _csrf.token : ''}"
-                                    th:data-needs-ai="${q.explanation == null or q.explanation.isBlank()}"
+                                    th:data-needs-ai="${!hasBaseExp}"
                                     onclick="explainWithAi(this)">
-                                <i class="bi bi-stars me-1"></i><span th:text="${q.explanation != null and !q.explanation.isBlank()} ? 'AI giải thích lại' : 'AI giải thích đáp án'">AI giải thích đáp án</span>
+                                <i class="bi bi-stars me-1"></i><span th:text="${hasBaseExp} ? 'AI giải thích lại' : 'AI giải thích đáp án'">AI giải thích đáp án</span>
                             </button>
                         </div>
-                        <p th:if="${q.explanation != null and !q.explanation.isBlank()}"
+                        <p th:if="${hasBaseExp}"
                            class="mb-0 text-dark small base-explanation-text" style="line-height: 1.6; white-space: pre-line;"
-                           th:text="${q.explanation}"></p>
+                           th:text="${#strings.startsWith(q.explanation, '[AI]') ? #strings.trim(#strings.substringAfter(q.explanation, '[AI]')) : q.explanation}"></p>
                         <div class="ai-explain-output mt-1 small text-dark"
-                             th:classappend="${q.explanation != null and !q.explanation.isBlank()} ? 'd-none pt-2 border-top border-success-subtle' : ''"
+                             th:classappend="${hasBaseExp} ? 'd-none pt-2 border-top border-success-subtle' : ''"
                              style="line-height: 1.65;">
-                            <span th:if="${q.explanation == null or q.explanation.isBlank()}" class="text-muted">
+                            <span th:if="${!hasBaseExp}" class="text-muted">
                                 <span class="spinner-border spinner-border-sm me-1"></span>Đang tạo lời giải AI...
                             </span>
                         </div>
@@ -414,13 +417,13 @@
 
             <!-- Bottom Action Buttons inside or beneath -->
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 pt-4 border-top mt-4">
-                <a th:href="@{/exams}" class="btn btn-outline-secondary rounded-pill px-4 shadow-sm fw-medium">
+                <a th:href="@{/exams/mock}" class="btn btn-outline-secondary rounded-pill px-4 shadow-sm fw-medium">
                     &larr; Quay về danh sách đề thi
                 </a>
 
                 <div class="d-flex gap-2 flex-wrap align-items-center">
                     <a th:if="${isRecommendedCourseEnrolled}" 
-                       th:href="@{/learning-schedule}"
+                       th:href="@{/ai-supplementary}"
                        class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold text-white">
                         <i class="bi bi-stars me-1"></i> Xem Gói ôn bổ trợ
                     </a>
@@ -496,7 +499,9 @@
                 });
                 const data = await resp.json();
                 if (data.ok) {
-                    out.innerHTML = '<div class="fw-bold text-primary mb-1"><i class="bi bi-cpu me-1"></i>Giải thích từ AI:</div>'
+                    const aiBadge = box.querySelector('.exam-ai-badge');
+                    if (aiBadge) aiBadge.classList.remove('d-none');
+                    out.innerHTML = '<div class="fw-bold text-primary mb-1"><i class="bi bi-cpu me-1"></i>Giải thích do AI sinh:</div>'
                         + '<div style="white-space: pre-line;">' + escapeHtml(data.explanation) + '</div>';
                 } else {
                     out.innerHTML = '<span class="text-danger">' + escapeHtml(data.message || 'Không thể tạo lời giải AI.') + '</span>';

@@ -24,18 +24,36 @@
             <table class="table table-hover mb-0 align-middle">
                 <thead><tr><th class="ps-4">ID</th><th>Nội dung</th><th>Loại</th><th>Level</th><th>Kỹ năng</th><th class="pe-4">Thao tác</th></tr></thead>
                 <tbody>
-                <tr th:each="row : ${quizQuestions}">
+                <tr th:each="row : ${quizQuestions}" th:classappend="${row.parentId() != null ? 'table-light' : ''}">
                     <td class="ps-4" th:text="${row.questionId()}"></td>
                     <td style="min-width:250px;max-width:400px;">
-                        <div class="text-truncate" style="max-width:400px;" th:text="${row.content()}"></div>
+                        <div th:style="${row.parentId() != null ? 'padding-left:1.5rem;' : ''}" style="max-width:400px;">
+                            <span th:if="${row.questionType() == 'PASSAGE'}" class="badge bg-info me-1">Bài đọc/nghe</span>
+                            <span th:if="${row.parentId() != null}" class="text-muted me-1">↳</span>
+                            <button type="button" class="btn btn-link text-start text-body p-0 d-inline-block text-truncate"
+                                    style="max-width:350px;vertical-align:middle;" th:text="${row.content()}" title="Xem chi tiết câu hỏi"
+                                    th:attr="data-full-content=${row.content()}, data-options=${row.options()}, data-answer=${row.answerKey()}, data-question-type=${row.questionType()}, data-parent-id=${row.parentId()}, data-question-id=${row.questionId()}"
+                                    onclick="showDetail(this)"></button>
+                            <div th:if="${row.audioUrl() != null and !row.audioUrl().isEmpty()}" class="mt-1">
+                                <audio controls preload="none" style="height:28px;max-width:250px;">
+                                    <source th:src="${row.audioUrl()}">
+                                </audio>
+                            </div>
+                        </div>
                     </td>
                     <td><span class="badge bg-primary" th:text="${row.questionType()}"></span></td>
                     <td th:text="${row.jlptLevel() ?: '-'}"></td>
                     <td th:text="${row.skillType() ?: '-'}"></td>
-                    <td class="pe-4">
-                        <form method="post" th:action="@{/manager/quizzes/{eid}/questions/{qid}/remove(eid=${quiz.id()}, qid=${row.questionId()})}"
-                              onsubmit="return confirm('Gỡ câu hỏi này khỏi quiz?');" style="display:inline;">
-                            <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-x-lg"></i></button>
+                    <td class="pe-4 text-nowrap">
+                        <button type="button" class="btn btn-sm btn-outline-success me-1"
+                                th:attr="data-full-content=${row.content()}, data-options=${row.options()}, data-answer=${row.answerKey()}, data-question-type=${row.questionType()}, data-parent-id=${row.parentId()}, data-question-id=${row.questionId()}"
+                                onclick="showDetail(this)" title="Xem chi tiết câu hỏi"><i class="bi bi-eye"></i></button>
+                        <form th:if="${row.parentId() == null}" method="post"
+                              th:action="@{/manager/quizzes/{eid}/questions/{qid}/remove(eid=${quiz.id()}, qid=${row.questionId()})}"
+                              th:classappend="${row.questionType() == 'PASSAGE' ? 'confirm-passage' : 'confirm-single'}"
+                              class="remove-form" style="display:inline;">
+                            <button class="btn btn-sm btn-outline-danger" type="submit"
+                                    th:title="${row.questionType() == 'PASSAGE' ? 'Gỡ cả cụm' : 'Gỡ khỏi quiz'}"><i class="bi bi-x-lg"></i></button>
                         </form>
                     </td>
                 </tr>
@@ -105,7 +123,10 @@
                         <td class="ps-4"><input type="checkbox" name="questionIds" th:value="${q.questionId()}"></td>
                         <td th:text="${q.questionId()}"></td>
                         <td style="min-width:200px;max-width:350px;">
-                            <div class="text-truncate" style="max-width:350px;" th:text="${q.content()}"></div>
+                            <button type="button" class="btn btn-link text-start text-body p-0 d-block text-truncate"
+                                    style="max-width:350px;" th:text="${q.content()}" title="Xem chi tiết câu hỏi"
+                                    th:attr="data-full-content=${q.content()}, data-options=${q.options()}, data-answer=${q.answerKey()}, data-question-type=${q.questionType()}, data-parent-id=${q.parentId()}, data-question-id=${q.questionId()}"
+                                    onclick="showDetail(this)"></button>
                         </td>
                         <td><span class="badge bg-primary" th:text="${q.questionType()}"></span></td>
                         <td th:text="${q.jlptLevel() ?: '-'}"></td>
@@ -122,10 +143,94 @@
         <div th:replace="~{fragments/components/page-jump :: pageJump(${availableQuestions}, ${pageUrl})}"></div>
     </div>
 
+    <!-- Chi tiết câu hỏi modal -->
+    <div class="modal fade" id="detailModal" tabindex="-1" aria-labelledby="detailModalTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="detailModalTitle">Chi tiết câu hỏi</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+        <div class="modal-body" id="detailModalBody"></div>
+    </div></div></div>
+
+    <style>#detailModalBody .question-text { white-space: pre-wrap; overflow-wrap: anywhere; }</style>
+    <script th:inline="javascript">
+        var parentData = /*[[${parentData}]]*/ {};
+        var sampleChildData = /*[[${sampleChildData}]]*/ {};
+    </script>
     <script>
         document.getElementById('selectAll').addEventListener('change', function() {
             document.querySelectorAll('input[name="questionIds"]').forEach(cb => cb.checked = this.checked);
         });
+
+        document.querySelectorAll('.remove-form').forEach(function(form) {
+            form.addEventListener('submit', function(e) {
+                var msg = this.classList.contains('confirm-passage')
+                    ? 'Gỡ bài đọc/nghe và tất cả câu hỏi con khỏi quiz?'
+                    : 'Gỡ câu hỏi này khỏi quiz?';
+                if (!confirm(msg)) e.preventDefault();
+            });
+        });
+
+        function escapeHtml(value) {
+            var div = document.createElement('div');
+            div.textContent = value == null ? '' : String(value);
+            return div.innerHTML;
+        }
+
+        function parseDetailValue(value) {
+            if (typeof value !== 'string') return value;
+            try { return JSON.parse(value); } catch (e) { return value; }
+        }
+
+        function renderOptions(options, answerKey) {
+            var opts = parseDetailValue(options);
+            var answer = parseDetailValue(answerKey);
+            var correct = (Array.isArray(answer) ? answer : (answer == null ? [] : [answer])).map(String);
+            var entries = [];
+            if (Array.isArray(opts)) {
+                entries = opts.map(function(o, index) {
+                    if (o && typeof o === 'object') {
+                        return { label: o.label || o.key || String.fromCharCode(65 + index), text: o.text ?? o.value ?? o.content ?? '' };
+                    }
+                    return { label: String.fromCharCode(65 + index), text: o };
+                });
+            } else if (opts && typeof opts === 'object') {
+                entries = Object.keys(opts).map(function(key) { return { label: key, text: opts[key] }; });
+            }
+            if (!entries.length) return '<p class="text-muted">Không có dữ liệu đáp án.</p>';
+            var html = '<ul class="list-group mb-2">';
+            entries.forEach(function(option) {
+                var isCorrect = correct.indexOf(String(option.label)) >= 0;
+                html += '<li class="list-group-item question-text' + (isCorrect ? ' list-group-item-success fw-bold' : '') + '">';
+                html += '<span class="me-2">' + escapeHtml(option.label) + '.</span>' + escapeHtml(option.text);
+                if (isCorrect) html += ' <span class="text-success ms-1" aria-label="Đáp án đúng">✓</span>';
+                html += '</li>';
+            });
+            return html + '</ul>';
+        }
+
+        function showDetail(el) {
+            var html = '';
+            var parent = parentData[el.dataset.parentId];
+            if (parent) {
+                html += '<div class="alert alert-light border mb-3"><strong class="d-block mb-2">Bài đọc/nghe:</strong>';
+                html += '<div class="question-text">' + escapeHtml(parent.content) + '</div></div>';
+            }
+            var isPassage = el.dataset.questionType === 'PASSAGE';
+            html += '<strong class="d-block mb-2">' + (isPassage ? 'Nội dung bài đọc/nghe:' : 'Câu hỏi:') + '</strong>';
+            html += '<div class="question-text mb-3">' + escapeHtml(el.dataset.fullContent) + '</div>';
+            if (isPassage) {
+                var child = sampleChildData[el.dataset.questionId];
+                if (child) {
+                    html += '<hr><strong class="d-block mb-2">Câu hỏi con mẫu:</strong>';
+                    html += '<div class="question-text mb-3">' + escapeHtml(child.content) + '</div>';
+                    html += renderOptions(child.options, child.answerKey);
+                } else {
+                    html += '<p class="text-muted">Chưa có câu hỏi con.</p>';
+                }
+            } else {
+                html += renderOptions(el.dataset.options, el.dataset.answer);
+            }
+            document.getElementById('detailModalBody').innerHTML = html;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('detailModal')).show();
+        }
     </script>
 </div>
 </div>

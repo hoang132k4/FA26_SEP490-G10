@@ -52,7 +52,7 @@ public class Exam {
     @Column(name = "status")
     private String status;
 
-    @Column(name = "description")
+    @Column(name = "description", length = 255)
     private String description;
 
     @Column(name = "course_id")

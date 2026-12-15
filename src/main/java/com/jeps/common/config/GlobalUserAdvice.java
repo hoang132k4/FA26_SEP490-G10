@@ -1,5 +1,6 @@
 package com.jeps.common.config;
 
+import com.jeps.common.util.DefaultAvatarSupport;
 import com.jeps.modules.notification.entity.Notification;
 import com.jeps.modules.notification.service.NotificationService;
 import com.jeps.modules.user.entity.User;
@@ -45,7 +46,7 @@ public class GlobalUserAdvice {
             String roleName = currentUser.getRole() != null ? currentUser.getRole().name() : "LEARNER";
             model.addAttribute("currentUser", currentUser);
             model.addAttribute("currentUserFullName", currentUser.getFullName());
-            model.addAttribute("currentUserAvatar", currentUser.getAvatarUrl());
+            model.addAttribute("currentUserAvatar", DefaultAvatarSupport.resolveAvatarUrl(currentUser.getAvatarUrl()));
             model.addAttribute("userName", currentUser.getFullName());
             model.addAttribute("role", roleName);
             model.addAttribute("currentRole", roleName);

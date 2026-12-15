@@ -1,10 +1,12 @@
 package com.jeps.modules.quiz.controller;
 
 import com.jeps.common.constants.SkillTypeEnum;
-import com.jeps.modules.quiz.dto.ExerciseQuestionForm;
+import com.jeps.modules.quiz.dto.QuizQuestionForm;
 import com.jeps.modules.quiz.dto.ManagerQuizForm;
 import com.jeps.modules.quiz.dto.QuizGenerateForm;
 import com.jeps.modules.quiz.service.ManagerQuizService;
+import com.jeps.modules.question.entity.Question;
+import com.jeps.modules.question.repository.QuestionRepository;
 import jakarta.validation.Valid;
 import com.jeps.common.util.PageLinks;
 import com.jeps.common.util.UserMessages;
@@ -20,15 +22,19 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.util.List;
+import java.util.*;
 
 @Controller
 @RequestMapping("/manager/quizzes")
 public class ManagerQuizController {
 
     private final ManagerQuizService managerQuizService;
+    private final QuestionRepository questionRepository;
 
-    public ManagerQuizController(ManagerQuizService managerQuizService) { this.managerQuizService = managerQuizService; }
+    public ManagerQuizController(ManagerQuizService managerQuizService, QuestionRepository questionRepository) {
+        this.managerQuizService = managerQuizService;
+        this.questionRepository = questionRepository;
+    }
 
     @GetMapping
     public String list(@RequestParam(defaultValue = "") String search,
@@ -131,16 +137,36 @@ public class ManagerQuizController {
             var quiz = managerQuizService.findById(id);
             var filterOptions = managerQuizService.questionFilterOptions();
             model.addAttribute("quiz", quiz);
-            model.addAttribute("quizQuestions", managerQuizService.getQuizQuestions(id));
             model.addAttribute("availableQuestions", managerQuizService.findAvailableQuestions(id, jlptLevel, skillType, page));
             model.addAttribute("pageUrl", PageLinks.of("/manager/quizzes/" + id + "/questions",
                     "jlptLevel", jlptLevel, "skillType", skillType));
-            model.addAttribute("addForm", new ExerciseQuestionForm());
+            model.addAttribute("addForm", new QuizQuestionForm());
             model.addAttribute("jlptLevels", filterOptions.jlptLevels());
             model.addAttribute("skillTypes", filterOptions.skillTypes());
             model.addAttribute("skillOptions", SkillTypeEnum.questionSkills());
             model.addAttribute("filterJlptLevel", jlptLevel);
             model.addAttribute("filterSkillType", skillType);
+
+            var quizQs = managerQuizService.getQuizQuestions(id);
+            model.addAttribute("quizQuestions", quizQs);
+            Set<Long> parentIds = new HashSet<>();
+            Set<Long> passageIds = new HashSet<>();
+            quizQs.forEach(row -> {
+                if (row.parentId() != null) parentIds.add(row.parentId());
+                if ("PASSAGE".equals(row.questionType())) passageIds.add(row.questionId());
+            });
+            Map<Long, Map<String, String>> parentData = new HashMap<>();
+            if (!parentIds.isEmpty()) {
+                questionRepository.findAllById(parentIds)
+                        .forEach(q -> parentData.put(q.getId(), questionDetailData(q)));
+            }
+            Map<Long, Map<String, String>> sampleChildData = new HashMap<>();
+            for (Long passageId : passageIds) {
+                var children = questionRepository.findByParentIdOrderById(passageId);
+                if (!children.isEmpty()) sampleChildData.put(passageId, questionDetailData(children.get(0)));
+            }
+            model.addAttribute("parentData", parentData);
+            model.addAttribute("sampleChildData", sampleChildData);
             return "pages/manager/quiz/questions";
         } catch (IllegalArgumentException exception) {
             redirectAttributes.addFlashAttribute("quizError", exception.getMessage());
@@ -150,7 +176,7 @@ public class ManagerQuizController {
 
     @PostMapping("/{id}/questions/add")
     public String addQuestions(@PathVariable long id,
-                               @ModelAttribute("addForm") ExerciseQuestionForm form,
+                               @ModelAttribute("addForm") QuizQuestionForm form,
                                RedirectAttributes redirectAttributes) {
         try {
             managerQuizService.addQuestionsToQuiz(id, form);
@@ -191,5 +217,13 @@ public class ManagerQuizController {
     private void addOptions(Model model) {
         model.addAttribute("lessonGroups", managerQuizService.lessonGroups());
         model.addAttribute("statuses", managerQuizService.statuses());
+    }
+
+    private Map<String, String> questionDetailData(Question question) {
+        Map<String, String> data = new HashMap<>();
+        data.put("content", question.getContent());
+        data.put("options", question.getOptions());
+        data.put("answerKey", question.getAnswerKey());
+        return data;
     }
 }

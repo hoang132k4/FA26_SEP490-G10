@@ -2,6 +2,7 @@ package com.jeps.modules.battle.service;
 
 import com.jeps.modules.battle.entity.BattleMatch;
 import com.jeps.modules.battle.entity.BattleRoom;
+import com.jeps.modules.battle.dto.BattleAnswerResult;
 
 import java.util.Map;
 import java.util.List;
@@ -18,8 +19,13 @@ public interface BattleService {
     BattleMatch startMatch(Long userId, Long roomId);
     BattleMatch getMatch(Long userId, Long matchId);
     Map<String,Object> getActiveQuestions(Long userId, Long matchId);
-    BattleMatch submitAnswer(Long userId, Long matchId, Long battleQuestionId,
-                             String answerLabel, Integer responseTimeMs);
+    BattleAnswerResult submitAnswer(Long userId, Long matchId, Long battleQuestionId,
+                                    String answerLabel, Integer responseTimeMs);
+    default BattleAnswerResult submitAnswer(Long userId, Long matchId, Long battleQuestionId,
+                                             String answerLabel, Integer responseTimeMs,
+                                             String requestId) {
+        return submitAnswer(userId, matchId, battleQuestionId, answerLabel, responseTimeMs);
+    }
     BattleMatch finishMatch(Long userId, Long matchId);
     Object getLeaderboard(String battleMode, String periodType);
     Map<String,Object> getPlayerOverview(Long userId);
@@ -30,5 +36,7 @@ public interface BattleService {
     void markPlayerConnected(Long matchId, Long userId);
     void markPlayerDisconnected(Long matchId, Long userId);
     void forfeitDisconnectedPlayer(Long matchId, Long userId);
-    void advanceTimedOutQuestion(Long matchId);
+    boolean isMatchTimedOut(BattleMatch match);
+    boolean isMatchTimedOut(java.time.OffsetDateTime startedAt, Integer durationSeconds);
+    void finalizeTimedOutMatch(Long matchId);
 }

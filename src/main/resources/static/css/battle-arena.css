@@ -437,16 +437,27 @@
 }
 
 .battle-arena-page .room-player-avatar,
-.battle-arena-page .leaderboard-avatar {
+.battle-arena-page .leaderboard-avatar,
+.battle-leaderboard-page .leaderboard-avatar {
     display: grid;
     place-items: center;
     flex: 0 0 2.75rem;
     width: 2.75rem;
     height: 2.75rem;
     border-radius: 50%;
+    overflow: hidden;
     color: #3156bd;
-    background: #edf2ff;
+    background: #E5E7EB;
     font-weight: 800;
+}
+
+.battle-arena-page .room-player-avatar img,
+.battle-arena-page .leaderboard-avatar img,
+.battle-leaderboard-page .leaderboard-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
 }
 
 .battle-arena-page .room-player-card.is-ready {

@@ -46,7 +46,7 @@ public class LearnerCourseController {
     private final LessonRepository lessonRepository;
     private final CourseRegistrationRepository courseRegistrationRepository;
     private final FlashcardRepository flashcardRepository;
-    private final com.jeps.modules.learningschedule.service.LessonProgressService lessonProgressService;
+    private final com.jeps.modules.aisupplementary.service.LessonProgressService lessonProgressService;
     private final com.jeps.modules.exam.service.ExamService examService;
     private final LessonDetailService lessonDetailService;
     private final com.jeps.modules.quiz.service.QuizService quizService;
@@ -66,196 +66,6 @@ public class LearnerCourseController {
     }
 
     /**
-     * Thứ tự các nhóm hiển thị trong mỗi chương (trang giáo trình và panel "Nội dung khóa học" của learner).
-     * Nhóm READING gom chung cả bài Đọc hiểu và Nghe hiểu; bài không xác định được kỹ năng vào nhóm "Khác".
-     */
-    private static final List<com.jeps.common.constants.SkillTypeEnum> LESSON_LIST_SKILL_ORDER = List.of(
-            com.jeps.common.constants.SkillTypeEnum.VOCABULARY,
-            com.jeps.common.constants.SkillTypeEnum.KANJI,
-            com.jeps.common.constants.SkillTypeEnum.GRAMMAR,
-            com.jeps.common.constants.SkillTypeEnum.READING);
-
-    private static final String LESSON_LIST_OTHER_KEY = "OTHER";
-
-    private static String lessonListSkillLabel(com.jeps.common.constants.SkillTypeEnum skill) {
-        return switch (skill) {
-            case VOCABULARY -> "Từ vựng";
-            case KANJI -> "Chữ Hán";
-            case GRAMMAR -> "Ngữ pháp";
-            case READING, LISTENING -> "Đọc hiểu - Nghe hiểu";
-        };
-    }
-
-    /**
-     * Nhóm hiển thị của bài học (ưu tiên skill_type, sau đó lesson_type); Nghe hiểu gộp vào nhóm Đọc hiểu.
-     * Bài thi hoặc không rõ kỹ năng trả về null.
-     */
-    private static com.jeps.common.constants.SkillTypeEnum resolveLessonSkill(Lesson lesson) {
-        if (lesson == null || lesson.isExam()) {
-            return null;
-        }
-        com.jeps.common.constants.SkillTypeEnum skill =
-                com.jeps.common.constants.SkillTypeEnum.fromParam(lesson.getSkillType());
-        if (skill == null) {
-            skill = com.jeps.common.constants.SkillTypeEnum.fromParam(lesson.getLessonType());
-        }
-        return skill == com.jeps.common.constants.SkillTypeEnum.LISTENING
-                ? com.jeps.common.constants.SkillTypeEnum.READING
-                : skill;
-    }
-
-    /** Nhóm có thêm 2 dropdown con "Flashcard" và "Luyện tập". */
-    private static final Set<String> LESSON_LIST_GROUPS_WITH_SUBGROUPS = Set.of(
-            com.jeps.common.constants.SkillTypeEnum.VOCABULARY.name(),
-            com.jeps.common.constants.SkillTypeEnum.KANJI.name(),
-            com.jeps.common.constants.SkillTypeEnum.GRAMMAR.name());
-
-    private static final String LESSON_KIND_LESSON = "LESSON";
-    private static final String LESSON_KIND_FLASHCARD = "FLASHCARD";
-    private static final String LESSON_KIND_PRACTICE = "PRACTICE";
-
-    /**
-     * Loại bài trong nhóm kỹ năng, cùng quy tắc với trang quản lý bài học: bài Flashcard (có flashcard gắn với bài
-     * hoặc tên bắt đầu bằng "Flashcard"), bài Luyện tập (có bài luyện tập do manager tạo hoặc tên bắt đầu bằng
-     * "Luyện tập" / "Quiz"), còn lại là bài học chính.
-     */
-    private static String resolveLessonKind(Lesson lesson, Set<Long> flashcardLessonIds, Set<Long> practiceLessonIds) {
-        String title = lesson.getTitle() == null ? "" : lesson.getTitle().trim().toLowerCase(java.util.Locale.ROOT);
-        if (title.startsWith("flashcard") || flashcardLessonIds.contains(lesson.getId())) {
-            return LESSON_KIND_FLASHCARD;
-        }
-        if (title.startsWith("luyện tập") || title.startsWith("quiz") || practiceLessonIds.contains(lesson.getId())) {
-            return LESSON_KIND_PRACTICE;
-        }
-        return LESSON_KIND_LESSON;
-    }
-
-    /**
-     * Chia bài học của từng chương vào tối đa 5 nhóm: Từ vựng, Chữ Hán, Ngữ pháp, Đọc hiểu - Nghe hiểu và Khác.
-     * Nhóm Từ vựng, Chữ Hán, Ngữ pháp: bài học chính hiển thị thẳng trong nhóm, bài Flashcard và bài Luyện tập
-     * nằm trong 2 dropdown con "Flashcard" và "Luyện tập".
-     * Chỉ trả về nhóm / dropdown con có ít nhất 1 bài (trống thì bỏ để giao diện ẩn dropdown đó).
-     * Bài thi giữa kỳ / cuối kỳ không vào nhóm nào mà nằm trong "exams" để hiển thị thẳng dưới chương.
-     *
-     * @param currentLessonId bài đang học (trang học bài) để mở sẵn nhóm chứa nó; null ở trang giáo trình
-     *                        thì mở sẵn nhóm chứa bài tiếp theo cần học.
-     */
-    private Map<String, Map<String, Object>> buildSectionSkillGroups(Map<String, List<Lesson>> groupedLessons,
-            Set<Long> completedLessonIds, int completedCount, Long currentLessonId, Long courseId) {
-        Map<String, Map<String, Object>> result = new LinkedHashMap<>();
-        if (groupedLessons == null) {
-            return result;
-        }
-        List<String> groupOrder = new ArrayList<>();
-        LESSON_LIST_SKILL_ORDER.forEach(skill -> groupOrder.add(skill.name()));
-        groupOrder.add(LESSON_LIST_OTHER_KEY);
-
-        // 1 truy vấn theo khóa học thay cho 2 truy vấn IN (...) với hàng trăm ID bài học.
-        com.jeps.modules.manager.lessons.repository.LessonRepository.LessonKindIds lessonKinds =
-                managerLessonService.findLessonKindIds(courseId);
-        Set<Long> flashcardLessonIds = lessonKinds.flashcardLessonIds();
-        Set<Long> practiceLessonIds = lessonKinds.practiceLessonIds();
-
-        for (Map.Entry<String, List<Lesson>> section : groupedLessons.entrySet()) {
-            // Khóa "nhóm|loại bài" → các dòng; thống kê [đã học, có bài cần mở sẵn].
-            Map<String, List<Map<String, Object>>> rowsByBucket = new LinkedHashMap<>();
-            Map<String, int[]> statsByBucket = new LinkedHashMap<>();
-            List<Map<String, Object>> exams = new ArrayList<>();
-            List<Lesson> sectionLessons = section.getValue() == null ? List.of() : section.getValue();
-            for (int i = 0; i < sectionLessons.size(); i++) {
-                Lesson lesson = sectionLessons.get(i);
-                if (lesson == null) {
-                    continue;
-                }
-                Map<String, Object> row = new LinkedHashMap<>();
-                row.put("lesson", lesson);
-                row.put("rowIndex", i);
-                if (lesson.isExam()) {
-                    exams.add(row);
-                    continue;
-                }
-                com.jeps.common.constants.SkillTypeEnum skill = resolveLessonSkill(lesson);
-                String groupKey = skill == null ? LESSON_LIST_OTHER_KEY : skill.name();
-                String kind = LESSON_LIST_GROUPS_WITH_SUBGROUPS.contains(groupKey)
-                        ? resolveLessonKind(lesson, flashcardLessonIds, practiceLessonIds)
-                        : LESSON_KIND_LESSON;
-                String bucket = groupKey + "|" + kind;
-                rowsByBucket.computeIfAbsent(bucket, key -> new ArrayList<>()).add(row);
-
-                int position = lesson.getOrderIndex() != null ? lesson.getOrderIndex() : i + 1;
-                // Giống lesson-row.html: dùng danh sách bài đã hoàn thành thật; chỉ dùng vị trí khi chưa có dữ liệu chi tiết.
-                boolean done = completedLessonIds != null && !completedLessonIds.isEmpty()
-                        ? completedLessonIds.contains(lesson.getId())
-                        : position <= completedCount;
-                int[] stats = statsByBucket.computeIfAbsent(bucket, key -> new int[2]);
-                if (done) {
-                    stats[0]++;
-                }
-                boolean openHere = currentLessonId != null
-                        ? currentLessonId.equals(lesson.getId())
-                        : !done && position == completedCount + 1;
-                if (openHere) {
-                    stats[1] = 1;
-                }
-            }
-
-            List<Map<String, Object>> skills = new ArrayList<>();
-            for (String groupKey : groupOrder) {
-                List<Map<String, Object>> rows = rowsByBucket.getOrDefault(groupKey + "|" + LESSON_KIND_LESSON, List.of());
-                int[] lessonStats = statsByBucket.getOrDefault(groupKey + "|" + LESSON_KIND_LESSON, new int[2]);
-                int count = rows.size();
-                int completed = lessonStats[0];
-                boolean open = lessonStats[1] == 1;
-
-                List<Map<String, Object>> subgroups = new ArrayList<>();
-                for (String kind : List.of(LESSON_KIND_FLASHCARD, LESSON_KIND_PRACTICE)) {
-                    List<Map<String, Object>> subRows = rowsByBucket.get(groupKey + "|" + kind);
-                    if (subRows == null || subRows.isEmpty()) {
-                        continue; // chương không có bài Flashcard / Luyện tập của nhóm này: ẩn dropdown con
-                    }
-                    int[] subStats = statsByBucket.getOrDefault(groupKey + "|" + kind, new int[2]);
-                    Map<String, Object> subgroup = new LinkedHashMap<>();
-                    subgroup.put("key", kind);
-                    subgroup.put("label", LESSON_KIND_FLASHCARD.equals(kind) ? "Flashcard" : "Luyện tập");
-                    subgroup.put("icon", LESSON_KIND_FLASHCARD.equals(kind) ? "bi-card-text" : "bi-pencil-square");
-                    subgroup.put("rows", subRows);
-                    subgroup.put("count", subRows.size());
-                    subgroup.put("completed", subStats[0]);
-                    subgroup.put("open", subStats[1] == 1);
-                    subgroups.add(subgroup);
-                    count += subRows.size();
-                    completed += subStats[0];
-                    open = open || subStats[1] == 1;
-                }
-                if (count == 0) {
-                    continue; // chương không có bài thuộc nhóm này: không hiển thị dropdown
-                }
-
-                com.jeps.common.constants.SkillTypeEnum skill = LESSON_LIST_OTHER_KEY.equals(groupKey)
-                        ? null
-                        : com.jeps.common.constants.SkillTypeEnum.valueOf(groupKey);
-                Map<String, Object> group = new LinkedHashMap<>();
-                group.put("key", groupKey);
-                group.put("label", skill == null ? "Khác" : lessonListSkillLabel(skill));
-                group.put("glyph", skill == null ? "他" : skill.getGlyph());
-                group.put("icon", skill == null ? "bi-three-dots" : skill.getIcon());
-                group.put("rows", rows);
-                group.put("subgroups", subgroups);
-                group.put("count", count);
-                group.put("completed", completed);
-                // Mở sẵn nhóm chứa bài đang học / bài tiếp theo để learner không phải tìm.
-                group.put("open", open);
-                skills.add(group);
-            }
-            Map<String, Object> sectionView = new LinkedHashMap<>();
-            sectionView.put("skills", skills);
-            sectionView.put("exams", exams);
-            result.put(section.getKey(), sectionView);
-        }
-        return result;
-    }
-
-    /**
      * Kết quả nộp gần nhất của learner cho từng bài luyện tập trong bài học (key = exerciseId),
      * để trang học bài biết learner đã làm bài hay chưa và hiển thị lại kết quả, chi tiết bài làm.
      */
@@ -265,10 +75,10 @@ public class LearnerCourseController {
             return results;
         }
         for (var practiceQuiz : studyView.practiceQuizzes()) {
-            if (practiceQuiz == null || practiceQuiz.exercise() == null || practiceQuiz.exercise().getExerciseId() == null) {
+            if (practiceQuiz == null || practiceQuiz.exercise() == null || practiceQuiz.exercise().getQuizId() == null) {
                 continue;
             }
-            Long exerciseId = practiceQuiz.exercise().getExerciseId();
+            Long exerciseId = practiceQuiz.exercise().getQuizId();
             try {
                 com.jeps.modules.quiz.dto.QuizResultDto latest = quizService.getLatestResultSummary(exerciseId, learnerId);
                 if (latest == null) {
@@ -297,10 +107,13 @@ public class LearnerCourseController {
     }
 
     private int computeCompletedCount(int recordedCompleted, CourseRegistration registration, int totalLessons) {
+        if (recordedCompleted > 0) {
+            return Math.min(recordedCompleted, Math.max(0, totalLessons));
+        }
         int progress = (registration != null && registration.getProgressPercent() != null)
                 ? registration.getProgressPercent()
                 : 0;
-        return Math.max(recordedCompleted, (int) Math.round((totalLessons * progress) / 100.0));
+        return (int) Math.round((totalLessons * progress) / 100.0);
     }
 
     /**
@@ -315,16 +128,23 @@ public class LearnerCourseController {
         return "ACTIVE".equalsIgnoreCase(status) || "COMPLETED".equalsIgnoreCase(status);
     }
 
-    private int syncRegistrationProgress(CourseRegistration registration, int completedCount, int totalLessons) {
+    private int syncRegistrationProgress(CourseRegistration registration, int completedCount, int totalLessons,
+            boolean hasRecordedProgress) {
         int progress = (registration != null && registration.getProgressPercent() != null)
                 ? registration.getProgressPercent()
                 : 0;
+        boolean alreadyCompleted = progress >= 100
+                || (registration != null && "COMPLETED".equalsIgnoreCase(registration.getStatus()));
         int calculatedPercent = totalLessons > 0
-                ? Math.min(100, (int) Math.round((completedCount * 100.0) / totalLessons))
+                ? (completedCount >= totalLessons
+                        ? 100
+                        : Math.min(99, (int) Math.round((completedCount * 100.0) / totalLessons)))
                 : 0;
-        int effectiveProgress = Math.max(progress, calculatedPercent);
+        int effectiveProgress = alreadyCompleted
+                ? 100
+                : (hasRecordedProgress ? calculatedPercent : Math.max(progress, calculatedPercent));
         if (registration != null && (registration.getProgressPercent() == null
-                || registration.getProgressPercent() < effectiveProgress)) {
+                || !Objects.equals(registration.getProgressPercent(), effectiveProgress))) {
             registration.setProgressPercent(effectiveProgress);
             if (effectiveProgress >= 100) {
                 registration.setStatus("COMPLETED");
@@ -345,83 +165,15 @@ public class LearnerCourseController {
             Model model,
             RedirectAttributes redirectAttributes) {
 
+        if (courseId != null) {
+            return "redirect:/courses/" + courseId;
+        }
         User learner = getCurrentLearner(principal, session);
         List<CourseRegistration> registrations = registrationService.getUserRegistrations(learner.getId());
-
-        Long targetCourseId = courseId;
-        if (targetCourseId == null) {
-            if (!registrations.isEmpty()) {
-                targetCourseId = registrations.get(0).getCourse().getId();
-            } else {
-                redirectAttributes.addFlashAttribute("errorMessage",
-                        "Bạn chưa đăng ký khóa học nào. Vui lòng chọn và đăng ký một khóa học để bắt đầu học tập!");
-                return "redirect:/learning/courses";
-            }
+        if (!registrations.isEmpty() && registrations.get(0).getCourse() != null) {
+            return "redirect:/courses/" + registrations.get(0).getCourse().getId();
         }
-
-        Course course = courseService.getCourseById(targetCourseId);
-        if (!ensureCourseAccess(learner.getId(), course)) {
-            CourseRegistration registration = registrationService.getRegistration(learner.getId(), targetCourseId);
-            if (registration != null
-                    && CourseRegistration.STATUS_PENDING_PAYMENT.equalsIgnoreCase(registration.getStatus())) {
-                redirectAttributes.addFlashAttribute("errorMessage",
-                        "Khóa học này đang chờ thanh toán. Vui lòng hoàn tất thanh toán để tiếp tục!");
-                return "redirect:/learning/courses/" + targetCourseId + "/register";
-            }
-            redirectAttributes.addFlashAttribute("errorMessage",
-                    "Bạn chưa đăng ký khóa học này. Vui lòng đăng ký để truy cập lộ trình bài học!");
-            return "redirect:/courses/" + targetCourseId;
-        }
-        List<Lesson> allCourseLessons = courseService.getCourseLessons(targetCourseId);
-        List<Lesson> lessons = allCourseLessons.stream()
-                .filter(l -> !"INACTIVE".equalsIgnoreCase(l.getStatus()))
-                .toList();
-
-        // Group lessons by Chapter / Section
-        Map<String, List<Lesson>> groupedLessons = courseService.groupLessonsBySection(lessons);
-
-        final Long finalCourseId = targetCourseId;
-        CourseRegistration registration = registrations.stream()
-                .filter(r -> r.getCourse() != null && r.getCourse().getId().equals(finalCourseId))
-                .findFirst()
-                .orElseGet(() -> registrationService.getRegistration(learner.getId(), finalCourseId));
-        Set<Long> completedLessonIds = lessonProgressService.getCompletedLessonIds(
-                learner.getId(), targetCourseId, allCourseLessons, registration);
-        int completedCount = computeCompletedCount(completedLessonIds.size(), registration, lessons.size());
-        int effectiveProgress = syncRegistrationProgress(registration, completedCount, lessons.size());
-
-        com.jeps.modules.exam.entity.Exam midtermExam = examService.getCourseExamsByType(targetCourseId, "MIDTERM")
-                .stream().findFirst().orElse(null);
-        com.jeps.modules.exam.entity.Exam finalExam = examService.getCourseExamsByType(targetCourseId, "FINAL").stream()
-                .findFirst().orElse(null);
-
-        Set<Long> unlockedExamIds = new HashSet<>();
-        Map<Long, com.jeps.modules.exam.dto.ExamPrerequisiteResult> examPrereqMap = new HashMap<>();
-        CourseViewHelper.populateExamPrerequisites(
-                examService,
-                learner.getId(),
-                lessons,
-                midtermExam,
-                finalExam,
-                unlockedExamIds,
-                examPrereqMap);
-
-        model.addAttribute("learner", learner);
-        model.addAttribute("course", course);
-        model.addAttribute("lessons", lessons);
-        model.addAttribute("groupedLessons", groupedLessons);
-        model.addAttribute("sectionSkillGroups", buildSectionSkillGroups(groupedLessons, completedLessonIds, completedCount, null, targetCourseId));
-        model.addAttribute("registration", registration);
-        model.addAttribute("progressPercent", effectiveProgress);
-        model.addAttribute("completedCount", completedCount);
-        model.addAttribute("totalCount", lessons.size());
-        model.addAttribute("completedLessonIds", completedLessonIds);
-        model.addAttribute("midtermExam", midtermExam);
-        model.addAttribute("finalExam", finalExam);
-        model.addAttribute("unlockedExamIds", unlockedExamIds);
-        model.addAttribute("examPrereqMap", examPrereqMap);
-        model.addAttribute("activeMenu", "my-courses");
-        return "pages/learning/lesson-list";
+        return "redirect:/learning/my-courses";
     }
 
     /**
@@ -456,7 +208,7 @@ public class LearnerCourseController {
         }
         if ("INACTIVE".equalsIgnoreCase(lesson.getStatus())) {
             redirectAttributes.addFlashAttribute("errorMessage", "Bài học này hiện đang tạm ẩn.");
-            return "redirect:/learning/courses/" + course.getId() + "/lessons";
+            return "redirect:/courses/" + course.getId();
         }
 
         // Chặn quyền truy cập bài học nếu học viên chưa đăng ký khóa học (ngoại trừ bài học cho phép học thử).
@@ -502,7 +254,8 @@ public class LearnerCourseController {
                 ? lessonProgressService.getCompletedLessonIds(learner.getId(), course.getId(), allCourseLessons, registration)
                 : new HashSet<>();
         int completedLessonsCount = computeCompletedCount(completedLessonIds.size(), registration, courseLessons.size());
-        int effectiveProgress = syncRegistrationProgress(registration, completedLessonsCount, courseLessons.size());
+        int effectiveProgress = syncRegistrationProgress(
+                registration, completedLessonsCount, courseLessons.size(), !completedLessonIds.isEmpty());
 
         String learningRoomReferer = resolveLearningRoomRefererPath(request, lesson.getId());
 
@@ -519,7 +272,7 @@ public class LearnerCourseController {
                             redirectAttributes.addFlashAttribute("errorMessage", prereq.getMessage());
                             return "redirect:" + (learningRoomReferer != null
                                     ? learningRoomReferer
-                                    : "/learning/courses/" + course.getId() + "/lessons");
+                                    : "/courses/" + course.getId());
                         }
                     }
                     session.setAttribute("ACTIVE_MILESTONE_COURSE_ID", course.getId());
@@ -589,13 +342,20 @@ public class LearnerCourseController {
         model.addAttribute("courseLessons", courseLessons);
         model.addAttribute("groupedLessons", groupedLessons);
         model.addAttribute("sectionSkillGroups",
-                buildSectionSkillGroups(groupedLessons, completedLessonIds, completedLessonsCount, lesson.getId(), course.getId()));
+                CourseViewHelper.buildSectionSkillGroups(
+                        managerLessonService, groupedLessons, completedLessonIds, completedLessonsCount, lesson.getId(), course.getId()));
         model.addAttribute("currentLessonIndex", currentIdx + 1);
         model.addAttribute("totalLessonsCount", courseLessons.size());
         model.addAttribute("completedLessonsCount", completedLessonsCount);
         model.addAttribute("completedLessonIds", completedLessonIds);
+        Set<Long> milestoneLockedLessonIds = new HashSet<>();
+        Map<Long, String> milestoneLockMessages = new HashMap<>();
+        CourseViewHelper.populateMilestoneLockedLessons(courseLessons, completedLessonIds, milestoneLockedLessonIds, milestoneLockMessages);
+
         model.addAttribute("unlockedExamIds", unlockedExamIds);
         model.addAttribute("examPrereqMap", examPrereqMap);
+        model.addAttribute("milestoneLockedLessonIds", milestoneLockedLessonIds);
+        model.addAttribute("milestoneLockMessages", milestoneLockMessages);
         model.addAttribute("progressPercent", effectiveProgress);
         model.addAttribute("prevLesson", prevLesson);
         model.addAttribute("nextLesson", nextLesson);
@@ -688,7 +448,7 @@ public class LearnerCourseController {
             if (currentIdx >= 0 && currentIdx < courseLessons.size() - 1) {
                 return "redirect:/learning/lessons/" + courseLessons.get(currentIdx + 1).getId();
             }
-            return "redirect:/learning/courses/" + course.getId() + "/lessons";
+            return "redirect:/courses/" + course.getId();
         }
 
         // Record granular lesson completion in Learning Schedule & synchronize course
@@ -714,7 +474,7 @@ public class LearnerCourseController {
             Lesson next = courseLessons.get(currentIdx + 1);
             return "redirect:/learning/lessons/" + next.getId();
         } else {
-            return "redirect:/learning/courses/" + course.getId() + "/lessons";
+            return "redirect:/courses/" + course.getId();
         }
     }
 
@@ -932,6 +692,8 @@ public class LearnerCourseController {
     public String myCourses(Principal principal, HttpSession session, Model model) {
         User learner = getCurrentLearner(principal, session);
         List<CourseRegistration> registrations = registrationService.getUserRegistrations(learner.getId());
+        courseService.populateVisibleLessonCounts(
+                registrations.stream().map(CourseRegistration::getCourse).toList());
 
         long inProgressCount = registrations.stream()
                 .filter(r -> !"COMPLETED".equalsIgnoreCase(r.getStatus())

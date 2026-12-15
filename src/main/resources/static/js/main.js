@@ -34,26 +34,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Auto-initialize standard table paginations
-    if (document.querySelector('.timeline-row')) {
-        initTablePagination({
-            rowsSelector: '.timeline-row',
-            navSelector: '#timelinePageNav',
-            infoSelector: '#timelinePageInfo',
-            pageSize: 5,
-            itemName: 'bài học'
-        });
-    }
-
-    if (document.querySelector('.recalibrate-row')) {
-        initTablePagination({
-            rowsSelector: '.recalibrate-row',
-            navSelector: '#recalibratePageNav',
-            infoSelector: '#recalibratePageInfo',
-            pageSize: 5,
-            itemName: 'bài học'
-        });
-    }
-
     if (document.querySelector('.order-row')) {
         initTablePagination({
             rowsSelector: '.order-row',

@@ -6,7 +6,7 @@
                   hasFeaturedBadge=${course.registeredLearnerCount != null ? course.registeredLearnerCount > 0 : (course.featured != null and course.featured)},
                   enrollmentCount=${course.registeredLearnerCount != null ? course.registeredLearnerCount : (course.enrollmentCount != null ? course.enrollmentCount : 0)}"
          class="col-12 col-md-6 col-lg-4 mb-4 d-flex align-items-stretch course-card-wrapper"
-         th:attr="data-level=${course.level != null ? course.level : 'N5'}">
+         th:attr="data-level=${course.level != null ? course.level : 'N5'},data-course-id=${course.id}">
         <div class="card w-100 kotoba-course-card border-0 shadow-sm d-flex flex-column overflow-hidden position-relative">
             
             <!-- Thumbnail Container with Hover Zoom & Subtle Vignette -->
@@ -144,7 +144,7 @@
                     <!-- CTA Action Button -->
                     <div>
                         <a th:if="${isRegistered}" 
-                           th:href="@{/learning/courses/{id}/lessons(id=${course.id})}" 
+                           th:href="@{/courses/{id}(id=${course.id})}" 
                            class="btn btn-sakura btn-sm px-3.5 py-1.5 rounded-pill shadow-sm fw-semibold text-nowrap d-inline-flex align-items-center gap-1">
                             <span>Vào học</span>
                             <i class="bi bi-arrow-right btn-cta-arrow"></i>

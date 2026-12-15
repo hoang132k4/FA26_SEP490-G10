@@ -76,25 +76,6 @@ public class ExamController {
     }
 
     /**
-     * SCREEN: Trung tâm bài thi - Đánh giá năng lực (Learner Exam Center)
-     * Hiển thị đúng 3 nhóm bài thi: Đánh giá đầu vào, Đánh giá cột mốc, Thi thử
-     * JLPT
-     * Và nút "Lịch sử làm bài" ở góc trên bên phải tiêu đề
-     */
-    @GetMapping({ "/exams", "/exams/center" })
-    public String examCenterPage(HttpSession session,
-            Model model,
-            Principal principal) {
-        if (!isAuthenticated(session, principal)) {
-            return "redirect:/auth/login?continue=/exams";
-        }
-
-        model.addAttribute("pageTitle", "Đánh giá năng lực - Kotoba JEPS");
-        model.addAttribute("activeMenu", "exams");
-        return "pages/exam/center";
-    }
-
-    /**
      * Màn hình danh sách đề thi thử JLPT (JLPT Mock Exam List)
      * Hỗ trợ lọc theo cấp độ N5 - N1
      */
@@ -657,7 +638,7 @@ public class ExamController {
         String nextUrl = "/learning/courses";
         String nextLabel = "Tiếp tục bài học tiếp theo";
         if (courseId != null) {
-            nextUrl = "/learning/courses/" + courseId + "/lessons";
+            nextUrl = "/courses/" + courseId;
             if (lessonRepository != null) {
                 var lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId).stream()
                         .filter(l -> !"INACTIVE".equalsIgnoreCase(l.getStatus()))
@@ -785,7 +766,8 @@ public class ExamController {
                 questionRepository.findById(qId).ifPresent(q -> {
                     String existing = q.getExplanation();
                     if (existing == null || existing.isBlank() || !isLikelyVietnamese(existing)) {
-                        q.setExplanation(result.explanation());
+                        String raw = result.explanation().trim();
+                        q.setExplanation(raw.startsWith("[AI]") ? raw : "[AI] " + raw);
                         questionRepository.save(q);
                     }
                 });
@@ -793,7 +775,7 @@ public class ExamController {
             }
         }
 
-        return Map.of("ok", true, "explanation", result.explanation());
+        return Map.of("ok", true, "explanation", result.explanation(), "aiGenerated", true);
     }
 
     private boolean isLikelyVietnamese(String text) {
@@ -817,7 +799,7 @@ public class ExamController {
             }
         }
         if (exam != null && exam.getCourseId() != null) {
-            return "redirect:/learning/courses/" + exam.getCourseId() + "/lessons";
+            return "redirect:/courses/" + exam.getCourseId();
         }
         return "redirect:/courses";
     }

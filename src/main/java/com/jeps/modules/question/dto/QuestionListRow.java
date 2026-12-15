@@ -9,7 +9,9 @@ public record QuestionListRow(
         String status,
         long examCount,
         long quizCount,
-        long childCount
+        long childCount,
+        String options,
+        String answerKey
 ) {
     public long totalUsages() { return examCount + quizCount; }
 }

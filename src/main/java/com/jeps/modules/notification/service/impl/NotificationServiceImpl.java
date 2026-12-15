@@ -40,6 +40,27 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     @Transactional
+    public void createUserNotification(
+            Long userId, String title, String content, String type,
+            String icon, String iconColor, String targetUrl) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Không tìm thấy người dùng để tạo thông báo."));
+        Notification notification = Notification.builder()
+                .user(user)
+                .title(title)
+                .content(content)
+                .type(type)
+                .icon(icon)
+                .iconColor(iconColor)
+                .targetUrl(targetUrl)
+                .read(false)
+                .build();
+        notificationRepository.save(notification);
+    }
+
+    @Override
+    @Transactional
     public void markAsRead(Long notificationId) {
         notificationRepository.findById(notificationId).ifPresent(n -> {
             n.setRead(true);
@@ -112,7 +133,7 @@ public class NotificationServiceImpl implements NotificationService {
                         .type("EXAM")
                         .icon("bi-award")
                         .iconColor("text-primary")
-                        .targetUrl("/exams")
+                        .targetUrl("/exams/mock")
                         .read(false)
                         .build(),
 
@@ -123,7 +144,7 @@ public class NotificationServiceImpl implements NotificationService {
                         .type("SYSTEM")
                         .icon("bi-stars")
                         .iconColor("text-warning")
-                        .targetUrl("/exams")
+                        .targetUrl("/exams/placement")
                         .read(false)
                         .build(),
 
@@ -140,12 +161,12 @@ public class NotificationServiceImpl implements NotificationService {
 
                 Notification.builder()
                         .user(null)
-                        .title("Lịch trình học tập cá nhân đã được tối ưu")
-                        .content("Hệ thống đã phân tích mục tiêu JLPT N4 của bạn và lập kế hoạch từng chặng kiến thức chi tiết.")
+                        .title("Gói ôn bổ trợ AI đã sẵn sàng")
+                        .content("Hệ thống đã phân tích mục tiêu JLPT của bạn và sẵn sàng tạo gói ôn tập, Quiz bổ trợ cá nhân hóa.")
                         .type("REMINDER")
-                        .icon("bi-diagram-3")
+                        .icon("bi-stars")
                         .iconColor("text-info")
-                        .targetUrl("/learning-schedule")
+                        .targetUrl("/ai-supplementary")
                         .read(true)
                         .build()
         );

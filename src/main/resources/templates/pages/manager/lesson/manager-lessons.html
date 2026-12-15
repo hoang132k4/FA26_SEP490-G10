@@ -1091,7 +1091,7 @@
                                 <article class="manager-practice-quiz" th:each="practice : ${studyView.practiceQuizzes}">
                                     <header class="manager-practice-quiz-heading">
                                         <div>
-                                            <h6 th:text="${practice.exercise.exerciseTitle}">Bài luyện tập</h6>
+                                            <h6 th:text="${practice.exercise.quizTitle}">Bài luyện tập</h6>
                                             <span th:text="|${#lists.size(practice.questions)} câu hỏi · đạt ${practice.exercise.passingScore}%|">5 câu hỏi · đạt 60%</span>
                                         </div>
                                         <span class="badge" th:classappend="${practice.exercise.status == 'PUBLISHED'} ? ' text-bg-success' : ' text-bg-secondary'" th:text="${practice.exercise.status}">PUBLISHED</span>

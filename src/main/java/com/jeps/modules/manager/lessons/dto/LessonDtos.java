@@ -3,7 +3,7 @@ package com.jeps.modules.manager.lessons.dto;
 import com.jeps.common.constants.LessonStatusEnum;
 import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.quiz.dto.QuizQuestionDto;
-import com.jeps.modules.quiz.entity.Exercise;
+import com.jeps.modules.quiz.entity.Quiz;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -183,7 +183,7 @@ public final class LessonDtos {
     /**
      * Một bài luyện tập kèm danh sách câu hỏi.
      */
-    public record PracticeQuizView(Exercise exercise, List<QuizQuestionDto> questions) { }
+    public record PracticeQuizView(Quiz exercise, List<QuizQuestionDto> questions) { }
 
     /** Tổng hợp số liệu thống kê bài học trong khóa học. */
     public record LessonStats(
