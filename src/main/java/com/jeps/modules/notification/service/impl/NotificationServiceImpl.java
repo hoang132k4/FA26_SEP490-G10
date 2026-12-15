@@ -40,6 +40,27 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     @Transactional
+    public void createUserNotification(
+            Long userId, String title, String content, String type,
+            String icon, String iconColor, String targetUrl) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Không tìm thấy người dùng để tạo thông báo."));
+        Notification notification = Notification.builder()
+                .user(user)
+                .title(title)
+                .content(content)
+                .type(type)
+                .icon(icon)
+                .iconColor(iconColor)
+                .targetUrl(targetUrl)
+                .read(false)
+                .build();
+        notificationRepository.save(notification);
+    }
+
+    @Override
+    @Transactional
     public void markAsRead(Long notificationId) {
         notificationRepository.findById(notificationId).ifPresent(n -> {
             n.setRead(true);

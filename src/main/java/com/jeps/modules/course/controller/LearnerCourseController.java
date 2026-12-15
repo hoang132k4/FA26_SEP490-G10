@@ -136,7 +136,9 @@ public class LearnerCourseController {
         boolean alreadyCompleted = progress >= 100
                 || (registration != null && "COMPLETED".equalsIgnoreCase(registration.getStatus()));
         int calculatedPercent = totalLessons > 0
-                ? Math.min(100, (int) Math.round((completedCount * 100.0) / totalLessons))
+                ? (completedCount >= totalLessons
+                        ? 100
+                        : Math.min(99, (int) Math.round((completedCount * 100.0) / totalLessons)))
                 : 0;
         int effectiveProgress = alreadyCompleted
                 ? 100

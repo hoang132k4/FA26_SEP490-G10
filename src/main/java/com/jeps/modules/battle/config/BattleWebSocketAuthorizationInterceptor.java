@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.security.access.AccessDeniedException;
@@ -32,15 +33,22 @@ public class BattleWebSocketAuthorizationInterceptor implements ChannelIntercept
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor accessor = StompHeaderAccessor.wrap(message);
-        if (accessor.getMessageType() != SimpMessageType.SUBSCRIBE) {
+        SimpMessageType messageType=accessor.getMessageType();
+        if(StompCommand.SEND.equals(accessor.getCommand())) {
+            throw new AccessDeniedException("Client-to-server Battle STOMP messages are disabled.");
+        }
+        if((SimpMessageType.CONNECT.equals(messageType)||SimpMessageType.SUBSCRIBE.equals(messageType))
+                && accessor.getUser()==null) {
+            throw new AccessDeniedException("Cần đăng nhập để kết nối Battle WebSocket.");
+        }
+        if(messageType!=SimpMessageType.SUBSCRIBE) {
             return message;
         }
 
         String destination = accessor.getDestination();
-        if (destination == null || !destination.startsWith("/topic/battle/")) {
-            return message;
+        if(destination==null) {
+            throw new AccessDeniedException("Battle subscription destination is required.");
         }
-
         Long userId = authenticatedUserId(accessor.getUser());
         Matcher roomMatcher = ROOM_DESTINATION.matcher(destination);
         if (roomMatcher.matches()) {

@@ -14,11 +14,34 @@ public interface BattleRoomRepository extends JpaRepository<BattleRoom,Long> {
     @Query(value = "select pg_advisory_xact_lock(1246114899) is null", nativeQuery = true)
     boolean lockMatchmakingQueue();
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select r from BattleRoom r where r.roomStatus = :roomStatus "
-            + "and r.isPrivate = false and r.battleMode = :battleMode order by r.createdAt asc")
+    @Query(value = """
+            select r.*
+            from battle_rooms r
+            where r.room_status in ('WAITING', 'IN_PROGRESS')
+              and exists (
+                  select 1
+                  from jsonb_array_elements(r.participants_data) participant
+                  where participant ->> 'user_id' = cast(:userId as text)
+                    and participant ->> 'left_at' is null
+              )
+            """, nativeQuery = true)
+    List<BattleRoom> findActiveRoomsForParticipant(@Param("userId") Long userId);
+
+    @Query(value = """
+            select r.*
+            from battle_rooms r
+            where r.room_status = :roomStatus
+              and r.is_private = false
+              and r.battle_mode = :battleMode
+              and r.max_players = :maxPlayers
+              and r.settings @> '{"matchmaking": true}'::jsonb
+            order by r.created_at asc
+            for update
+            """, nativeQuery = true)
     List<BattleRoom> findWaitingPublicRoomsForMatchmaking(
-            @Param("roomStatus") String roomStatus, @Param("battleMode") String battleMode);
+            @Param("roomStatus") String roomStatus,
+            @Param("battleMode") String battleMode,
+            @Param("maxPlayers") Integer maxPlayers);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from BattleRoom r where r.roomId = :roomId")

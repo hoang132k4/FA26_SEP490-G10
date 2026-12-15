@@ -111,11 +111,11 @@ public class BattleController {
 
     @PostMapping("/matches/{matchId}/timeout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void advanceTimedOutQuestion(@AuthenticationPrincipal Object user,
-                                        @PathVariable Long matchId) {
+    public void finalizeTimedOutMatch(@AuthenticationPrincipal Object user,
+                                      @PathVariable Long matchId) {
         Long userId=requireUser(user);
         battleService.getMatch(userId,matchId);
-        battleService.advanceTimedOutQuestion(matchId);
+        battleService.finalizeTimedOutMatch(matchId);
     }
 
     @PostMapping("/matches/{matchId}/answers")
@@ -123,8 +123,10 @@ public class BattleController {
                                            @PathVariable Long matchId,
                                            @RequestParam Long battleQuestionId,
                                            @RequestParam String answer,
-                                           @RequestParam(required=false) Integer responseTimeMs) {
-        return battleService.submitAnswer(requireUser(user),matchId,battleQuestionId,answer,responseTimeMs);
+                                           @RequestParam(required=false) Integer responseTimeMs,
+                                           @RequestParam(required=false) String requestId) {
+        return battleService.submitAnswer(
+                requireUser(user),matchId,battleQuestionId,answer,responseTimeMs,requestId);
     }
 
     @PostMapping("/matches/{matchId}/finish")

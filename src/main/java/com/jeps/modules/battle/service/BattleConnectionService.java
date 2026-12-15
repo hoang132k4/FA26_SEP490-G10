@@ -49,12 +49,11 @@ public class BattleConnectionService {
 
         Long matchId=Long.valueOf(match.group(1));
         ConnectionKey key=new ConnectionKey(matchId,userId);
-        battleService.markPlayerConnected(matchId,userId);
-        activeSessions.compute(key,(ignored,sessions)->{
-            Set<String> current=sessions==null?ConcurrentHashMap.newKeySet():sessions;
-            current.add(sessionId);
-            return current;
-        });
+        Set<String> sessions=activeSessions.computeIfAbsent(
+                key,ignored->ConcurrentHashMap.newKeySet());
+        boolean firstSession=sessions.isEmpty();
+        sessions.add(sessionId);
+        if(firstSession) battleService.markPlayerConnected(matchId,userId);
         subscriptionsBySession.computeIfAbsent(sessionId,ignored->ConcurrentHashMap.newKeySet())
                 .add(key);
         graceTokens.remove(key);
