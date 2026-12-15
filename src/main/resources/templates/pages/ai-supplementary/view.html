@@ -236,10 +236,10 @@
                             <i class="bi bi-cpu-fill"></i>
                             <span>Bài tập &amp; Gói ôn Bổ trợ Tuần (Trong khóa học hiện tại)</span>
                             <span id="aiPlanStatusBadge"
-                                  th:if="${path.savedAiPlanJson != null and !path.savedAiPlanJson.isBlank()}"
                                   class="badge bg-success-subtle text-success border border-success-subtle rounded-pill"
+                                  th:classappend="${path.savedAiPlanJson == null or path.savedAiPlanJson.isBlank()} ? ' d-none' : ''"
                                   style="font-size: 11px;"
-                                  th:text="'Đã lưu · Đến Thứ 7 (' + (${path.aiPlanWeekEndFormatted} ?: '') + ')'"></span>
+                                  th:text="${path.savedAiPlanJson != null and !path.savedAiPlanJson.isBlank()} ? 'Đã lưu · Đến Thứ 7 (' + (${path.aiPlanWeekEndFormatted} ?: '') + ')' : ''"></span>
                         </div>
                         <p class="small text-secondary mb-0 mt-1">
                             Hệ thống phân tích <strong>100% dữ liệu Quiz thật trong chính khóa học này</strong> (câu Quiz làm sai tuần qua &amp; các bài học khớp lỗ hổng kỹ năng) để chọn bài cần ôn, tạo Quiz Bổ Trợ 15–20 câu và gợi ý 15–30 phút ôn thêm mỗi ngày.
@@ -631,6 +631,7 @@
                         const badge = document.getElementById('aiPlanStatusBadge');
                         if (badge) {
                             badge.textContent = 'Đã lưu · Đến Thứ 7 (' + (res.weekEndFormatted || '') + ')';
+                            badge.classList.remove('d-none');
                         }
                         if (Array.isArray(res.history)) {
                             renderAiHistoryList(res.history);
