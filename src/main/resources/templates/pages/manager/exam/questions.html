@@ -165,10 +165,10 @@
     <!-- Sinh biến thể câu hỏi bằng AI -->
     <div class="kotoba-card p-4 mb-4" th:if="${exam.status == 'DRAFT'}">
         <h5 class="fw-bold mb-2" style="color:var(--navy-dark);">
-            <i class="bi bi-cpu me-1 text-primary"></i>Sinh biến thể câu hỏi bằng AI (Gemini API &amp; Semantic)
+            <i class="bi bi-cpu me-1 text-primary"></i>Sinh biến thể câu hỏi bằng AI (Gemini API)
         </h5>
         <p class="small text-muted mb-3">
-            Chọn 1 câu trắc nghiệm gốc trong ngân hàng để AI viết lại thành nhiều biến thể mới và kiểm định độ tương đồng ngữ nghĩa trước khi lưu vào đề.
+            Chọn 1 câu trắc nghiệm gốc trong ngân hàng để AI viết lại thành nhiều biến thể mới trước khi lưu vào đề.
         </p>
         <div th:if="${#lists.isEmpty(aiSourceQuestions)}" class="alert alert-warning small mb-0">
             <i class="bi bi-info-circle me-1"></i>Chưa có câu hỏi trắc nghiệm độc lập (<code>MULTI_CHOICE</code>) trạng thái <code>ACTIVE</code> cho cấp <strong th:text="${exam.jlptLevel}"></strong> trong ngân hàng để làm câu gốc.

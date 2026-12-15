@@ -302,7 +302,7 @@ public class ManagerExamController {
             session.removeAttribute("aiParaphrasePreview_" + examId);
             redirectAttributes.addFlashAttribute("examSuccess",
                     (replaceSource ? "Đã thay thế câu gốc bằng " : "Đã lưu ") + count
-                            + " câu hỏi mới từ AI Paraphrase (đã kiểm định ngữ nghĩa AI) vào đề thi.");
+                            + " câu hỏi mới từ AI Paraphrase vào đề thi.");
         } catch (IllegalArgumentException | DataAccessException exception) {
             redirectAttributes.addFlashAttribute("examError", UserMessages.of(exception));
         }
