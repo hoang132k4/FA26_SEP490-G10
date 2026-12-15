@@ -311,7 +311,7 @@ class ManagerQuizServiceTest {
     @Test
     void addQuestionsRejectsInactiveQuestion() {
         stubQuizExists();
-        stubQuestions(new QuestionCheck(1L, "ARCHIVED", "MULTI_CHOICE"));
+        stubQuestions(new QuestionCheck(1L, "ARCHIVED", "MULTI_CHOICE", null));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(1L))));
@@ -321,15 +321,39 @@ class ManagerQuizServiceTest {
     }
 
     @Test
-    void rejectsPassageBeforeLoadingChildren() {
+    void passageExpandsActiveChildren() {
         stubQuizExists();
-        stubQuestions(new QuestionCheck(1L, "ACTIVE", "PASSAGE"));
+        stubQuestions(new QuestionCheck(1L, "ACTIVE", "PASSAGE", null));
+        when(repository.findActiveChildIds(List.of(1L))).thenReturn(List.of(2L, 3L));
+        when(repository.findLinkedQuestionIds(eq(QUIZ_ID), any())).thenReturn(Set.of());
+
+        service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(1L)));
+
+        verify(repository).insertQuizQuestions(eq(QUIZ_ID), eq(List.of(1L, 2L, 3L)));
+    }
+
+    @Test
+    void passageWithNoActiveChildrenIsRejected() {
+        stubQuizExists();
+        stubQuestions(new QuestionCheck(1L, "ACTIVE", "PASSAGE", null));
+        when(repository.findActiveChildIds(List.of(1L))).thenReturn(List.of());
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(1L))));
 
-        assertEquals("Câu hỏi #1 là bài đọc/nghe (PASSAGE), quiz chỉ gắn được câu trắc nghiệm.", ex.getMessage());
-        verify(repository, never()).findActiveChildIds(any());
+        assertEquals("Bài đọc/nghe #1 chưa có câu con ACTIVE nào.", ex.getMessage());
+        verify(repository, never()).insertQuizQuestions(anyLong(), any());
+    }
+
+    @Test
+    void childQuestionIsRejected() {
+        stubQuizExists();
+        stubQuestions(new QuestionCheck(5L, "ACTIVE", "MULTI_CHOICE", 1L));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(5L))));
+
+        assertEquals("Câu hỏi #5 là câu con. Hãy chọn câu cha (PASSAGE) để gắn cả nhóm.", ex.getMessage());
         verify(repository, never()).insertQuizQuestions(anyLong(), any());
     }
 
@@ -351,6 +375,7 @@ class ManagerQuizServiceTest {
     @Test
     void removeQuestionDeletesLinkAndSyncsCount() {
         stubQuizExists();
+        when(repository.findQuestionChecks(List.of(1L))).thenReturn(Map.of());
         when(repository.deleteQuizQuestion(QUIZ_ID, 1L)).thenReturn(1);
 
         service.removeQuestionFromQuiz(QUIZ_ID, 1L);
@@ -360,20 +385,31 @@ class ManagerQuizServiceTest {
     }
 
     @Test
-    void removeLastQuestionOfPublishedQuizIsRejected() {
+    void removeQuestionFromPublishedQuizIsRejected() {
         when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("PUBLISHED")));
-        when(repository.countQuizQuestions(QUIZ_ID)).thenReturn(1L);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.removeQuestionFromQuiz(QUIZ_ID, 1L));
 
-        assertTrue(ex.getMessage().contains("câu hỏi cuối cùng"));
+        assertTrue(ex.getMessage().contains("PUBLISHED"));
         verify(repository, never()).deleteQuizQuestion(anyLong(), anyLong());
+    }
+
+    @Test
+    void addQuestionToPublishedQuizIsRejected() {
+        when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("PUBLISHED")));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.addQuestionsToQuiz(QUIZ_ID, questionForm(List.of(1L))));
+
+        assertTrue(ex.getMessage().contains("PUBLISHED"));
+        verify(repository, never()).insertQuizQuestions(anyLong(), any());
     }
 
     @Test
     void removeQuestionThrowsWhenNotInQuiz() {
         stubQuizExists();
+        when(repository.findQuestionChecks(List.of(1L))).thenReturn(Map.of());
         when(repository.deleteQuizQuestion(QUIZ_ID, 1L)).thenReturn(0);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
@@ -696,7 +732,7 @@ class ManagerQuizServiceTest {
     @Test
     void removesLinkedChildrenInOneBatchAfterCheckingParent() {
         when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("DRAFT")));
-        stubQuestions(new QuestionCheck(1L, "ACTIVE", "PASSAGE"));
+        stubQuestions(new QuestionCheck(1L, "ACTIVE", "PASSAGE", null));
         when(repository.findLinkedChildIds(QUIZ_ID, 1L)).thenReturn(List.of(2L, 3L));
         when(repository.deleteQuizQuestion(QUIZ_ID, 1L)).thenReturn(1);
 
@@ -710,6 +746,7 @@ class ManagerQuizServiceTest {
     @Test
     void removeQuestionFromArchivedQuiz_succeeds() {
         when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("ARCHIVED")));
+        when(repository.findQuestionChecks(List.of(1L))).thenReturn(Map.of());
         when(repository.deleteQuizQuestion(QUIZ_ID, 1L)).thenReturn(1);
 
         service.removeQuestionFromQuiz(QUIZ_ID, 1L);
@@ -719,15 +756,14 @@ class ManagerQuizServiceTest {
     }
 
     @Test
-    void removePublished_withMultipleQuestions_succeeds() {
+    void removePublished_isAlwaysRejected() {
         when(repository.findById(QUIZ_ID)).thenReturn(Optional.of(quiz("PUBLISHED")));
-        when(repository.countQuizQuestions(QUIZ_ID)).thenReturn(3L);
-        when(repository.deleteQuizQuestion(QUIZ_ID, 1L)).thenReturn(1);
 
-        service.removeQuestionFromQuiz(QUIZ_ID, 1L);
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.removeQuestionFromQuiz(QUIZ_ID, 1L));
 
-        verify(repository).deleteQuizQuestion(QUIZ_ID, 1L);
-        verify(repository).syncTotalQuestions(QUIZ_ID);
+        assertTrue(ex.getMessage().contains("PUBLISHED"));
+        verify(repository, never()).deleteQuizQuestion(anyLong(), anyLong());
     }
 
     // ── NEW: additional edge cases ──
@@ -877,7 +913,7 @@ class ManagerQuizServiceTest {
     }
 
     private void stubActiveQuestions(Long... ids) {
-        stubQuestions(Arrays.stream(ids).map(id -> new QuestionCheck(id, "ACTIVE", "MULTI_CHOICE"))
+        stubQuestions(Arrays.stream(ids).map(id -> new QuestionCheck(id, "ACTIVE", "MULTI_CHOICE", null))
                 .toArray(QuestionCheck[]::new));
     }
 
@@ -890,7 +926,7 @@ class ManagerQuizServiceTest {
     private void stubAllQuestionsActive() {
         when(repository.findQuestionChecks(any())).thenAnswer(inv -> {
             Collection<Long> ids = inv.getArgument(0);
-            return ids.stream().collect(Collectors.toMap(id -> id, id -> new QuestionCheck(id, "ACTIVE", "MULTI_CHOICE")));
+            return ids.stream().collect(Collectors.toMap(id -> id, id -> new QuestionCheck(id, "ACTIVE", "MULTI_CHOICE", null)));
         });
     }
 
