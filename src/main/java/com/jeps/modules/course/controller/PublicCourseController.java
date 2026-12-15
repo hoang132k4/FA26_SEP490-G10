@@ -253,7 +253,10 @@ public class PublicCourseController {
                     || (registration != null && "COMPLETED".equalsIgnoreCase(registration.getStatus()));
             progressPercent = alreadyCompleted
                     ? 100
-                    : (lessons.isEmpty() ? 0 : Math.min(100, (int) Math.round((completedCount * 100.0) / lessons.size())));
+                    : (lessons.isEmpty() ? 0
+                            : (completedCount >= lessons.size()
+                                    ? 100
+                                    : Math.min(99, (int) Math.round((completedCount * 100.0) / lessons.size()))));
             CourseViewHelper.populateMilestoneLockedLessons(
                     lessons, completedLessonIds, milestoneLockedLessonIds, milestoneLockMessages);
         }

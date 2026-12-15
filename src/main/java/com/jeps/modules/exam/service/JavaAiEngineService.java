@@ -218,15 +218,20 @@ public class JavaAiEngineService {
             }
         }
         if (!missing.isEmpty()) {
-            boolean loaded = false;
-            // 1. Ưu tiên Gemini Embedding API (gemini-embedding-001)
-            if (geminiApiKey != null && !geminiApiKey.isBlank()) {
-                try {
-                    String embedModel = "gemini-embedding-001";
-                    String baseEndpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + embedModel + ":batchEmbedContents";
+            if (geminiApiKey == null || geminiApiKey.isBlank()) {
+                remoteEmbeddingUnsupported = true;
+                return null;
+            }
+            boolean loaded = true;
+            String embedModel = "gemini-embedding-001";
+            String baseEndpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + embedModel + ":batchEmbedContents";
+            final int maxBatchSize = 100;
 
-                    List<Map<String, Object>> reqs = new ArrayList<>(missing.size());
-                    for (String m : missing) {
+            for (int start = 0; start < missing.size(); start += maxBatchSize) {
+                List<String> chunk = missing.subList(start, Math.min(start + maxBatchSize, missing.size()));
+                try {
+                    List<Map<String, Object>> reqs = new ArrayList<>(chunk.size());
+                    for (String m : chunk) {
                         reqs.add(Map.of(
                                 "model", "models/" + embedModel,
                                 "content", Map.of("parts", List.of(Map.of("text", m)))
@@ -239,27 +244,33 @@ public class JavaAiEngineService {
                             .body(Map.of("requests", reqs))
                             .retrieve()
                             .body(Map.class);
-                    if (resp != null && resp.get("embeddings") instanceof List<?> embList && embList.size() == missing.size()) {
+                    if (resp != null && resp.get("embeddings") instanceof List<?> embList && embList.size() == chunk.size()) {
                         if (embeddingCache.size() > 2000) embeddingCache.clear();
-                        for (int i = 0; i < missing.size(); i++) {
+                        for (int i = 0; i < chunk.size(); i++) {
                             if (embList.get(i) instanceof Map<?, ?> em && em.get("values") instanceof List<?> vals) {
                                 double[] vec = new double[vals.size()];
                                 for (int j = 0; j < vals.size(); j++) {
                                     vec[j] = ((Number) vals.get(j)).doubleValue();
                                 }
-                                embeddingCache.put(missing.get(i), vec);
+                                embeddingCache.put(chunk.get(i), vec);
                             }
                         }
-                        loaded = true;
+                    } else {
+                        loaded = false;
+                        break;
                     }
                 } catch (Exception ex) {
                     String safeMsg = ex.getMessage() != null ? ex.getMessage().replaceAll("key=[^&\\s\\)]+", "key=***") : "error";
                     log.info("Gemini Embedding API unavailable ({}), falling back.", safeMsg);
+                    if (safeMsg.contains("404") || safeMsg.contains("401") || safeMsg.contains("403")) {
+                        remoteEmbeddingUnsupported = true;
+                    }
+                    loaded = false;
+                    break;
                 }
             }
 
             if (!loaded) {
-                remoteEmbeddingUnsupported = true;
                 return null;
             }
         }
