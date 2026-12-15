@@ -207,7 +207,6 @@ public class ManagerQuizRepository {
     private static final String AVAILABLE_QUESTIONS_WHERE = """
             WHERE q.status = 'ACTIVE'
               AND q.parent_id IS NULL
-              AND q.question_type <> 'PASSAGE'
               AND q.id NOT IN (SELECT eq.question_id FROM quiz_questions eq WHERE eq.quiz_id = ?)
               AND (? = '' OR q.jlpt_level = ?)
               AND (? = '' OR q.skill_type = ?)
@@ -278,15 +277,16 @@ public class ManagerQuizRepository {
                 quizId, questionId);
     }
 
-    public record QuestionCheck(long id, String status, String questionType) {}
+    public record QuestionCheck(long id, String status, String questionType, Long parentId) {}
 
     /** Status and type of every requested question that exists, keyed by id. */
     public Map<Long, QuestionCheck> findQuestionChecks(Collection<Long> questionIds) {
         Map<Long, QuestionCheck> result = new HashMap<>();
-        namedJdbc.query("SELECT id, status, question_type FROM questions WHERE id IN (:ids)",
+        namedJdbc.query("SELECT id, status, question_type, parent_id FROM questions WHERE id IN (:ids)",
                 Map.of("ids", questionIds), rs -> {
                     long id = rs.getLong("id");
-                    result.put(id, new QuestionCheck(id, rs.getString("status"), rs.getString("question_type")));
+                    Long parentId = rs.getObject("parent_id") != null ? rs.getLong("parent_id") : null;
+                    result.put(id, new QuestionCheck(id, rs.getString("status"), rs.getString("question_type"), parentId));
                 });
         return result;
     }
