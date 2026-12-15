@@ -30,7 +30,6 @@ public class BattleTeamMemberRepository {
         members.removeIf(existing -> member.getUserId().equals(existing.getUserId()));
         members.add(member);
         match.setTeamMembersData(members);
-        matchRepository.save(match);
         return member;
     }
 }

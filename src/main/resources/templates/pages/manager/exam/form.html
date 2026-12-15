@@ -107,21 +107,17 @@
             </div>
 
             <div class="row g-3 mt-1">
-                <div class="col-md-3">
+                <div class="col-md-4">
                     <div class="text-muted small">Tổng số câu</div>
                     <div class="fw-bold fs-5"><span id="totalQuestions">0</span> câu</div>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-4">
                     <div class="text-muted small">Thời lượng</div>
                     <div class="fw-bold fs-5"><span id="duration" th:text="${isEdit && storedDurationMinutes != null ? storedDurationMinutes : 0}">0</span> phút</div>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-4">
                     <div class="text-muted small">Điểm đạt</div>
                     <div class="fw-bold fs-5"><span id="passingScore">0</span>/180 điểm</div>
-                </div>
-                <div class="col-md-3">
-                    <div class="text-muted small">Thang điểm</div>
-                    <ul class="list-unstyled small mb-0" id="scoreGroups"></ul>
                 </div>
             </div>
             <small class="text-muted d-block mt-3">
@@ -174,12 +170,6 @@
             inputs[i].min = Math.max(0, def - FLEX);
             inputs[i].max = def + FLEX;
         });
-        var groups = s.languageReadingCombined
-            ? [{ name: 'Ngôn ngữ + Đọc hiểu', max: 120 }, { name: 'Nghe hiểu', max: 60 }]
-            : [{ name: 'Ngôn ngữ', max: 60 }, { name: 'Đọc hiểu', max: 60 }, { name: 'Nghe hiểu', max: 60 }];
-        document.getElementById('scoreGroups').innerHTML = groups
-            .map(function (g) { return '<li>' + g.name + ': <strong>0–' + g.max + '</strong></li>'; })
-            .join('');
     }
 
     function applyDefaults() {

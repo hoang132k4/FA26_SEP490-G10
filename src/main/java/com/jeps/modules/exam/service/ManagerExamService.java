@@ -157,6 +157,19 @@ public class ManagerExamService {
         if (levelChanged && examQuestionRepository.countByExamId(examId) > 0) {
             throw new IllegalArgumentException("Không thể đổi cấp độ khi đề thi đã có câu hỏi. Hãy gỡ hết câu hỏi trước.");
         }
+        if ("DRAFT".equals(exam.getStatus()) && !levelChanged
+                && !"PUBLISHED".equals(form.getStatus()) && !"ACTIVE".equals(form.getStatus())) {
+            Map<String, Long> counts = linkedCounts(examId);
+            for (String section : SECTIONS) {
+                long linked = counts.getOrDefault(section, 0L);
+                int required = formQuestions(form, section);
+                if (linked > required) {
+                    throw new IllegalArgumentException("Phần " + SECTION_LABELS.get(section) + " đang có " + linked
+                            + " câu nhưng cấu hình mới chỉ cho phép " + required + " câu. Hãy gỡ bớt "
+                            + (linked - required) + " câu trước khi thay đổi cấu hình.");
+                }
+            }
+        }
         // Keep an exam's stored duration unless its level changes or no duration has been set.
         JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
         if (levelChanged || exam.getDurationMinutes() == null) exam.setDurationMinutes(jlpt.durationMinutes());
@@ -191,8 +204,9 @@ public class ManagerExamService {
         for (Exam exam : exams) {
             if (exam.getStatus().equals(newStatus)) continue;
             if ("PUBLISHED".equals(newStatus) || "ACTIVE".equals(newStatus)) {
+                Map<String, Long> counts = linkedCounts(exam.getExamId());
                 for (String section : SECTIONS) {
-                    long linked = examQuestionRepository.countByExamIdAndSection(exam.getExamId(), section);
+                    long linked = counts.getOrDefault(section, 0L);
                     int required = requiredQuestions(exam, section);
                     if (linked != required) {
                         throw new IllegalArgumentException("Đề thi #" + exam.getExamId()
@@ -249,11 +263,12 @@ public class ManagerExamService {
         form.setJlptLevel(exam.getJlptLevel());
         boolean noStoredCounts = exam.getLanguageQuestions() == null && exam.getReadingQuestions() == null
                 && exam.getListeningQuestions() == null;
-        if (noStoredCounts && examQuestionRepository.countByExamId(exam.getExamId()) > 0) {
+        Map<String, Long> counts = noStoredCounts ? linkedCounts(exam.getExamId()) : Map.of();
+        if (!counts.isEmpty()) {
             // Older course exams never stored per-section counts; show what is actually linked instead of JLPT defaults.
-            form.setLanguageQuestions((int) examQuestionRepository.countByExamIdAndSection(exam.getExamId(), JlptExamStructure.LANGUAGE));
-            form.setReadingQuestions((int) examQuestionRepository.countByExamIdAndSection(exam.getExamId(), READING));
-            form.setListeningQuestions((int) examQuestionRepository.countByExamIdAndSection(exam.getExamId(), LISTENING));
+            form.setLanguageQuestions(counts.getOrDefault(JlptExamStructure.LANGUAGE, 0L).intValue());
+            form.setReadingQuestions(counts.getOrDefault(READING, 0L).intValue());
+            form.setListeningQuestions(counts.getOrDefault(LISTENING, 0L).intValue());
         } else {
             form.setLanguageQuestions(requiredQuestions(exam, JlptExamStructure.LANGUAGE));
             form.setReadingQuestions(requiredQuestions(exam, READING));
@@ -269,13 +284,18 @@ public class ManagerExamService {
         return sectionProgress(findById(examId));
     }
 
+    private Map<String, Long> linkedCounts(long examId) {
+        Map<String, Long> counts = new HashMap<>();
+        for (Object[] row : examQuestionRepository.countPerSection(examId)) {
+            counts.put((String) row[0], ((Number) row[1]).longValue());
+        }
+        return counts;
+    }
+
     /** Linked counts of all sections come from one grouped query. */
     @Transactional(readOnly = true)
     public List<SectionProgress> sectionProgress(Exam exam) {
-        Map<String, Long> linked = new HashMap<>();
-        for (Object[] row : examQuestionRepository.countPerSection(exam.getExamId())) {
-            linked.put((String) row[0], ((Number) row[1]).longValue());
-        }
+        Map<String, Long> linked = linkedCounts(exam.getExamId());
         return SECTIONS.stream()
                 .map(section -> new SectionProgress(section, SECTION_LABELS.get(section),
                         linked.getOrDefault(section, 0L), requiredQuestions(exam, section)))
@@ -326,7 +346,11 @@ public class ManagerExamService {
     @Transactional
     @CacheEvict(value = "exams", allEntries = true)
     public void addQuestionsToExam(long examId, ExamQuestionForm form) {
-        Exam exam = findById(examId);
+        addQuestionsToExam(findById(examId), form, null);
+    }
+
+    private void addQuestionsToExam(Exam exam, ExamQuestionForm form, Map<String, Long> knownCounts) {
+        long examId = exam.getExamId();
         if (form.getQuestionIds() == null || form.getQuestionIds().isEmpty()) {
             throw new IllegalArgumentException("Vui lòng chọn ít nhất một câu hỏi.");
         }
@@ -360,9 +384,11 @@ public class ManagerExamService {
             bySection.computeIfAbsent(section, k -> new ArrayList<>()).add(question);
         }
 
+        if (bySection.isEmpty()) return;
+        Map<String, Long> counts = knownCounts != null ? knownCounts : linkedCounts(examId);
         for (Map.Entry<String, List<Question>> entry : bySection.entrySet()) {
             String section = entry.getKey();
-            long linked = examQuestionRepository.countByExamIdAndSection(examId, section);
+            long linked = counts.getOrDefault(section, 0L);
             int required = requiredQuestions(exam, section);
             if (linked + entry.getValue().size() > required) {
                 throw new IllegalArgumentException(quotaMessage(section, required, linked, entry.getValue().size()));
@@ -431,8 +457,9 @@ public class ManagerExamService {
         Map<String, Map<String, List<Long>>> unitsBySection = buildUnits(bank);
 
         Map<String, List<GeneratePreview.PreviewQuestion>> sections = new LinkedHashMap<>();
+        Map<String, Long> counts = linkedCounts(examId);
         for (String section : SECTIONS) {
-            List<Long> ids = pickSection(exam, section, unitsBySection, bank);
+            List<Long> ids = pickSection(exam, section, unitsBySection, bank, counts.getOrDefault(section, 0L));
             sections.put(section, ids.stream().map(id -> toPreviewQuestion(bank.get(id))).toList());
         }
         int total = sections.values().stream().mapToInt(List::size).sum();
@@ -449,7 +476,8 @@ public class ManagerExamService {
         Map<Long, Question> bank = loadBank(examId, exam.getJlptLevel());
         Map<String, Map<String, List<Long>>> unitsBySection = buildUnits(bank);
 
-        List<Long> ids = pickSection(exam, section, unitsBySection, bank);
+        List<Long> ids = pickSection(exam, section, unitsBySection, bank,
+                examQuestionRepository.countByExamIdAndSection(examId, section));
         Map<String, List<GeneratePreview.PreviewQuestion>> sections = new LinkedHashMap<>(current.sections());
         sections.put(section, ids.stream().map(id -> toPreviewQuestion(bank.get(id))).toList());
         return new GeneratePreview(examId, exam.getJlptLevel(), sections);
@@ -468,14 +496,7 @@ public class ManagerExamService {
             throw new IllegalArgumentException("Không hỗ trợ AI Paraphrase trực tiếp cho cụm bài đọc/nghe (PASSAGE). Hãy chọn câu hỏi trắc nghiệm đơn.");
         }
 
-        List<String> existingContents = questionRepository.findAvailableForExam(examId, norm(exam.getJlptLevel()), "")
-                .stream()
-                .map(Question::getContent)
-                .filter(c -> c != null && !c.isBlank())
-                .limit(100)
-                .toList();
-
-        AiParaphraseResult result = aiQuestionGeneratorClient.paraphraseQuestion(source, numVariants, existingContents);
+        AiParaphraseResult result = aiQuestionGeneratorClient.paraphraseQuestion(source, numVariants, List.of());
         if (!result.aiReachable()) {
             throw new IllegalArgumentException(result.errorMessage());
         }
@@ -613,11 +634,9 @@ public class ManagerExamService {
             if (res == null || !res.aiReachable()) {
                 err = res != null && res.errorMessage() != null ? res.errorMessage() : "Không kết nối được Gemini API.";
             } else if (res.acceptedVariants() != null && !res.acceptedVariants().isEmpty()) {
-                best = res.acceptedVariants().stream()
-                        .max(Comparator.comparingDouble(v -> v.semanticSimilarity() != null ? v.semanticSimilarity() : 0.0))
-                        .orElse(res.acceptedVariants().get(0));
+                best = res.acceptedVariants().get(0);
             } else {
-                err = "Không có biến thể nào đạt ngưỡng kiểm định ngữ nghĩa (0.72 – 0.98).";
+                err = "AI không sinh được biến thể hợp lệ.";
             }
             items.add(new BatchParaphraseItem(
                     src.getId(),
@@ -753,7 +772,7 @@ public class ManagerExamService {
                 .category(skillType)
                 .explanation(v.explanation() != null && !v.explanation().isBlank()
                         ? v.explanation().trim()
-                        : "Sinh từ câu #" + sourceQuestionId + " (Độ tương đồng AI=" + v.semanticSimilarity() + ")")
+                        : "Sinh từ câu #" + sourceQuestionId)
                 .options(QuestionOptionsCodec.toOptionsJson(optionInputs))
                 .answerKey(QuestionOptionsCodec.toAnswerKeyJson(List.of(correctKey)))
                 .status("ACTIVE")
@@ -774,8 +793,9 @@ public class ManagerExamService {
         // The preview lives in the session; questions may have been linked by hand or archived since it was made.
         Map<Long, Question> bank = loadBank(examId, exam.getJlptLevel());
         Map<String, List<Long>> idMap = preview.toIdMap();
+        Map<String, Long> counts = linkedCounts(examId);
         for (Map.Entry<String, List<Long>> entry : idMap.entrySet()) {
-            long linked = examQuestionRepository.countByExamIdAndSection(examId, entry.getKey());
+            long linked = counts.getOrDefault(entry.getKey(), 0L);
             if (linked + entry.getValue().size() > requiredQuestions(exam, entry.getKey())
                     || !bank.keySet().containsAll(entry.getValue())) {
                 throw new IllegalArgumentException(STALE_PREVIEW);
@@ -839,11 +859,9 @@ public class ManagerExamService {
 
     private List<Long> pickSection(Exam exam, String section,
                                     Map<String, Map<String, List<Long>>> unitsBySection,
-                                    Map<Long, Question> bank) {
-        long examId = exam.getExamId();
+                                    Map<Long, Question> bank, long linked) {
         String level = exam.getJlptLevel();
         String label = SECTION_LABELS.get(section);
-        long linked = examQuestionRepository.countByExamIdAndSection(examId, section);
         int required = requiredQuestions(exam, section);
         if (linked > required) {
             throw new IllegalArgumentException("Phần " + label + " đã gán " + linked + " câu, vượt số câu đã cấu hình ("
@@ -914,9 +932,8 @@ public class ManagerExamService {
             }
             return uploadedUrls.computeIfAbsent(key, ignored -> audioDatabaseService.store(audio));
         };
-        List<QuestionImportService.ImportedRow> rows = audioByName.isEmpty()
-                ? questionImportService.importFile(file, "ACTIVE")
-                : questionImportService.importFile(file, "ACTIVE", audioUrlResolver);
+        List<QuestionImportService.ImportedRow> rows =
+                questionImportService.importExamFile(file, exam.getJlptLevel(), audioUrlResolver);
         if (uploadedUrls.size() != audioByName.size()) {
             List<String> unused = audioByName.keySet().stream().filter(name -> !uploadedUrls.containsKey(name)).toList();
             throw new QuestionImportException(List.of("File audio không được tham chiếu trong Excel: " + String.join(", ", unused)));
@@ -937,12 +954,16 @@ public class ManagerExamService {
         if (!errors.isEmpty()) throw new QuestionImportException(errors);
         if (bySection.isEmpty()) throw new QuestionImportException(List.of("File không có câu hỏi trắc nghiệm nào để gắn vào đề thi."));
 
-        for (Map.Entry<String, List<Long>> entry : bySection.entrySet()) {
-            String section = entry.getKey();
-            long linked = examQuestionRepository.countByExamIdAndSection(examId, section);
+        Map<String, Long> counts = linkedCounts(examId);
+        for (String section : SECTIONS) {
+            long linked = counts.getOrDefault(section, 0L);
             int required = requiredQuestions(exam, section);
-            if (linked + entry.getValue().size() > required) {
-                errors.add(quotaMessage(section, required, linked, entry.getValue().size()));
+            int adding = bySection.getOrDefault(section, List.of()).size();
+            if (linked + adding > required) {
+                errors.add(quotaMessage(section, required, linked, adding));
+            } else if (linked + adding < required) {
+                errors.add("Phần " + SECTION_LABELS.get(section) + " cần " + required + " câu, đã gắn " + linked
+                        + ", file có " + adding + " câu. Hãy bổ sung " + (required - linked - adding) + " câu.");
             }
         }
         if (!errors.isEmpty()) throw new QuestionImportException(errors);
@@ -952,7 +973,7 @@ public class ManagerExamService {
             ExamQuestionForm form = new ExamQuestionForm();
             form.setQuestionIds(entry.getValue());
             form.setSection(entry.getKey());
-            addQuestionsToExam(examId, form);
+            addQuestionsToExam(exam, form, counts);
             linkedCount += entry.getValue().size();
         }
         return linkedCount;
@@ -985,8 +1006,9 @@ public class ManagerExamService {
             throw new IllegalArgumentException("Không thể tạo đề thi với trạng thái " + status + ". Hãy tạo ở trạng thái DRAFT trước, gắn câu hỏi, rồi chuyển trạng thái.");
         }
         List<String> mismatched = new ArrayList<>();
+        Map<String, Long> counts = linkedCounts(examId);
         for (String section : SECTIONS) {
-            long linked = examQuestionRepository.countByExamIdAndSection(examId, section);
+            long linked = counts.getOrDefault(section, 0L);
             int required = formQuestions(form, section);
             if (linked != required) {
                 mismatched.add(SECTION_LABELS.get(section) + " " + linked + "/" + required);

@@ -10,6 +10,10 @@ public interface NotificationService {
 
     long getUnreadCount(Long userId);
 
+    void createUserNotification(
+            Long userId, String title, String content, String type,
+            String icon, String iconColor, String targetUrl);
+
     void markAsRead(Long notificationId);
 
     default void markAsRead(Long notificationId, Long userId) {

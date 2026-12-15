@@ -92,6 +92,10 @@ public class Course {
     @Transient
     private Long registeredLearnerCount;
 
+    @JsonIgnore
+    @Transient
+    private Integer visibleLessonCount;
+
     @Column(name = "rating")
     @Builder.Default
     private Double rating = 4.9;
@@ -126,6 +130,10 @@ public class Course {
 
     public String getDescription() {
         return shortDescription != null && !shortDescription.isBlank() ? shortDescription : fullDescription;
+    }
+
+    public Integer getLessonCount() {
+        return visibleLessonCount != null ? visibleLessonCount : lessonCount;
     }
 
     public String getThumbnail() {

@@ -31,7 +31,6 @@
                         <th>Tổng câu</th>
                         <th>Thời lượng</th>
                         <th>Điểm đạt</th>
-                        <th>Thang điểm</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -43,10 +42,6 @@
                         <td class="fw-bold" th:text="${s.totalQuestions()}"></td>
                         <td th:text="${s.durationMinutes + ' phút'}"></td>
                         <td th:text="${s.passingScore + '/180'}"></td>
-                        <td>
-                            <span th:if="${s.languageReadingCombined}" class="badge bg-info">Ngôn ngữ + Đọc gộp</span>
-                            <span th:unless="${s.languageReadingCombined}" class="badge bg-secondary">3 phần riêng</span>
-                        </td>
                     </tr>
                 </tbody>
             </table>

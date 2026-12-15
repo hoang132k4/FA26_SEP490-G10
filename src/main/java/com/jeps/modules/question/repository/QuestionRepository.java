@@ -16,15 +16,21 @@ import java.util.Set;
 @Repository
 public interface QuestionRepository extends JpaRepository<Question, Long> {
 
+    interface ImportedKey {
+        String getContent();
+        String getQuestionType();
+        String getJlptLevel();
+        String getSkillType();
+        Long getParentId();
+    }
+
     @Query("""
-            select (count(q) > 0) from Question q
-            where lower(trim(q.content)) = :content and q.questionType = :type
-              and coalesce(q.jlptLevel, '') = :level and coalesce(q.skillType, '') = :skill
-              and (q.parentId = :parentId or (q.parentId is null and :parentId is null))
+            select lower(trim(q.content)) as content, q.questionType as questionType,
+                   coalesce(q.jlptLevel, '') as jlptLevel, coalesce(q.skillType, '') as skillType,
+                   q.parentId as parentId
+            from Question q where lower(trim(q.content)) in :contents
             """)
-    boolean existsImportedQuestion(@Param("content") String content, @Param("type") String type,
-                                   @Param("level") String level, @Param("skill") String skill,
-                                   @Param("parentId") Long parentId);
+    List<ImportedKey> findImportedKeys(@Param("contents") Set<String> contents);
 
     @Query("""
             select q from Question q
@@ -64,6 +70,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
 
     List<Question> findByParentIdOrderById(Long parentId);
     List<Question> findByStatusOrderByIdAsc(String status);
+    List<Question> findByStatusAndJlptLevelIgnoreCaseOrderByIdAsc(String status, String jlptLevel);
 
     @Query("select count(q) from Question q where q.parentId is null")
     long countTopLevel();

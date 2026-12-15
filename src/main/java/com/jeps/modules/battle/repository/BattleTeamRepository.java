@@ -46,7 +46,6 @@ public class BattleTeamRepository {
         teams.removeIf(existing -> team.getTeamId().equals(existing.getTeamId()));
         teams.add(team);
         match.setTeamsData(teams);
-        matchRepository.save(match);
         return team;
     }
 }

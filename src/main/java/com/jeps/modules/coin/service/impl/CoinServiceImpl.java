@@ -14,6 +14,7 @@ import com.jeps.modules.coin.entity.CoinWallet;
 import com.jeps.modules.coin.exception.CoinException;
 import com.jeps.modules.coin.service.CoinRecordStore;
 import com.jeps.modules.coin.service.CoinService;
+import com.jeps.modules.notification.service.NotificationService;
 import com.jeps.modules.payment.entity.Payment;
 import com.jeps.modules.payment.repository.PaymentRepository;
 import com.jeps.modules.user.entity.User;
@@ -34,6 +35,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -48,6 +50,7 @@ public class CoinServiceImpl implements CoinService {
     private final CoinRecordStore coinRecords;
     private final UserRepository userRepository;
     private final PaymentRepository paymentRepository;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional
@@ -108,7 +111,7 @@ public class CoinServiceImpl implements CoinService {
                         .reservedBalanceAfter(transaction.getReservedBalanceAfter())
                         .referenceType(transaction.getReferenceType())
                         .referenceId(transaction.getReferenceId())
-                        .description(transaction.getDescription())
+                        .description(transactionDescription(transaction))
                         .createdAt(transaction.getCreatedAt() == null
                                 ? null
                                 : transaction.getCreatedAt().atZoneSameInstant(DISPLAY_ZONE).toOffsetDateTime())
@@ -352,6 +355,7 @@ public class CoinServiceImpl implements CoinService {
         }
 
         long rewardAmount = rule.getRewardAmount();
+        String rewardReason = rewardReason(rule, sourceType);
         wallet.setAvailableBalance(wallet.getAvailableBalance() + rewardAmount);
         wallet.setLifetimeEarned(wallet.getLifetimeEarned() + rewardAmount);
         wallet.setUpdatedAt(now());
@@ -360,10 +364,18 @@ public class CoinServiceImpl implements CoinService {
         String idempotencyKey = "reward-" + userId + "-" + sourceType + "-" + sourceId;
         CoinTransaction transaction = appendTransaction(
                 wallet, userId, "REWARD", rewardAmount, 0L,
-                sourceType, sourceId, idempotencyKey);
+                sourceType, sourceId, idempotencyKey, rewardReason);
         CoinRewardEvent event = newRewardEvent(
                 userId, rule, sourceType, sourceId, "GRANTED", transaction.getTransactionId());
         coinRecords.saveAndFlush("REWARD_EVENT", event.getRewardEventId(), userId, null, event);
+        notificationService.createUserNotification(
+                userId,
+                "Đã cộng " + rewardAmount + " JEPS Coin vào ví",
+                "Phần thưởng được cộng do: " + rewardReason + ".",
+                "COIN",
+                "bi-coin",
+                "text-warning",
+                "/coins");
         return true;
     }
 
@@ -380,11 +392,19 @@ public class CoinServiceImpl implements CoinService {
                 .sorted(Comparator.comparing(CoinRewardRule::getRuleId))
                 .toList();
         Optional<CoinRewardRule> rule = activeRules.stream()
-                .filter(item -> item.getRuleCode().equalsIgnoreCase(
-                        activityType.trim() + "_" + sourceType.trim()))
+                .filter(item -> (activityType.trim() + "_" + sourceType.trim())
+                        .equalsIgnoreCase(item.getRuleCode()))
                 .findFirst();
         if (rule.isEmpty() && activeRules.size() == 1) {
-            rule = Optional.of(activeRules.get(0));
+            CoinRewardRule onlyRule = activeRules.get(0);
+            String activityCodePrefix = activityType.trim() + "_";
+            String onlyRuleCode = onlyRule.getRuleCode();
+            boolean scopedToActivity = onlyRuleCode != null
+                    && onlyRuleCode.regionMatches(
+                    true, 0, activityCodePrefix, 0, activityCodePrefix.length());
+            if (!scopedToActivity) {
+                rule = Optional.of(onlyRule);
+            }
         }
         return rule.isPresent()
                 && processVerifiedReward(userId, rule.get().getRuleCode(), sourceType, sourceId, score);
@@ -455,6 +475,14 @@ public class CoinServiceImpl implements CoinService {
     private CoinTransaction appendTransaction(
             CoinWallet wallet, Long userId, String type, long availableDelta, long reservedDelta,
             String referenceType, String referenceId, String idempotencyKey) {
+        return appendTransaction(
+                wallet, userId, type, availableDelta, reservedDelta,
+                referenceType, referenceId, idempotencyKey, null);
+    }
+
+    private CoinTransaction appendTransaction(
+            CoinWallet wallet, Long userId, String type, long availableDelta, long reservedDelta,
+            String referenceType, String referenceId, String idempotencyKey, String description) {
         Optional<CoinTransaction> existing = coinRecords.findTransactionByIdempotencyKey(idempotencyKey);
         if (existing.isPresent()) {
             return existing.get();
@@ -471,11 +499,43 @@ public class CoinServiceImpl implements CoinService {
                 .referenceType(referenceType)
                 .referenceId(referenceId)
                 .idempotencyKey(idempotencyKey)
+                .description(description)
                 .metadata(Map.of())
                 .createdAt(now())
                 .build();
         return coinRecords.saveAndFlush(
                 "TRANSACTION", transaction.getTransactionId(), userId, null, transaction);
+    }
+
+    private String transactionDescription(CoinTransaction transaction) {
+        if (transaction.getDescription() != null && !transaction.getDescription().isBlank()) {
+            return transaction.getDescription();
+        }
+        if ("REWARD".equalsIgnoreCase(transaction.getTransactionType())) {
+            return defaultRewardReason(transaction.getReferenceType());
+        }
+        return null;
+    }
+
+    private String rewardReason(CoinRewardRule rule, String sourceType) {
+        if (rule.getDisplayName() != null && !rule.getDisplayName().isBlank()) {
+            return rule.getDisplayName().trim();
+        }
+        return defaultRewardReason(sourceType);
+    }
+
+    private String defaultRewardReason(String sourceType) {
+        if (sourceType == null || sourceType.isBlank()) {
+            return "Hoàn thành hoạt động học tập";
+        }
+        return switch (sourceType.trim().toUpperCase(Locale.ROOT)) {
+            case "LESSON_COMPLETION" -> "Hoàn thành bài học";
+            case "COURSE_COMPLETION" -> "Hoàn thành khóa học";
+            case "QUIZ_RESULT" -> "Hoàn thành bài luyện tập";
+            case "EXAM_RESULT" -> "Hoàn thành bài kiểm tra";
+            case "BATTLE_WIN" -> "Thắng trận Battle";
+            default -> "Hoàn thành hoạt động: " + sourceType.trim();
+        };
     }
 
     private CoinWallet getOrCreateWallet(Long userId) {

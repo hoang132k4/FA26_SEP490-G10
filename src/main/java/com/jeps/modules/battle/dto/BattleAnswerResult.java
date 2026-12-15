@@ -13,5 +13,6 @@ public record BattleAnswerResult(
         int correctAnswers,
         Integer teamScore,
         Integer humanHealth,
-        Integer aiHealth
+        Integer aiHealth,
+        long stateVersion
 ) {}

@@ -638,7 +638,7 @@ public class ExamController {
         String nextUrl = "/learning/courses";
         String nextLabel = "Tiếp tục bài học tiếp theo";
         if (courseId != null) {
-            nextUrl = "/learning/courses/" + courseId + "/lessons";
+            nextUrl = "/courses/" + courseId;
             if (lessonRepository != null) {
                 var lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId).stream()
                         .filter(l -> !"INACTIVE".equalsIgnoreCase(l.getStatus()))
@@ -766,7 +766,8 @@ public class ExamController {
                 questionRepository.findById(qId).ifPresent(q -> {
                     String existing = q.getExplanation();
                     if (existing == null || existing.isBlank() || !isLikelyVietnamese(existing)) {
-                        q.setExplanation(result.explanation());
+                        String raw = result.explanation().trim();
+                        q.setExplanation(raw.startsWith("[AI]") ? raw : "[AI] " + raw);
                         questionRepository.save(q);
                     }
                 });
@@ -774,7 +775,7 @@ public class ExamController {
             }
         }
 
-        return Map.of("ok", true, "explanation", result.explanation());
+        return Map.of("ok", true, "explanation", result.explanation(), "aiGenerated", true);
     }
 
     private boolean isLikelyVietnamese(String text) {
@@ -798,7 +799,7 @@ public class ExamController {
             }
         }
         if (exam != null && exam.getCourseId() != null) {
-            return "redirect:/learning/courses/" + exam.getCourseId() + "/lessons";
+            return "redirect:/courses/" + exam.getCourseId();
         }
         return "redirect:/courses";
     }
