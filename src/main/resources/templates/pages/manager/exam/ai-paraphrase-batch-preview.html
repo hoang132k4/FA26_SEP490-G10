@@ -41,8 +41,6 @@
                                     <span class="badge bg-info me-1" th:text="${item.jlptLevel()}"></span>
                                     <span class="small text-muted fw-semibold">Câu gốc #<span th:text="${item.sourceQuestionId()}"></span></span>
                                 </div>
-                                <span th:if="${item.bestVariant() != null}" class="badge bg-success-subtle text-success"
-                                      th:text="'Độ tương đồng ngữ nghĩa: ' + ${item.bestVariant().semanticSimilarity()}"></span>
                                 <span th:if="${item.bestVariant() == null}" class="badge bg-danger-subtle text-danger"
                                       th:text="${item.errorReason()}"></span>
                             </div>

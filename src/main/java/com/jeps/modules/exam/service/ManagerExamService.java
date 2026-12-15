@@ -468,14 +468,7 @@ public class ManagerExamService {
             throw new IllegalArgumentException("Không hỗ trợ AI Paraphrase trực tiếp cho cụm bài đọc/nghe (PASSAGE). Hãy chọn câu hỏi trắc nghiệm đơn.");
         }
 
-        List<String> existingContents = questionRepository.findAvailableForExam(examId, norm(exam.getJlptLevel()), "")
-                .stream()
-                .map(Question::getContent)
-                .filter(c -> c != null && !c.isBlank())
-                .limit(100)
-                .toList();
-
-        AiParaphraseResult result = aiQuestionGeneratorClient.paraphraseQuestion(source, numVariants, existingContents);
+        AiParaphraseResult result = aiQuestionGeneratorClient.paraphraseQuestion(source, numVariants, List.of());
         if (!result.aiReachable()) {
             throw new IllegalArgumentException(result.errorMessage());
         }
@@ -613,11 +606,9 @@ public class ManagerExamService {
             if (res == null || !res.aiReachable()) {
                 err = res != null && res.errorMessage() != null ? res.errorMessage() : "Không kết nối được Gemini API.";
             } else if (res.acceptedVariants() != null && !res.acceptedVariants().isEmpty()) {
-                best = res.acceptedVariants().stream()
-                        .max(Comparator.comparingDouble(v -> v.semanticSimilarity() != null ? v.semanticSimilarity() : 0.0))
-                        .orElse(res.acceptedVariants().get(0));
+                best = res.acceptedVariants().get(0);
             } else {
-                err = "Không có biến thể nào đạt ngưỡng kiểm định ngữ nghĩa (0.72 – 0.98).";
+                err = "AI không sinh được biến thể hợp lệ.";
             }
             items.add(new BatchParaphraseItem(
                     src.getId(),
@@ -753,7 +744,7 @@ public class ManagerExamService {
                 .category(skillType)
                 .explanation(v.explanation() != null && !v.explanation().isBlank()
                         ? v.explanation().trim()
-                        : "Sinh từ câu #" + sourceQuestionId + " (Độ tương đồng AI=" + v.semanticSimilarity() + ")")
+                        : "Sinh từ câu #" + sourceQuestionId)
                 .options(QuestionOptionsCodec.toOptionsJson(optionInputs))
                 .answerKey(QuestionOptionsCodec.toAnswerKeyJson(List.of(correctKey)))
                 .status("ACTIVE")

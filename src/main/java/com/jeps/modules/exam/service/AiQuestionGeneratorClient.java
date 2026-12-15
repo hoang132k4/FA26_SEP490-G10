@@ -26,10 +26,6 @@ import java.util.stream.Collectors;
 @Service
 public class AiQuestionGeneratorClient {
 
-    private static final double DEFAULT_MIN_SIM = 0.72;
-    private static final double DEFAULT_MAX_SIM = 0.98;
-    private static final double INTER_VARIANT_DEDUP_SIM = 0.96;
-
     private static final List<String> DIVERSE_ANGLES = List.of(
             "giữ nguyên ý nghĩa và chủ đề chính, chỉ thay đổi cách diễn đạt bề mặt hoặc trật tự cụm từ trong câu",
             "giữ nguyên bối cảnh cốt lõi, thay đổi chủ ngữ/tên riêng hoặc trạng từ chỉ thời gian/tần suất tương đương",
@@ -95,14 +91,6 @@ public class AiQuestionGeneratorClient {
 
         List<GeneratedVariant> accepted = new ArrayList<>();
         List<GeneratedVariant> rejected = new ArrayList<>();
-        Set<String> seenTexts = new HashSet<>();
-        seenTexts.add(source.getContent().replaceAll("\\s+", ""));
-        if (existingContents != null) {
-            for (String ex : existingContents) {
-                if (ex != null)
-                    seenTexts.add(ex.replaceAll("\\s+", ""));
-            }
-        }
 
         boolean anyReachable = false;
         for (int attempt = 0; attempt < attempts; attempt++) {
@@ -115,20 +103,6 @@ public class AiQuestionGeneratorClient {
                     ? ""
                     : "\nDo NOT repeat or closely mimic these already-generated variants: "
                             + toJsonSafe(alreadyGenerated);
-            if (attempt > 0 && !rejected.isEmpty()) {
-                long tooLow = rejected.stream()
-                        .filter(r -> r.semanticSimilarity() != null && r.semanticSimilarity() < DEFAULT_MIN_SIM)
-                        .count();
-                long tooHigh = rejected.stream()
-                        .filter(r -> r.semanticSimilarity() != null && r.semanticSimilarity() > DEFAULT_MAX_SIM)
-                        .count();
-                if (tooLow > 0) {
-                    avoidBlock += "\nIMPORTANT ADJUSTMENT: Previous variants drifted too far in meaning (similarity < 0.72). Keep the core topic, keywords, and semantic meaning MUCH CLOSER to the original sentence while still changing surface wording.";
-                }
-                if (tooHigh > 0) {
-                    avoidBlock += "\nIMPORTANT ADJUSTMENT: Previous variants were too similar to the original (> 0.98). Change enough wording/phrasing so they are not near-copies.";
-                }
-            }
 
             StringBuilder angles = new StringBuilder();
             for (int i = 0; i < needed; i++) {
@@ -219,32 +193,7 @@ public class AiQuestionGeneratorClient {
                         continue;
                     }
                 }
-                String norm = newContent.replaceAll("\\s+", "");
-                if (!seenTexts.add(norm)) {
-                    rejected.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, 1.0,
-                            "Trùng văn bản với câu đã có"));
-                    continue;
-                }
-                double sim = aiEngine.pairSimilarity(source.getContent(), newContent);
-                double roundedSim = Math.round(sim * 10000.0) / 10000.0;
-                if (sim > DEFAULT_MAX_SIM) {
-                    rejected.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, roundedSim,
-                            "Quá giống câu gốc (" + roundedSim + " > " + DEFAULT_MAX_SIM + ")"));
-                    continue;
-                }
-                if (sim < DEFAULT_MIN_SIM) {
-                    rejected.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, roundedSim,
-                            "Có nguy cơ lệch nghĩa (" + roundedSim + " < " + DEFAULT_MIN_SIM + ")"));
-                    continue;
-                }
-                boolean tooCloseToAccepted = accepted.stream()
-                        .anyMatch(a -> aiEngine.pairSimilarity(a.content(), newContent) > INTER_VARIANT_DEDUP_SIM);
-                if (tooCloseToAccepted) {
-                    rejected.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, roundedSim,
-                            "Trùng lặp với biến thể vừa sinh"));
-                    continue;
-                }
-                accepted.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, roundedSim, null));
+                accepted.add(new GeneratedVariant(newContent, cleanOpts, newCorrect, explanation, null, null));
             }
         }
 
