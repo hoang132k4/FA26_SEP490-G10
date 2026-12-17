@@ -151,4 +151,108 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <!-- Report 5.1 unit test scripts: mvn -Punittest51 test
+             Compiles and runs only src/test/java/com/jeps/unittest (one test class per Report 5.1 sheet,
+             one @Test method per test case ID). -->
+        <profile>
+            <id>unittest51</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <testIncludes>
+                                <testInclude>com/jeps/unittest/**</testInclude>
+                            </testIncludes>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>com/jeps/unittest/**/*Test.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                    <!-- Coverage scope of Report 5.1: business logic of the main flows only (learning, purchase,
+                         content management). Report: target/site/jacoco/index.html -->
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <configuration>
+                            <excludes>
+                                <!-- Bootstrap, data holders and data access: covered by integration tests -->
+                                <exclude>com/jeps/JepsApplication*</exclude>
+                                <exclude>com/jeps/common/base/**</exclude>
+                                <exclude>com/jeps/**/config/**</exclude>
+                                <exclude>com/jeps/**/entity/**</exclude>
+                                <exclude>com/jeps/**/dto/**</exclude>
+                                <exclude>com/jeps/**/repository/**</exclude>
+                                <exclude>com/jeps/modules/exam/reader/impl/Jdbc*</exclude>
+                                <exclude>com/jeps/modules/exam/writer/impl/Jdbc*</exclude>
+                                <!-- Spring Security plumbing of login -->
+                                <exclude>com/jeps/modules/auth/security/**</exclude>
+                                <exclude>com/jeps/modules/auth/model/**</exclude>
+                                <!-- Calls to external AI services -->
+                                <exclude>com/jeps/modules/exam/service/AiQuestionGeneratorClient*</exclude>
+                                <exclude>com/jeps/modules/exam/service/JavaAiEngineService*</exclude>
+                                <exclude>com/jeps/modules/learning/service/LearnerChat*</exclude>
+                                <!-- Modules that are not in Report 5.1 -->
+                                <exclude>com/jeps/modules/admin/**</exclude>
+                                <exclude>com/jeps/modules/aisupplementary/**</exclude>
+                                <exclude>com/jeps/modules/battle/**</exclude>
+                                <exclude>com/jeps/modules/coin/**</exclude>
+                                <exclude>com/jeps/modules/dashboard/**</exclude>
+                                <exclude>com/jeps/modules/notification/**</exclude>
+                                <exclude>com/jeps/modules/profile/**</exclude>
+                                <exclude>com/jeps/modules/manager/reports/**</exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Report 5.2 integration test scripts: mvn -Pintegration52 test
+             Compiles and runs only src/test/java/com/jeps/integrationtest (one test class per Report 5.2 sheet,
+             one @Test method per test case ID). Uses Spring Boot Test + MockMvc against the local PostgreSQL
+             database jeps_test (profile it52, credentials from .env.local). Tests are rolled back, except the payment,
+             order and exam import tests, which commit and delete their own rows after each test. -->
+        <profile>
+            <id>integration52</id>
+            <properties>
+                <it52.excludedGroups>known-defect</it52.excludedGroups>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <testIncludes>
+                                <testInclude>com/jeps/integrationtest/**</testInclude>
+                            </testIncludes>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>com/jeps/integrationtest/**/*IT52Test.java</include>
+                            </includes>
+                            <!-- Tests tagged known-defect assert the expected result of a TC that fails because of a
+                                 logged defect (Report 5.2, column Defect IDs). They are left out of the default run;
+                                 run them with -Dit52.excludedGroups=none -Dgroups=known-defect. -->
+                            <excludedGroups>${it52.excludedGroups}</excludedGroups>
+                            <!-- The project path has spaces: keep the NIO unix-domain socket dir outside it -->
+                            <argLine>@{argLine} -Djdk.net.unixdomain.tmpdir=${java.io.tmpdir} -Dfile.encoding=UTF-8</argLine>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

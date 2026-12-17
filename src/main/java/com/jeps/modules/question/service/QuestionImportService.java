@@ -292,7 +292,7 @@ public class QuestionImportService {
         }
         String name = file.getOriginalFilename();
         if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
-            throw new QuestionImportException(List.of("Chỉ hỗ trợ file .xlsx. Hãy tải file mẫu và điền dữ liệu."));
+            throw new QuestionImportException(List.of("Chỉ hỗ trợ file .xlsx hoặc .zip. Hãy tải file mẫu và điền dữ liệu."));
         }
         try (Workbook wb = WorkbookFactory.create(file.getInputStream())) {
             DataFormatter formatter = new DataFormatter();

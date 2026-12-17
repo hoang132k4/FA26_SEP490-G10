@@ -252,7 +252,11 @@ public class LessonProgressServiceImpl implements LessonProgressService {
                     .filter(l -> progressDto.isLessonCompleted(l.getId()) || legacyInferredLessonIds.contains(l.getId()))
                     .count();
 
-            int calculatedPercent = Math.min(100, (int) Math.round((completedCount * 100.0) / totalLessons));
+            int calculatedPercent = totalLessons > 0
+                    ? (completedCount >= totalLessons
+                            ? 100
+                            : Math.min(99, (int) Math.round((completedCount * 100.0) / totalLessons)))
+                    : 0;
             int newPercent = (wasCourseCompleted || currentPercent >= 100)
                     ? 100
                     : (!progressDto.getLessons().isEmpty()
