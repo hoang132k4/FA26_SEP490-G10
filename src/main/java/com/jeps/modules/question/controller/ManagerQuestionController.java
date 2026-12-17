@@ -1,8 +1,12 @@
 package com.jeps.modules.question.controller;
 
+import com.jeps.modules.exam.service.ExamImportArchive;
 import com.jeps.modules.question.dto.ManagerQuestionForm;
+import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.dto.QuestionImportException;
 import com.jeps.modules.question.service.ManagerQuestionService;
+import com.jeps.modules.question.service.QuestionAudioDatabaseService;
+import com.jeps.modules.question.service.QuestionAudioGeneratorService;
 import com.jeps.modules.question.service.QuestionAudioStorageService;
 import com.jeps.modules.question.service.QuestionImportService;
 import jakarta.validation.Valid;
@@ -19,7 +23,11 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.UnaryOperator;
 
 @Controller
 @RequestMapping("/manager/questions")
@@ -28,13 +36,44 @@ public class ManagerQuestionController {
     private final ManagerQuestionService managerQuestionService;
     private final QuestionImportService questionImportService;
     private final QuestionAudioStorageService audioStorageService;
+    private final QuestionAudioDatabaseService audioDatabaseService;
+    private final QuestionAudioGeneratorService audioGeneratorService;
 
     public ManagerQuestionController(ManagerQuestionService managerQuestionService,
                                      QuestionImportService questionImportService,
-                                     QuestionAudioStorageService audioStorageService) {
+                                     QuestionAudioStorageService audioStorageService,
+                                     QuestionAudioDatabaseService audioDatabaseService,
+                                     QuestionAudioGeneratorService audioGeneratorService) {
         this.managerQuestionService = managerQuestionService;
         this.questionImportService = questionImportService;
         this.audioStorageService = audioStorageService;
+        this.audioDatabaseService = audioDatabaseService;
+        this.audioGeneratorService = audioGeneratorService;
+    }
+
+    public record QuestionDetail(Long id, String content, String questionType, String options,
+                                 String answerKey, String explanation, String audioUrl,
+                                 List<QuestionDetail> children) {
+        static QuestionDetail of(Question question, List<QuestionDetail> children) {
+            return new QuestionDetail(question.getId(), question.getContent(), question.getQuestionType(),
+                    question.getOptions(), question.getAnswerKey(), question.getExplanation(),
+                    question.getAudioUrl(), children);
+        }
+    }
+
+    @GetMapping("/{id}/detail")
+    public ResponseEntity<QuestionDetail> detail(@PathVariable long id) {
+        Question question;
+        try {
+            question = managerQuestionService.findById(id);
+        } catch (IllegalArgumentException missing) {
+            return ResponseEntity.notFound().build();
+        }
+        List<QuestionDetail> children = "PASSAGE".equals(question.getQuestionType())
+                ? managerQuestionService.findChildren(id).stream()
+                    .map(child -> QuestionDetail.of(child, List.of())).toList()
+                : List.of();
+        return ResponseEntity.ok(QuestionDetail.of(question, children));
     }
 
     @GetMapping
@@ -45,6 +84,7 @@ public class ManagerQuestionController {
                        @RequestParam(defaultValue = "") String status,
                        @RequestParam(defaultValue = "0") int page,
                        Model model) {
+        model.addAttribute("questionCount", managerQuestionService.count());
         model.addAttribute("questions", managerQuestionService.search(search, questionType, jlptLevel, skillType, status, page));
         model.addAttribute("pageUrl", PageLinks.of("/manager/questions", "search", search, "questionType", questionType,
                 "jlptLevel", jlptLevel, "skillType", skillType, "status", status));
@@ -177,6 +217,32 @@ public class ManagerQuestionController {
         return "redirect:" + (returnTo != null && returnTo.startsWith("/manager/") ? returnTo : "/manager/questions");
     }
 
+    @PostMapping("/{id}/generate-audio")
+    public String generateAudio(@PathVariable long id, RedirectAttributes redirectAttributes) {
+        try {
+            audioGeneratorService.generateForQuestion(id);
+            redirectAttributes.addFlashAttribute("questionSuccess", "Đã tạo audio cho câu hỏi #" + id + ".");
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("questionError", "Lỗi tạo audio câu #" + id + ": " + e.getMessage());
+        }
+        return "redirect:/manager/questions";
+    }
+
+    @PostMapping("/generate-audio-batch")
+    public String generateAudioBatch(RedirectAttributes redirectAttributes) {
+        try {
+            int count = audioGeneratorService.generateBatch();
+            if (count == 0) {
+                redirectAttributes.addFlashAttribute("questionSuccess", "Tất cả câu hỏi listening đã có audio.");
+            } else {
+                redirectAttributes.addFlashAttribute("questionSuccess", "Đang tạo audio cho " + count + " câu hỏi listening (chạy nền, xem log để theo dõi).");
+            }
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("questionError", "Lỗi tạo audio hàng loạt: " + e.getMessage());
+        }
+        return "redirect:/manager/questions";
+    }
+
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable long id, RedirectAttributes redirectAttributes) {
         try {
@@ -196,7 +262,29 @@ public class ManagerQuestionController {
     @PostMapping("/import")
     public String importFile(@RequestParam("file") MultipartFile file, RedirectAttributes redirectAttributes) {
         try {
-            int count = questionImportService.importFile(file, null).size();
+            String filename = file.getOriginalFilename();
+            int count;
+            if (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+                var archive = ExamImportArchive.read(file);
+                Map<String, MultipartFile> audioByName = new HashMap<>();
+                for (MultipartFile audio : archive.audioFiles()) {
+                    String name = audio.getOriginalFilename();
+                    if (name != null) audioByName.put(name.toLowerCase(Locale.ROOT), audio);
+                }
+                Map<String, String> uploadedUrls = new HashMap<>();
+                UnaryOperator<String> audioUrlResolver = source -> {
+                    String name = source.substring(Math.max(source.lastIndexOf('/'), source.lastIndexOf('\\')) + 1);
+                    String key = name.toLowerCase(Locale.ROOT);
+                    MultipartFile audio = audioByName.get(key);
+                    if (audio == null) {
+                        throw new IllegalArgumentException("Thiếu file audio '" + name + "' trong ZIP.");
+                    }
+                    return uploadedUrls.computeIfAbsent(key, ignored -> audioDatabaseService.store(audio));
+                };
+                count = questionImportService.importFile(archive.workbook(), null, audioUrlResolver).size();
+            } else {
+                count = questionImportService.importFile(file, null).size();
+            }
             redirectAttributes.addFlashAttribute("questionSuccess", "Đã import " + count + " câu hỏi vào ngân hàng.");
         } catch (QuestionImportException exception) {
             redirectAttributes.addFlashAttribute("questionError", "Import thất bại, chưa có câu hỏi nào được lưu. Sửa các lỗi sau rồi thử lại:");

@@ -120,6 +120,32 @@ public class ManagerQuizRepository {
 
     public long count() { return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM quizzes", Long.class); }
 
+    public record StatusCheck(String status, long linked, boolean hasInactive) {}
+
+    public Map<Long, StatusCheck> findStatusChecks(Set<Long> ids, boolean publishing) {
+        String sql = publishing ? """
+                SELECT z.quiz_id, z.status, COUNT(qq.question_id) AS linked,
+                       COUNT(CASE WHEN q.status <> 'ACTIVE' THEN 1 END) AS inactive
+                FROM quizzes z
+                LEFT JOIN quiz_questions qq ON qq.quiz_id = z.quiz_id
+                LEFT JOIN questions q ON q.id = qq.question_id
+                WHERE z.quiz_id IN (:ids)
+                GROUP BY z.quiz_id, z.status
+                """ : "SELECT quiz_id, status, 0 AS linked, 0 AS inactive FROM quizzes WHERE quiz_id IN (:ids)";
+        Map<Long, StatusCheck> checks = new LinkedHashMap<>();
+        namedJdbc.query(sql, Map.of("ids", ids), rs -> {
+            checks.put(rs.getLong("quiz_id"), new StatusCheck(rs.getString("status"),
+                    rs.getLong("linked"), rs.getLong("inactive") > 0));
+        });
+        return checks;
+    }
+
+    public int updateStatuses(List<Long> ids, String status) {
+        if (ids.isEmpty()) return 0;
+        return namedJdbc.update("UPDATE quizzes SET status = :status WHERE quiz_id IN (:ids)",
+                Map.of("ids", ids, "status", status));
+    }
+
     public int updateStatus(long id, String status) {
         return jdbcTemplate.update("UPDATE quizzes SET status = ? WHERE quiz_id = ?", status, id);
     }
@@ -240,20 +266,27 @@ public class ManagerQuizRepository {
                 "INSERT INTO quiz_questions (quiz_id, question_id, question_order) VALUES (?, ?, ?)", rows);
     }
 
+    public int deleteQuizQuestions(long quizId, List<Long> questionIds) {
+        if (questionIds.isEmpty()) return 0;
+        return namedJdbc.update("DELETE FROM quiz_questions WHERE quiz_id = :quizId AND question_id IN (:ids)",
+                Map.of("quizId", quizId, "ids", questionIds));
+    }
+
     public int deleteQuizQuestion(long quizId, long questionId) {
         return jdbcTemplate.update("DELETE FROM quiz_questions WHERE quiz_id = ? AND question_id = ?",
                 quizId, questionId);
     }
 
-    public record QuestionCheck(long id, String status, String questionType) {}
+    public record QuestionCheck(long id, String status, String questionType, Long parentId) {}
 
     /** Status and type of every requested question that exists, keyed by id. */
     public Map<Long, QuestionCheck> findQuestionChecks(Collection<Long> questionIds) {
         Map<Long, QuestionCheck> result = new HashMap<>();
-        namedJdbc.query("SELECT id, status, question_type FROM questions WHERE id IN (:ids)",
+        namedJdbc.query("SELECT id, status, question_type, parent_id FROM questions WHERE id IN (:ids)",
                 Map.of("ids", questionIds), rs -> {
                     long id = rs.getLong("id");
-                    result.put(id, new QuestionCheck(id, rs.getString("status"), rs.getString("question_type")));
+                    Long parentId = rs.getObject("parent_id") != null ? rs.getLong("parent_id") : null;
+                    result.put(id, new QuestionCheck(id, rs.getString("status"), rs.getString("question_type"), parentId));
                 });
         return result;
     }

@@ -28,7 +28,7 @@ public class BattleRoomPlayerRepository {
 
     @Transactional(readOnly = true)
     public List<BattleRoomPlayer> findByUserIdAndLeftAtIsNull(Long userId) {
-        return new ArrayList<>(roomRepository.findAll().stream()
+        return new ArrayList<>(roomRepository.findActiveRoomsForParticipant(userId).stream()
                 .flatMap(room -> participants(room).stream())
                 .filter(player -> userId.equals(player.getUserId()) && player.getLeftAt() == null)
                 .toList());

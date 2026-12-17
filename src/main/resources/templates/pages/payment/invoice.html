@@ -86,7 +86,7 @@
 
             <div class="d-flex justify-content-end mt-4 gap-2 flex-wrap">
                 <a th:if="${invoice.registrationStatus == 'ACTIVE' or invoice.registrationStatus == 'COMPLETED'}"
-                   th:href="@{/learning/courses/{courseId}/lessons(courseId=${invoice.courseId})}"
+                   th:href="@{/courses/{id}(id=${invoice.courseId})}"
                    class="btn btn-success rounded-pill px-4">Vào học ngay</a>
                 <a th:href="@{/learning/my-courses}" class="btn btn-outline-primary rounded-pill px-4">Khóa học của tôi</a>
                 <button type="button" class="btn btn-outline-secondary rounded-pill px-4" onclick="window.print()">In hóa đơn</button>

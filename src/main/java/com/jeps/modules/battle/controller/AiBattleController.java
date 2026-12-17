@@ -42,7 +42,7 @@ public class AiBattleController {
                                           @RequestParam String jlptLevel,
                                           @RequestParam(defaultValue="NORMAL") String difficulty,
                                           @RequestParam(defaultValue="10") Integer questionCount,
-                                          @RequestParam(defaultValue="180") Integer durationSeconds){
+                                          @RequestParam(defaultValue="300") Integer durationSeconds){
         return aiBattleService.createAiMatch(AuthenticatedUserIdResolver.requireId(user),jlptLevel,difficulty,questionCount,durationSeconds);
     }
 

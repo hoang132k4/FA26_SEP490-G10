@@ -85,22 +85,35 @@ public class ManagerQuestionService {
 
     @Transactional
     public Question create(ManagerQuestionForm form) {
-        validateDomain(form);
-        inheritParentAudio(form);
+        Question saved = saveNew(form, null);
+        if (!"PASSAGE".equals(saved.getQuestionType())) {
+            questionOptionRepository.saveAll(buildOptions(saved, form, Map.of()));
+        }
+        return saved;
+    }
+
+    // Import owns the transaction and writes the options together after row validation.
+    public Question createImported(ManagerQuestionForm form, Question parent, List<QuestionOption> pendingOptions) {
+        Question saved = saveNew(form, parent);
+        if (!"PASSAGE".equals(saved.getQuestionType())) {
+            pendingOptions.addAll(buildOptions(saved, form, Map.of()));
+        }
+        return saved;
+    }
+
+    private Question saveNew(ManagerQuestionForm form, Question parent) {
+        validateDomain(form, parent);
         if ("PASSAGE".equals(form.getQuestionType()) && "ACTIVE".equals(form.getStatus())) {
             throw new IllegalArgumentException("Bài đọc/nghe phải có ít nhất một câu hỏi con trước khi chuyển sang ACTIVE.");
         }
         Question question = new Question();
         applyForm(question, form);
-        Question saved = questionRepository.save(question);
-        syncQuestionOptions(saved, form);
-        return saved;
+        return questionRepository.save(question);
     }
 
     @Transactional
     public Question update(long id, ManagerQuestionForm form) {
-        validateDomain(form);
-        inheritParentAudio(form);
+        validateDomain(form, null);
         Question question = findById(id);
         validatePlacementUnchanged(question, form);
         validateStatusTransition(question, form.getStatus());
@@ -183,10 +196,12 @@ public class ManagerQuestionService {
             List<Long> blockedByQuiz = questionRepository.findIdsUsedInActiveQuizzes(allIdsToCheck);
             Set<Long> blocked = new HashSet<>(blockedByExam);
             blocked.addAll(blockedByQuiz);
-            if (!blocked.isEmpty()) {
-                Long first = blocked.iterator().next();
-                throw new IllegalArgumentException("Câu hỏi #" + first
-                        + " đang được sử dụng trong đề thi/quiz đang hoạt động. Không thể chuyển sang " + newStatus + ".");
+            Set<Long> blockedParents = questionRepository.findParentIdsOfChildren(new ArrayList<>(blocked));
+            blocked.addAll(blockedParents);
+            ids = ids.stream().filter(id -> !blocked.contains(id)).toList();
+            if (ids.isEmpty()) {
+                throw new IllegalArgumentException("Không có câu hỏi nào đủ điều kiện chuyển sang " + newStatus
+                        + ". Các câu đang được sử dụng trong đề thi/quiz đang hoạt động.");
             }
         }
 
@@ -342,7 +357,7 @@ public class ManagerQuestionService {
         }
     }
 
-    private void validateDomain(ManagerQuestionForm form) {
+    private void validateDomain(ManagerQuestionForm form, Question parent) {
         for (String text : Arrays.asList(form.getContent(), form.getExplanation(), form.getOptionA(),
                 form.getOptionB(), form.getOptionC(), form.getOptionD())) {
             if (text != null && java.util.regex.Pattern.compile("<[\\s]*[a-zA-Z!/?]").matcher(text).find()) {
@@ -398,8 +413,8 @@ public class ManagerQuestionService {
             if ("PASSAGE".equals(form.getQuestionType())) {
                 throw new IllegalArgumentException("Câu hỏi con không được là loại PASSAGE.");
             }
-            Question parent = questionRepository.findById(form.getParentId()).orElse(null);
-            if (parent == null || !"PASSAGE".equals(parent.getQuestionType())) {
+            if (parent == null) parent = questionRepository.findById(form.getParentId()).orElse(null);
+            if (parent == null || !form.getParentId().equals(parent.getId()) || !"PASSAGE".equals(parent.getQuestionType())) {
                 throw new IllegalArgumentException("Câu hỏi cha phải là loại PASSAGE.");
             }
             if (isBlank(form.getAudioUrl()) && !isBlank(parent.getAudioUrl())) {
@@ -454,15 +469,6 @@ public class ManagerQuestionService {
         return map;
     }
 
-    private void inheritParentAudio(ManagerQuestionForm form) {
-        if (form.getParentId() == null) return;
-        if (form.getAudioUrl() != null && !form.getAudioUrl().isBlank()) return;
-        Question parent = questionRepository.findById(form.getParentId()).orElse(null);
-        if (parent != null && parent.getAudioUrl() != null && !parent.getAudioUrl().isBlank()) {
-            form.setAudioUrl(parent.getAudioUrl());
-        }
-    }
-
     private void syncQuestionOptions(Question saved, ManagerQuestionForm form) {
         if ("PASSAGE".equals(saved.getQuestionType())) return;
 
@@ -470,6 +476,16 @@ public class ManagerQuestionService {
         Map<String, QuestionOption> byLabel = new LinkedHashMap<>();
         for (QuestionOption opt : existing) byLabel.put(opt.getLabel(), opt);
 
+        List<QuestionOption> toSave = buildOptions(saved, form, byLabel);
+        Set<String> labels = new HashSet<>();
+        for (QuestionOption option : toSave) labels.add(option.getLabel());
+        List<QuestionOption> toDelete = existing.stream().filter(o -> !labels.contains(o.getLabel())).toList();
+        if (!toDelete.isEmpty()) questionOptionRepository.deleteAll(toDelete);
+        questionOptionRepository.saveAll(toSave);
+    }
+
+    private List<QuestionOption> buildOptions(Question saved, ManagerQuestionForm form,
+                                              Map<String, QuestionOption> byLabel) {
         // validateDomain has already required options A and B and an answer key for choice questions.
         Set<String> validAnswers = new HashSet<>(form.getAnswerKeys());
         Map<String, String> formOptions = new LinkedHashMap<>();
@@ -479,10 +495,8 @@ public class ManagerQuestionService {
         if (!isBlank(form.getOptionD())) formOptions.put("D", form.getOptionD().trim());
 
         List<QuestionOption> toSave = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
         for (Map.Entry<String, String> entry : formOptions.entrySet()) {
             String label = entry.getKey();
-            seen.add(label);
             QuestionOption opt = byLabel.getOrDefault(label, new QuestionOption());
             opt.setQuestionId(saved.getId());
             opt.setLabel(label);
@@ -490,9 +504,7 @@ public class ManagerQuestionService {
             opt.setIsCorrect(validAnswers.contains(label));
             toSave.add(opt);
         }
-        List<QuestionOption> toDelete = existing.stream().filter(o -> !seen.contains(o.getLabel())).toList();
-        if (!toDelete.isEmpty()) questionOptionRepository.deleteAll(toDelete);
-        questionOptionRepository.saveAll(toSave);
+        return toSave;
     }
 
     private String norm(String v) { return v == null ? "" : v.trim(); }

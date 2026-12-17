@@ -29,13 +29,13 @@ public class ManagerQuestionForm {
     private String skillType;
     private String status = "DRAFT";
 
-    @Size(max = 2000, message = "Đáp án A không được vượt quá 2000 ký tự.")
+    @Size(max = 255, message = "Đáp án A không được vượt quá 255 ký tự.")
     private String optionA;
-    @Size(max = 2000, message = "Đáp án B không được vượt quá 2000 ký tự.")
+    @Size(max = 255, message = "Đáp án B không được vượt quá 255 ký tự.")
     private String optionB;
-    @Size(max = 2000, message = "Đáp án C không được vượt quá 2000 ký tự.")
+    @Size(max = 255, message = "Đáp án C không được vượt quá 255 ký tự.")
     private String optionC;
-    @Size(max = 2000, message = "Đáp án D không được vượt quá 2000 ký tự.")
+    @Size(max = 255, message = "Đáp án D không được vượt quá 255 ký tự.")
     private String optionD;
 
     private List<String> answerKeys;

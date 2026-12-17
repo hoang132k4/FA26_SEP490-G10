@@ -110,9 +110,10 @@
                         <span th:if="${question.totalUsages() == 0}" class="text-muted">-</span>
                     </td>
                     <td class="pe-4 text-nowrap">
-                        <button th:if="${question.options != null}" class="btn btn-sm btn-outline-success me-1"
-                                th:attr="data-options=${question.options}, data-answer=${question.answerKey}"
-                                onclick="showAnswer(this)" title="Xem đáp án">
+                        <button type="button" class="btn btn-sm btn-outline-success me-1"
+                                th:data-detail-url="@{/manager/questions/{id}/detail(id=${question.id})}"
+                                data-bs-toggle="modal" data-bs-target="#answerModal" title="Xem chi tiết câu hỏi"
+                                th:aria-label="|Xem chi tiết câu hỏi #${question.id}|">
                             <i class="bi bi-eye"></i>
                         </button>
                         <a class="btn btn-sm btn-outline-primary" th:href="@{/manager/questions/{id}/edit(id=${question.id})}">
@@ -131,46 +132,116 @@
     <div th:replace="~{fragments/components/page-jump :: pageJump(${questions}, ${pageUrl})}"></div>
     <div th:insert="~{fragments/components/bulk-status :: bulkStatus(@{/manager/questions/bulk-status}, ${options.statuses})}"></div>
 
-    <!-- Modal đáp án -->
-    <div class="modal fade" id="answerModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
-        <div class="modal-header"><h5 class="modal-title">Đáp án</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-        <div class="modal-body" id="answerModalBody"></div>
-    </div></div></div>
+    <div class="modal fade" id="answerModal" tabindex="-1" aria-labelledby="answerModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="answerModalTitle">Chi tiết câu hỏi</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body p-3 p-md-4" id="answerModalBody" aria-live="polite"
+                     style="overflow-wrap: anywhere"></div>
+            </div>
+        </div>
+    </div>
     <script>
-    function showAnswer(btn) {
-        var opts, answer;
-        try { opts = JSON.parse(btn.dataset.options); } catch(e) { opts = null; }
-        try { answer = JSON.parse(btn.dataset.answer); } catch(e) { answer = null; }
-        var html = '';
-        if (Array.isArray(opts)) {
-            var correct = Array.isArray(answer) ? answer : (answer ? [answer] : []);
-            html += '<ul class="list-group mb-2">';
-            opts.forEach(function(o) {
-                var label = o.label || o.key || '';
-                var text = o.text || o.value || o.content || '';
-                var isCorrect = correct.indexOf(label) >= 0;
-                html += '<li class="list-group-item' + (isCorrect ? ' list-group-item-success fw-bold' : '') + '">';
-                html += '<span class="me-2">' + label + '.</span>' + text;
-                if (isCorrect) html += ' <i class="bi bi-check-circle-fill text-success ms-1"></i>';
-                html += '</li>';
-            });
-            html += '</ul>';
-        } else if (typeof opts === 'object' && opts !== null) {
-            var correct2 = Array.isArray(answer) ? answer : (answer ? [answer] : []);
-            html += '<ul class="list-group mb-2">';
-            Object.keys(opts).forEach(function(k) {
-                var isCorrect = correct2.indexOf(k) >= 0;
-                html += '<li class="list-group-item' + (isCorrect ? ' list-group-item-success fw-bold' : '') + '">';
-                html += '<span class="me-2">' + k + '.</span>' + opts[k];
-                if (isCorrect) html += ' <i class="bi bi-check-circle-fill text-success ms-1"></i>';
-                html += '</li>';
-            });
-            html += '</ul>';
+    (() => {
+        const modal = document.getElementById('answerModal');
+        const title = document.getElementById('answerModalTitle');
+        const body = document.getElementById('answerModalBody');
+        let request;
+
+        function append(parent, tag, classes, text) {
+            const el = document.createElement(tag);
+            el.className = classes;
+            if (text != null) el.textContent = text;
+            parent.append(el);
+            return el;
         }
-        if (!html) html = '<p class="text-muted">Không có dữ liệu đáp án.</p>';
-        document.getElementById('answerModalBody').innerHTML = html;
-        new bootstrap.Modal(document.getElementById('answerModal')).show();
-    }
+
+        function parse(value) {
+            if (typeof value !== 'string') return value;
+            try { return JSON.parse(value); } catch { return value; }
+        }
+
+        function renderOptions(container, question) {
+            const options = parse(question.options);
+            const key = parse(question.answerKey);
+            const correct = Array.isArray(key) ? key : [key];
+            const entries = Array.isArray(options)
+                ? options.map((item, i) => [item?.label || item?.key || String.fromCharCode(65 + i),
+                    typeof item === 'string' ? item : item?.text ?? item?.value ?? item?.content ?? ''])
+                : options && typeof options === 'object' ? Object.entries(options) : [];
+            if (!entries.length) {
+                append(container, 'p', 'text-muted mb-0', 'Không có dữ liệu đáp án.');
+                return;
+            }
+            const list = append(container, 'ul', 'list-group');
+            for (const [label, text] of entries) {
+                const item = append(list, 'li', 'list-group-item d-flex gap-2 align-items-start');
+                append(item, 'span', 'fw-semibold', label + '.');
+                append(item, 'span', 'flex-grow-1', text).style.whiteSpace = 'pre-wrap';
+                if (correct.includes(label)) {
+                    item.classList.add('list-group-item-success', 'fw-bold');
+                    append(item, 'i', 'bi bi-check-circle-fill text-success').setAttribute('aria-hidden', 'true');
+                    append(item, 'span', 'visually-hidden', 'Đáp án đúng');
+                }
+            }
+        }
+
+        function renderQuestion(container, question, sharedAudio) {
+            append(container, 'span', 'badge bg-secondary mb-2', question.questionType);
+            if (question.content) {
+                append(container, 'p', 'lh-lg mb-3', question.content).style.whiteSpace = 'pre-wrap';
+            }
+            if (question.audioUrl && question.audioUrl !== sharedAudio) {
+                const player = append(container, 'audio', 'w-100 mb-3');
+                player.controls = true;
+                player.preload = 'none';
+                player.src = question.audioUrl;
+            }
+            if (question.questionType !== 'PASSAGE') renderOptions(container, question);
+            if (question.explanation?.trim()) {
+                const note = append(container, 'div', 'mt-3 border-start border-3 ps-3');
+                append(note, 'strong', 'd-block mb-1', 'Giải thích');
+                append(note, 'div', 'lh-base', question.explanation).style.whiteSpace = 'pre-wrap';
+            }
+        }
+
+        modal.addEventListener('show.bs.modal', async event => {
+            request?.abort();
+            request = new AbortController();
+            const {signal} = request;
+            title.textContent = 'Chi tiết câu hỏi';
+            body.textContent = 'Đang tải câu hỏi…';
+            body.scrollTop = 0;
+            try {
+                const response = await fetch(event.relatedTarget.dataset.detailUrl, {signal});
+                if (!response.ok) throw new Error(String(response.status));
+                const question = await response.json();
+                if (signal.aborted) return;
+                const passage = question.questionType === 'PASSAGE';
+                title.textContent = (passage ? 'Chi tiết bài đọc/nghe #' : 'Chi tiết câu hỏi #') + question.id;
+                body.replaceChildren();
+                renderQuestion(body, question);
+                if (passage && !question.children.length) {
+                    append(body, 'p', 'text-muted mb-0', 'Bài này chưa có câu hỏi con.');
+                }
+                question.children.forEach((child, index) => {
+                    const section = append(body, 'section', 'border-top mt-4 pt-3');
+                    append(section, 'h3', 'fs-6 fw-bold mb-2', 'Câu hỏi ' + (index + 1));
+                    renderQuestion(section, child, question.audioUrl);
+                });
+            } catch (error) {
+                if (!signal.aborted) body.textContent = error.message === '404'
+                    ? 'Không tìm thấy câu hỏi.' : 'Không thể tải chi tiết câu hỏi. Vui lòng thử lại.';
+            }
+        });
+        modal.addEventListener('hide.bs.modal', () => {
+            request?.abort();
+            body.querySelectorAll('audio').forEach(player => player.pause());
+        });
+    })();
     </script>
 
     <script th:inline="javascript">

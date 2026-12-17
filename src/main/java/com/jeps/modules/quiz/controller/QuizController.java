@@ -137,6 +137,7 @@ public class QuizController {
         model.addAttribute("course", course);
         model.addAttribute("activeMenu", "my-courses");
 
+        model.addAttribute("hideChatbot", true);
         return "pages/quiz/do-quiz";
     }
 
