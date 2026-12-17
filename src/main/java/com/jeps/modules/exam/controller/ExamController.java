@@ -156,6 +156,7 @@ public class ExamController {
         model.addAttribute("activeMenu", "placement");
         model.addAttribute("pageTitle", "Làm bài kiểm tra đầu vào (Placement Test "
                 + (assignedLevel != null ? assignedLevel : "") + ") - JEPS");
+        model.addAttribute("hideChatbot", true);
         return "pages/exam/take-exam";
     }
 
@@ -206,6 +207,7 @@ public class ExamController {
         model.addAttribute("exam", examData);
         model.addAttribute("activeMenu", "exams");
         model.addAttribute("pageTitle", "Kiểm tra cột mốc khóa học - JEPS");
+        model.addAttribute("hideChatbot", true);
         return "pages/exam/take-exam";
     }
 
@@ -257,6 +259,7 @@ public class ExamController {
         recordExamStartTime(session, model, examData, userId);
         model.addAttribute("exam", examData);
         model.addAttribute("activeMenu", "exams");
+        model.addAttribute("hideChatbot", true);
         return "pages/exam/take-exam";
     }
 
