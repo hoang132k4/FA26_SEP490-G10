@@ -70,6 +70,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
 
     List<Question> findByParentIdOrderById(Long parentId);
     List<Question> findByStatusOrderByIdAsc(String status);
+    List<Question> findByStatusAndJlptLevelIgnoreCaseOrderByIdAsc(String status, String jlptLevel);
 
     @Query("select count(q) from Question q where q.parentId is null")
     long countTopLevel();
@@ -195,4 +196,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
 
     @Query("SELECT DISTINCT q.parentId FROM Question q WHERE q.id IN :childIds AND q.parentId IS NOT NULL")
     Set<Long> findParentIdsOfChildren(@Param("childIds") List<Long> childIds);
+
+    @Query("SELECT q FROM Question q WHERE q.skillType = 'LISTENING' AND q.parentId IS NULL AND (q.audioUrl IS NULL OR q.audioUrl = '')")
+    List<Question> findListeningWithoutAudio();
 }

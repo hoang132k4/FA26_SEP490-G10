@@ -196,10 +196,12 @@ public class ManagerQuestionService {
             List<Long> blockedByQuiz = questionRepository.findIdsUsedInActiveQuizzes(allIdsToCheck);
             Set<Long> blocked = new HashSet<>(blockedByExam);
             blocked.addAll(blockedByQuiz);
-            if (!blocked.isEmpty()) {
-                Long first = blocked.iterator().next();
-                throw new IllegalArgumentException("Câu hỏi #" + first
-                        + " đang được sử dụng trong đề thi/quiz đang hoạt động. Không thể chuyển sang " + newStatus + ".");
+            Set<Long> blockedParents = questionRepository.findParentIdsOfChildren(new ArrayList<>(blocked));
+            blocked.addAll(blockedParents);
+            ids = ids.stream().filter(id -> !blocked.contains(id)).toList();
+            if (ids.isEmpty()) {
+                throw new IllegalArgumentException("Không có câu hỏi nào đủ điều kiện chuyển sang " + newStatus
+                        + ". Các câu đang được sử dụng trong đề thi/quiz đang hoạt động.");
             }
         }
 
