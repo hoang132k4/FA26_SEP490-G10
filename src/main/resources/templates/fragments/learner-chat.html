@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <body>
-<th:block th:fragment="widget" th:if="${currentRole == 'LEARNER'}">
+<th:block th:fragment="widget" th:if="${currentRole == 'LEARNER' and hideChatbot != true}">
     <div class="jlpt-chat" id="jlptChat"
          th:attr="data-csrf-token=${_csrf.token},data-csrf-header=${_csrf.headerName}">
         <button class="jlpt-chat-toggle" type="button" aria-expanded="false"
