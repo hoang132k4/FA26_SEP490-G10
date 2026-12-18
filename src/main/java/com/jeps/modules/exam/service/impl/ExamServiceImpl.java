@@ -364,35 +364,26 @@ public class ExamServiceImpl implements ExamService {
                     "Hiện chưa có bài đánh giá đầu vào nào trong hệ thống.");
         }
 
-        Exam selected = null;
-        if (assignedLevel != null && !assignedLevel.trim().isEmpty()) {
-            for (Exam e : list) {
-                if (isPublishedExam(e) && assignedLevel.equalsIgnoreCase(e.getJlptLevel())) {
-                    selected = e;
-                    break;
-                }
-            }
-        }
-        if (selected == null) {
-            for (Exam e : list) {
-                if (isPublishedExam(e)) {
-                    selected = e;
-                    break;
-                }
-            }
-        }
-        if (selected == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                    "Hiện chưa có bài đánh giá đầu vào nào đang mở trong hệ thống.");
-        }
+        var candidates = list.stream()
+                .filter(exam -> "PUBLISHED".equalsIgnoreCase(exam.getStatus()))
+                .filter(exam -> assignedLevel == null || assignedLevel.isBlank()
+                        || assignedLevel.trim().equalsIgnoreCase(exam.getJlptLevel()))
+                .filter(exam -> questionReader.countQuestionsByExamId(exam.getExamId()) > 0)
+                .toList();
+        return getExamForTaking(randomCandidate(candidates).getExamId());
+    }
 
-        long count = questionReader.countQuestionsByExamId(selected.getExamId());
-        if (count == 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Bài đánh giá đầu vào hiện chưa có câu hỏi nào để làm bài.");
-        }
+    @Override
+    @Transactional(readOnly = true)
+    public long getRandomMockExam(String jlptLevel) {
+        return randomCandidate(getLearnerExams(jlptLevel).stream().filter(ExamCardDto::isRandomCandidate).toList()).getExamId();
+    }
 
-        return getExamForTaking(selected.getExamId());
+    private static <T> T randomCandidate(List<T> candidates) {
+        if (candidates.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Chưa có đề thi phù hợp với cấp độ đã chọn.");
+        }
+        return candidates.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(candidates.size()));
     }
 
     @Override

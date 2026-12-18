@@ -23,7 +23,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.security.Principal;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -75,10 +74,8 @@ public class ExamController {
         return null;
     }
 
-    /**
-     * Màn hình danh sách đề thi thử JLPT (JLPT Mock Exam List)
-     * Hỗ trợ lọc theo cấp độ N5 - N1
-     */
+    private static final List<String> MOCK_LEVELS = List.of("N5", "N4", "N3", "N2", "N1");
+
     @GetMapping({ "/exams/mock", "/exams/jlpt" })
     public String jlptMockListPage(@RequestParam(value = "level", required = false) String level,
             HttpSession session,
@@ -88,12 +85,8 @@ public class ExamController {
             return "redirect:/auth/login?continue=/exams/mock";
         }
 
-        String activeLevel = (level != null && !level.trim().isEmpty()) ? level.trim().toUpperCase() : "ALL";
-        List<ExamCardDto> exams = examService.getLearnerExams(activeLevel);
-
-        model.addAttribute("exams", exams);
-        model.addAttribute("activeLevel", activeLevel);
-        model.addAttribute("levels", Arrays.asList("ALL", "N5", "N4", "N3", "N2", "N1"));
+        model.addAttribute("levels", MOCK_LEVELS);
+        model.addAttribute("activeLevel", level == null ? "" : level.trim().toUpperCase(java.util.Locale.ROOT));
         model.addAttribute("activeMenu", "exams");
         model.addAttribute("pageTitle", "Thi thử JLPT - Đánh giá năng lực - Kotoba JEPS");
         return "pages/exam/list";
@@ -113,9 +106,6 @@ public class ExamController {
             return "redirect:/auth/login?continue=/exams/placement";
         }
 
-        ExamTakeResponse examData = examService.getPlacementExamForTaking();
-        model.addAttribute("exam", examData);
-        model.addAttribute("placementExamsByLevel", examService.getPlacementExamsByLevel());
         model.addAttribute("activeMenu", "placement");
         model.addAttribute("pageTitle", "Đánh giá năng lực tiếng Nhật đầu vào (Placement Test) - JEPS");
         return "pages/exam/placement-intro";
@@ -229,6 +219,18 @@ public class ExamController {
         model.addAttribute("activeMenu", "exams");
         model.addAttribute("pageTitle", "Đánh giá cột mốc - Đánh giá năng lực - Kotoba JEPS");
         return "pages/exam/milestone-list";
+    }
+
+    @GetMapping("/exams/mock/random")
+    public String randomMockExam(@RequestParam String level, HttpSession session, Principal principal) {
+        if (!isAuthenticated(session, principal)) {
+            return "redirect:/auth/login?continue=/exams/mock";
+        }
+        String selected = level.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!MOCK_LEVELS.contains(selected)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vui lòng chọn cấp độ từ N5 đến N1.");
+        }
+        return "redirect:/exams/" + examService.getRandomMockExam(selected) + "/start";
     }
 
     /**

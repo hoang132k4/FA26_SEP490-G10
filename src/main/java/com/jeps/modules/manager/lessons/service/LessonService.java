@@ -384,7 +384,7 @@ public class LessonService {
     /**
      * Thêm bài thi giữa kỳ vào chương thi riêng, đặt ngay sau chương afterChapter (bỏ trống thì dùng chương gợi ý).
      * Cần ít nhất 2 chương bài học và chương được chọn không phải chương bài học cuối cùng. Dùng lại đề giữa kỳ
-     * của khóa học nếu đã có (chưa gắn bài nào), nếu chưa có thì tạo đề nháp mới. Trả về ID bài thi.
+     * đã chọn trên form khóa học. Trả về ID bài thi.
      */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
@@ -414,9 +414,7 @@ public class LessonService {
         }
 
         long examId = courseExamRepository.findExamId(courseId, CourseExamRepository.MIDTERM)
-                .orElseGet(() -> courseExamRepository.insertDraftExam(courseId, CourseExamRepository.MIDTERM,
-                        "Bài thi giữa kỳ - " + course.title(), course.level(),
-                        "Đề thi giữa kỳ của khóa học, kiểm tra kiến thức các chương phía trước."));
+                .orElseThrow(() -> new IllegalArgumentException("Hãy chọn đề giữa kỳ trong phần sửa khóa học trước."));
         long lessonId = lessonRepository.insertExamLesson(courseId,
                 CourseService.examLessonInput(CourseExamRepository.MIDTERM, course.level()),
                 lessonRepository.nextOrderIndex(courseId), examId);

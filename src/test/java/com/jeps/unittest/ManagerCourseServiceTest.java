@@ -40,6 +40,7 @@ import static org.mockito.Mockito.when;
 /** Report 5.1 – sheet ManagerCourseService (manager.courses.service.CourseService). */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@org.springframework.test.context.ActiveProfiles("test")
 class ManagerCourseServiceTest {
 
     @Mock CourseRepository courses;
@@ -73,12 +74,50 @@ class ManagerCourseServiceTest {
     }
 
     @Test
+    void createsBothExamLessonsWithFinalLast() {
+        when(courses.insert(anyString(), anyString(), anyString(), anyString(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(10L);
+        when(courseExams.assignExamToCourse(76L, 10L, "N5", "MIDTERM")).thenReturn(1);
+        when(courseExams.assignExamToCourse(77L, 10L, "N5", "FINAL")).thenReturn(1);
+        when(lessons.nextOrderIndex(10L)).thenReturn(1, 2);
+        service.createCourse("Course", "N5", 0.0, null, null, null, null, null, null, null, 77L, 76L);
+        verify(lessons).insertExamLesson(10L, CourseService.examLessonInput("MIDTERM", "N5"), 1, 76L);
+        verify(lessons).insertExamLesson(10L, CourseService.examLessonInput("FINAL", "N5"), 2, 77L);
+    }
+
+    @Test
+    void addingMidtermLaterKeepsExistingFinalLast() {
+        when(courses.update(eq(1L), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+        when(courseExams.assignExamToCourse(76L, 1L, "N5", "MIDTERM")).thenReturn(1);
+        when(lessons.nextOrderIndex(1L)).thenReturn(4);
+        when(lessons.findByCourse(1L)).thenReturn(List.of(row(9, 3, LessonStatusEnum.ACTIVE)));
+        when(lessons.findExamLessons(1L)).thenReturn(List.of(new LessonRepository.ExamLessonLink(9L, 77L, "FINAL")));
+        service.updateCourse(1L, "Course", "N5", 0.0, null, null, null, null, null, null, null, null, 76L);
+        verify(lessons).updateOrder(9L, 4);
+        verify(lessons).insertExamLesson(1L, CourseService.examLessonInput("MIDTERM", "N5"), 3, 76L);
+    }
+
+    @Test
+    void noSelectionCreatesNoExamLesson() {
+        service.createCourse("Course", "N5", 0.0, null, null, null, null, null, null, null, null, null);
+        verify(lessons, never()).insertExamLesson(anyLong(), any(), anyInt(), anyLong());
+    }
+
+    @Test
+    void unavailableExamRejectsUpdate() {
+        when(courses.update(eq(1L), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+        assertThatThrownBy(() -> service.updateCourse(1L, "Course", "N5", 0.0, null, null, null, null,
+                null, null, null, 77L, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Đề cuối kỳ");
+    }
+
+    @Test
     @DisplayName("UTC_MCS_001 create course")
     void UTC_MCS_001() {
         when(courses.insert(anyString(), anyString(), anyString(), anyString(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(10L);
-        when(courseExams.insertDraftExam(eq(10L), eq("FINAL"), anyString(), eq("N5"), anyString())).thenReturn(77L);
-        long id = service.createCourse("N5 Online Course", "N5", 500000.0, null, "Description", null, null, "Objectives", null, null);
+        when(courseExams.assignExamToCourse(77L, 10L, "N5", "FINAL")).thenReturn(1);
+        when(lessons.nextOrderIndex(10L)).thenReturn(1);
+        long id = service.createCourse("N5 Online Course", "N5", 500000.0, null, "Description", null, null, "Objectives", null, null, 77L, null);
         assertThat(id).isEqualTo(10L);
         verify(courses).insert(eq("N5 Online Course"), startsWith("TMP-"), eq("N5"), eq("DRAFT"), eq(500000.0), isNull(),
                 eq("Description"), isNull(), isNull(), eq("Objectives"), isNull(), isNull());
@@ -94,18 +133,19 @@ class ManagerCourseServiceTest {
     void UTC_MCS_002() {
         when(courses.insert(anyString(), anyString(), anyString(), anyString(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(10L);
-        when(courseExams.insertDraftExam(anyLong(), anyString(), anyString(), anyString(), anyString())).thenReturn(77L);
+        when(courseExams.assignExamToCourse(77L, 10L, "N5", "FINAL")).thenReturn(1);
+        when(lessons.nextOrderIndex(10L)).thenReturn(1);
         when(lessons.insertExamLesson(anyLong(), any(), anyInt(), anyLong()))
                 .thenThrow(new DataAccessResourceFailureException("insert failed"));
         assertThatThrownBy(() -> service.createCourse("N5 Online Course", "N5", 500000.0, null, "Description", null, null,
-                "Objectives", null, null)).isInstanceOf(DataAccessResourceFailureException.class);
+                "Objectives", null, null, 77L, null)).isInstanceOf(DataAccessResourceFailureException.class);
     }
 
     @Test
     @DisplayName("UTC_MCS_003 update course")
     void UTC_MCS_003() {
         when(courses.update(eq(1L), anyString(), anyString(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
-        service.updateCourse(1L, "N5 Course Updated", "N5", 600000.0, null, "d", null, null, "o", null, null);
+        service.updateCourse(1L, "N5 Course Updated", "N5", 600000.0, null, "d", null, null, "o", null, null, null, null);
         verify(courses).update(eq(1L), eq("N5 Course Updated"), eq("N5"), eq(600000.0), isNull(), eq("d"), isNull(), isNull(),
                 eq("o"), isNull(), isNull());
     }
@@ -114,7 +154,7 @@ class ManagerCourseServiceTest {
     @DisplayName("UTC_MCS_004 update missing course")
     void UTC_MCS_004() {
         when(courses.update(eq(999999L), anyString(), anyString(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
-        assertThatThrownBy(() -> service.updateCourse(999999L, "N5 Course", "N5", 600000.0, null, "d", null, null, "o", null, null))
+        assertThatThrownBy(() -> service.updateCourse(999999L, "N5 Course", "N5", 600000.0, null, "d", null, null, "o", null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Không tìm thấy khóa học cần sửa.");
     }
 
@@ -183,5 +223,37 @@ class ManagerCourseServiceTest {
     void UTC_MCS_013() {
         when(courses.existsByTitle("N5 Course", 1L)).thenReturn(true);
         assertThat(service.isTitleInUse("N5 Course", 1L)).isTrue();
+    }
+
+    @Test
+    void availableExamsAreFilteredAndCannotBeClaimedTwice() {
+        var db = new org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder()
+                .generateUniqueName(true).setType(org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType.H2)
+                .build();
+        try {
+            var jdbc = new org.springframework.jdbc.core.JdbcTemplate(db);
+            jdbc.execute("CREATE TABLE exams (exam_id BIGINT PRIMARY KEY, exam_title VARCHAR, exam_type VARCHAR, "
+                    + "jlpt_level VARCHAR, status VARCHAR, course_id BIGINT)");
+            jdbc.execute("CREATE TABLE exam_questions (exam_id BIGINT)");
+            jdbc.execute("""
+                    INSERT INTO exams VALUES
+                    (1, 'A', 'FINAL', 'N5', 'PUBLISHED', NULL),
+                    (2, 'B', 'FINAL', 'N5', 'DRAFT', NULL),
+                    (3, 'C', 'FINAL', 'N3', 'PUBLISHED', NULL),
+                    (4, 'D', 'MIDTERM', 'N5', 'PUBLISHED', NULL),
+                    (5, 'E', 'FINAL', 'N5', 'PUBLISHED', 20)
+                    """);
+            var repo = new CourseExamRepository(jdbc);
+            assertThat(repo.findAvailableExams("N5", "FINAL"))
+                    .extracting(CourseExamRepository.CourseExam::examId).containsExactly(1L);
+            assertThat(repo.assignExamToCourse(2, 10, "N5", "FINAL")).isZero();
+            assertThat(repo.assignExamToCourse(3, 10, "N5", "FINAL")).isZero();
+            assertThat(repo.assignExamToCourse(4, 10, "N5", "FINAL")).isZero();
+            assertThat(repo.assignExamToCourse(1, 10, "N5", "FINAL")).isOne();
+            assertThat(repo.assignExamToCourse(1, 11, "N5", "FINAL")).isZero();
+            assertThat(repo.findAvailableExams("N5", "FINAL")).isEmpty();
+        } finally {
+            db.shutdown();
+        }
     }
 }

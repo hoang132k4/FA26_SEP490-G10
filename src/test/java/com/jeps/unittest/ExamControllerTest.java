@@ -62,6 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Report 5.1 – sheet ExamController. */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@org.springframework.test.context.ActiveProfiles("test")
 class ExamControllerTest {
 
     private static final String EMAIL = "learner@jeps.edu.vn";
@@ -109,19 +110,21 @@ class ExamControllerTest {
     }
 
     @Test
-    @DisplayName("UTC_EXAMC_002 exam list")
+    @DisplayName("UTC_EXAMC_002 mock level selection")
     void UTC_EXAMC_002() throws Exception {
         mvc.perform(get("/exams/mock").principal(learner)).andExpect(view().name("pages/exam/list"))
-                .andExpect(model().attribute("activeMenu", "exams"));
+                .andExpect(model().attribute("activeMenu", "exams"))
+                .andExpect(model().attribute("levels", List.of("N5", "N4", "N3", "N2", "N1")))
+                .andExpect(model().attributeDoesNotExist("exams"));
+        verify(examService, never()).getLearnerExams(any());
     }
 
     @Test
     @DisplayName("UTC_EXAMC_003 placement intro")
     void UTC_EXAMC_003() throws Exception {
-        ExamTakeResponse placement = take(5);
-        when(examService.getPlacementExamForTaking()).thenReturn(placement);
         mvc.perform(get("/exams/placement").principal(learner)).andExpect(view().name("pages/exam/placement-intro"))
-                .andExpect(model().attribute("exam", placement));
+                .andExpect(model().attributeDoesNotExist("exam", "placementExamsByLevel"));
+        verify(examService, never()).getPlacementExamForTaking();
     }
 
     @Test

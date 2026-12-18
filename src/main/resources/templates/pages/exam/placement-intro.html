@@ -20,10 +20,10 @@
                     </p>
                     <div class="d-flex flex-wrap gap-3">
                         <span class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 rounded-pill px-3 py-2">
-                            <i class="bi bi-clock-history me-1 text-info"></i> Thời lượng: <span id="heroDurationText" th:text="${(exam != null and exam.durationMinutes != null ? exam.durationMinutes : 30) + ' phút'}"></span>
+                            <i class="bi bi-clock-history me-1 text-info"></i> Bấm giờ tự động
                         </span>
                         <span class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 rounded-pill px-3 py-2">
-                            <i class="bi bi-card-checklist me-1 text-warning"></i> <span id="heroTotalQuestionsText" th:text="${(exam != null and exam.totalQuestions != null ? exam.totalQuestions : 0) + ' câu hỏi chẩn đoán'}"></span>
+                            <i class="bi bi-card-checklist me-1 text-warning"></i> Đề ngẫu nhiên theo cấp độ
                         </span>
                         <span class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 rounded-pill px-3 py-2">
                             <i class="bi bi-shield-check me-1 text-success"></i> Không tính điểm rớt
@@ -94,7 +94,7 @@
                     <ul class="list-unstyled mb-0 d-flex flex-column gap-2 text-muted small">
                         <li class="d-flex align-items-start gap-2">
                             <i class="bi bi-check2-circle text-success fs-6 mt-1"></i>
-                            <span><strong>Thời gian làm bài:</strong> <span id="guidelineDurationText" th:text="${(exam != null and exam.durationMinutes != null ? exam.durationMinutes : 30) + ' phút'}"></span>. Đồng hồ đếm ngược sẽ bắt đầu chạy ngay khi bạn vào phòng thi.</span>
+                            <span><strong>Thời gian làm bài:</strong> Tùy theo đề thi. Đồng hồ đếm ngược sẽ bắt đầu chạy ngay khi bạn vào phòng thi.</span>
                         </li>
                         <li class="d-flex align-items-start gap-2">
                             <i class="bi bi-check2-circle text-success fs-6 mt-1"></i>
@@ -127,7 +127,7 @@
                 </div>
                 <h3 class="fw-bold mb-2" style="color: var(--navy-dark);">Sẵn sàng đánh giá năng lực của bạn?</h3>
                 <p class="text-muted mb-4">
-                    Nhấn vào nút bên dưới để chọn trình độ mong muốn và xác nhận bạn đã từng học qua cấp độ đó hay chưa. Hệ thống sẽ tự động chỉ định đề kiểm tra phù hợp.
+                    Nhấn vào nút bên dưới để chọn trình độ mong muốn và xác nhận bạn đã từng học qua cấp độ đó hay chưa. Hệ thống sẽ xác định cấp độ kiểm tra phù hợp.
                 </p>
                 <button type="button" class="btn btn-primary btn-lg rounded-pill px-5 py-3 fw-bold shadow-sm d-inline-flex align-items-center gap-2"
                         id="btnOpenSurveyModal"
@@ -147,7 +147,7 @@
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-4 pb-3 border-bottom">
                 <div class="d-flex align-items-center gap-2">
                     <span class="badge bg-success-subtle text-success rounded-pill px-3 py-2 fw-semibold fs-6">
-                        <i class="bi bi-check-circle-fill me-1"></i> Đã chọn đề kiểm tra phù hợp
+                        <i class="bi bi-check-circle-fill me-1"></i> Đã xác định cấp độ kiểm tra
                     </span>
                     <span class="badge rounded-pill px-3 py-2 fw-bold"
                           style="background-color: #EBF4FA; color: var(--navy-dark);">
@@ -190,31 +190,17 @@
                 </span>
             </div>
 
-            <!-- Exam Details Card from Database -->
+            <!-- Cấp độ sau khảo sát -->
             <div class="card p-4 rounded-4 mb-4 border-0" style="background: linear-gradient(135deg, #F0F6FA 0%, #E8F1F8 100%);">
                 <div class="row align-items-center g-3">
                     <div class="col-lg-8">
                         <div class="d-flex align-items-center gap-2 mb-2">
                             <span class="badge rounded-pill px-3 py-1 fw-bold"
                                   style="background-color: var(--navy-dark); color: white;"
-                                  id="cardAssignedLevelBadge"
-                                  th:text="${exam.jlptLevel != null ? exam.jlptLevel : 'N5-N3'}">N4</span>
-                            <span class="badge bg-success text-white rounded-pill px-3 py-1">
-                                <i class="bi bi-lightning-charge-fill me-1"></i> Đề thi chính thức
-                            </span>
+                                  id="cardAssignedLevelBadge">JLPT</span>
                         </div>
-                        <h3 class="fw-bold mb-2" style="color: var(--navy-dark);"
-                            id="cardExamTitle"
-                            th:text="${exam.examTitle}">Bài kiểm tra đánh giá năng lực tiếng Nhật đầu vào</h3>
-                        <p class="text-muted small mb-3" style="max-width: 650px;"
-                           id="cardExamDesc"
-                           th:text="${exam.description}">Đánh giá toàn diện kiến thức nhằm giúp AI xây dựng lịch trình học tập và đề xuất khóa học phù hợp nhất.</p>
-
-                        <div class="d-flex flex-wrap gap-4 text-muted small">
-                            <div><i class="bi bi-clock me-1 text-primary"></i> Thời lượng: <strong class="text-dark" id="cardDurationText" th:text="${exam.durationMinutes} + ' phút'"></strong></div>
-                            <div><i class="bi bi-question-circle me-1 text-primary"></i> Số câu hỏi: <strong class="text-dark" id="cardTotalQuestionsText" th:text="${exam.totalQuestions} + ' câu'"></strong></div>
-                            <div><i class="bi bi-award me-1 text-primary"></i> Tổng điểm: <strong class="text-dark" id="cardTotalPointsText" th:text="${exam.totalPoints} + ' điểm'"></strong></div>
-                        </div>
+                        <h3 class="fw-bold mb-2" style="color: var(--navy-dark);" id="cardExamTitle">Bài kiểm tra đầu vào</h3>
+                        <p class="text-muted mb-0">Khi bạn bắt đầu, hệ thống sẽ chọn ngẫu nhiên một đề đúng cấp độ đã xác định.</p>
                     </div>
                     <div class="col-lg-4 text-center text-lg-end mt-4 mt-lg-0">
                         <a th:href="@{/exams/placement/take}" id="btnStartExamNow"
@@ -380,7 +366,7 @@
                         <button type="button" class="btn btn-primary rounded-pill px-5 py-2 fw-semibold shadow-sm"
                                 id="btnConfirmSurvey" disabled
                                 style="background-color: var(--navy-dark); border-color: var(--navy-dark);">
-                            <span>Xác nhận &amp; Xem đề kiểm tra</span>
+                            <span>Xác nhận cấp độ</span>
                             <i class="bi bi-arrow-right ms-1"></i>
                         </button>
                     </div>
@@ -388,9 +374,6 @@
                 </div>
             </div>
         </div>
-
-    </div>
-</div>
 
 <style>
     /* Styling for survey modal & interactive cards */
@@ -431,9 +414,8 @@
     }
 </style>
 
-<script th:inline="javascript">
+<script>
     document.addEventListener('DOMContentLoaded', function () {
-        const placementExamsByLevel = /*[[${placementExamsByLevel}]]*/ {};
         let selectedLevel = 'N5';
         let selectedLevelDesc = 'JLPT N5 (Sơ cấp 1 - Nhập môn)';
         let selectedHasStudied = null; // 'YES' hoặc 'NO'
@@ -462,12 +444,6 @@
 
         const cardAssignedLevelBadge = document.getElementById('cardAssignedLevelBadge');
         const cardExamTitle = document.getElementById('cardExamTitle');
-        const cardExamDesc = document.getElementById('cardExamDesc');
-        const cardDurationText = document.getElementById('cardDurationText');
-        const cardTotalQuestionsText = document.getElementById('cardTotalQuestionsText');
-        const heroDurationText = document.getElementById('heroDurationText');
-        const heroTotalQuestionsText = document.getElementById('heroTotalQuestionsText');
-        const guidelineDurationText = document.getElementById('guidelineDurationText');
         const btnStartExamNow = document.getElementById('btnStartExamNow');
         const btnStartExamText = document.getElementById('btnStartExamText');
 
@@ -639,38 +615,11 @@
                 }
             }
 
-            // Cập nhật thẻ đề thi theo đúng dữ liệu thật từ Database của cấp độ chỉ định
+            // Hiển thị cấp độ trước khi chọn đề
             if (cardAssignedLevelBadge) cardAssignedLevelBadge.textContent = calculatedAssignedLevel;
             if (btnStartExamText) btnStartExamText.textContent = `Bắt đầu làm bài kiểm tra ${calculatedAssignedLevel}`;
 
-            const dbExam = (placementExamsByLevel && placementExamsByLevel[calculatedAssignedLevel])
-                ? placementExamsByLevel[calculatedAssignedLevel]
-                : null;
-            if (dbExam) {
-                if (cardExamTitle && dbExam.examTitle) {
-                    cardExamTitle.textContent = dbExam.examTitle;
-                }
-                if (cardExamDesc) {
-                    cardExamDesc.textContent = dbExam.description || `Đánh giá toàn diện kiến thức tiếng Nhật theo chuẩn kỳ thi JLPT ${calculatedAssignedLevel}. Giúp chẩn đoán điểm mạnh, điểm yếu và gợi ý khóa học phù hợp nhất.`;
-                }
-                if (dbExam.durationMinutes != null) {
-                    const durStr = `${dbExam.durationMinutes} phút`;
-                    if (cardDurationText) cardDurationText.textContent = durStr;
-                    if (heroDurationText) heroDurationText.textContent = durStr;
-                    if (guidelineDurationText) guidelineDurationText.textContent = durStr;
-                }
-                if (dbExam.totalQuestions != null) {
-                    if (cardTotalQuestionsText) cardTotalQuestionsText.textContent = `${dbExam.totalQuestions} câu`;
-                    if (heroTotalQuestionsText) heroTotalQuestionsText.textContent = `${dbExam.totalQuestions} câu hỏi chẩn đoán`;
-                }
-            } else {
-                if (cardExamTitle) {
-                    cardExamTitle.textContent = `Bài kiểm tra Đánh giá Năng lực Đầu vào JLPT ${calculatedAssignedLevel}`;
-                }
-                if (cardExamDesc) {
-                    cardExamDesc.textContent = `Đánh giá toàn diện kiến thức tiếng Nhật theo chuẩn kỳ thi JLPT ${calculatedAssignedLevel}. Giúp chẩn đoán điểm mạnh, điểm yếu và gợi ý khóa học phù hợp nhất.`;
-                }
-            }
+            if (cardExamTitle) cardExamTitle.textContent = 'Bài kiểm tra đầu vào JLPT ' + calculatedAssignedLevel;
 
             if (btnStartExamNow) {
                 const baseUrl = btnStartExamNow.getAttribute('href').split('?')[0];
@@ -709,3 +658,5 @@
         }
     });
 </script>
+    </div>
+</div>

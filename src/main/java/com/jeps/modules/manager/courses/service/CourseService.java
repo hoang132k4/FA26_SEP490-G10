@@ -107,29 +107,60 @@ public class CourseService {
     }
 
     /**
-     * Tạo khóa học mới ở trạng thái DRAFT kèm đề nháp và bài thi cuối kỳ (chương "Kiểm tra cuối kỳ"); trả về ID khóa học.
+     * Tạo khóa học mới ở trạng thái DRAFT với đề thi tùy chọn; trả về ID khóa học.
      * Mã khóa học được hệ thống tự sinh từ cấp độ và course_id (xem {@link #buildCourseCode}).
      */
     @Transactional
     @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
     public long createCourse(String title, String level, Double price, Double discountPrice,
                              String shortDescription, String description, String thumbnailUrl, String objectives,
-                             String prerequisites, String targetAudience) {
+                             String prerequisites, String targetAudience, Long finalExamId, Long midtermExamId) {
         // course_id chỉ có sau khi INSERT: ghi tạm một mã duy nhất rồi thay bằng mã chính thức trong cùng transaction.
         String temporaryCode = "TMP-" + java.util.UUID.randomUUID();
         long courseId = courseRepository.insert(title, temporaryCode, level, "DRAFT", price, discountPrice,
                 shortDescription, description, thumbnailUrl, objectives, prerequisites, targetAudience);
         courseRepository.updateCode(courseId, buildCourseCode(level, courseId));
-        if (lessonRepository != null && courseExamRepository != null) {
-            // Khóa học mới chỉ có bài thi cuối kỳ (luôn nằm cuối khóa); bài giữa kỳ được Manager thêm khi đã có nội dung.
-            // Không nuốt exception: trên PostgreSQL một câu SQL lỗi sẽ abort cả transaction,
-            // nên để lỗi lan ra để khóa học, đề thi và bài thi cùng rollback, controller báo lỗi rõ ràng.
-            long finalExamId = courseExamRepository.insertDraftExam(courseId, CourseExamRepository.FINAL,
-                    "Bài thi cuối kỳ - " + title, level,
-                    "Đề thi cuối kỳ của khóa học, kiểm tra kiến thức toàn khóa.");
-            lessonRepository.insertExamLesson(courseId, examLessonInput(CourseExamRepository.FINAL, level), 1, finalExamId);
-        }
+        assignExams(courseId, level, finalExamId, midtermExamId);
         return courseId;
+    }
+
+    public List<CourseExamRepository.CourseExam> findAvailableExams(String level, String type) {
+        if (!CourseExamRepository.FINAL.equals(type) && !CourseExamRepository.MIDTERM.equals(type)) {
+            return List.of();
+        }
+        return courseExamRepository.findAvailableExams(level, type);
+    }
+
+    public boolean hasExam(long courseId, String type) {
+        return courseExamRepository.findExamId(courseId, type).isPresent();
+    }
+
+    private void assignExams(long courseId, String level, Long finalExamId, Long midtermExamId) {
+        if (midtermExamId != null) {
+            if (courseExamRepository.assignExamToCourse(midtermExamId, courseId, level, CourseExamRepository.MIDTERM) != 1) {
+                throw new IllegalArgumentException("Đề giữa kỳ không còn phù hợp hoặc đã được gắn. Vui lòng chọn lại.");
+            }
+            int nextOrder = lessonRepository.nextOrderIndex(courseId);
+            int midtermOrder = nextOrder;
+            // Khi thêm giữa kỳ sau, chuyển bài cuối kỳ xuống cuối và dùng lại vị trí vừa trống.
+            var existingFinal = lessonRepository.findExamLessons(courseId).stream()
+                    .filter(LessonRepository.ExamLessonLink::isFinal).findFirst();
+            if (existingFinal.isPresent()) {
+                long finalLessonId = existingFinal.get().lessonId();
+                midtermOrder = lessonRepository.findByCourse(courseId).stream()
+                        .filter(row -> row.id() == finalLessonId).findFirst().orElseThrow().order();
+                lessonRepository.updateOrder(finalLessonId, nextOrder);
+            }
+            lessonRepository.insertExamLesson(courseId, examLessonInput(CourseExamRepository.MIDTERM, level),
+                    midtermOrder, midtermExamId);
+        }
+        if (finalExamId != null) {
+            if (courseExamRepository.assignExamToCourse(finalExamId, courseId, level, CourseExamRepository.FINAL) != 1) {
+                throw new IllegalArgumentException("Đề cuối kỳ không còn phù hợp hoặc đã được gắn. Vui lòng chọn lại.");
+            }
+            lessonRepository.insertExamLesson(courseId, examLessonInput(CourseExamRepository.FINAL, level),
+                    lessonRepository.nextOrderIndex(courseId), finalExamId);
+        }
     }
 
     /** Tên chương chứa bài thi giữa kỳ. */
@@ -163,11 +194,12 @@ public class CourseService {
     @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
     public void updateCourse(long courseId, String title, String level, Double price, Double discountPrice,
                              String shortDescription, String description, String thumbnailUrl, String objectives,
-                             String prerequisites, String targetAudience) {
+                             String prerequisites, String targetAudience, Long finalExamId, Long midtermExamId) {
         if (courseRepository.update(courseId, title, level, price, discountPrice,
                 shortDescription, description, thumbnailUrl, objectives, prerequisites, targetAudience) == 0) {
             throw new IllegalArgumentException("Không tìm thấy khóa học cần sửa.");
         }
+        assignExams(courseId, level, finalExamId, midtermExamId);
     }
 
     /**
@@ -220,7 +252,7 @@ public class CourseService {
         List<LessonRepository.ExamLessonLink> finals = links.stream().filter(LessonRepository.ExamLessonLink::isFinal).toList();
         List<LessonRepository.ExamLessonLink> midterms = links.stream().filter(LessonRepository.ExamLessonLink::isMidterm).toList();
 
-        if (midterms.isEmpty()) problems.add("Khóa học chưa có bài thi giữa kỳ (bấm “Thêm bài giữa kỳ” ở trang Bài học).");
+        if (midterms.isEmpty()) problems.add("Khóa học chưa có bài thi giữa kỳ. Hãy chọn đề khi sửa khóa học hoặc thêm lại bài đã gỡ ở mục Bài học.");
         if (midterms.size() > 1) problems.add("Khóa học chỉ được có 1 bài thi giữa kỳ (đang có " + midterms.size() + ").");
         if (finals.isEmpty()) problems.add("Khóa học chưa có bài thi cuối kỳ.");
         if (finals.size() > 1) problems.add("Khóa học chỉ được có 1 bài thi cuối kỳ (đang có " + finals.size() + ").");

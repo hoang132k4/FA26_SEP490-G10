@@ -462,7 +462,9 @@
         <div class="manager-chapters-toolbar">
             <div><h2>Chương và bài học</h2><p>Tạo chương trước, rồi thêm bài học vào từng cột kỹ năng của chương.</p></div>
             <div class="manager-chapters-actions">
-                <form th:if="${!hasMidterm and contentChapterCount >= 2}" class="manager-add-midterm"
+                <a th:if="${!hasMidterm and canRestoreMidterm != true}" class="btn btn-outline-primary"
+                   th:href="@{/manager/courses/{id}/edit(id=${selectedCourseId})}">Chọn đề giữa kỳ</a>
+                <form th:if="${canRestoreMidterm == true and contentChapterCount >= 2}" class="manager-add-midterm"
                       method="post" th:action="@{/manager/lessons/midterm}">
                     <input type="hidden" name="courseId" th:value="${selectedCourseId}">
                     <label class="visually-hidden" for="midtermAfterChapter">Đặt bài thi giữa kỳ sau chương</label>
