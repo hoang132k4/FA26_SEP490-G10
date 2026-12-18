@@ -15,6 +15,8 @@ public interface ExamService {
      */
     List<ExamCardDto> getLearnerExams(String jlptLevel);
 
+    long getRandomMockExam(String jlptLevel);
+
     /**
      * Lấy dữ liệu đề thi và câu hỏi từ database cho màn hình làm bài (không chứa đáp án đúng).
      */
@@ -29,13 +31,6 @@ public interface ExamService {
      * Lấy bài thi đánh giá đầu vào theo cấp độ được chỉ định (assignedLevel: N5, N4, N3, N2, N1).
      */
     ExamTakeResponse getPlacementExamForTaking(String assignedLevel);
-
-    /**
-     * Lấy bản đồ thông tin bài thi đánh giá đầu vào theo từng cấp độ JLPT (N5..N1) từ database.
-     */
-    default Map<String, ExamCardDto> getPlacementExamsByLevel() {
-        return java.util.Collections.emptyMap();
-    }
 
     /**
      * Lấy danh sách các bài kiểm tra cột mốc (Milestone Exam) theo khóa học nếu có.

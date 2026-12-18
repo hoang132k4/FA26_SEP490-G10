@@ -10,6 +10,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.TransactionException;
 import org.springframework.ui.Model;
+import com.jeps.modules.manager.courses.repository.CourseExamRepository.CourseExam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -64,7 +66,22 @@ public class ManagerCourseController {
         model.addAttribute("courses", courses);
         model.addAttribute("courseCount", courses.size());
         model.addAttribute("courseForm", model.containsAttribute("courseForm") ? model.getAttribute("courseForm") : null);
+        if (model.getAttribute("courseForm") instanceof Map<?, ?> form) {
+            String level = String.valueOf(form.get("level"));
+            String id = String.valueOf(form.get("id"));
+            for (String type : List.of("MIDTERM", "FINAL")) {
+                boolean linked = !id.isBlank() && courseService.hasExam(Long.parseLong(id), type);
+                model.addAttribute("linked" + type, linked);
+                model.addAttribute("available" + type, linked ? List.of() : courseService.findAvailableExams(level, type));
+            }
+        }
         return "pages/manager/course/manager-courses";
+    }
+
+    @GetMapping("/available-exams")
+    @ResponseBody
+    public List<CourseExam> availableExams(@RequestParam String level, @RequestParam String type) {
+        return courseService.findAvailableExams(level, type);
     }
 
     /**
@@ -152,7 +169,9 @@ public class ManagerCourseController {
      * Tạo khóa học mới: kiểm tra dữ liệu form, lưu ảnh (tải lên hoặc URL) rồi tạo khóa học ở trạng thái DRAFT.
      */
     @PostMapping
-    public String createCourse(@RequestParam(required = false) String name,
+    public String createCourse(@RequestParam(required = false) Long finalExamId,
+                               @RequestParam(required = false) Long midtermExamId,
+                               @RequestParam(required = false) String name,
                                @RequestParam(required = false) String level, @RequestParam(required = false) String price,
                                @RequestParam(required = false) String shortDescription, @RequestParam(required = false) String description,
                                @RequestParam(required = false) String objectives,
@@ -171,7 +190,7 @@ public class ManagerCourseController {
             String savedThumbnail = resolveThumbnailUrl(thumbnailUrl, imageFile);
             courseService.createCourse(clean(name), validLevel(level), validPrice(price), null,
                     cleanOptional(shortDescription), cleanOptional(description), savedThumbnail, cleanOptional(objectives),
-                    cleanOptional(prerequisites), cleanOptional(targetAudience));
+                    cleanOptional(prerequisites), cleanOptional(targetAudience), finalExamId, midtermExamId);
             redirectAttributes.addFlashAttribute("courseSuccess", "Đã thêm khóa học.");
         } catch (IllegalArgumentException exception) {
             errors.put("imageFile", exception.getMessage());
@@ -193,7 +212,9 @@ public class ManagerCourseController {
      * Cập nhật khóa học: kiểm tra dữ liệu form, lưu ảnh mới nếu có rồi cập nhật thông tin.
      */
     @PostMapping("/{courseId}")
-    public String updateCourse(@PathVariable long courseId, @RequestParam(required = false) String name,
+    public String updateCourse(@RequestParam(required = false) Long finalExamId,
+                               @RequestParam(required = false) Long midtermExamId,
+                               @PathVariable long courseId, @RequestParam(required = false) String name,
                                @RequestParam(required = false) String level,
                                @RequestParam(required = false) String price, @RequestParam(required = false) String discountPrice,
                                @RequestParam(required = false) String shortDescription, @RequestParam(required = false) String description,
@@ -213,7 +234,7 @@ public class ManagerCourseController {
             String savedThumbnail = resolveThumbnailUrl(thumbnailUrl, imageFile);
             courseService.updateCourse(courseId, clean(name), validLevel(level), validPrice(price), parseOptionalPrice(discountPrice),
                     cleanOptional(shortDescription), cleanOptional(description), savedThumbnail, cleanOptional(objectives),
-                    cleanOptional(prerequisites), cleanOptional(targetAudience));
+                    cleanOptional(prerequisites), cleanOptional(targetAudience), finalExamId, midtermExamId);
             redirectAttributes.addFlashAttribute("courseSuccess", "Đã cập nhật khóa học.");
         } catch (IllegalArgumentException exception) {
             errors.put("imageFile", exception.getMessage());

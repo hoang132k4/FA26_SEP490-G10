@@ -52,6 +52,7 @@ import static org.mockito.Mockito.when;
 /** Report 5.1 – sheet ExamService (ExamServiceImpl + AssessmentScoringServiceImpl). */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@org.springframework.test.context.ActiveProfiles("test")
 class ExamServiceTest {
 
     @Mock ExamRepository exams;
@@ -133,6 +134,28 @@ class ExamServiceTest {
             assertThat(e.getStatusCode().value()).isEqualTo(404);
             assertThat(e.getReason()).isEqualTo("Hiện chưa có bài đánh giá đầu vào nào trong hệ thống.");
         });
+    }
+
+    @Test
+    void randomMockUsesReadyExamsAtRequestedLevel() {
+        var pool = java.util.stream.LongStream.rangeClosed(1, 4)
+                .mapToObj(id -> new Exam(id, "JLPT", "JLPT_MOCK", "N3", 60, 10, null, "PUBLISHED", null)).toList();
+        when(exams.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase("JLPT_MOCK", "N3")).thenReturn(pool);
+        for (long id = 1; id <= 3; id++) {
+            when(questionReader.countQuestionsByExamId(id)).thenReturn(10L);
+        }
+        var ids = new java.util.HashSet<Long>();
+        for (int i = 0; i < 20; i++) ids.add(service.getRandomMockExam("N3"));
+        assertThat(ids).hasSizeGreaterThanOrEqualTo(2).isSubsetOf(1L, 2L, 3L);
+    }
+
+    @Test
+    void placementRejectsEmptyExamAndOtherLevels() {
+        when(exams.findByExamTypeIgnoreCase("PLACEMENT_TEST")).thenReturn(List.of(
+                new Exam(1L, "A", "PLACEMENT_TEST", "N5", 60, 10, null, "PUBLISHED", null),
+                new Exam(2L, "B", "PLACEMENT_TEST", "N3", 60, 10, null, "PUBLISHED", null)));
+        assertThatThrownBy(() -> service.getPlacementExamForTaking("N3"))
+                .isInstanceOfSatisfying(ResponseStatusException.class, ex -> assertThat(ex.getStatusCode().value()).isEqualTo(404));
     }
 
     // ---------- placement evaluation ----------

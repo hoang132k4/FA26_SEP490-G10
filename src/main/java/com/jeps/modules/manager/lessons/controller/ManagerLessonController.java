@@ -268,6 +268,7 @@ public class ManagerLessonController {
         String midtermWarning = null;
         if (selectedCourseId != null) {
             try {
+                model.addAttribute("canRestoreMidterm", !hasMidterm && courseService.hasExam(selectedCourseId, "MIDTERM"));
                 examProblems = courseService.findExamProblems(selectedCourseId);
                 suggestedMidtermChapter = hasMidterm ? null : lessonService.suggestMidtermChapter(selectedCourseId).orElse(null);
                 midtermWarning = lessonService.midtermBalanceWarning(selectedCourseId).orElse(null);

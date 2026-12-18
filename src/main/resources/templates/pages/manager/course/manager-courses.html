@@ -110,6 +110,37 @@
                                         <div class="form-text" th:if="${courseForm['id'] != ''}">Không thể đổi cấp độ sau khi tạo khóa học.</div>
                                         <div class="invalid-feedback" th:if="${courseErrors != null and courseErrors['level'] != null}" th:text="${courseErrors['level']}"></div>
                                     </div>
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label" for="midtermExamId">Đề thi giữa kỳ</label>
+                                        <div th:if="${linkedMIDTERM}" class="form-text">Đã gắn đề thi giữa kỳ.</div>
+                                        <th:block th:unless="${linkedMIDTERM}">
+                                            <select class="form-select" id="midtermExamId" name="midtermExamId" data-type="MIDTERM"
+                                                    data-label="giữa kỳ" th:data-url="@{/manager/courses/available-exams}">
+                                                <option value="">Chưa chọn (thêm sau)</option>
+                                                <option th:each="exam : ${availableMIDTERM}" th:value="${exam.examId}"
+                                                        th:selected="${param.midtermExamId != null and param.midtermExamId[0] == exam.examId.toString()}"
+                                                        th:text="|${exam.title} (${exam.questionCount} câu)|"></option>
+                                            </select>
+                                            <div class="form-text text-warning-emphasis" role="status"
+                                                 th:text="${#lists.isEmpty(availableMIDTERM) ? 'Chưa có đề thi giữa kỳ cấp ' + courseForm['level'] + ' nào đã xuất bản và còn trống. Vui lòng tạo đề thi trước.' : ''}"></div>
+                                        </th:block>
+                                        <div class="form-text">Trong mục Bài học, hãy đặt bài giữa kỳ giữa hai chương trước khi xuất bản.</div>
+                                    </div>
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label" for="finalExamId">Đề thi cuối kỳ</label>
+                                        <div th:if="${linkedFINAL}" class="form-text">Đã gắn đề thi cuối kỳ.</div>
+                                        <th:block th:unless="${linkedFINAL}">
+                                            <select class="form-select" id="finalExamId" name="finalExamId" data-type="FINAL"
+                                                    data-label="cuối kỳ" th:data-url="@{/manager/courses/available-exams}">
+                                                <option value="">Chưa chọn (thêm sau)</option>
+                                                <option th:each="exam : ${availableFINAL}" th:value="${exam.examId}"
+                                                        th:selected="${param.finalExamId != null and param.finalExamId[0] == exam.examId.toString()}"
+                                                        th:text="|${exam.title} (${exam.questionCount} câu)|"></option>
+                                            </select>
+                                            <div class="form-text text-warning-emphasis" role="status"
+                                                 th:text="${#lists.isEmpty(availableFINAL) ? 'Chưa có đề thi cuối kỳ cấp ' + courseForm['level'] + ' nào đã xuất bản và còn trống. Vui lòng tạo đề thi trước.' : ''}"></div>
+                                        </th:block>
+                                    </div>
                                     <!-- Mã khóa học do hệ thống tự sinh khi lưu (JEPS-{cấp độ}-{course_id}) nên không hiển thị trên form. -->
                                     <!-- Khi tạo mới chỉ có giá gốc; giá ưu đãi chỉ được đặt khi sửa khóa học. -->
                                     <div class="col-12" th:classappend="${courseForm['id'] != ''} ? 'col-md-6' : ''">
@@ -171,6 +202,31 @@
         document.addEventListener('DOMContentLoaded', function () {
             const modalElement = document.getElementById('courseModal');
             if (modalElement && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalElement).show();
+            const courseLevel = document.getElementById('courseLevel');
+            let requestVersion = 0;
+            courseLevel.addEventListener('change', () => {
+                const version = ++requestVersion;
+                const level = courseLevel.value;
+                document.querySelectorAll('select[data-type][data-url]').forEach(async select => {
+                    const message = select.nextElementSibling;
+                    select.options.length = 1;
+                    select.disabled = true;
+                    message.textContent = 'Đang tải đề thi…';
+                    try {
+                        const query = new URLSearchParams({level, type: select.dataset.type});
+                        const response = await fetch(select.dataset.url + '?' + query);
+                        if (!response.ok) throw new Error();
+                        const exams = await response.json();
+                        if (version !== requestVersion) return;
+                        exams.forEach(exam => select.add(new Option(exam.title + ' (' + exam.questionCount + ' câu)', exam.examId)));
+                        message.textContent = exams.length ? '' : 'Chưa có đề thi ' + select.dataset.label +
+                            ' cấp ' + level + ' nào đã xuất bản và còn trống. Vui lòng tạo đề thi trước.';
+                        select.disabled = false;
+                    } catch {
+                        if (version === requestVersion) message.textContent = 'Không tải được đề thi. Vui lòng tải lại trang.';
+                    }
+                });
+            });
             const fileInput = document.getElementById('courseImageFile');
             const urlInput = document.getElementById('courseThumbnailUrl');
             const imageModeInput = document.getElementById('courseImageMode');

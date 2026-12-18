@@ -72,6 +72,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@org.springframework.test.context.ActiveProfiles("test")
 class ExamControllerFlowTest {
 
     private static final String EMAIL = "learner@jeps.edu.vn";
@@ -703,5 +704,18 @@ class ExamControllerFlowTest {
                         .content("{\"questionId\":\"abc\",\"content\":\"問題\",\"options\":\"A\"}"))
                 .andExpect(jsonPath("$.ok").value(true));
         verify(questions, never()).save(any());
+    }
+
+    @Test
+    void mockRequiresOneSpecificLevel() throws Exception {
+        mvc.perform(get("/exams/mock/random").param("level", "ALL").principal(learner))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+    }
+
+    @Test
+    void randomMockStartsSelectedExam() throws Exception {
+        when(examService.getRandomMockExam("N3")).thenReturn(42L);
+        mvc.perform(get("/exams/mock/random").param("level", "N3").principal(learner))
+                .andExpect(redirectedUrl("/exams/42/start"));
     }
 }
