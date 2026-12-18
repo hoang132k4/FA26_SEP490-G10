@@ -995,26 +995,16 @@ class ManagerLessonControllerFlowTest {
         row(12, "Bài 3", "Chapter 3", "READING");
         when(lessonService.findExamChapters(1L)).thenReturn(Map.of("Kiểm tra cuối kỳ",
                 new ExamChapterView("Kiểm tra cuối kỳ", 20L, 5L, true, "Cuối kỳ", "DRAFT", 10, false)));
-        when(courseService.findExamProblems(1L)).thenReturn(List.of("Đề cuối kỳ chưa xuất bản"));
-        when(lessonService.suggestMidtermChapter(1L)).thenReturn(Optional.of("Chapter 2"));
         when(lessonService.midtermBalanceWarning(1L)).thenReturn(Optional.of("Giữa kỳ lệch"));
         MvcResult r = mvc.perform(get("/manager/lessons").param("courseId", "1")
                 .sessionAttr("draftChapterNames", new LinkedHashMap<>(Map.of(1L, List.of("Chapter 9"))))).andReturn();
         Map<String, Object> model = model(r);
         assertThat((Collection<Object>) model.get("chapterNames")).containsExactly("Chapter 1", "Chapter 2", "Chapter 3", "Chapter 9", "Kiểm tra cuối kỳ");
-        assertThat(model).containsEntry("hasMidterm", false).containsEntry("contentChapterCount", 3)
-                .containsEntry("midtermChapterOptions", List.of("Chapter 1", "Chapter 2"))
+        assertThat(model)
                 .containsEntry("firstMovableChapter", "Chapter 1").containsEntry("lastMovableChapter", "Chapter 3")
-                .containsEntry("examProblems", List.of("Đề cuối kỳ chưa xuất bản")).containsEntry("suggestedMidtermChapter", "Chapter 2")
                 .containsEntry("midtermWarning", "Giữa kỳ lệch");
     }
 
-    // @G workspace(courseId, skill, search, filters, edit, modal, tab, entryId, q, level, sectionName, detailId, sort, Model, HttpServletRequest, draftChapterNames)
-    // @T Abnormal
-    // @P Course #1 has a midterm exam chapter; reading exam problems throws DataAccessException
-    // @I GET /manager/lessons?courseId=1
-    // @E Return: hasMidterm=true; examProblems=[]; suggestedMidtermChapter=null (no suggestion asked); page still renders
-    // @E Log Message: "Could not check exams of course 1"
     @Test
     @DisplayName("UTC_MLC_009 workspace when exam checks fail")
     void UTC_MLC_009() throws Exception {
@@ -1022,24 +1012,18 @@ class ManagerLessonControllerFlowTest {
         row(21, "Bài thi giữa kỳ", "Kiểm tra giữa kỳ", null);
         when(lessonService.findExamChapters(1L)).thenReturn(Map.of("Kiểm tra giữa kỳ",
                 new ExamChapterView("Kiểm tra giữa kỳ", 21L, 6L, false, "Giữa kỳ", "PUBLISHED", 20, true)));
-        when(courseService.findExamProblems(1L)).thenThrow(dbDown());
+        when(lessonService.midtermBalanceWarning(1L)).thenThrow(dbDown());
         MvcResult r = mvc.perform(get("/manager/lessons").param("courseId", "1")).andExpect(view().name(VIEW)).andReturn();
-        assertThat(model(r)).containsEntry("hasMidterm", true).containsEntry("examProblems", List.of())
-                .containsEntry("suggestedMidtermChapter", null);
+        assertThat(model(r)).containsEntry("midtermWarning", null);
     }
 
-    // @G workspace(courseId, skill, search, filters, edit, modal, tab, entryId, q, level, sectionName, detailId, sort, Model, HttpServletRequest, draftChapterNames)
-    // @T Abnormal
-    // @P Reading exam chapters of course #1 throws DataAccessException
-    // @I GET /manager/lessons?courseId=1
-    // @E Return: examChapters={} and hasMidterm=false; page still renders
     @Test
     @DisplayName("UTC_MLC_010 workspace when exam chapters cannot be read")
     void UTC_MLC_010() throws Exception {
         row(10, "Bài 1", "Chapter 1", "VOCABULARY");
         when(lessonService.findExamChapters(1L)).thenThrow(dbDown());
         MvcResult r = mvc.perform(get("/manager/lessons").param("courseId", "1")).andExpect(view().name(VIEW)).andReturn();
-        assertThat(model(r)).containsEntry("examChapters", Map.of()).containsEntry("hasMidterm", false);
+        assertThat(model(r)).containsEntry("examChapters", Map.of());
     }
 
     // @G workspace(courseId, skill, search, filters, edit, modal, tab, entryId, q, level, sectionName, detailId, sort, Model, HttpServletRequest, draftChapterNames)

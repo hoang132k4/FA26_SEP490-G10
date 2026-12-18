@@ -166,6 +166,23 @@ public class CourseService {
         return courseExamRepository.findExamId(courseId, type).isPresent();
     }
 
+    /**
+     * Gắn một đề thi (MIDTERM hoặc FINAL) đã xuất bản vào khóa học và tạo bài thi tương ứng.
+     */
+    @Transactional
+    @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
+    public void assignExamToCourse(long courseId, String examType, long examId) {
+        CourseOption course = findCourse(courseId)
+                .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
+        if (CourseExamRepository.MIDTERM.equalsIgnoreCase(examType)) {
+            assignExams(courseId, course.level(), null, examId);
+        } else if (CourseExamRepository.FINAL.equalsIgnoreCase(examType)) {
+            assignExams(courseId, course.level(), examId, null);
+        } else {
+            throw new IllegalArgumentException("Loại đề thi không hợp lệ.");
+        }
+    }
+
     private void assignExams(long courseId, String level, Long finalExamId, Long midtermExamId) {
         if (midtermExamId != null) {
             if (courseExamRepository.assignExamToCourse(midtermExamId, courseId, level, CourseExamRepository.MIDTERM) != 1) {
@@ -258,10 +275,6 @@ public class CourseService {
             if (activeLessonCount == 0) {
                 throw new IllegalArgumentException(
                         "Không thể xuất bản khóa học khi chưa có ít nhất 1 bài học đang hoạt động.");
-            }
-            List<String> examProblems = findExamProblems(courseId);
-            if (!examProblems.isEmpty()) {
-                throw new IllegalArgumentException("Không thể xuất bản khóa học: " + String.join(" ", examProblems));
             }
         }
 

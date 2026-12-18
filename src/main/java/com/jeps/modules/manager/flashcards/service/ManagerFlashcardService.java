@@ -1,7 +1,9 @@
 package com.jeps.modules.manager.flashcards.service;
 
+import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.LessonRepository;
+import org.springframework.cache.annotation.CacheEvict;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardForm;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetCardForm;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetForm;
@@ -57,13 +59,55 @@ public class ManagerFlashcardService {
     }
 
     @Transactional
+    @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public List<ManagerFlashcard> createFlashcardSet(ManagerFlashcardSetForm form, long creatorId) {
-        requireLesson(form.getLessonId());
+        Lesson sourceLesson = form.getLessonId() == null
+                ? null
+                : lessonRepository.findById(form.getLessonId()).orElse(null);
+        if (sourceLesson == null) {
+            throw new IllegalArgumentException("Bài học đã chọn không tồn tại. Vui lòng chọn lại.");
+        }
         String deckName = required(form.getDeckName(), "Tên bộ thẻ");
+
+        Course course = sourceLesson.getCourse();
+        int nextOrder = 1;
+        if (course != null && course.getId() != null) {
+            List<Lesson> courseLessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(course.getId());
+            if (!courseLessons.isEmpty()) {
+                Integer maxOrder = courseLessons.get(courseLessons.size() - 1).getOrderIndex();
+                nextOrder = (maxOrder == null ? courseLessons.size() : maxOrder) + 1;
+            }
+        }
+        String skillType = sourceLesson.getSkillType();
+        String lessonType = (skillType != null && !skillType.isBlank()) ? skillType : "THEORY";
+        String lessonTitle = deckName.toLowerCase(java.util.Locale.ROOT).startsWith("flashcard")
+                ? deckName
+                : "Flashcard: " + deckName;
+        if (lessonTitle.length() > 200) {
+            lessonTitle = lessonTitle.substring(0, 200);
+        }
+
+        Lesson flashcardLesson = Lesson.builder()
+                .course(course)
+                .title(lessonTitle)
+                .sectionName(sourceLesson.getSectionName())
+                .skillType(skillType)
+                .lessonType(lessonType)
+                .orderIndex(nextOrder)
+                .durationMinutes(sourceLesson.getDurationMinutes() != null ? sourceLesson.getDurationMinutes() : 10)
+                .description("Bộ thẻ flashcard dựa trên bài học: " + sourceLesson.getTitle())
+                .status("INACTIVE")
+                .isFreePreview(sourceLesson.getIsFreePreview())
+                .build();
+        Lesson savedLesson = lessonRepository.save(flashcardLesson);
+        Long targetLessonId = savedLesson != null && savedLesson.getId() != null
+                ? savedLesson.getId()
+                : sourceLesson.getId();
+
         List<ManagerFlashcard> savedCards = new ArrayList<>();
         for (ManagerFlashcardSetCardForm cardForm : form.getCards()) {
             ManagerFlashcard flashcard = new ManagerFlashcard();
-            flashcard.setLessonId(form.getLessonId());
+            flashcard.setLessonId(targetLessonId);
             flashcard.setVocabulary(required(cardForm.getVocabulary(), "Thuật ngữ"));
             flashcard.setMeaning(required(cardForm.getMeaning(), "Định nghĩa"));
             flashcard.setReading(optional(cardForm.getReading()));
