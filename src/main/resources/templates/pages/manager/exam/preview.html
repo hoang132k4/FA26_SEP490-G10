@@ -10,7 +10,7 @@
                   th:text="${statusLabel}">Bản nháp</span>
         </div>
         <dl class="exam-preview-facts">
-            <div><dt>Loại đề</dt><dd th:text="${examTypeLabel ?: '—'}">Đánh giá cột mốc</dd></div>
+            <div><dt>Loại đề</dt><dd th:text="${examTypeLabel ?: '—'}">Thi giữa kỳ</dd></div>
             <div><dt>Cấp độ</dt><dd th:text="${exam.jlptLevel ?: '—'}">N5</dd></div>
             <div><dt>Thời gian làm bài</dt><dd th:text="${exam.durationMinutes != null} ? |${exam.durationMinutes} phút| : '—'">60 phút</dd></div>
             <div><dt>Số câu hỏi</dt>

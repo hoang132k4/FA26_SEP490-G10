@@ -1,6 +1,9 @@
 package com.jeps.modules.course.controller;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.common.util.CurrentUserSession;
+import com.jeps.modules.exam.dto.ExamHistoryDto;
 import com.jeps.modules.course.dto.CourseRegistrationRequest;
 import com.jeps.modules.course.dto.RecommendedCourseItem;
 import com.jeps.modules.course.entity.Course;
@@ -37,6 +40,8 @@ import java.util.*;
 @RequestMapping("/learning")
 @RequiredArgsConstructor
 public class LearnerCourseController {
+
+    private static final ObjectMapper ROADMAP_JSON = new ObjectMapper();
 
     private final CourseService courseService;
     private final CoursePriceCalculator priceCalculator;
@@ -259,33 +264,30 @@ public class LearnerCourseController {
 
         String learningRoomReferer = resolveLearningRoomRefererPath(request, lesson.getId());
 
-        // Enforce Milestone exam gate: if there is an uncompleted Milestone lesson
+        // Enforce the course exam gate for an incomplete exam lesson
         // before this lesson, require taking it first
         for (int i = 0; i < currentIdx; i++) {
             Lesson prev = courseLessons.get(i);
-            if (prev.isMilestoneExam()) {
+            if (prev.isExam() && prev.getExamId() != null) {
                 boolean prevDone = completedLessonIds.contains(prev.getId());
                 if (!prevDone) {
-                    if (prev.getExamId() != null) {
-                        var prereq = examService.checkExamPrerequisites(prev.getExamId(), learner.getId());
-                        if (prereq != null && !prereq.isUnlocked()) {
-                            redirectAttributes.addFlashAttribute("errorMessage", prereq.getMessage());
-                            return "redirect:" + (learningRoomReferer != null
-                                    ? learningRoomReferer
-                                    : "/courses/" + course.getId());
-                        }
+                    var prereq = examService.checkExamPrerequisites(prev.getExamId(), learner.getId());
+                    if (prereq != null && !prereq.isUnlocked()) {
+                        redirectAttributes.addFlashAttribute("errorMessage", prereq.getMessage());
+                        return "redirect:" + (learningRoomReferer != null
+                                ? learningRoomReferer
+                                : "/courses/" + course.getId());
                     }
-                    session.setAttribute("ACTIVE_MILESTONE_COURSE_ID", course.getId());
-                    session.setAttribute("ACTIVE_MILESTONE_LESSON_ID", prev.getId());
-                    return "redirect:"
-                            + examService.resolveMilestoneExamUrl(course.getId(), course.getLevel(), prev.getId());
+                    session.setAttribute("ACTIVE_EXAM_COURSE_ID", course.getId());
+                    session.setAttribute("ACTIVE_EXAM_LESSON_ID", prev.getId());
+                    return "redirect:/exams/" + prev.getExamId() + "/take";
                 }
             }
         }
 
-        // If the requested lesson itself is an Exam or Milestone exam, check
+        // If the requested lesson itself is an exam, check
         // prerequisites before allowing entry
-        if (lesson.isExam() || lesson.isMilestoneExam()) {
+        if (lesson.isExam()) {
             Long targetExamId = lesson.getExamId();
             if (targetExamId != null) {
                 var prereq = examService.checkExamPrerequisites(targetExamId, learner.getId());
@@ -295,13 +297,12 @@ public class LearnerCourseController {
                             ? learningRoomReferer
                             : "/learning/courses/" + course.getId() + "/lessons");
                 }
-                session.setAttribute("ACTIVE_MILESTONE_COURSE_ID", course.getId());
-                session.setAttribute("ACTIVE_MILESTONE_LESSON_ID", lesson.getId());
-                return "redirect:/exams/" + targetExamId + "/start";
+                session.setAttribute("ACTIVE_EXAM_COURSE_ID", course.getId());
+                session.setAttribute("ACTIVE_EXAM_LESSON_ID", lesson.getId());
+                return "redirect:/exams/" + targetExamId + "/take";
             }
-            session.setAttribute("ACTIVE_MILESTONE_COURSE_ID", course.getId());
-            session.setAttribute("ACTIVE_MILESTONE_LESSON_ID", lesson.getId());
-            return "redirect:" + examService.resolveMilestoneExamUrl(course.getId(), course.getLevel(), lesson.getId());
+            redirectAttributes.addFlashAttribute("errorMessage", "Bài thi chưa được gắn đề.");
+            return "redirect:/courses/" + course.getId();
         }
 
         // Skill study view from LessonDetailService (Kanji, Grammar, Vocab, Reading,
@@ -348,14 +349,14 @@ public class LearnerCourseController {
         model.addAttribute("totalLessonsCount", courseLessons.size());
         model.addAttribute("completedLessonsCount", completedLessonsCount);
         model.addAttribute("completedLessonIds", completedLessonIds);
-        Set<Long> milestoneLockedLessonIds = new HashSet<>();
-        Map<Long, String> milestoneLockMessages = new HashMap<>();
-        CourseViewHelper.populateMilestoneLockedLessons(courseLessons, completedLessonIds, milestoneLockedLessonIds, milestoneLockMessages);
+        Set<Long> midtermLockedLessonIds = new HashSet<>();
+        Map<Long, String> midtermLockMessages = new HashMap<>();
+        CourseViewHelper.populateMidtermLockedLessons(courseLessons, completedLessonIds, midtermLockedLessonIds, midtermLockMessages);
 
         model.addAttribute("unlockedExamIds", unlockedExamIds);
         model.addAttribute("examPrereqMap", examPrereqMap);
-        model.addAttribute("milestoneLockedLessonIds", milestoneLockedLessonIds);
-        model.addAttribute("milestoneLockMessages", milestoneLockMessages);
+        model.addAttribute("midtermLockedLessonIds", midtermLockedLessonIds);
+        model.addAttribute("midtermLockMessages", midtermLockMessages);
         model.addAttribute("progressPercent", effectiveProgress);
         model.addAttribute("prevLesson", prevLesson);
         model.addAttribute("nextLesson", nextLesson);
@@ -518,23 +519,14 @@ public class LearnerCourseController {
             }
         }
         com.jeps.modules.course.dto.ExamRecommendationDto examRecommendation = null;
-        boolean hasMockOrPlacementExam = false;
+        Long placementResultId = null;
         try {
-            var history = examService.getLearnerExamHistory(learner.getId());
-            if (history != null) {
-                var latestAssessment = history.stream()
-                        .filter(h -> "PLACEMENT_TEST".equalsIgnoreCase(h.getExamType())
-                                || "JLPT_MOCK".equalsIgnoreCase(h.getExamType()))
-                        .findFirst()
-                        .orElse(null);
-                if (latestAssessment != null && latestAssessment.getResultId() != null) {
-                    hasMockOrPlacementExam = true;
-                    var fullResult = examService.getHistoricalResult(latestAssessment.getResultId(), learner.getId());
-                    if (fullResult != null) {
-                        examRecommendation = recommendationService.getRecommendationsFromExamResult(
-                                fullResult, learner.getId(), learner.getTargetJlptLevel(), "NO",
-                                fullResult.getJlptLevel());
-                    }
+            placementResultId = ExamHistoryDto.latestPlacementResultId(examService.getLearnerExamHistory(learner.getId()));
+            if (placementResultId != null) {
+                var fullResult = examService.getHistoricalResult(placementResultId, learner.getId());
+                if (fullResult != null) {
+                    examRecommendation = recommendationService.getRecommendationsFromExamResult(
+                            fullResult, learner.getId(), learner.getTargetJlptLevel(), "NO", fullResult.getJlptLevel());
                 }
             }
         } catch (Exception ex) {
@@ -544,18 +536,39 @@ public class LearnerCourseController {
 
         boolean hasCourseProgress = registrationService.getUserRegistrations(learner.getId()).stream()
                 .anyMatch(r -> r.getProgressPercent() != null && r.getProgressPercent() > 0);
-        boolean canGenerateRoadmap = hasMockOrPlacementExam || examRecommendation != null || hasCourseProgress;
+        boolean hasPlacementExam = placementResultId != null;
+        boolean canGenerateRoadmap = hasPlacementExam || hasCourseProgress;
 
         List<Course> otherCourses = recommendationService.getOtherAvailableCourses(learner.getId());
 
         model.addAttribute("learner", learner);
-        model.addAttribute("savedRoadmapJson", learner.getAiRoadmapJson());
+        String saved = learner.getAiRoadmapJson();
+        if (saved != null && !saved.isBlank() && canGenerateRoadmap) {
+            if (matchesRoadmapSource(saved, placementResultId)) {
+                model.addAttribute("savedRoadmapJson", saved);
+            } else {
+                model.addAttribute("roadmapNeedsRefresh", true);
+            }
+        }
         model.addAttribute("examRecommendation", examRecommendation);
         model.addAttribute("canGenerateRoadmap", canGenerateRoadmap);
         model.addAttribute("otherCourses", otherCourses);
         model.addAttribute("levels", List.of("N5", "N4", "N3", "N2", "N1"));
         model.addAttribute("activeMenu", "recommended");
         return "pages/learning/recommended-courses";
+    }
+
+    private boolean matchesRoadmapSource(String saved, Long placementResultId) {
+        try {
+            var roadmap = ROADMAP_JSON.readTree(saved);
+            if (placementResultId != null) {
+                return placementResultId.toString().equals(roadmap.path("placementResultId").asText());
+            }
+            // Lộ trình dựa trên tiến độ khóa học không có kết quả thi đầu vào.
+            return !roadmap.hasNonNull("placementResultId") && !roadmap.hasNonNull("placementLevel");
+        } catch (JsonProcessingException ex) {
+            return false;
+        }
     }
 
     private boolean isCoursePublicStatus(Course course) {

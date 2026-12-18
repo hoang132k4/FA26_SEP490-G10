@@ -74,7 +74,7 @@ public class ExamServiceImpl implements ExamService {
         this.questionReader = questionReader;
         this.resultWriter = resultWriter;
         this.resultReader = resultReader;
-        this.scoringService = scoringService;
+        this.scoringService = scoringService != null ? scoringService : new AssessmentScoringServiceImpl();
     }
 
     public ExamServiceImpl(ExamRepository examRepository,
@@ -122,15 +122,15 @@ public class ExamServiceImpl implements ExamService {
 
     private final Map<String, SubmissionRecord> recentSubmissions = new ConcurrentHashMap<>();
 
-    private boolean isMilestoneOrCourseExamType(String examType) {
+    private boolean isCourseExamType(String examType) {
         if (examType == null) {
             return false;
         }
         String t = examType.trim().toUpperCase(Locale.ROOT);
-        return "MILESTONE".equals(t) || "MIDTERM".equals(t) || "FINAL".equals(t);
+        return "MIDTERM".equals(t) || "FINAL".equals(t);
     }
 
-    private int resolveMilestonePassingThresholdScore(Exam exam, int totalPossibleScore) {
+    private int resolveCourseExamPassingScore(Exam exam, int totalPossibleScore) {
         Integer custom = exam != null ? exam.getPassingScore() : null;
         if (totalPossibleScore == 100) {
             if (custom == null || custom <= 0) {
@@ -143,7 +143,7 @@ public class ExamServiceImpl implements ExamService {
             return (int) Math.round(custom * 100.0 / JlptExamStructure.TOTAL_SCORE);
         }
         if (scoringService != null) {
-            return scoringService.resolveMilestonePassingThreshold(totalPossibleScore, custom);
+            return scoringService.resolveCourseExamPassingThreshold(totalPossibleScore, custom);
         }
         if (custom == null || custom <= 0) {
             return (int) Math.ceil((totalPossibleScore * 60.0) / 100.0);
@@ -157,7 +157,7 @@ public class ExamServiceImpl implements ExamService {
         return totalPossibleScore;
     }
 
-    private void autoCompleteMilestoneLessonsOnPass(Exam exam, Long userId, Map<String, String> formParams) {
+    private void autoCompleteCourseExamLessonsOnPass(Exam exam, Long userId, Map<String, String> formParams) {
         if (exam == null || userId == null || lessonProgressService == null) {
             return;
         }
@@ -165,11 +165,11 @@ public class ExamServiceImpl implements ExamService {
         Long explicitLessonId = null;
         if (formParams != null) {
             try {
-                String cStr = formParams.get("activeMilestoneCourseId");
+                String cStr = formParams.get("activeExamCourseId");
                 if (courseId == null && cStr != null && !cStr.isBlank()) {
                     courseId = Long.parseLong(cStr.trim());
                 }
-                String lStr = formParams.get("activeMilestoneLessonId");
+                String lStr = formParams.get("activeExamLessonId");
                 if (lStr != null && !lStr.isBlank()) {
                     explicitLessonId = Long.parseLong(lStr.trim());
                 }
@@ -197,14 +197,14 @@ public class ExamServiceImpl implements ExamService {
                 if (matchedLessons.isEmpty()) {
                     // Dữ liệu cũ: chưa bài nào trỏ tới đề này. Chỉ xét bài thi chưa gắn đề nào khác.
                     String type = exam.getExamType() != null ? exam.getExamType().toUpperCase(Locale.ROOT) : "";
-                    if ("MIDTERM".equals(type) || "MILESTONE".equals(type)) {
+                    if ("MIDTERM".equals(type)) {
                         courseLessons.stream()
-                                .filter(l -> l.isMilestoneExam() && l.getExamId() == null)
+                                .filter(l -> l.isExam() && l.getExamId() == null)
                                 .findFirst()
                                 .ifPresent(matchedLessons::add);
                     } else if ("FINAL".equals(type)) {
                         courseLessons.stream()
-                                .filter(l -> l.isMilestoneExam() && l.getExamId() == null)
+                                .filter(l -> l.isExam() && l.getExamId() == null)
                                 .reduce((first, second) -> second)
                                 .ifPresent(matchedLessons::add);
                     }
@@ -225,10 +225,10 @@ public class ExamServiceImpl implements ExamService {
         if (explicitLessonId != null && courseId != null && matchedLessons.isEmpty()) {
             try {
                 lessonProgressService.markLessonCompleted(userId, courseId, explicitLessonId);
-                log.info("Auto-marked milestone lesson {} in course {} completed for user {} after passing exam {}",
+                log.info("Auto-marked course exam lesson {} in course {} completed for user {} after passing exam {}",
                         explicitLessonId, courseId, userId, exam.getExamId());
             } catch (Exception e) {
-                log.warn("Could not auto-mark explicit milestone lesson completed: {}", e.getMessage());
+                log.warn("Could not auto-mark explicit course exam lesson completed: {}", e.getMessage());
             }
             return;
         }
@@ -239,10 +239,10 @@ public class ExamServiceImpl implements ExamService {
             if (targetCourseId != null && lesson.getId() != null) {
                 try {
                     lessonProgressService.markLessonCompleted(userId, targetCourseId, lesson.getId());
-                    log.info("Auto-marked milestone lesson {} in course {} completed for user {} after passing exam {}",
+                    log.info("Auto-marked course exam lesson {} in course {} completed for user {} after passing exam {}",
                             lesson.getId(), targetCourseId, userId, exam.getExamId());
                 } catch (Exception e) {
-                    log.warn("Could not auto-mark milestone lesson {} completed: {}", lesson.getId(), e.getMessage());
+                    log.warn("Could not auto-mark course exam lesson {} completed: {}", lesson.getId(), e.getMessage());
                 }
             }
         }
@@ -311,14 +311,14 @@ public class ExamServiceImpl implements ExamService {
         List<QuestionDto> vocabGrammar = new ArrayList<>();
         List<QuestionDto> reading = new ArrayList<>();
         List<QuestionDto> listening = new ArrayList<>();
-        boolean isCourseMilestone = isMilestoneOrCourseExamType(exam.getExamType());
+        boolean isCourseExam = isCourseExamType(exam.getExamType());
         boolean isPlacement = "PLACEMENT_TEST".equalsIgnoreCase(exam.getExamType());
-        int totalPoints = (isCourseMilestone || isPlacement)
+        int totalPoints = (isCourseExam || isPlacement)
                 ? (exam.getTotalPoints() != null && exam.getTotalPoints() > 0
                         && exam.getTotalPoints() != JlptExamStructure.TOTAL_SCORE
                                 ? exam.getTotalPoints()
                                 : 100)
-                : 180; // thang 180 chỉ áp dụng cho JLPT_MOCK; thang 100 cho Placement, Milestone,
+                : 180; // thang 180 chỉ áp dụng cho JLPT_MOCK; thang 100 cho Placement,
                        // Midterm, Final
 
         for (QuestionDto q : questions) {
@@ -388,129 +388,6 @@ public class ExamServiceImpl implements ExamService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ExamCardDto> getMilestoneExams(Long courseId) {
-        // Có courseId thì chỉ lấy đề của chính khóa học đó, không trộn đề cột mốc của khóa khác.
-        List<Exam> exams = examRepository.findMilestoneAndCourseExams(courseId);
-        if (exams == null || exams.isEmpty()) {
-            exams = courseId != null
-                    ? examRepository.findByCourseIdAndExamTypeIgnoreCase(courseId, "MILESTONE")
-                    : examRepository.findByExamTypeIgnoreCase("MILESTONE");
-        }
-        if (exams == null) {
-            exams = Collections.emptyList();
-        }
-
-        List<ExamCardDto> result = new ArrayList<>();
-        for (Exam exam : exams) {
-            if (!isPublishedExam(exam)) {
-                continue;
-            }
-            long count = questionReader.countQuestionsByExamId(exam.getExamId());
-            result.add(ExamCardDto.builder()
-                    .examId(exam.getExamId())
-                    .examTitle(exam.getExamTitle() != null ? exam.getExamTitle() : exam.getTitle())
-                    .description(exam.getDescription())
-                    .jlptLevel(exam.getJlptLevel())
-                    .durationMinutes(exam.getDurationMinutes())
-                    .totalQuestions((int) count)
-                    .passingScore(exam.getPassingScore())
-                    .status(exam.getStatus())
-                    .ready(count > 0)
-                    .build());
-        }
-        return result;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public String resolveMilestoneExamUrl(Long courseId, String courseLevel, Long lessonId) {
-        StringBuilder query = new StringBuilder();
-        if (courseId != null) {
-            query.append("?courseId=").append(courseId);
-            if (lessonId != null) {
-                query.append("&lessonId=").append(lessonId);
-            }
-        } else if (lessonId != null) {
-            query.append("?lessonId=").append(lessonId);
-        }
-
-        // Bài thi trong khóa học trỏ thẳng tới đề của nó (lessons.exam_id): luôn dùng đúng đề đó.
-        if (lessonId != null && lessonRepository != null) {
-            Long linkedExamId = lessonRepository.findById(lessonId).map(Lesson::getExamId).orElse(null);
-            if (linkedExamId != null) {
-                return "/exams/milestone/" + linkedExamId + query;
-            }
-        }
-
-        List<Exam> candidates = new ArrayList<>();
-        if (courseId != null) {
-            // Bài thi cũ chưa gắn đề: chỉ tìm trong đề của chính khóa học, không lấy đề của khóa khác hay cấp độ khác.
-            for (String type : List.of("MIDTERM", "MILESTONE")) {
-                List<Exam> byCourse = examRepository.findByCourseIdAndExamTypeIgnoreCase(courseId, type);
-                if (byCourse != null) {
-                    candidates.addAll(byCourse);
-                }
-            }
-            Exam selected = firstExamWithQuestions(candidates);
-            return selected != null
-                    ? "/exams/milestone/" + selected.getExamId() + query
-                    : "/exams/milestones" + query;
-        }
-        if (courseLevel != null && !courseLevel.isBlank()) {
-            List<Exam> byLevel = examRepository.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase("MILESTONE",
-                    courseLevel.trim());
-            if (byLevel != null && !byLevel.isEmpty()) {
-                candidates.addAll(byLevel);
-            }
-        }
-        if (candidates.isEmpty()) {
-            List<Exam> allMilestones = examRepository.findByExamTypeIgnoreCase("MILESTONE");
-            if (allMilestones != null && !allMilestones.isEmpty()) {
-                candidates.addAll(allMilestones);
-            }
-        }
-
-        Exam selected = firstExamWithQuestions(candidates);
-        if (selected != null && selected.getExamId() != null) {
-            return "/exams/milestone/" + selected.getExamId() + query;
-        }
-        return "/exams/milestones" + query;
-    }
-
-    /** Đề đầu tiên đã có câu hỏi; không có thì đề đầu tiên; danh sách rỗng thì null. */
-    private Exam firstExamWithQuestions(List<Exam> candidates) {
-        for (Exam exam : candidates) {
-            if (exam != null && exam.getExamId() != null
-                    && questionReader.countQuestionsByExamId(exam.getExamId()) > 0) {
-                return exam;
-            }
-        }
-        return candidates.stream().filter(exam -> exam != null && exam.getExamId() != null).findFirst().orElse(null);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public ExamTakeResponse getMilestoneExamForTaking(Long examId) {
-        Exam exam = examRepository.findById(examId)
-                .orElseThrow(
-                        () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bài kiểm tra cột mốc"));
-
-        String type = exam.getExamType() != null ? exam.getExamType().toUpperCase(Locale.ROOT) : "";
-        if (!"MILESTONE".equals(type) && !"MIDTERM".equals(type) && !"FINAL".equals(type)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Đề thi này không phải là bài kiểm tra cột mốc hoặc kỳ thi khóa học.");
-        }
-
-        long count = questionReader.countQuestionsByExamId(examId);
-        if (count == 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bài kiểm tra cột mốc này chưa có câu hỏi.");
-        }
-
-        return getExamForTaking(examId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public ExamResultResponse evaluateSubmission(Long examId, Map<String, String> formParams,
             Integer timeSpentSeconds) {
         Exam exam = examRepository.findById(examId)
@@ -569,7 +446,7 @@ public class ExamServiceImpl implements ExamService {
         }
 
         boolean isPlacement = "PLACEMENT_TEST".equalsIgnoreCase(exam.getExamType());
-        boolean isMilestone = isMilestoneOrCourseExamType(exam.getExamType());
+        boolean isCourseExam = isCourseExamType(exam.getExamType());
         boolean hasJlptLevel = exam.getJlptLevel() != null && !exam.getJlptLevel().trim().isEmpty();
 
         int score = 0;
@@ -581,8 +458,8 @@ public class ExamServiceImpl implements ExamService {
         int failedMinEarned = 0;
         int failedMinRequired = 0;
 
-        if (isMilestone) {
-            // Đề Milestone / Midterm / Final của khóa học: chấm theo tỷ lệ % (thang 100),
+        if (isCourseExam) {
+            // Đề Midterm / Final của khóa học: chấm theo tỷ lệ % (thang 100),
             // KHÔNG áp dụng thang 180 hay điểm liệt 19/60 của JLPT
             totalPossibleScore = 100;
             int totalQuestionsCount = questions.size();
@@ -593,15 +470,9 @@ public class ExamServiceImpl implements ExamService {
                     ? (int) Math.round(correctCount * 100.0 / totalQuestionsCount)
                     : 0;
 
-            if (scoringService != null) {
-                breakdown = scoringService.calculateSkillBreakdown(questions, false);
-            }
         } else if (isPlacement) {
             // Đề PLACEMENT_TEST: chấm theo thang 100 (%) khi có jlptLevel, hoặc giữ điểm
             // thô nếu là đề diagnostic không có jlptLevel
-            if (scoringService != null) {
-                breakdown = scoringService.calculateSkillBreakdown(questions, false);
-            }
             if (!hasJlptLevel) {
                 int rawScore = 0;
                 int rawTotal = 0;
@@ -698,17 +569,19 @@ public class ExamServiceImpl implements ExamService {
             percentage = BigDecimal.valueOf(score * 100.0 / 180).setScale(1, RoundingMode.HALF_UP);
         }
 
-        int passingScore = isMilestone
-                ? resolveMilestonePassingThresholdScore(exam, totalPossibleScore)
+        int passingScore = isCourseExam
+                ? resolveCourseExamPassingScore(exam, totalPossibleScore)
                 : (exam.getPassingScore() != null ? exam.getPassingScore()
                         : defaultPassingScore(exam.getJlptLevel(), false));
-        boolean passed = isPlacement || (isMilestone
+        boolean passed = isPlacement || (isCourseExam
                 ? (questions.size() > 0 && score >= passingScore)
                 : (score >= passingScore && allAboveMin));
 
         // strongestSkill / weakestSkill: phân tích chính xác theo tỷ lệ % và các kỹ
         // năng thực tế của bài thi
-        SkillAnalysisResult skillAnalysis = analyzeSkills(breakdown, questions);
+        var skills = scoringService.calculateSkillBreakdown(questions, true);
+        if (isCourseExam || isPlacement) breakdown = skills.stream().filter(skill -> skill.getTotalQuestions() > 0).toList();
+        SkillAnalysisResult skillAnalysis = analyzeSkills(skills);
         String strongestSkill = skillAnalysis.strongestSkill();
         String weakestSkill = skillAnalysis.weakestSkill();
 
@@ -745,6 +618,7 @@ public class ExamServiceImpl implements ExamService {
                 .detailsAvailable(true)
                 .statusNotice(resolveStatusNotice(exam.getExamType(), passed))
                 .skillBreakdown(breakdown)
+                .canonicalSkills(skills)
                 .questions(questions)
                 .build();
     }
@@ -804,7 +678,7 @@ public class ExamServiceImpl implements ExamService {
         // DEF-NFR-013 (E02): Block submission to DRAFT / INACTIVE / ARCHIVED exams
         ensureExamPublishedForLearner(exam);
 
-        // DEF-NFR-013 (E03): Enforce enrollment & prerequisite completion on course/milestone exams during submit
+        // DEF-NFR-013 (E03): Enforce enrollment & prerequisite completion on course exams during submit
         if (userId != null) {
             ExamPrerequisiteResult prereq = checkExamPrerequisites(examId, userId);
             if (prereq != null && !prereq.isUnlocked()) {
@@ -920,11 +794,10 @@ public class ExamServiceImpl implements ExamService {
                     }
                 }
 
-                // D2 (UC Take Milestone Exam): Khi đạt (PASSED), tự động đánh dấu bài học
-                // milestone là hoàn thành và mở khóa bài tiếp theo
-                if (isPassed && isMilestoneOrCourseExamType(result.getExamType())) {
+                // Đạt bài thi của khóa học thì mở khóa bài tiếp theo.
+                if (isPassed && isCourseExamType(result.getExamType())) {
                     Exam examEntity = examRepository.findById(examId).orElse(null);
-                    autoCompleteMilestoneLessonsOnPass(examEntity, userId, formParams);
+                    autoCompleteCourseExamLessonsOnPass(examEntity, userId, formParams);
                 }
 
                 if (dedupKey != null) {
@@ -979,9 +852,9 @@ public class ExamServiceImpl implements ExamService {
                 List<QuestionDto> questions = questionReader.findQuestionsForEvaluation(res.getExamId());
                 Map<Long, String> selectedAnswers = resultReader.findSelectedOptionsByResultId(resultId);
 
-                boolean isMilestone = isMilestoneOrCourseExamType(res.getExamType());
+                boolean isCourseExam = isCourseExamType(res.getExamType());
                 boolean isPlacement = "PLACEMENT_TEST".equalsIgnoreCase(res.getExamType());
-                res.setTotalPossibleScore((isMilestone || isPlacement) ? 100 : 180);
+                res.setTotalPossibleScore((isCourseExam || isPlacement) ? 100 : 180);
                 int correctCount = 0;
                 int incorrectCount = 0;
                 int unansweredCount = 0;
@@ -1056,11 +929,7 @@ public class ExamServiceImpl implements ExamService {
                 int failedMinEarned = 0;
                 int failedMinRequired = 0;
 
-                if (isMilestone || isPlacement) {
-                    if (scoringService != null) {
-                        breakdown = scoringService.calculateSkillBreakdown(questions, false);
-                    }
-                } else {
+                if (!isCourseExam && !isPlacement) {
                     for (Group g : present) {
                         int max = g.max() * JlptExamStructure.TOTAL_SCORE / presentMax;
                         int minScore = (int) Math.ceil(max * (double) JlptExamStructure.SECTION_MIN_SCORE / 60.0);
@@ -1091,7 +960,9 @@ public class ExamServiceImpl implements ExamService {
                     }
                 }
 
-                SkillAnalysisResult skillAnalysis = analyzeSkills(breakdown, questions);
+                var skills = scoringService.calculateSkillBreakdown(questions, true);
+                if (isCourseExam || isPlacement) breakdown = skills.stream().filter(skill -> skill.getTotalQuestions() > 0).toList();
+                SkillAnalysisResult skillAnalysis = analyzeSkills(skills);
                 String strongestSkill = skillAnalysis.strongestSkill();
                 String weakestSkill = skillAnalysis.weakestSkill();
 
@@ -1100,7 +971,7 @@ public class ExamServiceImpl implements ExamService {
                 boolean histPassed = Boolean.TRUE.equals(res.getPassed());
                 int histPassingScore = res.getPassingScore() != null
                         ? res.getPassingScore()
-                        : defaultPassingScore(res.getJlptLevel(), isMilestone);
+                        : defaultPassingScore(res.getJlptLevel(), isCourseExam);
 
                 res.setStrongestSkill(strongestSkill);
                 res.setWeakestSkill(weakestSkill);
@@ -1109,6 +980,7 @@ public class ExamServiceImpl implements ExamService {
                         failedMinSection, failedMinEarned, failedMinRequired, histScore, histPassingScore));
                 res.setRecommendation(generateRecommendation(res.getExamType(), histPassed, weakestSkill));
                 res.setSkillBreakdown(breakdown);
+                res.setCanonicalSkills(skills);
                 res.setDetailsAvailable(!questions.isEmpty());
                 res.setStatusNotice("Kết quả và chi tiết câu hỏi bài thi được tải từ cơ sở dữ liệu Supabase.");
             }
@@ -1130,16 +1002,16 @@ public class ExamServiceImpl implements ExamService {
         return switch (examType.toUpperCase()) {
             case "PLACEMENT_TEST" ->
                 "Đánh giá năng lực đầu vào hoàn tất. Hệ thống ghi nhận điểm số thực tế để làm cơ sở tư vấn học tập.";
-            case "MILESTONE" -> passed
-                    ? "Chúc mừng bạn đã hoàn thành bài kiểm tra cột mốc! Bạn đủ điều kiện tiếp tục các nội dung tiếp theo."
-                    : "Bạn chưa đạt điểm yêu cầu cho bài kiểm tra cột mốc này. Hãy xem lại kiến thức và ôn tập thêm.";
+            case "MIDTERM", "FINAL" -> passed
+                    ? "Chúc mừng bạn đã hoàn thành bài thi khóa học! Bạn đủ điều kiện tiếp tục các nội dung tiếp theo."
+                    : "Bạn chưa đạt điểm yêu cầu cho bài thi khóa học này. Hãy xem lại kiến thức và ôn tập thêm.";
             case "JLPT_MOCK" -> "Kết quả bài thi thử JLPT đã được tính toán từ dữ liệu đề thi Supabase.";
             default -> "Kết quả bài thi đã được ghi nhận.";
         };
     }
 
-    private int defaultPassingScore(String jlptLevel, boolean isMilestone) {
-        if (isMilestone)
+    private int defaultPassingScore(String jlptLevel, boolean isCourseExam) {
+        if (isCourseExam)
             return 50;
         return JlptExamStructure.of(jlptLevel).passingScore();
     }
@@ -1227,30 +1099,17 @@ public class ExamServiceImpl implements ExamService {
         return sb.toString();
     }
 
-    private SkillAnalysisResult analyzeSkills(List<ExamResultResponse.SkillScoreDto> breakdown,
-            List<QuestionDto> questions) {
-        if (breakdown == null || breakdown.isEmpty()) {
+    private SkillAnalysisResult analyzeSkills(List<ExamResultResponse.SkillScoreDto> skills) {
+        var targetList = skills.stream().filter(skill -> skill.getPercentage() != null).toList();
+        if (targetList.isEmpty()) {
             return new SkillAnalysisResult(null, null);
         }
 
-        // Nếu bài thi chỉ có 1 nhóm phần thi gộp (ví dụ N4/N5 thiếu Nghe hiểu nên chỉ
-        // còn "Ngôn ngữ + Đọc hiểu"),
-        // kiểm tra xem các câu hỏi bên trong có thuộc từ 2 kỹ năng chi tiết (Từ vựng,
-        // Ngữ pháp, Chữ Hán, Đọc hiểu...) trở lên không
-        List<ExamResultResponse.SkillScoreDto> targetList = breakdown;
-        if (breakdown.size() == 1 && questions != null && !questions.isEmpty() && scoringService != null) {
-            List<ExamResultResponse.SkillScoreDto> fineGrained = scoringService.calculateSkillBreakdown(questions,
-                    false);
-            if (fineGrained != null && fineGrained.size() > 1) {
-                targetList = fineGrained;
-            }
-        }
-
-        // 1. Tìm maxPct và minPct trên danh sách kỹ năng đánh giá
+        // So sánh tỷ lệ đúng giữa các nhóm đã được đánh giá.
         BigDecimal maxPct = BigDecimal.ZERO;
         BigDecimal minPct = BigDecimal.valueOf(101);
         for (ExamResultResponse.SkillScoreDto skill : targetList) {
-            BigDecimal p = skill.getPercentage() != null ? skill.getPercentage() : BigDecimal.ZERO;
+            BigDecimal p = skill.getPercentage();
             if (p.compareTo(maxPct) > 0) {
                 maxPct = p;
             }
@@ -1259,64 +1118,24 @@ public class ExamServiceImpl implements ExamService {
             }
         }
 
-        // 2. Xác định Kỹ năng cần cải thiện (weakestSkill): các kỹ năng có tỷ lệ thấp
-        // nhất (minPct) nếu < 75%
+        // Chỉ xếp hạng các nhóm có câu hỏi. Các nhóm đồng điểm dùng ngưỡng 50% và 70%.
         String weakestSkill = null;
-        if (minPct.compareTo(BigDecimal.valueOf(75)) < 0) {
-            List<String> weakList = new ArrayList<>();
-            for (ExamResultResponse.SkillScoreDto skill : targetList) {
-                BigDecimal p = skill.getPercentage() != null ? skill.getPercentage() : BigDecimal.ZERO;
-                if (p.compareTo(minPct) == 0) {
-                    weakList.add(skill.getSkillName());
-                }
-            }
-
-            if (weakList.size() == targetList.size() && targetList.size() > 1) {
-                // Nếu bài thi chỉ có 1 nhóm gộp trên UI nhưng phân rã ra đều yếu ở mọi kỹ năng
-                // con,
-                // hoặc nhiều nhóm phần thi đều bằng nhau và < 75%
-                if (targetList != breakdown && breakdown.size() == 1) {
-                    weakestSkill = breakdown.get(0).getSkillName();
-                } else {
-                    weakestSkill = "Toàn diện các kỹ năng (" + String.join(", ", weakList) + ")";
-                }
-            } else {
-                weakestSkill = String.join(", ", weakList);
-            }
+        if (minPct.doubleValue() < AssessmentScoringService.WEAK_THRESHOLD) {
+            weakestSkill = namesAtPercentage(targetList, minPct);
         }
-
-        // 3. Xác định Kỹ năng tốt nhất (strongestSkill):
-        // Không bao giờ được trùng với kỹ năng đang yếu!
-        // - Nếu chỉ có 1 nhóm kỹ năng duy nhất (hoặc mọi kỹ năng bằng điểm nhau: maxPct
-        // == minPct):
-        // Chỉ công nhận là "Kỹ năng tốt nhất" khi đạt từ ngưỡng 60% trở lên và không bị
-        // điểm liệt.
-        // - Nếu có sự phân hóa giữa các kỹ năng (maxPct > minPct):
-        // Kỹ năng đạt maxPct (> 0%) được ghi nhận là kỹ năng tốt nhất (tương đối so với
-        // phần còn lại).
         String strongestSkill = null;
-        boolean hasDifferentiation = maxPct.compareTo(minPct) > 0;
-        boolean meetsAbsoluteThreshold = maxPct.compareTo(BigDecimal.valueOf(60)) >= 0;
-
-        if (maxPct.compareTo(BigDecimal.ZERO) > 0 && (hasDifferentiation || meetsAbsoluteThreshold)) {
-            List<String> strongList = new ArrayList<>();
-            for (ExamResultResponse.SkillScoreDto skill : targetList) {
-                BigDecimal p = skill.getPercentage() != null ? skill.getPercentage() : BigDecimal.ZERO;
-                if (p.compareTo(maxPct) == 0) {
-                    // Nếu không có sự phân hóa (chỉ có 1 kỹ năng duy nhất), không chọn nếu kỹ năng
-                    // đó đang bị điểm liệt
-                    if (!hasDifferentiation && Boolean.TRUE.equals(skill.getBelowMinimum())) {
-                        continue;
-                    }
-                    strongList.add(skill.getSkillName());
-                }
-            }
-            if (!strongList.isEmpty()) {
-                strongestSkill = String.join(", ", strongList);
-            }
+        if (maxPct.doubleValue() >= AssessmentScoringService.STRONG_THRESHOLD
+                || (maxPct.compareTo(minPct) > 0 && maxPct.signum() > 0)) {
+            strongestSkill = namesAtPercentage(targetList, maxPct);
         }
-
         return new SkillAnalysisResult(strongestSkill, weakestSkill);
+    }
+
+    private String namesAtPercentage(List<ExamResultResponse.SkillScoreDto> skills, BigDecimal percentage) {
+        return String.join(", ", skills.stream()
+                .filter(skill -> percentage.compareTo(skill.getPercentage()) == 0)
+                .map(ExamResultResponse.SkillScoreDto::getSkillName)
+                .toList());
     }
 
     private boolean hasEligibleCourseRegistration(Long userId, Long courseId) {
@@ -1382,7 +1201,6 @@ public class ExamServiceImpl implements ExamService {
         boolean isCourseExam = (courseId != null)
                 || "MIDTERM".equalsIgnoreCase(exam.getExamType())
                 || "FINAL".equalsIgnoreCase(exam.getExamType())
-                || "MILESTONE".equalsIgnoreCase(exam.getExamType())
                 || (examLesson != null);
 
         if (!isCourseExam || courseId == null) {
@@ -1431,12 +1249,12 @@ public class ExamServiceImpl implements ExamService {
             // không đoán theo tiêu đề bài học.
             if ("MIDTERM".equalsIgnoreCase(exam.getExamType())) {
                 examLesson = courseLessons.stream()
-                        .filter(l -> l.isMilestoneExam() && l.getExamId() == null)
+                        .filter(l -> l.isExam() && l.getExamId() == null)
                         .findFirst()
                         .orElse(null);
             } else if ("FINAL".equalsIgnoreCase(exam.getExamType())) {
                 examLesson = courseLessons.stream()
-                        .filter(l -> l.isMilestoneExam() && l.getExamId() == null)
+                        .filter(l -> l.isExam() && l.getExamId() == null)
                         .reduce((first, second) -> second)
                         .orElse(null);
             }

@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Data
 @Builder
@@ -24,4 +25,13 @@ public class ExamHistoryDto {
     private String resultStatus;
     private String formattedDate;
     private Integer attemptNumber;
+
+    /** Lịch sử được sắp theo thời gian nộp mới nhất trước. */
+    public static Long latestPlacementResultId(List<ExamHistoryDto> history) {
+        if (history == null) return null;
+        return history.stream()
+                .filter(item -> "PLACEMENT_TEST".equalsIgnoreCase(item.getExamType()) && item.getResultId() != null)
+                .map(ExamHistoryDto::getResultId)
+                .findFirst().orElse(null);
+    }
 }

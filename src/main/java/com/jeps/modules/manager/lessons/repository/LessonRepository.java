@@ -45,6 +45,8 @@ public class LessonRepository {
                    is_free_preview,
                    status
             FROM lessons
+            WHERE (exam_id IS NULL OR exam_id IN
+                   (SELECT exam_id FROM exams WHERE UPPER(exam_type) IN ('MIDTERM', 'FINAL')))
             """;
 
     private final JdbcTemplate jdbcTemplate;
@@ -73,7 +75,7 @@ public class LessonRepository {
      * Lấy toàn bộ bài học của khóa học theo thứ tự.
      */
     public List<LessonRow> findByCourse(long courseId) {
-        return jdbcTemplate.query(LESSON_SELECT + " WHERE course_id = ? ORDER BY order_index, lesson_id",
+        return jdbcTemplate.query(LESSON_SELECT + " AND course_id = ? ORDER BY order_index, lesson_id",
                 lessonRowMapper, courseId);
     }
 
@@ -81,7 +83,7 @@ public class LessonRepository {
      * Lấy một bài học theo ID.
      */
     public Optional<LessonRow> findById(long lessonId) {
-        return jdbcTemplate.query(LESSON_SELECT + " WHERE lesson_id = ?", lessonRowMapper, lessonId)
+        return jdbcTemplate.query(LESSON_SELECT + " AND lesson_id = ?", lessonRowMapper, lessonId)
                 .stream()
                 .findFirst();
     }
@@ -107,7 +109,7 @@ public class LessonRepository {
     }
 
     /**
-     * Lấy skill_type gốc (không lấy lesson_type thay thế), dùng để nhận biết bài kiểm tra cột mốc.
+     * Lấy skill_type gốc (không lấy lesson_type thay thế), dùng để nhận biết bài thi khóa học.
      */
     public Optional<String> findRawSkillType(long lessonId) {
         return jdbcTemplate.query("SELECT " + SKILL_VALUE + " FROM lessons WHERE lesson_id = ?",
@@ -119,7 +121,7 @@ public class LessonRepository {
 
     /**
      * Giá trị lesson_type khi lưu bài học. Bài thuộc cột "Khác" không có kỹ năng nên KHÔNG được lưu là EXAM,
-     * nếu không phía học viên (Lesson.isMilestoneExam()) sẽ coi đó là bài kiểm tra cột mốc.
+     * nếu không phía học viên (Lesson.isExam()) sẽ coi đó là bài thi khóa học.
      */
     private static String lessonTypeFor(String skillType) {
         return (skillType != null && !skillType.isBlank()) ? skillType : OTHER_LESSON_TYPE;
@@ -167,7 +169,7 @@ public class LessonRepository {
     }
 
     /**
-     * Một bài thi trong khóa học: bài trỏ tới đề thi (exam_id) hoặc bài có skill_type EXAM/MILESTONE (dữ liệu cũ).
+     * Một bài thi trong khóa học: bài trỏ tới đề thi (exam_id) hoặc bài có skill_type EXAM (dữ liệu cũ).
      * examType là loại đề (MIDTERM, FINAL, ...); null nếu bài chưa gắn đề.
      */
     public record ExamLessonLink(long lessonId, Long examId, String examType) {
@@ -177,9 +179,9 @@ public class LessonRepository {
             return "FINAL".equalsIgnoreCase(examType);
         }
 
-        /** Là bài thi giữa kỳ (kể cả bài cột mốc cũ chưa gắn đề hoặc gắn đề MILESTONE). */
+        /** Là bài thi giữa kỳ. */
         public boolean isMidterm() {
-            return !isFinal();
+            return "MIDTERM".equalsIgnoreCase(examType);
         }
     }
 
@@ -190,10 +192,9 @@ public class LessonRepository {
         return jdbcTemplate.query("""
                         SELECT l.lesson_id, l.exam_id, e.exam_type
                         FROM lessons l
-                        LEFT JOIN exams e ON e.exam_id = l.exam_id
+                        JOIN exams e ON e.exam_id = l.exam_id
                         WHERE l.course_id = ?
-                          AND (l.exam_id IS NOT NULL
-                               OR UPPER(COALESCE(l.skill_type, l.lesson_type, '')) IN ('EXAM', 'MILESTONE'))
+                          AND UPPER(e.exam_type) IN ('MIDTERM', 'FINAL')
                         ORDER BY l.order_index, l.lesson_id
                         """,
                 (rs, row) -> new ExamLessonLink(rs.getLong("lesson_id"), rs.getObject("exam_id", Long.class),

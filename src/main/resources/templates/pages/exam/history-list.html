@@ -14,7 +14,7 @@
                     </span>
                     <h1 class="fw-bold mb-2 text-white">Lịch sử làm bài</h1>
                     <p class="text-white-50 mb-0" style="max-width: 650px; line-height: 1.6;">
-                        Theo dõi kết quả điểm số thực tế, tỷ lệ hoàn thành và sự tiến bộ qua các kỳ thi thử JLPT, kiểm tra cột mốc và đánh giá năng lực đầu vào.
+                        Theo dõi kết quả điểm số thực tế, tỷ lệ hoàn thành và sự tiến bộ qua các kỳ thi thử JLPT, thi giữa kỳ, cuối kỳ và đánh giá năng lực đầu vào.
                     </p>
                 </div>
                 <div class="col-lg-4 text-lg-end">
@@ -39,12 +39,6 @@
                         data-filter="PLACEMENT_TEST"
                         onclick="filterHistory('PLACEMENT_TEST', this)">
                     <i class="bi bi-compass me-1"></i> Đánh giá đầu vào (<span id="count-placement">0</span>)
-                </button>
-                <button type="button"
-                        class="btn rounded-pill px-4 py-2 fw-semibold filter-tab-btn btn-light border text-muted"
-                        data-filter="MILESTONE"
-                        onclick="filterHistory('MILESTONE', this)">
-                    <i class="bi bi-flag-fill me-1"></i> Đánh giá cột mốc (<span id="count-milestone">0</span>)
                 </button>
                 <button type="button"
                         class="btn rounded-pill px-4 py-2 fw-semibold filter-tab-btn btn-light border text-muted"
@@ -89,13 +83,12 @@
                                 <span th:if="${item.examType == 'PLACEMENT_TEST'}" class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill">
                                     <i class="bi bi-compass me-1"></i> Đánh giá đầu vào
                                 </span>
-                                <span th:if="${item.examType == 'MILESTONE'}" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-1 rounded-pill">
-                                    <i class="bi bi-flag-fill me-1"></i> Đánh giá cột mốc
+                                <span th:if="${item.examType == 'MIDTERM' or item.examType == 'FINAL'}" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-1 rounded-pill">
+                                    <span th:text="${item.examType == 'MIDTERM' ? 'Thi giữa kỳ' : 'Thi cuối kỳ'}"></span>
                                 </span>
                                 <span th:if="${item.examType == 'JLPT_MOCK'}" class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-1 rounded-pill">
                                     <i class="bi bi-trophy-fill me-1"></i> Thi thử JLPT
                                 </span>
-                                <span th:if="${item.examType != 'PLACEMENT_TEST' and item.examType != 'MILESTONE' and item.examType != 'JLPT_MOCK'}" class="badge bg-secondary-subtle text-secondary px-3 py-1 rounded-pill" th:text="${item.examType}">Khác</span>
                             </td>
                             <td class="text-center">
                                 <span class="badge bg-dark-subtle text-dark px-2 py-1 rounded-pill fw-semibold" th:text="${item.jlptLevel != null ? item.jlptLevel : '--'}">N4</span>
@@ -154,7 +147,7 @@
                 </div>
                 <h3 class="fw-bold text-dark">Bạn chưa có lịch sử làm bài thi</h3>
                 <p class="text-secondary mx-auto mb-4" style="max-width: 600px; line-height: 1.6;">
-                    Khi bạn hoàn thành bài đánh giá đầu vào, bài kiểm tra cột mốc khóa học hoặc đề thi thử JLPT, toàn bộ kết quả sẽ được tự động lưu vào cơ sở dữ liệu Supabase và hiển thị tại đây.
+                    Khi bạn hoàn thành bài đánh giá đầu vào, bài thi giữa kỳ hoặc cuối kỳ hoặc đề thi thử JLPT, toàn bộ kết quả sẽ được tự động lưu vào cơ sở dữ liệu Supabase và hiển thị tại đây.
                 </p>
                 <div class="d-flex justify-content-center gap-3 flex-wrap">
                     <a th:href="@{/exams/placement}" class="btn btn-primary rounded-pill px-4 py-2 fw-bold shadow-sm">
@@ -182,24 +175,20 @@
                 var rows = document.querySelectorAll('.history-row');
                 var total = rows.length;
                 var placementCount = 0;
-                var milestoneCount = 0;
                 var mockCount = 0;
 
                 rows.forEach(function (row) {
                     var type = row.getAttribute('data-exam-type');
                     if (type === 'PLACEMENT_TEST') placementCount++;
-                    else if (type === 'MILESTONE') milestoneCount++;
                     else if (type === 'JLPT_MOCK') mockCount++;
                 });
 
                 var elAll = document.getElementById('count-all');
                 var elPlacement = document.getElementById('count-placement');
-                var elMilestone = document.getElementById('count-milestone');
                 var elMock = document.getElementById('count-mock');
 
                 if (elAll) elAll.textContent = total;
                 if (elPlacement) elPlacement.textContent = placementCount;
-                if (elMilestone) elMilestone.textContent = milestoneCount;
                 if (elMock) elMock.textContent = mockCount;
             }
 

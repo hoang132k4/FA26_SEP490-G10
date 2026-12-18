@@ -169,58 +169,6 @@ public class ExamController {
         }
     }
 
-    /**
-     * SCREEN 3: Làm bài kiểm tra cột mốc theo khóa học (Take Milestone Exam)
-     */
-    @GetMapping("/exams/milestone/{id}")
-    public String startMilestoneExam(@PathVariable Long id,
-            HttpServletRequest request,
-            HttpSession session,
-            Model model,
-            Principal principal,
-            RedirectAttributes redirectAttributes) {
-        if (!isAuthenticated(session, principal)) {
-            return "redirect:/auth/login?continue=/exams/milestone/" + id;
-        }
-
-        Long userId = getAuthenticatedUserId(session, principal);
-        ExamPrerequisiteResult prereq = examService.checkExamPrerequisites(id, userId);
-        if (prereq != null && !prereq.isUnlocked()) {
-            redirectAttributes.addFlashAttribute("errorMessage", prereq.getMessage());
-            Exam exam = examRepository.findById(id).orElse(null);
-            return resolveLockedExamRedirect(request, exam);
-        }
-
-        ExamTakeResponse examData = examService.getMilestoneExamForTaking(id);
-        sanitizeExamTake(examData);
-        recordExamStartTime(session, model, examData, userId);
-        model.addAttribute("exam", examData);
-        model.addAttribute("activeMenu", "exams");
-        model.addAttribute("pageTitle", "Kiểm tra cột mốc khóa học - JEPS");
-        model.addAttribute("hideChatbot", true);
-        return "pages/exam/take-exam";
-    }
-
-    /**
-     * Danh sách bài kiểm tra cột mốc (hỗ trợ lọc theo khóa học)
-     */
-    @GetMapping("/exams/milestones")
-    public String milestoneListPage(@RequestParam(value = "courseId", required = false) Long courseId,
-            HttpSession session,
-            Model model,
-            Principal principal) {
-        if (!isAuthenticated(session, principal)) {
-            return "redirect:/auth/login?continue=/exams/milestones";
-        }
-
-        List<ExamCardDto> exams = examService.getMilestoneExams(courseId);
-        model.addAttribute("exams", exams);
-        model.addAttribute("isMilestone", true);
-        model.addAttribute("activeMenu", "exams");
-        model.addAttribute("pageTitle", "Đánh giá cột mốc - Đánh giá năng lực - Kotoba JEPS");
-        return "pages/exam/milestone-list";
-    }
-
     @GetMapping("/exams/mock/random")
     public String randomMockExam(@RequestParam String level, HttpSession session, Principal principal) {
         if (!isAuthenticated(session, principal)) {
@@ -237,7 +185,7 @@ public class ExamController {
      * Bắt đầu làm bài thi chung (dùng cho JLPT Mock hoặc truy cập trực tiếp bằng
      * examId)
      */
-    @GetMapping("/exams/{id}/start")
+    @GetMapping({"/exams/{id}/start", "/exams/{id}/take"})
     public String startExam(@PathVariable Long id,
             HttpServletRequest request,
             HttpSession session,
@@ -315,16 +263,16 @@ public class ExamController {
 
         Long userId = getAuthenticatedUserId(session, principal);
         Map<String, String> submissionParams = allParams != null ? new java.util.HashMap<>(allParams) : new java.util.HashMap<>();
-        submissionParams.remove("activeMilestoneCourseId");
-        submissionParams.remove("activeMilestoneLessonId");
+        submissionParams.remove("activeExamCourseId");
+        submissionParams.remove("activeExamLessonId");
         if (session != null) {
-            Object activeCourseId = session.getAttribute("ACTIVE_MILESTONE_COURSE_ID");
-            Object activeLessonId = session.getAttribute("ACTIVE_MILESTONE_LESSON_ID");
+            Object activeCourseId = session.getAttribute("ACTIVE_EXAM_COURSE_ID");
+            Object activeLessonId = session.getAttribute("ACTIVE_EXAM_LESSON_ID");
             if (activeCourseId != null) {
-                submissionParams.put("activeMilestoneCourseId", String.valueOf(activeCourseId));
+                submissionParams.put("activeExamCourseId", String.valueOf(activeCourseId));
             }
             if (activeLessonId != null) {
-                submissionParams.put("activeMilestoneLessonId", String.valueOf(activeLessonId));
+                submissionParams.put("activeExamLessonId", String.valueOf(activeLessonId));
             }
         }
         ExamResultResponse result = examService.evaluateAndSaveSubmission(id, userId, submissionParams, effectiveTimeSpent);
@@ -372,17 +320,17 @@ public class ExamController {
         boolean isPlacement = result != null && ("PLACEMENT_TEST".equalsIgnoreCase(result.getExamType())
                 || (result.getExamTitle() != null && result.getExamTitle().toLowerCase().contains("đầu vào"))
                 || (result.getExamTitle() != null && result.getExamTitle().toLowerCase().contains("placement")));
-        boolean isMilestoneExam = !isPlacement && isCourseMilestoneExam(result);
+        boolean isCourseExam = !isPlacement && isCourseExamResult(result);
 
         model.addAttribute("activeMenu", isPlacement ? "placement" : "exams");
-        model.addAttribute("isMilestoneExam", isMilestoneExam);
+        model.addAttribute("isCourseExam", isCourseExam);
 
-        if (isMilestoneExam) {
+        if (isCourseExam) {
             if (result != null) {
                 result.setRecommendation(null);
             }
-            Long milestoneExamId = (result != null && result.getExamId() != null) ? result.getExamId() : id;
-            populateNextLessonForMilestone(milestoneExamId, session, model);
+            Long courseExamId = (result != null && result.getExamId() != null) ? result.getExamId() : id;
+            populateNextLessonForCourseExam(courseExamId, session, model);
         } else if (isPlacement) {
             String targetLevel = (session != null) ? (String) session.getAttribute("placement_target_level") : null;
             String hasStudied = (session != null) ? (String) session.getAttribute("placement_has_studied") : null;
@@ -585,27 +533,27 @@ public class ExamController {
         ExamResultResponse result = examService.getHistoricalResult(resultId, userId);
         sanitizeExamResult(result);
 
-        boolean isMilestoneExam = isCourseMilestoneExam(result);
-        if (isMilestoneExam && result != null) {
+        boolean isCourseExam = isCourseExamResult(result);
+        if (isCourseExam && result != null) {
             result.setRecommendation(null);
-            populateNextLessonForMilestone(result.getExamId(), session, model);
+            populateNextLessonForCourseExam(result.getExamId(), session, model);
         }
         model.addAttribute("result", result);
-        model.addAttribute("isMilestoneExam", isMilestoneExam);
+        model.addAttribute("isCourseExam", isCourseExam);
         model.addAttribute("isHistoricalView", true);
         model.addAttribute("activeMenu", "history");
         return "pages/exam/result";
     }
 
-    private boolean isCourseMilestoneExam(ExamResultResponse result) {
+    private boolean isCourseExamResult(ExamResultResponse result) {
         if (result == null || result.getExamType() == null) {
             return false;
         }
         String t = result.getExamType().trim().toUpperCase();
-        return "MIDTERM".equals(t) || "FINAL".equals(t) || "MILESTONE".equals(t);
+        return "MIDTERM".equals(t) || "FINAL".equals(t);
     }
 
-    private void populateNextLessonForMilestone(Long examId, HttpSession session, Model model) {
+    private void populateNextLessonForCourseExam(Long examId, HttpSession session, Model model) {
         com.jeps.modules.exam.entity.Exam exam = (examId != null && examRepository != null)
                 ? examRepository.findById(examId).orElse(null)
                 : null;
@@ -614,17 +562,17 @@ public class ExamController {
         Long sessionCourseId = null;
         Long sessionLessonId = null;
         if (session != null) {
-            Object cid = session.getAttribute("ACTIVE_MILESTONE_COURSE_ID");
+            Object cid = session.getAttribute("ACTIVE_EXAM_COURSE_ID");
             if (cid != null) {
                 try { sessionCourseId = Long.valueOf(String.valueOf(cid)); } catch (NumberFormatException ignored) {}
             }
-            Object lid = session.getAttribute("ACTIVE_MILESTONE_LESSON_ID");
+            Object lid = session.getAttribute("ACTIVE_EXAM_LESSON_ID");
             if (lid != null) {
                 try { sessionLessonId = Long.valueOf(String.valueOf(lid)); } catch (NumberFormatException ignored) {}
             }
         }
 
-        // Only trust session milestone tracking when it matches the exam's course (or exam has no courseId)
+        // Only trust session courseExam tracking when it matches the exam's course (or exam has no courseId)
         Long courseId = (examCourseId != null) ? examCourseId : sessionCourseId;
         Long activeLessonId = (courseId != null && courseId.equals(sessionCourseId)) ? sessionLessonId : null;
 
@@ -668,16 +616,16 @@ public class ExamController {
                     }
                     if (currentIdx < 0 && exam != null && exam.getExamType() != null) {
                         String type = exam.getExamType().trim().toUpperCase();
-                        if ("MIDTERM".equals(type) || "MILESTONE".equals(type)) {
+                        if ("MIDTERM".equals(type)) {
                             for (int i = 0; i < lessons.size(); i++) {
-                                if (lessons.get(i).isMilestoneExam() || lessons.get(i).isExam()) {
+                                if (lessons.get(i).isExam()) {
                                     currentIdx = i;
                                     break;
                                 }
                             }
                         } else if ("FINAL".equals(type)) {
                             for (int i = lessons.size() - 1; i >= 0; i--) {
-                                if (lessons.get(i).isMilestoneExam() || lessons.get(i).isExam()) {
+                                if (lessons.get(i).isExam()) {
                                     currentIdx = i;
                                     break;
                                 }

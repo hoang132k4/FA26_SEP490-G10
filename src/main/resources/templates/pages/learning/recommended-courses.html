@@ -79,9 +79,12 @@
             <div th:if="${!canGenerateRoadmap}" class="alert alert-warning mt-3 mb-0 small d-flex align-items-center gap-2 rounded-3">
                 <i class="bi bi-exclamation-triangle-fill fs-5"></i>
                 <div>
-                    <strong>Chưa thể tạo Lộ trình cá nhân hóa:</strong> Hệ thống cần dữ liệu từ <strong>Bài đánh giá đầu vào (Placement Test)</strong> hoặc kết quả học tập/thi thử để phân tích điểm yếu và chọn khóa học chính xác cho bạn.
+                    <strong>Chưa thể tạo Lộ trình cá nhân hóa:</strong> Hệ thống cần dữ liệu từ <strong>Bài đánh giá đầu vào (Placement Test)</strong> hoặc kết quả học tập trong khóa học để phân tích điểm yếu và chọn khóa học chính xác cho bạn.
                 </div>
             </div>
+            <p th:if="${roadmapNeedsRefresh == true}" class="small text-muted mt-3 mb-0" id="roadmapRefreshNotice">
+                Hãy tạo lại lộ trình để xem đề xuất dựa trên kết quả mới nhất.
+            </p>
             <div id="aiRoadmapResult"
                  class="d-none mt-3 pt-3 border-top border-success-subtle small"
                  th:data-has-placement="${canGenerateRoadmap}"
@@ -460,6 +463,7 @@
                         btn.dataset.targetLevel = data.targetLevel;
                     }
                     renderAiRoadmapResult(data);
+                    document.getElementById('roadmapRefreshNotice')?.remove();
                 } catch (e) {
                     out.innerHTML = '<div class="alert alert-danger mb-0">Lỗi kết nối khi tạo lộ trình học.</div>';
                 } finally {

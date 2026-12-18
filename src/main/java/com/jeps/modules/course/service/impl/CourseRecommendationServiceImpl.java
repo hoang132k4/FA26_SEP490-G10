@@ -359,7 +359,9 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
         if (courses == null || weakestSkill == null) return null;
         String wLower = weakestSkill.toLowerCase();
         List<String> keywords = new ArrayList<>();
-        if (wLower.contains("kanji") || wLower.contains("hán tự") || wLower.contains("chữ hán")) {
+        if (wLower.contains("kiến thức ngôn ngữ") || wLower.contains("language_knowledge")) {
+            keywords.addAll(List.of("kiến thức ngôn ngữ", "hán tự", "kanji", "từ vựng", "ngữ pháp"));
+        } else if (wLower.contains("kanji") || wLower.contains("hán tự") || wLower.contains("chữ hán")) {
             keywords.add("hán tự");
             keywords.add("kanji");
         } else if (wLower.contains("từ vựng") || wLower.contains("vocab")) {

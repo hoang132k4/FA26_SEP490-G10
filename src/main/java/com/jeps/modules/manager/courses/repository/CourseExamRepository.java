@@ -57,6 +57,15 @@ public class CourseExamRepository {
                 rs.getString("exam_title"), rs.getString("status"), rs.getLong("question_count")), type, level);
     }
 
+    public int unassignExam(long examId, long courseId) {
+        return jdbcTemplate.update("UPDATE exams SET course_id = NULL WHERE exam_id = ? AND course_id = ?",
+                examId, courseId);
+    }
+
+    public void deleteExamLessons(long examId, long courseId) {
+        jdbcTemplate.update("DELETE FROM lessons WHERE exam_id = ? AND course_id = ?", examId, courseId);
+    }
+
     public int assignExamToCourse(long examId, long courseId, String level, String type) {
         return jdbcTemplate.update("""
                 UPDATE exams SET course_id = ?

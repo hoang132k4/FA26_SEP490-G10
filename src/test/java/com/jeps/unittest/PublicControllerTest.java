@@ -50,6 +50,7 @@ import static org.mockito.Mockito.when;
 
 /** Report 5.1 – sheet PublicController (PublicCourseController, direct calls). */
 @ExtendWith(MockitoExtension.class)
+@org.springframework.test.context.ActiveProfiles("test")
 @MockitoSettings(strictness = Strictness.LENIENT)
 class PublicControllerTest {
 
@@ -95,6 +96,18 @@ class PublicControllerTest {
             list.add(l);
         }
         return list;
+    }
+
+    @Test
+    void onlyEnrolledLearnersSeeDraftMaintenancePage() {
+        Course draft = Fx.course(100, "N4", "N4", "DRAFT");
+        when(registrations.findByUserIdAndCourseId(10L, 100L))
+                .thenReturn(Optional.of(reg(draft, "ACTIVE", 20)))
+                .thenReturn(Optional.of(reg(draft, "CANCELLED", 20)));
+        assertThat(controller.courseDetail(100L, principal, session, model))
+                .isEqualTo("pages/learning/course-maintenance");
+        assertThatThrownBy(() -> controller.courseDetail(100L, principal, session, model))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
     private CourseRegistration reg(Course c, String status, Integer pct) {

@@ -634,6 +634,23 @@ public class ManagerLessonController {
     /**
      * Gắn đề thi giữa kỳ (MIDTERM) hoặc cuối kỳ (FINAL) đã xuất bản vào khóa học.
      */
+    @PostMapping("/remove-exam")
+    public String removeExam(@RequestParam Long courseId, @RequestParam String examType,
+                             RedirectAttributes redirectAttributes) {
+        try {
+            courseService.removeExamFromCourse(courseId, examType);
+            redirectAttributes.addFlashAttribute("lessonSuccess", "Đã gỡ đề "
+                    + ("MIDTERM".equals(examType) ? "giữa kỳ" : "cuối kỳ") + " khỏi khóa học.");
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
+        } catch (DataAccessException exception) {
+            log.error("Could not remove {} exam from course {}", examType, courseId, exception);
+            redirectAttributes.addFlashAttribute("lessonError", "Không thể gỡ đề thi khỏi khóa học.");
+        }
+        redirectAttributes.addAttribute("courseId", courseId);
+        return REDIRECT;
+    }
+
     @PostMapping("/exams/assign")
     public String assignExam(@RequestParam(name = "courseId") Long courseId,
                              @RequestParam(name = "examType") String examType,

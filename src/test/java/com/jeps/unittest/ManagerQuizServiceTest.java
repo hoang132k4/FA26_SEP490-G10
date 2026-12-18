@@ -195,7 +195,7 @@ class ManagerQuizServiceTest {
     @DisplayName("UTC_MZS_013 add questions in one batch")
     void UTC_MZS_013() {
         when(repository.findQuestionChecks(List.of(1L, 2L)))
-                .thenReturn(checks(new QuestionCheck(1, "ACTIVE", "MULTI_CHOICE"), new QuestionCheck(2, "ACTIVE", "MULTI_CHOICE")));
+                .thenReturn(checks(new QuestionCheck(1, "ACTIVE", "MULTI_CHOICE", null), new QuestionCheck(2, "ACTIVE", "MULTI_CHOICE", null)));
         when(repository.findLinkedQuestionIds(5L, List.of(1L, 2L))).thenReturn(Set.of());
         service.addQuestionsToQuiz(5, ids(1L, 2L));
         verify(repository, times(1)).findQuestionChecks(anyList());
@@ -214,7 +214,7 @@ class ManagerQuizServiceTest {
     @Test
     @DisplayName("UTC_MZS_015 remove question")
     void UTC_MZS_015() {
-        when(repository.findQuestionChecks(List.of(1L))).thenReturn(checks(new QuestionCheck(1, "ACTIVE", "MULTI_CHOICE")));
+        when(repository.findQuestionChecks(List.of(1L))).thenReturn(checks(new QuestionCheck(1, "ACTIVE", "MULTI_CHOICE", null)));
         when(repository.deleteQuizQuestion(5L, 1L)).thenReturn(1);
         service.removeQuestionFromQuiz(5, 1);
         verify(repository).deleteQuizQuestion(5L, 1L);
@@ -224,7 +224,7 @@ class ManagerQuizServiceTest {
     @Test
     @DisplayName("UTC_MZS_016 remove question not in quiz")
     void UTC_MZS_016() {
-        when(repository.findQuestionChecks(List.of(1L))).thenReturn(checks(new QuestionCheck(1, "ACTIVE", "MULTI_CHOICE")));
+        when(repository.findQuestionChecks(List.of(1L))).thenReturn(checks(new QuestionCheck(1, "ACTIVE", "MULTI_CHOICE", null)));
         when(repository.deleteQuizQuestion(5L, 1L)).thenReturn(0);
         assertThatThrownBy(() -> service.removeQuestionFromQuiz(5, 1))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Câu hỏi này không nằm trong quiz.");
@@ -252,7 +252,7 @@ class ManagerQuizServiceTest {
         when(repository.findGeneratableQuestionIds(5L, "N5", "VOCABULARY")).thenReturn(List.of(1L, 2L, 3L, 4L, 5L));
         when(repository.findQuestionChecks(anyList())).thenAnswer(i -> {
             Map<Long, QuestionCheck> map = new LinkedHashMap<>();
-            for (Long id : i.<List<Long>>getArgument(0)) map.put(id, new QuestionCheck(id, "ACTIVE", "MULTI_CHOICE"));
+            for (Long id : i.<List<Long>>getArgument(0)) map.put(id, new QuestionCheck(id, "ACTIVE", "MULTI_CHOICE", null));
             return map;
         });
         when(repository.findLinkedQuestionIds(eq(5L), anyList())).thenReturn(Set.of());
@@ -308,12 +308,13 @@ class ManagerQuizServiceTest {
     }
 
     @Test
-    @DisplayName("UTC_MZS_023 passage cannot be added")
+    @DisplayName("UTC_MZS_023 passage without active children cannot be added")
     void UTC_MZS_023() {
-        when(repository.findQuestionChecks(List.of(1L))).thenReturn(checks(new QuestionCheck(1, "ACTIVE", "PASSAGE")));
+        when(repository.findQuestionChecks(List.of(1L))).thenReturn(checks(new QuestionCheck(1, "ACTIVE", "PASSAGE", null)));
+        when(repository.findActiveChildIds(List.of(1L))).thenReturn(List.of());
         assertThatThrownBy(() -> service.addQuestionsToQuiz(5, ids(1L)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Câu hỏi #1 là bài đọc/nghe (PASSAGE), quiz chỉ gắn được câu trắc nghiệm.");
+                .hasMessage("Bài đọc/nghe #1 chưa có câu con ACTIVE nào.");
         verify(repository, never()).insertQuizQuestions(anyLong(), anyList());
     }
 
@@ -368,7 +369,7 @@ class ManagerQuizServiceTest {
     @Test
     @DisplayName("UTC_MZS_029 removing a passage removes its children")
     void UTC_MZS_029() {
-        when(repository.findQuestionChecks(List.of(10L))).thenReturn(checks(new QuestionCheck(10, "ACTIVE", "PASSAGE")));
+        when(repository.findQuestionChecks(List.of(10L))).thenReturn(checks(new QuestionCheck(10, "ACTIVE", "PASSAGE", null)));
         when(repository.findLinkedChildIds(5L, 10L)).thenReturn(List.of(11L, 12L));
         when(repository.deleteQuizQuestion(5L, 10L)).thenReturn(1);
         service.removeQuestionFromQuiz(5, 10);

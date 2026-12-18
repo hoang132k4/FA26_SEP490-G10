@@ -587,6 +587,33 @@
                             </div>
                         </form>
                     </div>
+                    <div class="small text-muted" th:text="${examChapter.finalExam()} ? 'Kiểm tra kiến thức toàn khóa học.' : 'Kiểm tra kiến thức các chương phía trên; học viên phải đậu mới mở được các chương phía dưới.'">Phạm vi</div>
+                </div>
+                <div class="manager-exam-actions">
+                    <form th:if="${examChapter.examId() != null}" method="post"
+                          th:action="@{/manager/lessons/remove-exam}"
+                          onsubmit="return confirm('Gỡ đề này khỏi khóa học? Lịch sử thi của học viên vẫn được giữ nguyên.');">
+                        <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                        <input type="hidden" name="examType" th:value="${examChapter.finalExam() ? 'FINAL' : 'MIDTERM'}">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                            <i class="bi bi-x-circle me-1" aria-hidden="true"></i>Gỡ đề
+                        </button>
+                    </form>
+                    <button th:if="${examChapter.examId() != null}" type="button" class="manager-exam-icon-btn js-exam-preview"
+                            th:attr="data-preview-url=@{/manager/exams/{id}/preview(id=${examChapter.examId()})},
+                                     data-exam-title=${examChapter.examTitle() != null ? examChapter.examTitle() : examChapter.label()}"
+                            aria-label="Xem chi tiết đề" title="Xem chi tiết đề"><i class="bi bi-eye-fill" aria-hidden="true"></i></button>
+                    <a th:if="${examChapter.examId() != null}" class="manager-exam-icon-btn"
+                       th:href="@{/manager/exams/{id}/questions(id=${examChapter.examId()})}"
+                       aria-label="Soạn câu hỏi" title="Soạn câu hỏi"><i class="bi bi-list-check" aria-hidden="true"></i></a>
+                    <a th:if="${examChapter.examId() != null}" class="manager-exam-icon-btn"
+                       th:href="@{/manager/exams/{id}/edit(id=${examChapter.examId()})}"
+                       aria-label="Sửa đề" title="Sửa đề"><i class="bi bi-pencil-fill" aria-hidden="true"></i></a>
+                    <form th:if="${!examChapter.finalExam()}" method="post" th:action="@{/manager/lessons/{id}/delete(id=${examChapter.lessonId()})}"
+                          onsubmit="return confirm('Xóa bài thi giữa kỳ khỏi khóa học? Đề thi vẫn được giữ lại để có thể thêm lại sau.')">
+                        <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                        <button type="submit" class="manager-exam-icon-btn is-danger" aria-label="Xóa bài thi giữa kỳ" title="Xóa bài thi giữa kỳ"><i class="bi bi-trash-fill" aria-hidden="true"></i></button>
+                    </form>
                 </div>
             </div>
             <!-- Pop-up Thêm bài cuối kỳ -->
