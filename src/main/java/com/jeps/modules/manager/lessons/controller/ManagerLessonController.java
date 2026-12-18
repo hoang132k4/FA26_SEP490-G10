@@ -633,6 +633,23 @@ public class ManagerLessonController {
     /**
      * Thêm bài thi giữa kỳ (chương thi riêng) ngay sau chương afterChapter; bỏ trống thì dùng chương gợi ý.
      */
+    @PostMapping("/remove-exam")
+    public String removeExam(@RequestParam Long courseId, @RequestParam String examType,
+                             RedirectAttributes redirectAttributes) {
+        try {
+            courseService.removeExamFromCourse(courseId, examType);
+            redirectAttributes.addFlashAttribute("lessonSuccess", "Đã gỡ đề "
+                    + ("MIDTERM".equals(examType) ? "giữa kỳ" : "cuối kỳ") + " khỏi khóa học.");
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
+        } catch (DataAccessException exception) {
+            log.error("Could not remove {} exam from course {}", examType, courseId, exception);
+            redirectAttributes.addFlashAttribute("lessonError", "Không thể gỡ đề thi khỏi khóa học.");
+        }
+        redirectAttributes.addAttribute("courseId", courseId);
+        return REDIRECT;
+    }
+
     @PostMapping("/midterm")
     public String addMidterm(@RequestParam(name = "courseId") Long courseId,
                              @RequestParam(name = "afterChapter", required = false) String afterChapter,

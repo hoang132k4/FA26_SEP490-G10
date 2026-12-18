@@ -11,6 +11,7 @@ import lombok.*;
 @Builder
 @Entity
 @Table(name = "lessons")
+@org.hibernate.annotations.SQLRestriction("exam_id is null or exam_id in (select ex.exam_id from exams ex where upper(ex.exam_type) in ('MIDTERM', 'FINAL'))")
 @AttributeOverride(name = "id", column = @Column(name = "lesson_id"))
 public class Lesson extends BaseEntity {
 
@@ -66,55 +67,44 @@ public class Lesson extends BaseEntity {
     }
 
     public boolean isExam() {
-        return isMilestoneExam() || "EXAM".equalsIgnoreCase(lessonType) || examId != null;
-    }
-
-    /**
-     * Bài thi trong khóa học (giữa kỳ, cuối kỳ, cột mốc): nhận diện theo loại bài (EXAM/MILESTONE), không đoán theo
-     * tiêu đề. Đề của bài thi lấy từ exam_id. Bài cũ chỉ đặt tên kiểu "Bài thi giữa kì" được migration V8 gắn loại EXAM.
-     */
-    public boolean isMilestoneExam() {
-        return "EXAM".equalsIgnoreCase(lessonType)
-                || "MILESTONE".equalsIgnoreCase(lessonType)
-                || "EXAM".equalsIgnoreCase(skillType)
-                || "MILESTONE".equalsIgnoreCase(skillType);
+        return examId != null || "EXAM".equalsIgnoreCase(lessonType) || "EXAM".equalsIgnoreCase(skillType);
     }
 
     public String getTypeBadgeClass() {
-        if (isMilestoneExam()) return "bg-warning text-dark";
+        if (isExam()) return "bg-warning text-dark";
         if (lessonType == null) return "bg-secondary";
         return switch (lessonType.toUpperCase()) {
             case "VIDEO", "THEORY" -> "bg-primary text-white";
             case "READING" -> "bg-info text-white";
             case "PRACTICE" -> "bg-warning text-dark";
             case "QUIZ" -> "bg-success text-white";
-            case "EXAM", "MILESTONE" -> "bg-warning text-dark";
+            case "EXAM" -> "bg-warning text-dark";
             default -> "bg-secondary text-white";
         };
     }
 
     public String getTypeIcon() {
-        if (isMilestoneExam()) return "bi-award-fill";
+        if (isExam()) return "bi-award-fill";
         if (lessonType == null) return "bi-journal-text";
         return switch (lessonType.toUpperCase()) {
             case "VIDEO", "THEORY" -> "bi-journal-bookmark-fill";
             case "READING" -> "bi-book-half";
             case "PRACTICE" -> "bi-pencil-square";
             case "QUIZ" -> "bi-question-circle-fill";
-            case "EXAM", "MILESTONE" -> "bi-award-fill";
+            case "EXAM" -> "bi-award-fill";
             default -> "bi-journal-text";
         };
     }
 
     public String getTypeDisplayName() {
-        if (isMilestoneExam()) return "Kiểm tra Milestone";
+        if (isExam()) return "Bài thi khóa học";
         if (lessonType == null) return "Bài học";
         return switch (lessonType.toUpperCase()) {
             case "VIDEO", "THEORY" -> "Bài học lý thuyết";
             case "READING" -> "Bài đọc & Ngữ liệu";
             case "PRACTICE" -> "Thực hành ứng dụng";
             case "QUIZ" -> "Trắc nghiệm kiến thức";
-            case "EXAM", "MILESTONE" -> "Kiểm tra Milestone";
+            case "EXAM" -> "Bài thi khóa học";
             default -> lessonType;
         };
     }

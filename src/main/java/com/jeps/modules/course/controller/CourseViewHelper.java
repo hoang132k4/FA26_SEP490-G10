@@ -40,7 +40,7 @@ final class CourseViewHelper {
     private CourseViewHelper() {
     }
 
-    static void populateMilestoneLockedLessons(
+    static void populateMidtermLockedLessons(
             List<Lesson> orderedLessons,
             Set<Long> completedLessonIds,
             Set<Long> lockedIds,
@@ -58,7 +58,7 @@ final class CourseViewHelper {
                 lockMessages.put(item.getId(),
                         "Cần hoàn thành \"" + blockingTitle + "\" để mở khóa bài học này.");
             }
-            if (item.isMilestoneExam()
+            if (item.isExam()
                     && (completedLessonIds == null || !completedLessonIds.contains(item.getId()))) {
                 if (blockingTitle == null) {
                     blockingTitle = (item.getTitle() != null && !item.getTitle().isBlank())

@@ -28,7 +28,8 @@ import java.util.Objects;
 public class ManagerExamPreviewController {
 
     private static final Map<String, String> EXAM_TYPE_LABELS = Map.of(
-            "MILESTONE", "Đánh giá cột mốc",
+            "MIDTERM", "Thi giữa kỳ",
+            "FINAL", "Thi cuối kỳ",
             "JLPT_MOCK", "Thi thử JLPT",
             "PLACEMENT_TEST", "Kiểm tra đầu vào");
 

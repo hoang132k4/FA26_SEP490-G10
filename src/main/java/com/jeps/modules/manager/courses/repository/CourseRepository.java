@@ -122,8 +122,20 @@ public class CourseRepository {
     }
 
     /**
-     * Lấy trạng thái hiện tại của khóa học.
+     * Chỉ lần chuyển từ trạng thái đã xuất bản mới kích hoạt thông báo.
      */
+    public boolean draftIfPublished(long courseId) {
+        return jdbcTemplate.update("UPDATE courses SET status = 'DRAFT' WHERE course_id = ? AND UPPER(status) = 'PUBLISHED'",
+                courseId) == 1;
+    }
+
+    public List<Long> enrolledUserIds(long courseId) {
+        return jdbcTemplate.queryForList("""
+                SELECT DISTINCT user_id FROM course_registrations
+                WHERE course_id = ? AND UPPER(TRIM(status)) IN ('ACTIVE', 'COMPLETED')
+                """, Long.class, courseId);
+    }
+
     public Optional<String> findStatusById(long courseId) {
         return jdbcTemplate.query("SELECT status FROM courses WHERE course_id = ?",
                 (rs, row) -> rs.getString("status"), courseId).stream().findFirst();

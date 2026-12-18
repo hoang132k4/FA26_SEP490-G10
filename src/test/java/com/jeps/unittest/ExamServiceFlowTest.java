@@ -59,11 +59,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Report 5.1 – sheet ExamService: prerequisites, milestone exam URL, attempt timing and the saving of a learner's
+ * Report 5.1 – sheet ExamService: prerequisites, attempt timing and the saving of a learner's
  * submission. Each test carries its report row in the "// @" lines above it.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@org.springframework.test.context.ActiveProfiles("test")
 class ExamServiceFlowTest {
 
     @Mock ExamRepository exams;
@@ -234,7 +235,7 @@ class ExamServiceFlowTest {
     @Test
     @DisplayName("UTC_EXAM_047 exam locked until earlier lessons are done")
     void UTC_EXAM_047() {
-        exam(8, "MILESTONE", 5L, 60, "PUBLISHED");
+        exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
         lesson(1, 1, "VIDEO", null); lesson(2, 2, "VIDEO", null); lesson(3, 3, "VIDEO", null);
         lesson(4, 4, "EXAM", 8L); lesson(5, 5, "VIDEO", null);
         when(progress.getCompletedLessonIds(10L, 5L)).thenReturn(Set.of(1L, 2L));
@@ -253,7 +254,7 @@ class ExamServiceFlowTest {
     @Test
     @DisplayName("UTC_EXAM_048 exam unlocked after earlier lessons")
     void UTC_EXAM_048() {
-        exam(8, "MILESTONE", 5L, 60, "PUBLISHED");
+        exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
         lesson(1, 1, "VIDEO", null); lesson(2, 2, "VIDEO", null); lesson(3, 3, "VIDEO", null);
         lesson(4, 4, "EXAM", 8L); lesson(5, 5, "VIDEO", null);
         when(progress.getCompletedLessonIds(10L, 5L)).thenReturn(Set.of(1L, 2L, 3L));
@@ -315,13 +316,13 @@ class ExamServiceFlowTest {
 
     // @G checkExamPrerequisites(Long examId, Long userId)
     // @T Boundary
-    // @P MILESTONE exam #8 has no course id; lesson #1 (order 1) of course #5 links to exam #8
+    // @P MIDTERM exam #8 has no course id; lesson #1 (order 1) of course #5 links to exam #8
     // @I examId=8, userId=10
     // @E Return: course #5 is found through the lesson; no lesson comes before it: unlocked=true, message="Đã hoàn thành các bài học điều kiện."
     @Test
     @DisplayName("UTC_EXAM_052 course found from linked lesson")
     void UTC_EXAM_052() {
-        exam(8, "MILESTONE", null, 60, "PUBLISHED");
+        exam(8, "MIDTERM", null, 60, "PUBLISHED");
         Lesson first = lesson(1, 1, "EXAM", 8L);
         first.setCourse(Course.builder().id(5L).build());
         when(lessons.findAll()).thenReturn(List.of(first));
@@ -343,82 +344,6 @@ class ExamServiceFlowTest {
         ExamPrerequisiteResult r = bare.checkExamPrerequisites(8L, 10L);
         assertThat(r.isUnlocked()).isTrue();
         assertThat(r.getMessage()).isEqualTo("Khóa học chưa có bài học tiên quyết.");
-    }
-
-    // ---------- resolveMilestoneExamUrl ----------
-
-    // @G resolveMilestoneExamUrl(Long courseId, String courseLevel, Long lessonId)
-    // @T Normal
-    // @P Lesson #9 is linked to exam #30
-    // @I courseId=5, courseLevel="N5", lessonId=9
-    // @E Return: "/exams/milestone/30?courseId=5&lessonId=9"
-    @Test
-    @DisplayName("UTC_EXAM_054 milestone url from linked lesson")
-    void UTC_EXAM_054() {
-        Lesson l = Lesson.builder().examId(30L).build();
-        when(lessons.findById(9L)).thenReturn(Optional.of(l));
-        assertThat(service.resolveMilestoneExamUrl(5L, "N5", 9L)).isEqualTo("/exams/milestone/30?courseId=5&lessonId=9");
-    }
-
-    // @G resolveMilestoneExamUrl(Long courseId, String courseLevel, Long lessonId)
-    // @T Normal
-    // @P Course #5 has MIDTERM exam #31 without questions and MILESTONE exam #32 with 5 questions
-    // @I courseId=5, courseLevel=null, lessonId=null
-    // @E Return: "/exams/milestone/32?courseId=5" (first exam that has questions)
-    @Test
-    @DisplayName("UTC_EXAM_055 milestone url picks exam with questions")
-    void UTC_EXAM_055() {
-        Exam e31 = new Exam(31L, "Giữa kỳ", "MIDTERM", "N5", 60, 0, null, "PUBLISHED", null, 5L);
-        Exam e32 = new Exam(32L, "Cột mốc", "MILESTONE", "N5", 60, 5, null, "PUBLISHED", null, 5L);
-        when(exams.findByCourseIdAndExamTypeIgnoreCase(5L, "MIDTERM")).thenReturn(List.of(e31));
-        when(exams.findByCourseIdAndExamTypeIgnoreCase(5L, "MILESTONE")).thenReturn(List.of(e32));
-        when(questionReader.countQuestionsByExamId(31L)).thenReturn(0L);
-        when(questionReader.countQuestionsByExamId(32L)).thenReturn(5L);
-        assertThat(service.resolveMilestoneExamUrl(5L, null, null)).isEqualTo("/exams/milestone/32?courseId=5");
-    }
-
-    // @G resolveMilestoneExamUrl(Long courseId, String courseLevel, Long lessonId)
-    // @T Boundary
-    // @P (1) Course #5 has only MIDTERM exam #31 without questions; (2) course #6 has no milestone exam
-    // @I (1) courseId=5; (2) courseId=6, lessonId=4 (lesson #4 not linked to an exam)
-    // @E Return: (1) "/exams/milestone/31?courseId=5" (falls back to the first exam); (2) "/exams/milestones?courseId=6&lessonId=4"
-    @Test
-    @DisplayName("UTC_EXAM_056 milestone url fallbacks for a course")
-    void UTC_EXAM_056() {
-        Exam e31 = new Exam(31L, "Giữa kỳ", "MIDTERM", "N5", 60, 0, null, "PUBLISHED", null, 5L);
-        when(exams.findByCourseIdAndExamTypeIgnoreCase(5L, "MIDTERM")).thenReturn(List.of(e31));
-        when(lessons.findById(4L)).thenReturn(Optional.of(Lesson.builder().build()));
-        assertThat(service.resolveMilestoneExamUrl(5L, null, null)).isEqualTo("/exams/milestone/31?courseId=5");
-        assertThat(service.resolveMilestoneExamUrl(6L, null, 4L)).isEqualTo("/exams/milestones?courseId=6&lessonId=4");
-    }
-
-    // @G resolveMilestoneExamUrl(Long courseId, String courseLevel, Long lessonId)
-    // @T Normal
-    // @P N4 MILESTONE exam #40 has questions; lesson #9 is not linked to an exam
-    // @I courseId=null, courseLevel=" N4 ", lessonId=9
-    // @E Return: "/exams/milestone/40?lessonId=9"
-    @Test
-    @DisplayName("UTC_EXAM_057 milestone url by level")
-    void UTC_EXAM_057() {
-        Exam e40 = new Exam(40L, "Cột mốc N4", "MILESTONE", "N4", 60, 5, null, "PUBLISHED", null);
-        when(exams.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase("MILESTONE", "N4")).thenReturn(List.of(e40));
-        when(questionReader.countQuestionsByExamId(40L)).thenReturn(5L);
-        assertThat(service.resolveMilestoneExamUrl(null, " N4 ", 9L)).isEqualTo("/exams/milestone/40?lessonId=9");
-    }
-
-    // @G resolveMilestoneExamUrl(Long courseId, String courseLevel, Long lessonId)
-    // @T Boundary
-    // @P (1) No N2 milestone exam, but MILESTONE exam #41 exists; (2) then no milestone exam at all
-    // @I (1) courseId=null, courseLevel="N2", lessonId=null; (2) courseId=null, courseLevel=" ", lessonId=null
-    // @E Return: (1) "/exams/milestone/41"; (2) "/exams/milestones"
-    @Test
-    @DisplayName("UTC_EXAM_058 milestone url without course")
-    void UTC_EXAM_058() {
-        Exam e41 = new Exam(41L, "Cột mốc", "MILESTONE", null, 60, 5, null, "PUBLISHED", null);
-        when(exams.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase("MILESTONE", "N2")).thenReturn(List.of());
-        when(exams.findByExamTypeIgnoreCase("MILESTONE")).thenReturn(List.of(e41)).thenReturn(List.of());
-        assertThat(service.resolveMilestoneExamUrl(null, "N2", null)).isEqualTo("/exams/milestone/41");
-        assertThat(service.resolveMilestoneExamUrl(null, " ", null)).isEqualTo("/exams/milestones");
     }
 
     // ---------- startOrGetAttemptStartTime ----------
@@ -523,13 +448,13 @@ class ExamServiceFlowTest {
 
     // @G evaluateAndSaveSubmission(Long examId, Long userId, Map formParams, Integer timeSpentSeconds)
     // @T Abnormal
-    // @P MILESTONE exam #8 of course #5 is linked to lesson #4; user #10 has not completed lessons #1-#3
+    // @P MIDTERM exam #8 of course #5 is linked to lesson #4; user #10 has not completed lessons #1-#3
     // @I examId=8, userId=10, answers for 5 questions, timeSpent=600
     // @E Exception: ResponseStatusException 403 "Cần hoàn thành 3 bài học trước đó để mở khóa bài thi này (0/3 bài)."; nothing is saved
     @Test
     @DisplayName("UTC_EXAM_006 submit to locked course exam")
     void UTC_EXAM_006() {
-        exam(8, "MILESTONE", 5L, 60, "PUBLISHED");
+        exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
         questions(5, 5);
         lesson(1, 1, "VIDEO", null); lesson(2, 2, "VIDEO", null); lesson(3, 3, "VIDEO", null); lesson(4, 4, "EXAM", 8L);
         assertThatThrownBy(() -> service.evaluateAndSaveSubmission(8L, 10L, answers, 600))
@@ -651,13 +576,13 @@ class ExamServiceFlowTest {
 
     // @G evaluateAndSaveSubmission(Long examId, Long userId, Map formParams, Integer timeSpentSeconds)
     // @T Normal
-    // @P MILESTONE exam #8 of course #5 is linked to lesson #4 (order 1); user #10 answers all 5 questions right
+    // @P MIDTERM exam #8 of course #5 is linked to lesson #4 (order 1); user #10 answers all 5 questions right
     // @I examId=8, userId=10, timeSpent=600
     // @E Return: passed=true; lesson #4 of course #5 is marked completed for user #10
     @Test
-    @DisplayName("UTC_EXAM_013 passing milestone completes its lesson")
+    @DisplayName("UTC_EXAM_013 passing courseExam completes its lesson")
     void UTC_EXAM_013() {
-        exam(8, "MILESTONE", 5L, 60, "PUBLISHED");
+        exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
         questions(5, 5);
         lesson(4, 1, "EXAM", 8L);
         ExamResultResponse r = service.evaluateAndSaveSubmission(8L, 10L, answers, 600);
@@ -667,18 +592,18 @@ class ExamServiceFlowTest {
 
     // @G evaluateAndSaveSubmission(Long examId, Long userId, Map formParams, Integer timeSpentSeconds)
     // @T Normal
-    // @P MILESTONE exam #8 without course; course #5 has only normal lessons; all answers right
-    // @I examId=8, userId=10, answers + activeMilestoneCourseId=5, activeMilestoneLessonId=77
+    // @P MIDTERM exam #8 without course; course #5 has only normal lessons; all answers right
+    // @I examId=8, userId=10, answers + activeExamCourseId=5, activeExamLessonId=77
     // @E Return: passed=true; lesson #77 of course #5 (from the form) is marked completed
     @Test
-    @DisplayName("UTC_EXAM_014 passing milestone completes lesson from form")
+    @DisplayName("UTC_EXAM_014 passing courseExam completes lesson from form")
     void UTC_EXAM_014() {
-        exam(8, "MILESTONE", null, 60, "PUBLISHED");
+        exam(8, "MIDTERM", null, 60, "PUBLISHED");
         questions(5, 5);
         lesson(1, 1, "VIDEO", null);
         when(lessons.findAll()).thenReturn(List.of());
-        answers.put("activeMilestoneCourseId", "5");
-        answers.put("activeMilestoneLessonId", "77");
+        answers.put("activeExamCourseId", "5");
+        answers.put("activeExamLessonId", "77");
         service.evaluateAndSaveSubmission(8L, 10L, answers, 600);
         verify(progress).markLessonCompleted(10L, 5L, 77L);
     }
@@ -686,7 +611,7 @@ class ExamServiceFlowTest {
     // @G evaluateAndSaveSubmission(Long examId, Long userId, Map formParams, Integer timeSpentSeconds)
     // @T Normal
     // @P MIDTERM exam #8 of course #5 is not linked; course lessons #1 (order 1) and exam lesson #3 (order 2) and #3 is given in the form; user completed #1
-    // @I examId=8, userId=10, all answers right, activeMilestoneLessonId=3
+    // @I examId=8, userId=10, all answers right, activeExamLessonId=3
     // @E Return: lesson #3 (from the form, found in the course) is marked completed
     @Test
     @DisplayName("UTC_EXAM_015 midterm completes the chosen course lesson")
@@ -696,7 +621,7 @@ class ExamServiceFlowTest {
         lesson(1, 1, "VIDEO", null);
         lesson(3, 2, "VIDEO", null);
         when(progress.getCompletedLessonIds(10L, 5L)).thenReturn(Set.of(1L, 3L));
-        answers.put("activeMilestoneLessonId", "3");
+        answers.put("activeExamLessonId", "3");
         service.evaluateAndSaveSubmission(8L, 10L, answers, 600);
         verify(progress).markLessonCompleted(10L, 5L, 3L);
     }
@@ -720,14 +645,14 @@ class ExamServiceFlowTest {
 
     // @G evaluateAndSaveSubmission(Long examId, Long userId, Map formParams, Integer timeSpentSeconds)
     // @T Abnormal
-    // @P MILESTONE exam #8 of course #5 linked to lesson #4; marking the lesson completed throws RuntimeException
+    // @P MIDTERM exam #8 of course #5 linked to lesson #4; marking the lesson completed throws RuntimeException
     // @I examId=8, userId=10, all answers right
     // @E Return: result is still saved (persistentSaved=true)
-    // @E Log Message: "Could not auto-mark milestone lesson 4 completed: progress down"
+    // @E Log Message: "Could not auto-mark courseExam lesson 4 completed: progress down"
     @Test
     @DisplayName("UTC_EXAM_017 lesson completion failure is ignored")
     void UTC_EXAM_017() {
-        exam(8, "MILESTONE", 5L, 60, "PUBLISHED");
+        exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
         questions(5, 5);
         lesson(4, 1, "EXAM", 8L);
         when(progress.markLessonCompleted(anyLong(), anyLong(), anyLong())).thenThrow(new RuntimeException("progress down"));
@@ -737,13 +662,13 @@ class ExamServiceFlowTest {
 
     // @G evaluateAndSaveSubmission(Long examId, Long userId, Map formParams, Integer timeSpentSeconds)
     // @T Abnormal
-    // @P MILESTONE exam #8 of course #5 linked to lesson #4; user answers 2 of 5 right (40 < 60)
+    // @P MIDTERM exam #8 of course #5 linked to lesson #4; user answers 2 of 5 right (40 < 60)
     // @I examId=8, userId=10, timeSpent=600
     // @E Return: passed=false; no lesson is marked completed
     @Test
-    @DisplayName("UTC_EXAM_018 failed milestone completes nothing")
+    @DisplayName("UTC_EXAM_018 failed courseExam completes nothing")
     void UTC_EXAM_018() {
-        exam(8, "MILESTONE", 5L, 60, "PUBLISHED");
+        exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
         questions(5, 2);
         lesson(4, 1, "EXAM", 8L);
         ExamResultResponse r = service.evaluateAndSaveSubmission(8L, 10L, answers, 600);
@@ -753,13 +678,13 @@ class ExamServiceFlowTest {
 
     // @G evaluateAndSaveSubmission(Long examId, Long userId, Map formParams, Integer timeSpentSeconds)
     // @T Boundary
-    // @P MILESTONE exam #8 (passing score 80) of course #5 linked to lesson #4; user answers 4 of 5 right (80)
+    // @P MIDTERM exam #8 (passing score 80) of course #5 linked to lesson #4; user answers 4 of 5 right (80)
     // @I examId=8, userId=10, timeSpent=600
     // @E Return: score=80, passed=true (score equal to the custom passing score)
     @Test
-    @DisplayName("UTC_EXAM_019 milestone custom passing score")
+    @DisplayName("UTC_EXAM_019 courseExam custom passing score")
     void UTC_EXAM_019() {
-        Exam e = exam(8, "MILESTONE", 5L, 60, "PUBLISHED");
+        Exam e = exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
         e.setPassingScore(80);
         questions(5, 4);
         lesson(4, 1, "EXAM", 8L);

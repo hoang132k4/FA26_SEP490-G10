@@ -4,7 +4,7 @@
     content=~{::#mainContent}
 )}">
 
-    <div id="mainContent" th:with="milestoneOnly=${isMilestoneExam == true or result.examType == 'MIDTERM' or result.examType == 'FINAL' or result.examType == 'MILESTONE'}">
+    <div id="mainContent" th:with="isCourseExam=${result.examType == 'MIDTERM' or result.examType == 'FINAL'}">
         <!-- Breadcrumb Navigation (Image 4 Style) -->
         <nav aria-label="breadcrumb" class="mb-3">
             <ol class="breadcrumb mb-1 small">
@@ -115,8 +115,8 @@
             </div>
         </div>
 
-        <!-- Nút Tiếp tục bài học tiếp theo (dành riêng cho Thi giữa kì / cuối kì / cột mốc) -->
-        <div th:if="${milestoneOnly}" class="d-flex justify-content-end mb-4">
+        <!-- Nút Tiếp tục bài học tiếp theo (dành riêng cho Thi giữa kì / cuối kì) -->
+        <div th:if="${isCourseExam}" class="d-flex justify-content-end mb-4">
             <a th:href="${nextLessonUrl != null ? nextLessonUrl : '/learning/courses'}"
                class="btn btn-primary rounded-pill px-4 py-2 fw-semibold shadow-sm">
                 <span th:text="${nextLessonLabel != null ? nextLessonLabel : 'Tiếp tục bài học tiếp theo'}">Tiếp tục bài học tiếp theo</span>
@@ -124,44 +124,39 @@
             </a>
         </div>
 
-        <!-- Middle Section (2 Columns: Skill Breakdown & AI Evaluation - Ẩn cho Midterm/Final) -->
-        <div class="row g-4 mb-4" th:unless="${milestoneOnly}">
-            <!-- Column 1: Skill Breakdown -->
-            <div class="col-lg-6">
+        <div class="row g-4 mb-4">
+            <div id="examSkillAnalysis" th:class="${isCourseExam ? 'col-12' : 'col-lg-6'}">
                 <div class="card h-100 p-4 border-0 shadow-sm bg-white rounded-4 d-flex flex-column">
                     <h5 class="fw-bold mb-3 d-flex align-items-center text-dark">
                         <i class="bi bi-bar-chart-fill text-success me-2"></i> Phân tích theo nhóm kỹ năng
                     </h5>
 
-                    <!-- Skill bars -->
-                    <div class="mb-4" th:each="skill : ${result.skillBreakdown}">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="fw-semibold text-dark small" th:text="${skill.skillName}"></span>
-                            <span class="small text-muted d-flex align-items-center gap-1.5">
-                                <strong th:text="${skill.earnedPoints}"></strong>/<span th:text="${skill.totalPoints}"></span> điểm 
-                                (<span th:text="${skill.percentage} + '%'"></span>)
-                                <span th:if="${result.examType != 'PLACEMENT_TEST' and skill.belowMinimum != null and skill.belowMinimum}" 
-                                      class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-0.5 rounded-pill fw-bold" 
-                                      style="font-size: 0.72rem;">
-                                    <i class="bi bi-exclamation-triangle-fill me-0.5"></i> Điểm liệt (sàn: <span th:text="${skill.minRequired}"></span>đ)
-                                </span>
-                            </span>
+                    <div class="mb-3" th:each="skill : ${result.canonicalSkills}">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1 small">
+                            <span class="fw-semibold text-dark" th:text="${skill.skillName}"></span>
+                            <span class="text-muted" th:if="${skill.totalQuestions > 0}"
+                                  th:text="|${skill.correctCount}/${skill.totalQuestions} câu đúng (${skill.percentage}%)|"></span>
+                            <span class="text-muted" th:unless="${skill.totalQuestions > 0}">Chưa đánh giá</span>
                         </div>
-                        <div class="progress" style="height: 8px; border-radius: 6px; background-color: #E2E8F0;">
-                            <div class="progress-bar"
-                                 role="progressbar"
-                                 th:style="'width: ' + ${skill.percentage} + '%; background-color: ' + (${result.examType != 'PLACEMENT_TEST' and skill.belowMinimum != null and skill.belowMinimum} ? '#DC2626' : 'var(--steel-blue)') + ';'"
-                                 th:aria-valuenow="${skill.percentage}"
-                                 aria-valuemin="0"
-                                 aria-valuemax="100"></div>
+                        <div class="progress" style="height: 8px;" th:if="${skill.totalQuestions > 0}">
+                            <div class="progress-bar" role="progressbar"
+                                 th:style="|width: ${skill.percentage}%; background-color: var(--steel-blue);|"
+                                 th:aria-label="${skill.skillName}" th:aria-valuenow="${skill.percentage}"
+                                 aria-valuemin="0" aria-valuemax="100"></div>
                         </div>
                     </div>
-
-                    <!-- Ghi chú quy đổi chuẩn JLPT (áp dụng thống nhất cho tất cả các loại đề thi) -->
-                    <div class="small text-muted fst-italic mb-3" style="font-size: 0.78rem; line-height: 1.4;">
-                        <i class="bi bi-info-circle me-1 text-primary"></i> 
-                        Điểm số được quy đổi xấp xỉ tuyến tính theo chuẩn JLPT thang 180 điểm (kỳ thi JLPT chính thức sử dụng thang chuẩn hóa IRT không công bố công thức).
-                    </div>
+                    <p class="small text-muted" th:if="${#lists.isEmpty(result.canonicalSkills)}">Chưa có dữ liệu chi tiết theo nhóm kỹ năng.</p>
+                    <p class="small text-muted">Kiến thức ngôn ngữ gồm Hán tự, Từ vựng và Ngữ pháp.</p>
+                    <details th:if="${result.examType == 'JLPT_MOCK' and !#lists.isEmpty(result.skillBreakdown)}"
+                             class="small mb-3" th:open="${result.passed == false}">
+                        <summary class="text-muted mb-1">Điểm quy đổi theo phần thi JLPT</summary>
+                        <div th:each="part : ${result.skillBreakdown}" class="d-flex flex-wrap justify-content-between gap-1">
+                            <span th:text="${part.skillName}"></span>
+                            <span th:text="|${part.earnedPoints}/${part.totalPoints} điểm|"></span>
+                            <span class="text-danger fw-semibold" th:if="${part.belowMinimum == true}"
+                                  th:text="|Điểm liệt (sàn ${part.minRequired} điểm)|"></span>
+                        </div>
+                    </details>
 
                     <!-- Aligned Badges Row at Bottom -->
                     <div class="mt-auto pt-3 border-top">
@@ -184,7 +179,7 @@
             </div>
 
             <!-- Column 2: Feedback & Evaluation -->
-            <div class="col-lg-6">
+            <div class="col-lg-6" th:unless="${isCourseExam}">
                 <div class="card h-100 p-4 border-0 shadow-sm bg-white rounded-4 d-flex flex-column">
                     <h5 class="fw-bold mb-3 d-flex align-items-center text-dark">
                         <i class="bi bi-lightbulb-fill text-warning me-2"></i> Nhận xét và Đánh giá năng lực
@@ -204,7 +199,7 @@
         <!-- ============================================================== -->
         <!-- PLACEMENT CTA: Chuyển sang tạo AI Learning Roadmap             -->
         <!-- ============================================================== -->
-        <div th:if="${!milestoneOnly and (result.examType == 'PLACEMENT_TEST' or activeMenu == 'placement')}" 
+        <div th:if="${!isCourseExam and (result.examType == 'PLACEMENT_TEST' or activeMenu == 'placement')}"
              class="card p-4 p-lg-4 border-0 shadow-sm mb-4 rounded-4" 
              style="background: linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 100%); border-left: 6px solid #16A34A !important;">
             
@@ -227,7 +222,7 @@
                     </span>
                     <span th:if="${recommendationData != null and recommendationData.weakestSkill != null}" 
                           class="badge bg-light text-danger border px-3 py-2 rounded-pill small">
-                        <i class="bi bi-exclamation-circle me-1"></i>Cần bù đắp: <strong th:text="${recommendationData.weakestSkill}">Ngữ pháp</strong>
+                        <i class="bi bi-exclamation-circle me-1"></i>Cần bù đắp: <strong th:text="${recommendationData.weakestSkill}">Kiến thức ngôn ngữ</strong>
                     </span>
                     <span th:if="${recommendationData != null}" 
                           th:class="'badge px-3 py-2 rounded-pill small fw-bold ' + ${recommendationData.assessmentBadgeClass}"
@@ -431,11 +426,7 @@
                        class="btn rounded-pill px-4 shadow-sm fw-bold text-white" style="background-color: #173B57;">
                         <i class="bi bi-arrow-repeat me-1"></i> Làm lại bài thi này
                     </a>
-                    <a th:if="${result.examType == 'MILESTONE'}" th:href="@{/exams/milestone/{id}(id=${result.examId})}"
-                       class="btn rounded-pill px-4 shadow-sm fw-bold text-white" style="background-color: #173B57;">
-                        <i class="bi bi-arrow-repeat me-1"></i> Làm lại đề thi này
-                    </a>
-                    <a th:if="${result.examType != 'PLACEMENT_TEST' and result.examType != 'MILESTONE'}" th:href="@{/exams/{id}/start(id=${result.examId})}"
+                    <a th:if="${result.examType != 'PLACEMENT_TEST'}" th:href="@{/exams/{id}/start(id=${result.examId})}"
                        class="btn rounded-pill px-4 shadow-sm fw-bold text-white" style="background-color: #173B57;">
                         <i class="bi bi-arrow-repeat me-1"></i> Làm lại đề thi này
                     </a>

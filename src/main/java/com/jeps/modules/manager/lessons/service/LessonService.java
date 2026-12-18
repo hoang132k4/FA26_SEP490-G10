@@ -237,7 +237,7 @@ public class LessonService {
     }
 
     /**
-     * Cập nhật bài học ở cột "Khác"; bài kiểm tra cột mốc được giữ nguyên skill_type EXAM/MILESTONE.
+     * Cập nhật bài học ở cột "Khác"; bài kiểm tra khóa học được giữ nguyên skill_type EXAM.
      */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
@@ -264,10 +264,10 @@ public class LessonService {
             throw new IllegalArgumentException("Tên bài học “" + validated.title() + "” đã tồn tại trong chương này.");
         }
 
-        // Bài thi cột mốc (skill_type = EXAM/MILESTONE) cũng nằm ở cột Khác: giữ nguyên dấu hiệu đó khi sửa,
+        // Bài thi khóa học (skill_type = EXAM) cũng nằm ở cột Khác: giữ nguyên dấu hiệu đó khi sửa,
         // nếu không bài thi sẽ bị biến thành bài học thường.
         String rawSkillType = lessonRepository.findRawSkillType(lessonId).orElse(null);
-        LessonInput input = isMilestoneMarker(rawSkillType)
+        LessonInput input = isExamMarker(rawSkillType)
                 ? new LessonInput(validated.title(), validated.sectionName(), validated.description(), validated.content(),
                         rawSkillType, validated.status(), validated.orderIndex(), validated.durationMinutes(),
                         validated.freePreview())
@@ -280,11 +280,11 @@ public class LessonService {
     }
 
     /**
-     * Kiểm tra skill_type có đánh dấu bài kiểm tra cột mốc (EXAM hoặc MILESTONE) không.
+     * Kiểm tra skill_type có đánh dấu bài kiểm tra khóa học (EXAM) không.
      */
-    private boolean isMilestoneMarker(String rawSkillType) {
+    private boolean isExamMarker(String rawSkillType) {
         return rawSkillType != null
-                && ("EXAM".equalsIgnoreCase(rawSkillType.trim()) || "MILESTONE".equalsIgnoreCase(rawSkillType.trim()));
+                && "EXAM".equalsIgnoreCase(rawSkillType.trim());
     }
 
     /**

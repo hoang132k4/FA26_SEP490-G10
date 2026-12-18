@@ -6,9 +6,9 @@
     <a th:fragment="curriculumItem(sLesson)"
         th:with="prereq=${sLesson.isExam() && sLesson.examId != null && examPrereqMap != null ? examPrereqMap.get(sLesson.examId) : null},
                  isExamLocked=${prereq != null && !prereq.unlocked},
-                 isMilestoneLocked=${!sLesson.isExam() && milestoneLockedLessonIds != null && milestoneLockedLessonIds.contains(sLesson.id)},
-                 isLocked=${isExamLocked || isMilestoneLocked},
-                 lockMsg=${isExamLocked ? prereq.message : (isMilestoneLocked && milestoneLockMessages != null && milestoneLockMessages.get(sLesson.id) != null ? milestoneLockMessages.get(sLesson.id) : 'Cần hoàn thành bài thi giữa kì để mở khóa')}"
+                 isMidtermLocked=${!sLesson.isExam() && midtermLockedLessonIds != null && midtermLockedLessonIds.contains(sLesson.id)},
+                 isLocked=${isExamLocked || isMidtermLocked},
+                 lockMsg=${isExamLocked ? prereq.message : (isMidtermLocked && midtermLockMessages != null && midtermLockMessages.get(sLesson.id) != null ? midtermLockMessages.get(sLesson.id) : 'Cần hoàn thành bài thi giữa kì để mở khóa')}"
         th:href="@{/learning/lessons/{id}(id=${sLesson.id})}"
         th:attr="data-locked=${isLocked ? 'true' : null},data-lock-message=${isLocked ? lockMsg : null}"
         class="p-2.5 rounded-3 d-flex align-items-start gap-2.5 text-decoration-none transition-all lesson-curriculum-item"

@@ -94,6 +94,7 @@ class ManagerCourseServiceTest {
         when(lessons.findExamLessons(1L)).thenReturn(List.of(new LessonRepository.ExamLessonLink(9L, 77L, "FINAL")));
         service.updateCourse(1L, "Course", "N5", 0.0, null, null, null, null, null, null, null, null, 76L);
         verify(lessons).updateOrder(9L, 4);
+        verify(courses).draftIfPublished(1L);
         verify(lessons).insertExamLesson(1L, CourseService.examLessonInput("MIDTERM", "N5"), 3, 76L);
     }
 

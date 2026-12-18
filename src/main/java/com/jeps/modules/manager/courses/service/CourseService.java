@@ -1,6 +1,7 @@
 package com.jeps.modules.manager.courses.service;
 
 import com.jeps.common.constants.LessonStatusEnum;
+import com.jeps.modules.notification.service.NotificationService;
 import com.jeps.modules.manager.courses.dto.CourseOption;
 import com.jeps.modules.exam.service.JlptExamStructure;
 import com.jeps.modules.manager.courses.repository.CourseExamRepository;
@@ -30,6 +31,12 @@ public class CourseService {
     private final CourseRepository courseRepository;
     private LessonRepository lessonRepository;
     private CourseExamRepository courseExamRepository;
+    private NotificationService notifications;
+
+    @Autowired
+    public void setNotificationService(NotificationService notifications) {
+        this.notifications = notifications;
+    }
 
     /**
      * Khởi tạo service với repository khóa học.
@@ -131,6 +138,30 @@ public class CourseService {
         return courseExamRepository.findAvailableExams(level, type);
     }
 
+    @Transactional
+    @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
+    public void removeExamFromCourse(long courseId, String examType) {
+        if (!CourseExamRepository.MIDTERM.equals(examType) && !CourseExamRepository.FINAL.equals(examType)) {
+            throw new IllegalArgumentException("Chỉ có thể gỡ đề giữa kỳ hoặc cuối kỳ.");
+        }
+        long examId = courseExamRepository.findExamId(courseId, examType)
+                .orElseThrow(() -> new IllegalStateException("Khóa học chưa gắn đề thi này."));
+        if (courseExamRepository.unassignExam(examId, courseId) != 1) {
+            throw new IllegalStateException("Đề thi đã thay đổi. Vui lòng tải lại trang.");
+        }
+        courseExamRepository.deleteExamLessons(examId, courseId);
+        draftAfterExamChange(courseId);
+    }
+
+    private void draftAfterExamChange(long courseId) {
+        if (!courseRepository.draftIfPublished(courseId)) return;
+        for (Long userId : courseRepository.enrolledUserIds(courseId)) {
+            notifications.createUserNotification(userId, "Khóa học đang được bảo trì",
+                    "Khóa học đang được cập nhật nội dung bài kiểm tra. Vui lòng chờ khóa học được xuất bản lại.",
+                    "COURSE", "bi-tools", "text-warning", "/courses/" + courseId);
+        }
+    }
+
     public boolean hasExam(long courseId, String type) {
         return courseExamRepository.findExamId(courseId, type).isPresent();
     }
@@ -160,6 +191,9 @@ public class CourseService {
             }
             lessonRepository.insertExamLesson(courseId, examLessonInput(CourseExamRepository.FINAL, level),
                     lessonRepository.nextOrderIndex(courseId), finalExamId);
+        }
+        if (midtermExamId != null || finalExamId != null) {
+            draftAfterExamChange(courseId);
         }
     }
 

@@ -561,6 +561,15 @@
                     <div class="small text-muted" th:text="${examChapter.finalExam()} ? 'Kiểm tra kiến thức toàn khóa học.' : 'Kiểm tra kiến thức các chương phía trên; học viên phải đậu mới mở được các chương phía dưới.'">Phạm vi</div>
                 </div>
                 <div class="manager-exam-actions">
+                    <form th:if="${examChapter.examId() != null}" method="post"
+                          th:action="@{/manager/lessons/remove-exam}"
+                          onsubmit="return confirm('Gỡ đề này khỏi khóa học? Lịch sử thi của học viên vẫn được giữ nguyên.');">
+                        <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                        <input type="hidden" name="examType" th:value="${examChapter.finalExam() ? 'FINAL' : 'MIDTERM'}">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                            <i class="bi bi-x-circle me-1" aria-hidden="true"></i>Gỡ đề
+                        </button>
+                    </form>
                     <button th:if="${examChapter.examId() != null}" type="button" class="manager-exam-icon-btn js-exam-preview"
                             th:attr="data-preview-url=@{/manager/exams/{id}/preview(id=${examChapter.examId()})},
                                      data-exam-title=${examChapter.examTitle() != null ? examChapter.examTitle() : examChapter.label()}"

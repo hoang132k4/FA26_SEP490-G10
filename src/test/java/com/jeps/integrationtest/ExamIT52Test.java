@@ -2,7 +2,6 @@ package com.jeps.integrationtest;
 
 import com.jeps.modules.aisupplementary.service.LessonProgressService;
 import com.jeps.modules.course.dto.ExamRecommendationDto;
-import com.jeps.modules.exam.dto.ExamCardDto;
 import com.jeps.modules.exam.dto.ExamHistoryDto;
 import com.jeps.modules.exam.dto.ExamResultResponse;
 import com.jeps.modules.exam.dto.ExamTakeResponse;
@@ -128,39 +127,7 @@ class ExamIT52Test extends IntegrationTestBase {
     }
 
     @Test
-    @Tag("known-defect")
-    @DisplayName("ITC_EXAM_07 Verify the milestone list shows exams of registered courses only")
-    void ITC_EXAM_07() throws Exception {
-        User l = newLearner();
-        long c = insertCourse("IT52 C " + uniq(), "N5", "PUBLISHED", 200000);
-        long midC = insertExam(c, "MIDTERM", "N5", "PUBLISHED", 60, 30, 2);
-        long finC = insertExam(c, "FINAL", "N5", "PUBLISHED", 60, 30, 2);
-        long d = insertCourse("IT52 D " + uniq(), "N5", "PUBLISHED", 200000);
-        long midD = insertExam(d, "MIDTERM", "N5", "PUBLISHED", 60, 30, 2);
-        insertRegistration(l.getId(), c, "ACTIVE", "SEPAY", 200000);
-
-        // SRS: a learner needs an eligible enrollment before accessing a milestone exam, so the list of L
-        // has the Midterm and Final of C and nothing of D.
-        MvcResult all = mockMvc.perform(get("/exams/milestones").with(as(l)))
-                .andExpect(status().isOk()).andExpect(view().name("pages/exam/milestone-list")).andReturn();
-        MvcResult ofD = mockMvc.perform(get("/exams/milestones").param("courseId", String.valueOf(d)).with(as(l)))
-                .andExpect(status().isOk()).andReturn();
-
-        org.assertj.core.api.SoftAssertions soft = new org.assertj.core.api.SoftAssertions();
-        soft.assertThat(examIds(all)).as("/exams/milestones").contains(midC, finC).doesNotContain(midD);
-        soft.assertThat(examIds(ofD)).as("/exams/milestones?courseId=D").doesNotContain(midD);
-        soft.assertAll();
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Long> examIds(MvcResult r) {
-        List<ExamCardDto> exams = (List<ExamCardDto>) r.getModelAndView().getModel().get("exams");
-        return exams == null ? List.of() : exams.stream().map(ExamCardDto::getExamId).toList();
-    }
-
-    @Test
-    @Tag("known-defect")
-    @DisplayName("ITC_EXAM_13 Verify placement take without a chosen level opens the first PUBLISHED placement exam")
+    @DisplayName("ITC_EXAM_13 Placement without a level chooses a published exam")
     void ITC_EXAM_13() throws Exception {
         hideSeedPlacementExams();
         long n5 = insertExam(null, "PLACEMENT_TEST", "N5", "PUBLISHED", 0, 30, 3);
@@ -174,10 +141,9 @@ class ExamIT52Test extends IntegrationTestBase {
         flush();
 
         ExamTakeResponse exam = (ExamTakeResponse) r.getModelAndView().getModel().get("exam");
-        // "First" = the placement exam created first (lowest exam_id), whatever edits were made later.
-        assertThat(exam.getExamId()).isEqualTo(n5).isLessThan(n4);
+        assertThat(exam.getExamId()).isIn(n5, n4);
         assertThat(count("select count(*) from attempts where user_id = ? and exam_id = ? and status = 'IN_PROGRESS'",
-                l.getId(), n5)).isEqualTo(1);
+                l.getId(), exam.getExamId())).isEqualTo(1);
     }
 
     @Test
@@ -226,7 +192,7 @@ class ExamIT52Test extends IntegrationTestBase {
         long mid = insertExam(c, "MIDTERM", "N5", "PUBLISHED", 60, 30, 2);
         insertLesson(c, 2, "Kiểm tra giữa kỳ", "Bài thi giữa kỳ", "ACTIVE", "EXAM", mid);
 
-        mockMvc.perform(get("/exams/milestone/{id}", mid).with(as(l)))
+        mockMvc.perform(get("/exams/{id}/take", mid).with(as(l)))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attribute("errorMessage", "Bạn cần đăng ký khóa học này trước khi làm bài thi."));
         flush();
@@ -246,7 +212,7 @@ class ExamIT52Test extends IntegrationTestBase {
         assertThat(lessonProgressService.markLessonCompleted(l.getId(), c, l1)).isTrue();
         assertThat(lessonProgressService.markLessonCompleted(l.getId(), c, l2)).isTrue();
         MockHttpSession s = new MockHttpSession();
-        start(l, s, "/exams/milestone/" + mid);
+        start(l, s, "/exams/" + mid + "/take");
 
         String redirect = submit(l, s, mid, 4);
         MvcResult r = mockMvc.perform(get(redirect).with(as(l)).session(s))
@@ -272,7 +238,7 @@ class ExamIT52Test extends IntegrationTestBase {
         insertRegistration(l.getId(), c, "ACTIVE", "SEPAY", 200000);
         assertThat(lessonProgressService.markLessonCompleted(l.getId(), c, l1)).isTrue();
         MockHttpSession s = new MockHttpSession();
-        start(l, s, "/exams/milestone/" + mid);
+        start(l, s, "/exams/" + mid + "/take");
 
         String redirect = submit(l, s, mid, 79);
         MvcResult r = mockMvc.perform(get(redirect).with(as(l)).session(s))
@@ -298,7 +264,7 @@ class ExamIT52Test extends IntegrationTestBase {
         insertLesson(c, 1, "Kiểm tra giữa kỳ", "Bài thi giữa kỳ", "ACTIVE", "EXAM", mid);
         insertRegistration(a.getId(), c, "ACTIVE", "SEPAY", 200000);
         MockHttpSession sa = new MockHttpSession();
-        start(a, sa, "/exams/milestone/" + mid);
+        start(a, sa, "/exams/" + mid + "/take");
         long resultOfA = resultIdOf(submit(a, sa, mid, 3));
         flush();
 

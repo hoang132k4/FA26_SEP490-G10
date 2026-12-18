@@ -272,18 +272,17 @@ class LearnerCourseControllerTest extends LearnerCourseBase {
     }
 
     @Test
-    @DisplayName("UTC_LCC_026 milestone exam lesson")
+    @DisplayName("UTC_LCC_026 midterm exam lesson")
     void UTC_LCC_026() throws Exception {
         Lesson exam = lesson(30, 4, "Kiểm tra giữa kỳ");
         exam.setLessonType("EXAM");
-        exam.setSkillType("MIDTERM");
+        exam.setSkillType("EXAM");
+        exam.setExamId(42L);
         when(lessons.findById(30L)).thenReturn(Optional.of(exam));
         when(courseService.getCourseLessons(10L)).thenReturn(List.of(l12, l13, l14, exam));
         when(progressService.getCompletedLessonIds(any(), any(), any(), any(CourseRegistration.class)))
                 .thenReturn(java.util.Set.of(12L, 13L, 14L));
-        when(examService.resolveMilestoneExamUrl(10L, "N5", 30L)).thenReturn("/exams/milestone/10/30");
-        mvc.perform(get("/learning/lessons/30").principal(auth)).andExpect(redirectedUrl("/exams/milestone/10/30"));
-        verify(examService).resolveMilestoneExamUrl(eq(10L), eq("N5"), eq(30L));
+        mvc.perform(get("/learning/lessons/30").principal(auth)).andExpect(redirectedUrl("/exams/42/take"));
     }
 
 }

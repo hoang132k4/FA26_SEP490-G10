@@ -1,5 +1,7 @@
 package com.jeps.modules.aisupplementary.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.jeps.modules.exam.service.AssessmentScoringService;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -152,6 +154,7 @@ public final class AiSupplementaryDtos {
             if (iconSymbol != null && !iconSymbol.isBlank()) return iconSymbol;
             if (skillKey == null) return "★";
             return switch (skillKey.toUpperCase()) {
+                case "LANGUAGE_KNOWLEDGE" -> "言";
                 case "VOCABULARY" -> "あ";
                 case "GRAMMAR" -> "文";
                 case "KANJI" -> "漢";
@@ -225,10 +228,15 @@ public final class AiSupplementaryDtos {
         private String weakestSkillName;
         private boolean assessmentTaken;
 
-        private boolean recalibratedFromMilestone;
-        private String milestoneExamTitle;
-        private String milestoneCompletionDate;
-        private Integer milestoneScore;
+        // Giữ tên trường JSON cho các giao diện đang dùng hồ sơ kỹ năng.
+        @JsonProperty("recalibratedFromMilestone")
+        private boolean recalibratedFromCourseExam;
+        @JsonProperty("milestoneExamTitle")
+        private String courseExamTitle;
+        @JsonProperty("milestoneCompletionDate")
+        private String courseExamCompletionDate;
+        @JsonProperty("milestoneScore")
+        private Integer courseExamScore;
         private String recalibrationNote;
 
         private boolean weeklyQuizUpdated;
@@ -248,33 +256,12 @@ public final class AiSupplementaryDtos {
         private List<String> mediumSkills = new ArrayList<>();
 
         public SkillMetricDto getSkill(String skillKey) {
-            if (skillKey == null) return null;
-            SkillMetricDto direct = skills.get(skillKey.toUpperCase());
-            if (direct != null) return direct;
-            if ("VOCABULARY".equalsIgnoreCase(skillKey) || "GRAMMAR".equalsIgnoreCase(skillKey) || "KANJI".equalsIgnoreCase(skillKey)) {
-                return skills.get("VOCAB_GRAMMAR");
-            }
-            return null;
+            return skills == null || skillKey == null ? null : skills.get(AssessmentScoringService.skillGroup(skillKey));
         }
 
         public SkillProficiency getProficiencyForSkill(String skillKey) {
-            if (skillKey == null) return SkillProficiency.UNKNOWN;
-            SkillMetricDto metric = skills.get(skillKey.toUpperCase());
-            if (metric != null && metric.getProficiency() != SkillProficiency.UNKNOWN) {
-                return metric.getProficiency();
-            }
-            if ("VOCABULARY".equalsIgnoreCase(skillKey) || "GRAMMAR".equalsIgnoreCase(skillKey) || "KANJI".equalsIgnoreCase(skillKey)) {
-                SkillMetricDto compound = skills.get("VOCAB_GRAMMAR");
-                if (compound != null && compound.getProficiency() != SkillProficiency.UNKNOWN) {
-                    return compound.getProficiency();
-                }
-                for (SkillMetricDto dg : getDisplaySkillGroups()) {
-                    if ("LANGUAGE_KNOWLEDGE".equalsIgnoreCase(dg.getSkillKey()) && dg.getProficiency() != SkillProficiency.UNKNOWN) {
-                        return dg.getProficiency();
-                    }
-                }
-            }
-            return metric != null ? metric.getProficiency() : SkillProficiency.UNKNOWN;
+            SkillMetricDto metric = getSkill(skillKey);
+            return metric == null ? SkillProficiency.UNKNOWN : metric.getProficiency();
         }
 
         public List<SkillMetricDto> getDisplaySkillGroups() {
@@ -282,17 +269,13 @@ public final class AiSupplementaryDtos {
         }
 
         public List<SkillMetricDto> getLanguageKnowledgeSkills() {
-            List<SkillMetricDto> list = new ArrayList<>();
-            list.add(resolveSkillWithFallback("VOCABULARY", "Từ vựng", "あ"));
-            list.add(resolveSkillWithFallback("GRAMMAR", "Ngữ pháp", "文"));
-            list.add(resolveSkillWithFallback("KANJI", "Kanji", "漢"));
-            return list;
+            return List.of(resolveSkillWithFallback("LANGUAGE_KNOWLEDGE", "Kiến thức ngôn ngữ", "言"));
         }
 
         public List<SkillMetricDto> getApplicationSkills() {
             List<SkillMetricDto> list = new ArrayList<>();
-            list.add(getListeningSkill());
             list.add(getReadingSkill());
+            list.add(getListeningSkill());
             return list;
         }
 
@@ -313,9 +296,6 @@ public final class AiSupplementaryDtos {
 
         private SkillMetricDto resolveSkillWithFallback(String key, String displayName, String icon) {
             SkillMetricDto m = (skills != null) ? skills.get(key) : null;
-            if (m == null && skills != null && ("VOCABULARY".equals(key) || "GRAMMAR".equals(key) || "KANJI".equals(key))) {
-                m = skills.get("VOCAB_GRAMMAR");
-            }
             if (m != null) {
                 return SkillMetricDto.builder()
                         .skillKey(key)

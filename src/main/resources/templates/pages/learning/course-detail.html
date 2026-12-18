@@ -296,17 +296,17 @@
                                     class="list-group-item py-2.5 px-3.5 d-flex justify-content-between align-items-center gap-2"
                                     th:with="isExamRow=${lesson.isExam() or lesson.examId != null or (lesson.title != null and (lesson.title.contains('Bài thi') or lesson.title.contains('kiểm tra')))},
                                              isExamUnlocked=${isExamRow and unlockedExamIds != null and lesson.examId != null and unlockedExamIds.contains(lesson.examId)},
-                                             isMilestoneLocked=${!isExamRow and isEnrolled and milestoneLockedLessonIds != null and milestoneLockedLessonIds.contains(lesson.id)},
-                                             milestoneLockMsg=${isMilestoneLocked and milestoneLockMessages != null and milestoneLockMessages.get(lesson.id) != null ? milestoneLockMessages.get(lesson.id) : 'Cần hoàn thành bài thi giữa kì để mở khóa'},
+                                             isMidtermLocked=${!isExamRow and isEnrolled and midtermLockedLessonIds != null and midtermLockedLessonIds.contains(lesson.id)},
+                                             midtermLockMsg=${isMidtermLocked and midtermLockMessages != null and midtermLockMessages.get(lesson.id) != null ? midtermLockMessages.get(lesson.id) : 'Cần hoàn thành bài thi giữa kì để mở khóa'},
                                              isDone=${isEnrolled and completedLessonIds != null and completedLessonIds.contains(lesson.id)}">
 
                                     <div class="d-flex align-items-center gap-3 flex-grow-1 min-w-0">
                                         <span class="badge bg-light text-muted border rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0"
                                             style="width: 34px; height: 34px;">
                                             <i th:if="${isExamRow}" th:class="${isExamUnlocked ? 'bi bi-clipboard2-check text-danger' : 'bi bi-lock-fill text-muted'}"></i>
-                                            <i th:if="${!isExamRow and isMilestoneLocked}" class="bi bi-lock-fill text-secondary" th:title="${milestoneLockMsg}"></i>
-                                            <i th:if="${!isExamRow and !isMilestoneLocked and isDone}" class="bi bi-check-circle-fill text-success" title="Đã hoàn thành"></i>
-                                            <i th:if="${!isExamRow and !isMilestoneLocked and !isDone}" th:class="${'bi ' + lesson.typeIcon}"></i>
+                                            <i th:if="${!isExamRow and isMidtermLocked}" class="bi bi-lock-fill text-secondary" th:title="${midtermLockMsg}"></i>
+                                            <i th:if="${!isExamRow and !isMidtermLocked and isDone}" class="bi bi-check-circle-fill text-success" title="Đã hoàn thành"></i>
+                                            <i th:if="${!isExamRow and !isMidtermLocked and !isDone}" th:class="${'bi ' + lesson.typeIcon}"></i>
                                         </span>
                                         <div class="min-w-0">
                                             <h6 class="mb-0 fw-semibold">
@@ -323,17 +323,17 @@
                                                         th:text="${lesson.title}">Bài thi giữa kì</span>
                                                 </th:block>
                                                 <th:block th:unless="${isExamRow}">
-                                                    <a th:if="${!isMilestoneLocked and (isEnrolled or (lesson.isFreePreview != null and lesson.isFreePreview))}"
+                                                    <a th:if="${!isMidtermLocked and (isEnrolled or (lesson.isFreePreview != null and lesson.isFreePreview))}"
                                                         th:href="@{/learning/lessons/{id}(id=${lesson.id})}"
                                                         class="text-decoration-none hover-primary text-truncate d-inline-block text-dark fw-semibold"
                                                         style="max-width: 520px;"
                                                         th:text="${lesson.title}">Bài 1.1: Từ vựng &amp; Hán tự</a>
-                                                    <span th:if="${isMilestoneLocked}"
+                                                    <span th:if="${isMidtermLocked}"
                                                         class="text-muted text-truncate d-inline-block fw-semibold"
                                                         style="max-width: 520px;"
-                                                        th:title="${milestoneLockMsg}"
+                                                        th:title="${midtermLockMsg}"
                                                         th:text="${lesson.title}">Bài 1.1: Từ vựng &amp; Hán tự</span>
-                                                    <span th:if="${!isMilestoneLocked and !(isEnrolled or (lesson.isFreePreview != null and lesson.isFreePreview))}"
+                                                    <span th:if="${!isMidtermLocked and !(isEnrolled or (lesson.isFreePreview != null and lesson.isFreePreview))}"
                                                         class="text-dark text-truncate d-inline-block"
                                                         style="max-width: 520px;"
                                                         title="Đăng ký khóa học để vào học bài này"
@@ -374,19 +374,19 @@
                                         </th:block>
 
                                         <th:block th:unless="${isExamRow}">
-                                            <button th:if="${isMilestoneLocked}"
+                                            <button th:if="${isMidtermLocked}"
                                                 type="button"
                                                 class="btn btn-sm btn-secondary rounded-pill px-3 py-1 small text-white opacity-75"
                                                 disabled
-                                                th:title="${milestoneLockMsg}">
+                                                th:title="${midtermLockMsg}">
                                                 <i class="bi bi-lock-fill me-1"></i>Chưa mở khóa
                                             </button>
-                                            <a th:if="${!isMilestoneLocked and isEnrolled}"
+                                            <a th:if="${!isMidtermLocked and isEnrolled}"
                                                 th:href="@{/learning/lessons/{id}(id=${lesson.id})}"
                                                 class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 small fw-semibold">
                                                 <i class="bi bi-play-circle me-1"></i>Học ngay
                                             </a>
-                                            <div th:if="${!isMilestoneLocked and !isEnrolled and (lesson.isFreePreview != null and lesson.isFreePreview)}"
+                                            <div th:if="${!isMidtermLocked and !isEnrolled and (lesson.isFreePreview != null and lesson.isFreePreview)}"
                                                 class="d-flex align-items-center gap-1.5">
                                                 <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill small">
                                                     Học thử
@@ -396,7 +396,7 @@
                                                     <i class="bi bi-play-fill me-0.5"></i>Học thử ngay
                                                 </a>
                                             </div>
-                                            <div th:if="${!isMilestoneLocked and !isEnrolled and !(lesson.isFreePreview != null and lesson.isFreePreview)}"
+                                            <div th:if="${!isMidtermLocked and !isEnrolled and !(lesson.isFreePreview != null and lesson.isFreePreview)}"
                                                 class="d-flex align-items-center gap-1.5">
                                                 <span class="badge bg-light text-muted border rounded-pill small"
                                                     title="Đăng ký khóa học để mở khóa toàn bộ bài giảng">

@@ -19,13 +19,6 @@ import java.util.*;
 public class AssessmentScoringServiceImpl implements AssessmentScoringService {
 
     public static final int DEFAULT_QUESTION_POINTS = 2;
-    public static final List<String> CANONICAL_SKILLS = List.of(
-            "KANJI",
-            "VOCABULARY",
-            "GRAMMAR",
-            "READING",
-            "LISTENING"
-    );
 
     @Override
     public ScoringEvaluationResult scoreQuestions(List<QuestionDto> questions,
@@ -95,7 +88,7 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
         }
 
         boolean isPlacement = "PLACEMENT_TEST".equalsIgnoreCase(examType);
-        boolean isMilestone = "MILESTONE".equalsIgnoreCase(examType);
+        boolean isCourseExam = "MIDTERM".equalsIgnoreCase(examType) || "FINAL".equalsIgnoreCase(examType);
 
         boolean passed;
         Integer passingScore;
@@ -103,19 +96,19 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
         if (isPlacement) {
             passed = true;
             passingScore = null;
-        } else if (isMilestone) {
-            // Milestone Exam Evaluation
+        } else if (isCourseExam) {
+            // Course exam evaluation
             if (totalPossibleScore <= 0) {
                 // Zero-maximum-score exams cannot pass under any circumstances
                 passed = false;
-                passingScore = resolveMilestonePassingThreshold(totalPossibleScore, customPassingScore);
+                passingScore = resolveCourseExamPassingThreshold(totalPossibleScore, customPassingScore);
             } else if (earnedScore >= totalPossibleScore) {
-                // Full marks always pass on any valid Milestone configuration
+                // Full marks always pass on any valid CourseExam configuration
                 passed = true;
-                passingScore = resolveMilestonePassingThreshold(totalPossibleScore, customPassingScore);
+                passingScore = resolveCourseExamPassingThreshold(totalPossibleScore, customPassingScore);
             } else {
                 // Determine unambiguous effective passing score (raw score or calibrated percentage)
-                int effectivePassingScore = resolveMilestonePassingThreshold(totalPossibleScore, customPassingScore);
+                int effectivePassingScore = resolveCourseExamPassingThreshold(totalPossibleScore, customPassingScore);
                 // Unambiguous decision: compare integer earnedScore against effectivePassingScore
                 // DO NOT compare rounded display percentage to avoid display rounding contamination (e.g. 49.96% rounding to 50.0%)
                 passed = (earnedScore >= effectivePassingScore);
@@ -251,6 +244,7 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
         String sg = question.getSkillGroup();
         if (sg != null) {
             String sgUpper = sg.trim().toUpperCase();
+            if ("LANGUAGE_KNOWLEDGE".equals(sgUpper) || "VOCAB_GRAMMAR".equals(sgUpper)) return sgUpper;
             if ("KANJI".equals(sgUpper)) return "KANJI";
             if ("VOCABULARY".equals(sgUpper)) return "VOCABULARY";
             if ("GRAMMAR".equals(sgUpper)) return "GRAMMAR";
@@ -318,6 +312,7 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
     public String getSkillDisplayName(String skillKey) {
         if (skillKey == null) return "Kiến thức tổng hợp";
         return switch (skillKey.toUpperCase()) {
+            case "LANGUAGE_KNOWLEDGE" -> "Kiến thức ngôn ngữ";
             case "KANJI" -> "Hán tự";
             case "VOCABULARY" -> "Từ vựng";
             case "GRAMMAR" -> "Ngữ pháp";
@@ -331,13 +326,13 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
     @Override
     public List<ExamResultResponse.SkillScoreDto> calculateSkillBreakdown(List<QuestionDto> scoredQuestions, boolean includeUntested) {
         Map<String, int[]> statsMap = new LinkedHashMap<>();
-        for (String skill : CANONICAL_SKILLS) {
+        for (String skill : SKILL_GROUPS) {
             statsMap.put(skill, new int[]{0, 0, 0, 0}); // [0]: earnedPoints, [1]: totalPoints, [2]: correctCount, [3]: totalQuestions
         }
 
         if (scoredQuestions != null) {
             for (QuestionDto q : scoredQuestions) {
-                String skill = resolveCanonicalSkill(q);
+                String skill = AssessmentScoringService.skillGroup(resolveCanonicalSkill(q));
                 int points = (q.getPoints() != null && q.getPoints() > 0) ? q.getPoints() : DEFAULT_QUESTION_POINTS;
                 boolean isCorrect = Boolean.TRUE.equals(q.getIsUserCorrect());
 
@@ -362,8 +357,8 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
             }
 
             BigDecimal pct = null;
-            if (s[1] > 0) {
-                pct = BigDecimal.valueOf((s[0] * 100.0) / s[1]).setScale(1, RoundingMode.HALF_UP);
+            if (isAssessed) {
+                pct = BigDecimal.valueOf((s[2] * 100.0) / s[3]).setScale(1, RoundingMode.HALF_UP);
             }
 
             result.add(ExamResultResponse.SkillScoreDto.builder()
@@ -387,7 +382,7 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
             return customPassingScore;
         }
 
-        if ("MILESTONE".equalsIgnoreCase(examType)) {
+        if ("MIDTERM".equalsIgnoreCase(examType) || "FINAL".equalsIgnoreCase(examType)) {
             return 50;
         }
 
@@ -402,11 +397,11 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
     }
 
     /**
-     * Resolves the unambiguous required passing score for a Milestone Assessment.
+     * Resolves the unambiguous required passing score for a course exam.
      * Respects raw score thresholds when valid, handles uncalibrated percentage defaults when exceeding max score,
      * and rejects/normalizes invalid thresholds.
      */
-    public int resolveMilestonePassingThreshold(int totalPossibleScore, Integer customPassingScore) {
+    public int resolveCourseExamPassingThreshold(int totalPossibleScore, Integer customPassingScore) {
         if (totalPossibleScore <= 0) {
             return (customPassingScore != null && customPassingScore > 0) ? customPassingScore : 50;
         }
@@ -486,12 +481,12 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
                     + "Kết quả này được dùng làm cơ sở thiết lập lịch trình học tập cá nhân hóa.";
         }
 
-        if ("MILESTONE".equalsIgnoreCase(examType)) {
+        if ("MIDTERM".equalsIgnoreCase(examType) || "FINAL".equalsIgnoreCase(examType)) {
             int displayPassing = (passingScore != null) ? passingScore : 50;
             if (passed) {
-                return "Chúc mừng bạn đã vượt qua bài kiểm tra cột mốc (" + earnedScore + "/" + totalPossibleScore + " điểm, điểm đạt yêu cầu: " + displayPassing + " điểm, độ chính xác " + percentage + "%). Bạn đã nắm vững các kiến thức trọng tâm của giai đoạn này.";
+                return "Chúc mừng bạn đã vượt qua bài thi khóa học (" + earnedScore + "/" + totalPossibleScore + " điểm, điểm đạt yêu cầu: " + displayPassing + " điểm, độ chính xác " + percentage + "%). Bạn đã nắm vững các kiến thức trọng tâm của giai đoạn này.";
             } else {
-                return "Kết quả hiện tại chưa đạt điểm sàn bài kiểm tra cột mốc (" + earnedScore + "/" + totalPossibleScore + " điểm, điểm đạt yêu cầu: " + displayPassing + " điểm). Bạn cần tập trung ôn tập kỹ năng " + (weakestSkill != null ? weakestSkill.toLowerCase() : "trọng tâm") + " trước khi chuyển sang giai đoạn tiếp theo.";
+                return "Kết quả hiện tại chưa đạt điểm sàn bài thi khóa học (" + earnedScore + "/" + totalPossibleScore + " điểm, điểm đạt yêu cầu: " + displayPassing + " điểm). Bạn cần tập trung ôn tập kỹ năng " + (weakestSkill != null ? weakestSkill.toLowerCase() : "trọng tâm") + " trước khi chuyển sang giai đoạn tiếp theo.";
             }
         }
 
@@ -511,11 +506,11 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
             return "Dựa trên kết quả đánh giá, hệ thống đề xuất lịch trình học tập cá nhân hóa tập trung củng cố kỹ năng " + (weakestSkill != null ? weakestSkill.toLowerCase() : "căn bản") + ".";
         }
 
-        if ("MILESTONE".equalsIgnoreCase(examType)) {
+        if ("MIDTERM".equalsIgnoreCase(examType) || "FINAL".equalsIgnoreCase(examType)) {
             if (passed) {
                 return "Tiếp tục học các bài học tiếp theo theo lộ trình cá nhân hóa của khóa học.";
             } else {
-                return "Xem lại các bài học và bài tập ôn tập thuộc giai đoạn này rồi thực hiện lại bài kiểm tra cột mốc.";
+                return "Xem lại các bài học và bài tập ôn tập thuộc giai đoạn này rồi thực hiện lại bài thi khóa học.";
             }
         }
 

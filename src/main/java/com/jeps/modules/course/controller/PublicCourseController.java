@@ -196,8 +196,23 @@ public class PublicCourseController {
             Principal principal,
             HttpSession session,
             Model model) {
-        Course course = catalogService.findCourse(id)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Không tìm thấy khóa học"));
+        User currentUser = resolveCurrentUser(principal, session);
+        Course course = catalogService.findCourse(id).orElse(null);
+        if (course == null) {
+            if (currentUser != null) {
+                var draft = courseRegistrationRepository.findByUserIdAndCourseId(currentUser.getId(), id)
+                        .filter(r -> isAccessEligible(r.getStatus()))
+                        .map(CourseRegistration::getCourse)
+                        .filter(c -> "DRAFT".equalsIgnoreCase(c.getStatus()));
+                if (draft.isPresent()) {
+                    model.addAttribute("learner", currentUser);
+                    model.addAttribute("currentUser", currentUser);
+                    model.addAttribute("course", draft.get());
+                    return "pages/learning/course-maintenance";
+                }
+            }
+            throw new ResponseStatusException(NOT_FOUND, "Không tìm thấy khóa học");
+        }
         java.math.BigDecimal finalPrice = priceCalculator.calculateFinalPrice(course);
         List<Lesson> lessons = courseService.getCourseLessons(id);
         course.setVisibleLessonCount(lessons.size());
@@ -206,7 +221,6 @@ public class PublicCourseController {
 
         Map<String, List<Lesson>> groupedLessons = courseService.groupLessonsBySection(lessons);
 
-        User currentUser = resolveCurrentUser(principal, session);
         boolean isEnrolled = false;
         CourseRegistration registration = null;
 
@@ -236,8 +250,8 @@ public class PublicCourseController {
         Set<Long> completedLessonIds = Set.of();
         int completedCount = 0;
         int progressPercent = 0;
-        Set<Long> milestoneLockedLessonIds = new HashSet<>();
-        Map<Long, String> milestoneLockMessages = new HashMap<>();
+        Set<Long> midtermLockedLessonIds = new HashSet<>();
+        Map<Long, String> midtermLockMessages = new HashMap<>();
         if (isEnrolled && currentUser != null) {
             if (lessonProgressService != null) {
                 completedLessonIds = lessonProgressService.getCompletedLessonIds(currentUser.getId(), id);
@@ -257,8 +271,8 @@ public class PublicCourseController {
                             : (completedCount >= lessons.size()
                                     ? 100
                                     : Math.min(99, (int) Math.round((completedCount * 100.0) / lessons.size()))));
-            CourseViewHelper.populateMilestoneLockedLessons(
-                    lessons, completedLessonIds, milestoneLockedLessonIds, milestoneLockMessages);
+            CourseViewHelper.populateMidtermLockedLessons(
+                    lessons, completedLessonIds, midtermLockedLessonIds, midtermLockMessages);
         }
 
         model.addAttribute("course", course);
@@ -273,8 +287,8 @@ public class PublicCourseController {
         model.addAttribute("completedLessonIds", completedLessonIds);
         model.addAttribute("completedCount", completedCount);
         model.addAttribute("progressPercent", progressPercent);
-        model.addAttribute("milestoneLockedLessonIds", milestoneLockedLessonIds);
-        model.addAttribute("milestoneLockMessages", milestoneLockMessages);
+        model.addAttribute("midtermLockedLessonIds", midtermLockedLessonIds);
+        model.addAttribute("midtermLockMessages", midtermLockMessages);
         model.addAttribute("midtermExam", midtermExam);
         model.addAttribute("finalExam", finalExam);
         model.addAttribute("unlockedExamIds", unlockedExamIds);

@@ -67,7 +67,6 @@ public class ManagerExamController {
         var counts = managerExamService.countsByType();
         model.addAttribute("placementCount", counts.getOrDefault("PLACEMENT_TEST", 0L));
         model.addAttribute("mockCount", counts.getOrDefault("JLPT_MOCK", 0L));
-        model.addAttribute("milestoneCount", counts.getOrDefault("MILESTONE", 0L));
         model.addAttribute("jlptStructures", JlptExamStructure.all().values());
         model.addAttribute("jlptStructureMap", JlptExamStructure.all());
         return "pages/manager/exam/list";

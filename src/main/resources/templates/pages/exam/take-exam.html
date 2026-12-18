@@ -46,10 +46,10 @@
                         <span th:if="${exam.examType == 'PLACEMENT_TEST'}" class="badge rounded-pill bg-white text-dark px-3 py-1.5 fs-7 fw-semibold shadow-sm">
                             <i class="bi bi-compass text-primary me-1"></i> Đánh giá năng lực đầu vào <span th:if="${exam.jlptLevel != null}" th:text="'(' + ${exam.jlptLevel} + ')'"></span>
                         </span>
-                        <span th:if="${exam.examType == 'MILESTONE'}" class="badge rounded-pill bg-white text-dark px-3 py-1.5 fs-7 fw-semibold shadow-sm">
-                            <i class="bi bi-flag-fill text-warning me-1"></i> Kiểm tra cột mốc <span th:if="${exam.jlptLevel != null}" th:text="'(' + ${exam.jlptLevel} + ')'"></span>
+                        <span th:if="${exam.examType == 'MIDTERM' or exam.examType == 'FINAL'}" class="badge rounded-pill bg-white text-dark px-3 py-1.5 fs-7 fw-semibold shadow-sm">
+                            <i class="bi bi-flag-fill text-warning me-1"></i> <span th:text="${exam.examType == 'MIDTERM' ? 'Thi giữa kỳ' : 'Thi cuối kỳ'}"></span> <span th:if="${exam.jlptLevel != null}" th:text="'(' + ${exam.jlptLevel} + ')'"></span>
                         </span>
-                        <span th:if="${exam.examType != 'PLACEMENT_TEST' and exam.examType != 'MILESTONE'}" class="badge rounded-pill bg-white text-dark px-3 py-1.5 fs-7 fw-semibold shadow-sm">
+                        <span th:if="${exam.examType == 'JLPT_MOCK'}" class="badge rounded-pill bg-white text-dark px-3 py-1.5 fs-7 fw-semibold shadow-sm">
                             <i class="bi bi-trophy-fill text-warning me-1"></i> Thi thử JLPT <span th:if="${exam.jlptLevel != null}" th:text="'(' + ${exam.jlptLevel} + ')'"></span>
                         </span>
 

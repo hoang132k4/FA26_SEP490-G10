@@ -33,26 +33,6 @@ public interface ExamService {
     ExamTakeResponse getPlacementExamForTaking(String assignedLevel);
 
     /**
-     * Lấy danh sách các bài kiểm tra cột mốc (Milestone Exam) theo khóa học nếu có.
-     */
-    List<ExamCardDto> getMilestoneExams(Long courseId);
-
-    /**
-     * Lấy dữ liệu bài kiểm tra cột mốc (Milestone Exam) để làm bài.
-     */
-    ExamTakeResponse getMilestoneExamForTaking(Long examId);
-
-    /**
-     * Xác định đường dẫn bài kiểm tra cột mốc (Milestone Exam) cho khóa học (bao gồm khóa học mới tạo).
-     */
-    default String resolveMilestoneExamUrl(Long courseId, String courseLevel, Long lessonId) {
-        if (courseId != null && lessonId != null) {
-            return "/exams/milestones?courseId=" + courseId + "&lessonId=" + lessonId;
-        }
-        return courseId != null ? "/exams/milestones?courseId=" + courseId : "/exams/milestones";
-    }
-
-    /**
      * Chấm điểm bài thi thực tế từ các câu hỏi và đáp án đúng trong database.
      */
     ExamResultResponse evaluateSubmission(Long examId, Map<String, String> formParams, Integer timeSpentSeconds);
@@ -85,7 +65,7 @@ public interface ExamService {
     }
 
     /**
-     * Lấy danh sách các bài thi của khóa học theo loại (MIDTERM, FINAL, MILESTONE) có cache in-memory.
+     * Lấy danh sách các bài thi của khóa học theo loại (MIDTERM, FINAL) có cache in-memory.
      */
     List<com.jeps.modules.exam.entity.Exam> getCourseExamsByType(Long courseId, String examType);
 }

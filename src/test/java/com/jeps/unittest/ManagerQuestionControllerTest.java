@@ -69,12 +69,15 @@ class ManagerQuestionControllerTest {
     @Mock ManagerQuestionService service;
     @Mock QuestionImportService importer;
     @Mock QuestionAudioStorageService audio;
+    @Mock com.jeps.modules.question.service.QuestionAudioDatabaseService audioDatabaseService;
+    @Mock com.jeps.modules.question.service.QuestionAudioGeneratorService audioGeneratorService;
     @Mock QuestionAudioFileRepository audioFiles;
     MockMvc mvc;
 
     @BeforeEach
     void setUp() {
-        mvc = Mvc.of(new ManagerQuestionController(service, importer, audio), new QuestionAudioController(audioFiles));
+        mvc = Mvc.of(new ManagerQuestionController(service, importer, audio, audioDatabaseService, audioGeneratorService),
+                new QuestionAudioController(audioFiles));
         when(service.options()).thenReturn(new ManagerQuestionOptions(List.of("MULTI_CHOICE", "PASSAGE"),
                 List.of("N5"), List.of("VOCABULARY"), List.of("DRAFT", "ACTIVE", "ARCHIVED")));
         when(service.search(any(), any(), any(), any(), any(), anyInt())).thenReturn(new PageImpl<>(List.of()));
