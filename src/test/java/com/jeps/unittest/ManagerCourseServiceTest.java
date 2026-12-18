@@ -129,16 +129,18 @@ class ManagerCourseServiceTest {
     }
 
     @Test
-    @DisplayName("UTC_MCS_002 exam lesson insert fails")
+    @DisplayName("UTC_MCS_002 publish requires at least one active lesson")
     void UTC_MCS_002() {
-        when(courses.insert(anyString(), anyString(), anyString(), anyString(), any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(10L);
-        when(courseExams.assignExamToCourse(77L, 10L, "N5", "FINAL")).thenReturn(1);
-        when(lessons.nextOrderIndex(10L)).thenReturn(1);
-        when(lessons.insertExamLesson(anyLong(), any(), anyInt(), anyLong()))
-                .thenThrow(new DataAccessResourceFailureException("insert failed"));
-        assertThatThrownBy(() -> service.createCourse("N5 Online Course", "N5", 500000.0, null, "Description", null, null,
-                "Objectives", null, null, 77L, null)).isInstanceOf(DataAccessResourceFailureException.class);
+        when(courses.findStatusById(1L)).thenReturn(Optional.of("DRAFT"));
+        when(lessons.findByCourse(1L)).thenReturn(List.of(row(11, 1, LessonStatusEnum.INACTIVE)));
+        assertThatThrownBy(() -> service.transitionCourseStatus(1L, "PUBLISHED"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Không thể xuất bản khóa học khi chưa có ít nhất 1 bài học đang hoạt động.");
+
+        when(lessons.findByCourse(1L)).thenReturn(List.of(row(11, 1, LessonStatusEnum.ACTIVE)));
+        when(courses.transitionStatus(1L, "PUBLISHED")).thenReturn(1);
+        service.transitionCourseStatus(1L, "PUBLISHED");
+        verify(courses).transitionStatus(1L, "PUBLISHED");
     }
 
     @Test

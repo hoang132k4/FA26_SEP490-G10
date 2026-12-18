@@ -51,7 +51,7 @@ public class CourseExamRepository {
                        (SELECT COUNT(*) FROM exam_questions q WHERE q.exam_id = e.exam_id) AS question_count
                 FROM exams e
                 WHERE UPPER(e.exam_type) = ? AND UPPER(e.jlpt_level) = UPPER(?)
-                  AND UPPER(e.status) = 'PUBLISHED' AND e.course_id IS NULL
+                  AND e.course_id IS NULL
                 ORDER BY e.exam_id
                 """, (rs, row) -> new CourseExam(rs.getLong("exam_id"), rs.getString("exam_type"),
                 rs.getString("exam_title"), rs.getString("status"), rs.getLong("question_count")), type, level);
@@ -60,7 +60,7 @@ public class CourseExamRepository {
     public int assignExamToCourse(long examId, long courseId, String level, String type) {
         return jdbcTemplate.update("""
                 UPDATE exams SET course_id = ?
-                WHERE exam_id = ? AND course_id IS NULL AND UPPER(status) = 'PUBLISHED'
+                WHERE exam_id = ? AND course_id IS NULL
                   AND UPPER(jlpt_level) = UPPER(?) AND UPPER(exam_type) = ?
                   AND NOT EXISTS (SELECT 1 FROM exams assigned
                                   WHERE assigned.course_id = ? AND UPPER(assigned.exam_type) = ?)

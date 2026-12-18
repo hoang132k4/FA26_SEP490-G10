@@ -6,6 +6,7 @@ import com.jeps.common.util.HtmlSanitizer;
 import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import com.jeps.modules.manager.courses.dto.CourseOption;
+import com.jeps.modules.manager.courses.repository.CourseExamRepository;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetCardForm;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetForm;
 import com.jeps.modules.manager.flashcards.service.ManagerFlashcardService;
@@ -249,9 +250,6 @@ public class ManagerLessonController {
                 .map(LessonService.ExamChapterView::chapterName).toList()
                 .forEach(name -> { if (chapterNames.remove(name)) chapterNames.add(name); });
         final Map<String, LessonService.ExamChapterView> examChapterViews = examChapters;
-        List<String> contentChapters = allLessons.stream().map(this::chapterName)
-                .filter(name -> !examChapterViews.containsKey(name)).distinct().toList();
-        boolean hasMidterm = examChapters.values().stream().anyMatch(view -> !view.finalExam());
         // Chương có bài học đầu tiên/cuối cùng (không tính chương cuối kỳ): không di chuyển lên/xuống thêm được.
         List<String> movableChapters = allLessons.stream().map(this::chapterName).distinct()
                 .filter(name -> examChapterViews.get(name) == null || !examChapterViews.get(name).finalExam())
@@ -259,25 +257,28 @@ public class ManagerLessonController {
         model.addAttribute("firstMovableChapter", movableChapters.isEmpty() ? null : movableChapters.get(0));
         model.addAttribute("lastMovableChapter", movableChapters.isEmpty() ? null : movableChapters.get(movableChapters.size() - 1));
         model.addAttribute("examChapters", examChapters);
-        model.addAttribute("hasMidterm", hasMidterm);
-        model.addAttribute("contentChapterCount", contentChapters.size());
-        model.addAttribute("midtermChapterOptions", contentChapters.size() < 2
-                ? List.of() : contentChapters.subList(0, contentChapters.size() - 1));
-        List<String> examProblems = List.of();
-        String suggestedMidtermChapter = null;
+        boolean hasMidterm = examChapters.values().stream().anyMatch(view -> !view.finalExam());
+        boolean hasFinal = examChapters.values().stream().anyMatch(view -> view.finalExam());
+        List<CourseExamRepository.CourseExam> availableMidtermExams = List.of();
+        List<CourseExamRepository.CourseExam> availableFinalExams = List.of();
         String midtermWarning = null;
         if (selectedCourseId != null) {
             try {
-                model.addAttribute("canRestoreMidterm", !hasMidterm && courseService.hasExam(selectedCourseId, "MIDTERM"));
-                examProblems = courseService.findExamProblems(selectedCourseId);
-                suggestedMidtermChapter = hasMidterm ? null : lessonService.suggestMidtermChapter(selectedCourseId).orElse(null);
+                if (!hasMidterm) {
+                    availableMidtermExams = courseService.findAvailableExams(courseLevel, CourseExamRepository.MIDTERM);
+                }
+                if (!hasFinal) {
+                    availableFinalExams = courseService.findAvailableExams(courseLevel, CourseExamRepository.FINAL);
+                }
                 midtermWarning = lessonService.midtermBalanceWarning(selectedCourseId).orElse(null);
             } catch (DataAccessException | TransactionException exception) {
                 log.error("Could not check exams of course {}", selectedCourseId, exception);
             }
         }
-        model.addAttribute("examProblems", examProblems);
-        model.addAttribute("suggestedMidtermChapter", suggestedMidtermChapter);
+        model.addAttribute("hasMidterm", hasMidterm);
+        model.addAttribute("hasFinal", hasFinal);
+        model.addAttribute("availableMidtermExams", availableMidtermExams);
+        model.addAttribute("availableFinalExams", availableFinalExams);
         model.addAttribute("midtermWarning", midtermWarning);
         List<ChapterGroup> chapterGroups = chapterNames.stream().map(name -> new ChapterGroup(name, 0, List.of(
                 chapterColumn(name, "VOCABULARY,KANJI", "Từ vựng & Kanji", "語", allLessons),
@@ -631,21 +632,27 @@ public class ManagerLessonController {
     }
 
     /**
-     * Thêm bài thi giữa kỳ (chương thi riêng) ngay sau chương afterChapter; bỏ trống thì dùng chương gợi ý.
+     * Gắn đề thi giữa kỳ (MIDTERM) hoặc cuối kỳ (FINAL) đã xuất bản vào khóa học.
      */
-    @PostMapping("/midterm")
-    public String addMidterm(@RequestParam(name = "courseId") Long courseId,
-                             @RequestParam(name = "afterChapter", required = false) String afterChapter,
+    @PostMapping("/exams/assign")
+    public String assignExam(@RequestParam(name = "courseId") Long courseId,
+                             @RequestParam(name = "examType") String examType,
+                             @RequestParam(name = "examId", required = false) Long examId,
                              RedirectAttributes redirectAttributes) {
+        if (examId == null) {
+            redirectAttributes.addFlashAttribute("lessonError", "Vui lòng chọn đề thi để gắn vào khóa học.");
+            redirectAttributes.addAttribute("courseId", courseId);
+            return REDIRECT;
+        }
         try {
-            lessonService.addMidtermExam(courseId, afterChapter);
-            redirectAttributes.addFlashAttribute("lessonSuccess",
-                    "Đã thêm bài thi giữa kỳ. Hãy gắn câu hỏi cho đề giữa kỳ rồi xuất bản đề.");
+            courseService.assignExamToCourse(courseId, examType, examId);
+            String label = CourseExamRepository.FINAL.equalsIgnoreCase(examType) ? "bài thi cuối kỳ" : "bài thi giữa kỳ";
+            redirectAttributes.addFlashAttribute("lessonSuccess", "Đã gắn " + label + " vào khóa học.");
         } catch (IllegalArgumentException | IllegalStateException exception) {
             redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
         } catch (DataAccessException exception) {
-            log.error("Could not add midterm exam to course {}", courseId, exception);
-            redirectAttributes.addFlashAttribute("lessonError", "Không thêm được bài thi giữa kỳ: " + describe(exception));
+            log.error("Could not assign {} exam {} to course {}", examType, examId, courseId, exception);
+            redirectAttributes.addFlashAttribute("lessonError", "Không gắn được đề thi: " + describe(exception));
         }
         redirectAttributes.addAttribute("courseId", courseId);
         return REDIRECT;
@@ -1495,7 +1502,10 @@ public class ManagerLessonController {
                 lessonService.findLesson(lessonId).ifPresent(lesson -> {
                     String title = lesson.title();
                     if (title != null && !title.isBlank()) {
-                        form.setDeckName(title.trim());
+                        String trimmedTitle = title.trim();
+                        form.setDeckName(trimmedTitle.toLowerCase().startsWith("flashcard")
+                                ? trimmedTitle
+                                : "Flashcard: " + trimmedTitle);
                     }
 
                     String jlptLevel = courseLevelOf(lesson.courseId());

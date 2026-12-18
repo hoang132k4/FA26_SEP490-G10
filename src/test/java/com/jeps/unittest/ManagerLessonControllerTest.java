@@ -391,22 +391,6 @@ class ManagerLessonControllerTest {
         verify(lessonService).moveSection(1L, "Chương 2", 0);
     }
 
-    @Test
-    @DisplayName("UTC_MLC_085 add midterm")
-    void UTC_MLC_085() throws Exception {
-        mvc.perform(post("/manager/lessons/midterm").param("courseId", "1").param("afterChapter", "Chương 1")).andExpect(redirectedUrl(WS))
-                .andExpect(flash().attribute("lessonSuccess", "Đã thêm bài thi giữa kỳ. Hãy gắn câu hỏi cho đề giữa kỳ rồi xuất bản đề."));
-        verify(lessonService).addMidtermExam(1L, "Chương 1");
-    }
-
-    @Test
-    @DisplayName("UTC_MLC_086 midterm exists")
-    void UTC_MLC_086() throws Exception {
-        when(lessonService.addMidtermExam(eq(1L), any())).thenThrow(new IllegalArgumentException("Khóa học đã có bài thi giữa kỳ."));
-        mvc.perform(post("/manager/lessons/midterm").param("courseId", "1")).andExpect(redirectedUrl(WS))
-                .andExpect(flash().attribute("lessonError", "Khóa học đã có bài thi giữa kỳ."));
-    }
-
     // ---------- library cards ----------
 
     @Test
