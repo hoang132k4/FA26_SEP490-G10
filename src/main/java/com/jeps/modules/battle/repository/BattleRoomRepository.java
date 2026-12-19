@@ -34,6 +34,7 @@ public interface BattleRoomRepository extends JpaRepository<BattleRoom,Long> {
               and r.is_private = false
               and r.battle_mode = :battleMode
               and r.max_players = :maxPlayers
+              and upper(coalesce(r.settings ->> 'jlptLevel', 'N5')) = :jlptLevel
               and r.settings @> '{"matchmaking": true}'::jsonb
             order by r.created_at asc
             for update
@@ -41,7 +42,8 @@ public interface BattleRoomRepository extends JpaRepository<BattleRoom,Long> {
     List<BattleRoom> findWaitingPublicRoomsForMatchmaking(
             @Param("roomStatus") String roomStatus,
             @Param("battleMode") String battleMode,
-            @Param("maxPlayers") Integer maxPlayers);
+            @Param("maxPlayers") Integer maxPlayers,
+            @Param("jlptLevel") String jlptLevel);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from BattleRoom r where r.roomId = :roomId")
