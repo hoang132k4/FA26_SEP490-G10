@@ -30,6 +30,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.security.SecureRandom;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -75,7 +76,7 @@ public class AiBattleServiceImpl implements AiBattleService {
         }
         int count=questionCount==null?10:questionCount;
         int duration=durationSeconds==null?300:durationSeconds;
-        if(count<1||count>30) throw new ResponseStatusException(BAD_REQUEST,"Số câu hỏi phải từ 1 đến 30.");
+        if(count<10||count>30) throw new ResponseStatusException(BAD_REQUEST,"Số câu hỏi phải từ 10 đến 30.");
         if(duration<30||duration>900) throw new ResponseStatusException(BAD_REQUEST,"Thời lượng phải từ 30 đến 900 giây.");
 
         OffsetDateTime now=now();
@@ -410,7 +411,7 @@ public class AiBattleServiceImpl implements AiBattleService {
         payload.put("humanHealth",combat.humanHealth());
         payload.put("aiHealth",combat.aiHealth());
         payload.put("combatEvents",combat.combatEvents());
-        payload.put("damagePerCorrectAnswer",DAMAGE_PER_CORRECT_ANSWER);
+        payload.put("damagePerCorrectAnswer",combat.damagePerCorrectAnswer());
         payload.put("lastAttack",combat.lastAttack());
         payload.put("startedAt",match.getStartedAt()==null?"":match.getStartedAt().toString());
         payload.put("endedAt",match.getEndedAt()==null?"":match.getEndedAt().toString());
@@ -795,8 +796,11 @@ public class AiBattleServiceImpl implements AiBattleService {
                                           List<BattleQuestion> questions) {
         if(ai==null || match.getStartedAt()==null || match.getQuestionCount()==null
                 || match.getQuestionCount()<=0) {
-            return new CombatSummary(MAX_HEALTH,MAX_HEALTH,MAX_HEALTH,false,Map.of(),List.of());
+            return new CombatSummary(MAX_HEALTH,MAX_HEALTH,MAX_HEALTH,
+                    DAMAGE_PER_CORRECT_ANSWER,false,Map.of(),List.of());
         }
+        int damagePerCorrectAnswer=
+                BattleEngine.aiDamagePerCorrectAnswer(match.getQuestionCount());
 
         Map<Long,BattleQuestion> questionsById=new HashMap<>();
         for(BattleQuestion question:questions) {
@@ -832,7 +836,8 @@ public class AiBattleServiceImpl implements AiBattleService {
                         answer.getSubmittedAt()));
             }
         }
-        BattleEngine.AiCombatOutcome outcome=BattleEngine.calculateAiCombat(attacks);
+        BattleEngine.AiCombatOutcome outcome=BattleEngine.calculateAiCombat(
+                attacks,MAX_HEALTH,damagePerCorrectAnswer);
         List<Map<String,Object>> combatEvents=new ArrayList<>();
         Map<String,Object> lastAttack=Map.of();
         for(BattleEngine.AiAttackOutcome attack:outcome.attacks()) {
@@ -841,7 +846,8 @@ public class AiBattleServiceImpl implements AiBattleService {
             combatEvents.add(combatEvent(match.getMatchId(),question,attack.answerId(),
                     attacker,attack.attacker()==BattleEngine.Combatant.PLAYER?"AI":"PLAYER",
                     attack.defenderHealthBefore(),attack.defenderHealthAfter(),
-                    attack.eventTime(),attack.simultaneousAttackCount()));
+                    attack.eventTime(),attack.simultaneousAttackCount(),
+                    damagePerCorrectAnswer));
         }
         if(!outcome.attacks().isEmpty()) {
             BattleEngine.AiAttackOutcome latest=outcome.attacks()
@@ -862,11 +868,12 @@ public class AiBattleServiceImpl implements AiBattleService {
                     "battleQuestionId",latest.questionId(),
                     "questionOrder",latest.questionOrder(),
                     "attacker",attacker,
-                    "message",attackMessage(attacker),
+                    "message",attackMessage(attacker,damagePerCorrectAnswer),
                     "humanHealth",outcome.humanHealth(),
                     "aiHealth",outcome.aiHealth());
         }
         return new CombatSummary(MAX_HEALTH,outcome.humanHealth(),outcome.aiHealth(),
+                damagePerCorrectAnswer,
                 outcome.knockout(),lastAttack,combatEvents);
     }
 
@@ -875,7 +882,7 @@ public class AiBattleServiceImpl implements AiBattleService {
         state.put("humanHealth",combat.humanHealth());
         state.put("aiHealth",combat.aiHealth());
         state.put("combatEvents",combat.combatEvents());
-        state.put("damagePerCorrectAnswer",DAMAGE_PER_CORRECT_ANSWER);
+        state.put("damagePerCorrectAnswer",combat.damagePerCorrectAnswer());
         state.put("lastAttack",combat.lastAttack());
     }
 
@@ -883,7 +890,8 @@ public class AiBattleServiceImpl implements AiBattleService {
                                            String attacker,
                                            String defender,int defenderHealthBefore,
                                            int defenderHealthAfter,OffsetDateTime eventTime,
-                                           int simultaneousAttackCount) {
+                                           int simultaneousAttackCount,
+                                           int damagePerCorrectAnswer) {
         Map<String,Object> event=new LinkedHashMap<>();
         event.put("eventId",matchId+":answer:"+attacker+":"+question.getBattleQuestionId()+":"
                 +(answerId==null?"legacy":answerId));
@@ -894,20 +902,20 @@ public class AiBattleServiceImpl implements AiBattleService {
         event.put("questionOrder",question.getQuestionOrder());
         event.put("attacker",attacker);
         event.put("defender",defender);
-        event.put("damage",DAMAGE_PER_CORRECT_ANSWER);
+        event.put("damage",damagePerCorrectAnswer);
         event.put("healthBefore",defenderHealthBefore);
         event.put("healthAfter",defenderHealthAfter);
         event.put("simultaneousAttackCount",simultaneousAttackCount);
         event.put("eventTimestamp",eventTime.toString());
-        event.put("message",attackMessage(attacker));
+        event.put("message",attackMessage(attacker,damagePerCorrectAnswer));
         return event;
     }
 
-    private String attackMessage(String attacker){
+    private String attackMessage(String attacker,int damagePerCorrectAnswer){
         return switch(attacker){
-            case "PLAYER"->"Bạn trả lời đúng và ra đòn! Đối thủ mất 10 HP.";
-            case "AI"->"Đối thủ trả lời đúng và ra đòn! Bạn mất 10 HP.";
-            case "BOTH"->"Cả hai cùng trả lời đúng và ra đòn! Mỗi bên mất 10 HP.";
+            case "PLAYER"->"Bạn trả lời đúng và ra đòn! Đối thủ mất "+damagePerCorrectAnswer+" HP.";
+            case "AI"->"Đối thủ trả lời đúng và ra đòn! Bạn mất "+damagePerCorrectAnswer+" HP.";
+            case "BOTH"->"Cả hai cùng trả lời đúng và ra đòn! Mỗi bên mất "+damagePerCorrectAnswer+" HP.";
             default->"Chưa có đòn đánh.";
         };
     }
@@ -935,8 +943,10 @@ public class AiBattleServiceImpl implements AiBattleService {
                     .ifPresent(snapshot->optionsByQuestion.put(question.getId(),snapshot));
         }
         List<Question> selectedQuestions=candidates.stream()
-                .filter(question->optionsByQuestion.containsKey(question.getId()))
-                .limit(count).toList();
+                .filter(question -> optionsByQuestion.containsKey(question.getId()))
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        Collections.shuffle(selectedQuestions,new SecureRandom());
+        selectedQuestions=selectedQuestions.stream().limit(count).toList();
         int order=1;
         List<Long> questionIds=new ArrayList<>();
         List<BattleQuestion> snapshots=new ArrayList<>();
@@ -1013,6 +1023,7 @@ public class AiBattleServiceImpl implements AiBattleService {
         }
 }
     private record CombatSummary(int maxHealth,int humanHealth,int aiHealth,
+                                 int damagePerCorrectAnswer,
                                  boolean knockout,Map<String,Object> lastAttack,
                                  List<Map<String,Object>> combatEvents) {}
 

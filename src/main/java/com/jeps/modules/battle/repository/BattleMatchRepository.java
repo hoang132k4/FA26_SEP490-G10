@@ -35,6 +35,7 @@ public interface BattleMatchRepository extends JpaRepository<BattleMatch,Long> {
         where match_status = :matchStatus
           and started_at is not null
           and duration_seconds is not null
+          and coalesce(match_config ->> 'knockoutOnly', 'false') <> 'true'
           and started_at + duration_seconds * interval '1' second <= :now
         order by started_at + duration_seconds * interval '1' second, match_id
         """, nativeQuery = true)

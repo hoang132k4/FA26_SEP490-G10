@@ -121,6 +121,17 @@
                             <h4 class="h6 fw-bold"><i class="bi bi-sliders me-2"></i>Chọn chế độ</h4>
                             <div class="row g-3">
                                 <div class="col-md-6">
+                                    <label for="pvpJlptLevel" class="form-label">Cấp độ JLPT</label>
+                                    <select id="pvpJlptLevel" class="form-select">
+                                        <option value="N5" selected>N5</option>
+                                        <option value="N4">N4</option>
+                                        <option value="N3">N3</option>
+                                        <option value="N2">N2</option>
+                                        <option value="N1">N1</option>
+                                    </select>
+                                    <div class="form-text">Câu hỏi ngẫu nhiên theo cấp độ; trận tiếp tục đến khi một bên hết máu.</div>
+                                </div>
+                                <div class="col-md-6">
                                     <label for="createMode" class="form-label">Kiểu thi đấu</label>
                                     <select id="createMode" class="form-select">
                                         <option value="1V1">1 VS 1 · 2 người</option>
@@ -218,6 +229,7 @@
                                         <option value="20">20 câu</option>
                                         <option value="30">30 câu</option>
                                     </select>
+                                    <div class="form-text">Sát thương mỗi đòn được cân bằng theo số câu.</div>
                                 </div>
                                 <div class="col-6">
                                     <label for="aiDuration" class="form-label">Thời lượng</label>
@@ -1149,6 +1161,7 @@
         const processedQuestionChangeEventIds = new Set();
         let aiMode = new URLSearchParams(location.search).get('mode') === 'AI';
         let selectedAiLevel='N5';
+        let selectedPvpLevel='N5';
         let selectedAiDifficulty='NORMAL';
         let lastAiWrongAnimationKey=null;
         let latestRoomState=null;
@@ -1636,16 +1649,20 @@
             document.getElementById('resultPanel')?.classList.remove('d-none');
         }
 
-        function updateMatchProgress(questionIndex,questionCount) {
+        function updateMatchProgress(questionIndex,questionCount,knockoutOnly=false) {
             const total=Math.max(0,Number(questionCount)||0);
             const current=total?Math.min(total,Math.max(0,Number(questionIndex)||0)+1):0;
             const percentage=total?Math.round(current*100/total):0;
-            document.getElementById('matchProgressLabel').textContent='ARENA PROGRESS';
-            document.getElementById('matchProgressCount').textContent=current+' / '+(total||'—');
-            document.getElementById('matchProgressBar').style.width=percentage+'%';
-            document.querySelector('.battle-progress-track').setAttribute('aria-valuenow',String(percentage));
+            document.getElementById('matchProgressLabel').textContent=
+                knockoutOnly?'ĐẤU ĐẾN KNOCKOUT':'ARENA PROGRESS';
+            document.getElementById('matchProgressCount').textContent=knockoutOnly
+                ?'CÂU '+current:current+' / '+(total||'—');
+            document.getElementById('matchProgressBar').style.width=
+                knockoutOnly?'0%':percentage+'%';
+            document.querySelector('.battle-progress-track').setAttribute(
+                'aria-valuenow',knockoutOnly?'0':String(percentage));
             document.getElementById('samuraiRoundLabel').textContent=total
-                ?'VÒNG '+current+' / '+total:'ĐANG ĐỒNG BỘ';
+                ?knockoutOnly?'CÂU '+current:'VÒNG '+current+' / '+total:'ĐANG ĐỒNG BỘ';
         }
 
         function setSamuraiStage(mode,leftName,leftScore,rightName,rightScore) {
@@ -1868,6 +1885,9 @@
         teamMode.addEventListener('change', () => {
             document.getElementById('teamSizeControl').classList.toggle('d-none', teamMode.value !== 'TEAM');
         });
+        document.getElementById('pvpJlptLevel').addEventListener('change',event=>{
+            selectedPvpLevel=event.currentTarget.value;
+        });
 
         function updateAiPreview() {
             document.getElementById('aiPreviewName').textContent=aiOpponentNames[selectedAiDifficulty];
@@ -1906,7 +1926,9 @@
             try {
                 const mode=teamMode.value;
                 const maxPlayers=mode==='1V1'?2:Number(document.getElementById('teamMaxPlayers').value);
-                const room=await api('/api/battle/matchmaking','POST',{mode,maxPlayers});
+                const room=await api('/api/battle/matchmaking','POST',{
+                    mode,maxPlayers,jlptLevel:selectedPvpLevel
+                });
                 roomId=room.roomId;
                 roomHost=Number(room.hostUserId)===Number(currentUserId);
                 roomIsMatchmaking=true;
@@ -1933,7 +1955,9 @@
             try {
                 const mode = teamMode.value;
                 const maxPlayers = mode === '1V1' ? 2 : Number(document.getElementById('teamMaxPlayers').value);
-                const room = await api('/api/battle/rooms','POST',{mode,maxPlayers});
+                const room=await api('/api/battle/rooms','POST',{
+                    mode,maxPlayers,jlptLevel:selectedPvpLevel
+                });
                 roomId=room.roomId;
                 roomHost=Number(room.hostUserId)===Number(currentUserId);
                 roomIsMatchmaking=false;
@@ -2832,41 +2856,52 @@
                     }
                 }
                 renderScoreboard(data.scores || []);
-                updateMatchProgress(data.currentQuestionIndex,data.questionCount);
+                updateMatchProgress(data.currentQuestionIndex,data.questionCount,data.knockoutOnly);
                 questionStartMonotonic=performance.now()+clientQuestionStartsInMs;
                 const answeredCurrentQuestion=Boolean(data.playerFinished||data.answeredCurrentQuestion);
                 if(timerPoll) clearInterval(timerPoll);
-                const matchDeadlineMonotonic=performance.now()+clientMatchRemainingMs;
-                const updateTimer=()=>{
-                    const remainingMs=Math.max(0,matchDeadlineMonotonic-performance.now());
-                    displayedMatchRemainingMs=remainingMs;
-                    const remainingSeconds=Math.max(0,Math.ceil(remainingMs/1000));
-                    const waitingToStart=!data.playerFinished&&performance.now()<questionStartMonotonic;
-                    document.getElementById('matchTimer').textContent=
-                        String(Math.floor(remainingSeconds/60)).padStart(2,'0')+':'+
-                        String(remainingSeconds%60).padStart(2,'0');
+                if(data.knockoutOnly) {
+                    document.getElementById('matchTimer').textContent='∞';
+                    const waitingToStart=!data.playerFinished
+                        &&performance.now()<questionStartMonotonic;
                     Array.from(document.getElementById('answerOptions').children).forEach(button=>{
-                        button.disabled=answeredCurrentQuestion||waitingToStart||remainingSeconds<=0
+                        button.disabled=answeredCurrentQuestion||waitingToStart
                             ||pendingAnswerIds.has(Number(displayedQuestionId))
                             ||acceptedAnswerIds.has(Number(displayedQuestionId));
                     });
-                    if(waitingToStart&&!answeredCurrentQuestion
-                            &&!pendingAnswerIds.has(Number(displayedQuestionId))) {
-                        const feedback=document.getElementById('answerFeedback');
-                        if(feedback.dataset.status!=='accepted') {
-                            setAnswerFeedback('Câu hỏi đang bắt đầu...','accepted',displayedQuestionId);
+                } else {
+                    const matchDeadlineMonotonic=performance.now()+clientMatchRemainingMs;
+                    const updateTimer=()=>{
+                        const remainingMs=Math.max(0,matchDeadlineMonotonic-performance.now());
+                        displayedMatchRemainingMs=remainingMs;
+                        const remainingSeconds=Math.max(0,Math.ceil(remainingMs/1000));
+                        const waitingToStart=!data.playerFinished&&performance.now()<questionStartMonotonic;
+                        document.getElementById('matchTimer').textContent=
+                            String(Math.floor(remainingSeconds/60)).padStart(2,'0')+':'+
+                            String(remainingSeconds%60).padStart(2,'0');
+                        Array.from(document.getElementById('answerOptions').children).forEach(button=>{
+                            button.disabled=answeredCurrentQuestion||waitingToStart||remainingSeconds<=0
+                                ||pendingAnswerIds.has(Number(displayedQuestionId))
+                                ||acceptedAnswerIds.has(Number(displayedQuestionId));
+                        });
+                        if(waitingToStart&&!answeredCurrentQuestion
+                                &&!pendingAnswerIds.has(Number(displayedQuestionId))) {
+                            const feedback=document.getElementById('answerFeedback');
+                            if(feedback.dataset.status!=='accepted') {
+                                setAnswerFeedback('Câu hỏi đang bắt đầu...','accepted',displayedQuestionId);
+                            }
+                        } else if(!waitingToStart) {
+                            const feedback=document.getElementById('answerFeedback');
+                            if(feedback.dataset.status==='accepted'
+                                    &&feedback.dataset.questionId===String(displayedQuestionId)) {
+                                clearAnswerFeedback();
+                            }
                         }
-                    } else if(!waitingToStart) {
-                        const feedback=document.getElementById('answerFeedback');
-                        if(feedback.dataset.status==='accepted'
-                                &&feedback.dataset.questionId===String(displayedQuestionId)) {
-                            clearAnswerFeedback();
-                        }
-                    }
-                    if(remainingSeconds<=0) finalizeExpiredMatch();
-                };
-                updateTimer();
-                timerPoll=setInterval(updateTimer,100);
+                        if(remainingSeconds<=0) finalizeExpiredMatch();
+                    };
+                    updateTimer();
+                    timerPoll=setInterval(updateTimer,100);
+                }
                 const realtimeAvailable=Boolean(stompClient&&stompClient.connected);
                 const waitForOtherPlayers=Boolean(data.answeredCurrentQuestion&&!data.playerFinished);
                 if(statePoll) {

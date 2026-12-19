@@ -22,6 +22,13 @@ public final class BattleEngine {
         return new AnswerOutcome(correct, correct ? points : 0);
     }
 
+    public static int aiDamagePerCorrectAnswer(int questionCount) {
+        if (questionCount <= 0) {
+            throw new IllegalArgumentException("AI Battle question count must be positive.");
+        }
+        return (MAX_HEALTH + questionCount - 1) / questionCount;
+    }
+
     public static PlayerProgress applyAnswer(
             Integer score, Integer correctAnswers, Integer wrongAnswers,
             Integer unansweredQuestions, AnswerOutcome outcome) {
@@ -119,6 +126,14 @@ public final class BattleEngine {
     }
 
     public static AiCombatOutcome calculateAiCombat(List<AiAttack> attacks) {
+        return calculateAiCombat(attacks, MAX_HEALTH, DAMAGE_PER_CORRECT_ANSWER);
+    }
+
+    public static AiCombatOutcome calculateAiCombat(
+            List<AiAttack> attacks, int maxHealth, int damagePerCorrectAnswer) {
+        if (maxHealth <= 0 || damagePerCorrectAnswer <= 0) {
+            throw new IllegalArgumentException("AI Battle health and damage must be positive.");
+        }
         Map<AttackKey, AiAttack> uniqueAttacks = new LinkedHashMap<>();
         for (AiAttack attack : attacks == null ? List.<AiAttack>of() : attacks) {
             if (attack == null || attack.questionId() == null || attack.attacker() == null
@@ -139,8 +154,8 @@ public final class BattleEngine {
                 .thenComparing(AiAttack::attacker)
                 .thenComparing(AiAttack::answerId, Comparator.nullsLast(Comparator.naturalOrder())));
 
-        int humanHealth = MAX_HEALTH;
-        int aiHealth = MAX_HEALTH;
+        int humanHealth = maxHealth;
+        int aiHealth = maxHealth;
         List<AiAttackOutcome> outcomes = new ArrayList<>();
         int index = 0;
         while (index < orderedAttacks.size()) {
@@ -164,8 +179,8 @@ public final class BattleEngine {
                     aiAttacks++;
                 }
             }
-            aiHealth = Math.max(0, aiHealth - playerAttacks * DAMAGE_PER_CORRECT_ANSWER);
-            humanHealth = Math.max(0, humanHealth - aiAttacks * DAMAGE_PER_CORRECT_ANSWER);
+            aiHealth = Math.max(0, aiHealth - playerAttacks * damagePerCorrectAnswer);
+            humanHealth = Math.max(0, humanHealth - aiAttacks * damagePerCorrectAnswer);
             for (int attackIndex = index; attackIndex < groupEnd; attackIndex++) {
                 AiAttack attack = orderedAttacks.get(attackIndex);
                 boolean targetsAi = attack.attacker() == Combatant.PLAYER;

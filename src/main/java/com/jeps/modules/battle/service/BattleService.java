@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.List;
 
 public interface BattleService {
-    BattleRoom createRoom(Long userId, String battleMode, int maxPlayers);
-    BattleRoom findMatch(Long userId, String battleMode, int maxPlayers);
+    BattleRoom createRoom(Long userId, String battleMode, int maxPlayers, String jlptLevel);
+    BattleRoom findMatch(Long userId, String battleMode, int maxPlayers, String jlptLevel);
     BattleRoom joinRoom(Long userId, String roomCode);
     BattleRoom getRoom(Long userId, Long roomId);
     Map<String,Object> getRoomState(Long userId, Long roomId);
