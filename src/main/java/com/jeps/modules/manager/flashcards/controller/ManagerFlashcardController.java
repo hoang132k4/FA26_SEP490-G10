@@ -69,6 +69,16 @@ public class ManagerFlashcardController {
         return "pages/manager/flashcard/manager-flashcard-create";
     }
 
+    @GetMapping("/sets/{representativeId}/view")
+    public String viewPersonalSet(@PathVariable long representativeId, Model model) {
+        List<ManagerFlashcard> cards = flashcardService.findFlashcardSet(representativeId);
+        if (cards.isEmpty() || !cards.get(0).isPersonalCard()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
+        }
+        model.addAttribute("personalCards", cards);
+        return "pages/manager/flashcard/manager-flashcard-view";
+    }
+
     @GetMapping("/sets/{representativeId}/edit")
     public String editFlashcardSet(@PathVariable long representativeId, Model model,
                                    RedirectAttributes redirectAttributes) {
@@ -78,6 +88,7 @@ public class ManagerFlashcardController {
                 redirectAttributes.addFlashAttribute("flashcardError", "Không tìm thấy bộ thẻ cần cập nhật.");
                 return "redirect:/manager/flashcards";
             }
+            cards.forEach(ManagerFlashcardService::requireEditable);
             model.addAttribute("flashcardSetForm", toSetForm(cards));
             model.addAttribute("editMode", true);
             model.addAttribute("representativeId", representativeId);
@@ -129,6 +140,7 @@ public class ManagerFlashcardController {
                                      BindingResult bindingResult, Model model,
                                      RedirectAttributes redirectAttributes) {
         if (bindingResult.hasErrors()) {
+            flashcardService.findFlashcard(representativeId).ifPresent(ManagerFlashcardService::requireEditable);
             model.addAttribute("editMode", true);
             model.addAttribute("representativeId", representativeId);
             loadLessons(model);
@@ -165,6 +177,7 @@ public class ManagerFlashcardController {
                 redirectAttributes.addFlashAttribute("flashcardError", "Không tìm thấy flashcard cần cập nhật.");
                 return "redirect:/manager/flashcards";
             }
+            ManagerFlashcardService.requireEditable(flashcard.get());
             model.addAttribute("flashcardForm", toForm(flashcard.get()));
             loadFlashcards(model);
             loadLessons(model);
@@ -184,6 +197,7 @@ public class ManagerFlashcardController {
                                   RedirectAttributes redirectAttributes) {
         form.setFlashcardId(flashcardId);
         if (bindingResult.hasErrors()) {
+            flashcardService.findFlashcard(flashcardId).ifPresent(ManagerFlashcardService::requireEditable);
             loadFlashcards(model);
             loadLessons(model);
             return "pages/manager/flashcard/manager-flashcards";
@@ -209,7 +223,9 @@ public class ManagerFlashcardController {
 
     private void loadFlashcards(Model model) {
         try {
-            List<ManagerFlashcardDeck> flashcardSets = flashcardService.findFlashcardDecks();
+            var decks = flashcardService.findFlashcardDecks();
+            var flashcardSets = decks.stream().filter(deck -> !deck.isPersonalCard()).toList();
+            model.addAttribute("personalSets", decks.stream().filter(ManagerFlashcardDeck::isPersonalCard).toList());
             model.addAttribute("flashcardSets", flashcardSets);
             model.addAttribute("flashcardSetCount", flashcardSets.size());
             model.addAttribute("flashcardCount", flashcardSets.stream()

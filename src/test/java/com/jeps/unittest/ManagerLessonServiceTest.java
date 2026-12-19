@@ -69,6 +69,16 @@ class ManagerLessonServiceTest {
                 null, false);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"MIDTERM", "FINAL"})
+    void examLessonsCanOnlyBeRemovedByUnassigning(String type) {
+        row(10, "Thi", "EXAM", 60);
+        links.add(new ExamLessonLink(10L, 77L, type));
+        assertThatThrownBy(() -> service.delete(10L)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Hãy dùng nút Gỡ đề để bỏ bài thi khỏi khóa học.");
+        verify(repo, never()).delete(anyLong());
+    }
+
     private LessonRow row(long id, String section, String skill, Integer minutes) {
         LessonRow r = new LessonRow(id, 1L, rows.size() + 1, "Lesson " + id, null, null, section, minutes, false,
                 LessonStatusEnum.INACTIVE, skill);
@@ -166,14 +176,14 @@ class ManagerLessonServiceTest {
     @DisplayName("UTC_MLS_007 activate")
     void UTC_MLS_007() {
         row(10, "Chapter 1", "VOCABULARY", 30);
-        assertThat(service.changeStatus(10L, LessonStatusEnum.ACTIVE)).isEqualTo(LessonStatusEnum.ACTIVE);
+        assertThat(service.changeStatus(10L, LessonStatusEnum.ACTIVE, false)).isEqualTo(LessonStatusEnum.ACTIVE);
         verify(repo).updateStatus(10L, LessonStatusEnum.ACTIVE);
     }
 
     @Test
     @DisplayName("UTC_MLS_008 status of missing lesson")
     void UTC_MLS_008() {
-        assertThatThrownBy(() -> service.changeStatus(999999L, LessonStatusEnum.ACTIVE)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> service.changeStatus(999999L, LessonStatusEnum.ACTIVE, false)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Không tìm thấy bài học cần thao tác.");
     }
 

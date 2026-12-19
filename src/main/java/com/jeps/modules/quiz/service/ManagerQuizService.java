@@ -68,8 +68,15 @@ public class ManagerQuizService {
         repository.insert(form.getLessonId(), clean(form.getTitle()), form.getPassingScore(), form.getStatus());
     }
 
+    public boolean isPublished(long id) {
+        return repository.findById(id).map(quiz -> "PUBLISHED".equals(quiz.status())).orElse(false);
+    }
+
     @Transactional
     public void update(long id, ManagerQuizForm form) {
+        if (isPublished(id)) {
+            throw new IllegalArgumentException("Quiz đã xuất bản. Hãy chuyển quiz về bản nháp (DRAFT) trước khi sửa.");
+        }
         validate(id, form);
         validatePublishReady(id, form);
         if (repository.update(id, form.getLessonId(), clean(form.getTitle()), form.getPassingScore(), form.getStatus()) == 0) {

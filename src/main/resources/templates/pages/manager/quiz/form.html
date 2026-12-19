@@ -19,9 +19,17 @@
         </div>
     </div>
 
+    <form th:if="${published}" method="post" th:action="@{/manager/quizzes/bulk-status}"
+          class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span>Quiz đã xuất bản. Chuyển về bản nháp trước khi sửa.</span>
+        <input type="hidden" name="ids" th:value="${quizForm.id}">
+        <input type="hidden" name="status" value="DRAFT">
+        <button class="btn btn-outline-dark btn-sm" type="submit">Chuyển về bản nháp</button>
+    </form>
+
     <form class="kotoba-card p-4" method="post" th:object="${quizForm}"
           th:action="${isEdit ? '/manager/quizzes/' + quizForm.id : '/manager/quizzes'}">
-        <div class="row g-3">
+        <fieldset class="row g-3" th:disabled="${published}">
             <div class="col-12">
                 <label class="form-label">Tên quiz <span class="text-danger">*</span></label>
                 <input class="form-control" th:field="*{title}" required>
@@ -49,10 +57,10 @@
                 <input class="form-control" type="number" min="0" max="100" th:field="*{passingScore}" required>
                 <div class="text-danger small" th:errors="*{passingScore}"></div>
             </div>
-        </div>
+        </fieldset>
         <div class="mt-4 d-flex justify-content-end gap-2">
             <a class="btn btn-outline-secondary" th:href="@{/manager/quizzes}">Huỷ</a>
-            <button class="btn btn-primary" type="submit">Lưu quiz</button>
+            <button th:unless="${published}" class="btn btn-primary" type="submit">Lưu quiz</button>
         </div>
     </form>
 </div>

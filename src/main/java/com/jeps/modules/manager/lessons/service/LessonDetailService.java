@@ -66,17 +66,21 @@ public class LessonDetailService {
     }
 
     /**
-     * Dựng dữ liệu trang học thử theo ID bài học; không tìm thấy bài thì trả về null.
+     * Dựng dữ liệu trang học của học viên theo ID bài học (chỉ quiz đã công khai); không tìm thấy bài thì trả về null.
      */
     public LessonStudyView buildLessonStudyView(long lessonId) {
         LessonRow lesson = managerLessonRepository.findById(lessonId).orElse(null);
-        return lesson == null ? null : buildLessonStudyView(lesson);
+        return lesson == null ? null : buildLessonStudyView(lesson, true);
     }
 
     /**
-     * Dựng dữ liệu trang học thử: flashcard, bài luyện tập, câu hỏi nghe/đọc và chi tiết theo kỹ năng.
+     * Dựng dữ liệu xem trước cho manager: gồm cả quiz nháp, không gồm quiz riêng của học viên.
      */
     public LessonStudyView buildLessonStudyView(LessonRow lesson) {
+        return buildLessonStudyView(lesson, false);
+    }
+
+    private LessonStudyView buildLessonStudyView(LessonRow lesson, boolean publicOnly) {
         if (lesson == null) return null;
         List<Flashcard> flashcards = List.of();
         List<PracticeQuizView> practiceQuizzes = new ArrayList<>();
@@ -90,6 +94,7 @@ public class LessonDetailService {
         }
         try {
             for (Quiz exercise : exerciseRepository.findAllByLessonId(lesson.id())) {
+                if (exercise.getOwnerUserId() != null || (publicOnly && !exercise.isPublicPractice())) continue;
                 practiceQuizzes.add(new PracticeQuizView(exercise,
                         quizService.getQuestionsForQuiz(exercise.getQuizId())));
             }
@@ -1029,7 +1034,7 @@ public class LessonDetailService {
      */
     public Long save(long lessonId, SkillTypeEnum skill, Long sourceEntryId,
                      MultiValueMap<String, String> params, boolean saveToLibrary, String level) {
-        validateDetail(skill, params);
+        validateDetail(skill, params, false);
         Long entryId = sourceEntryId;
         if (skill == SkillTypeEnum.KANJI) {
             entryId = saveKanjiLibraryEntries(params, saveToLibrary, level);
@@ -1545,13 +1550,17 @@ public class LessonDetailService {
      * Kiểm tra dữ liệu form theo kỹ năng của bài học.
      */
     public void validateDetail(SkillTypeEnum skill, MultiValueMap<String, String> params) {
+        validateDetail(skill, params, true);
+    }
+
+    private void validateDetail(SkillTypeEnum skill, MultiValueMap<String, String> params, boolean beforeUpload) {
         if (skill == null || params == null) return;
         switch (skill) {
             case VOCABULARY -> validateVocabulary(params);
             case KANJI -> validateKanji(params);
             case GRAMMAR -> validateGrammar(params);
             case READING -> validateReading(params);
-            case LISTENING -> validateListening(params);
+            case LISTENING -> validateListening(params, beforeUpload);
         }
     }
 
@@ -1844,10 +1853,11 @@ public class LessonDetailService {
     /**
      * Kiểm tra dữ liệu bài Nghe hiểu: file nghe và các câu hỏi.
      */
-    private void validateListening(MultiValueMap<String, String> params) {
+    private void validateListening(MultiValueMap<String, String> params, boolean beforeUpload) {
         String audioUrl = first(params, "audioUrl").trim();
         String questionAudioUrl = first(params, "questionAudioUrl").trim();
-        if (audioUrl.isBlank() && questionAudioUrl.isBlank()) {
+        boolean uploading = beforeUpload && "file".equalsIgnoreCase(params.getFirst("questionAudioMode"));
+        if (!uploading && audioUrl.isBlank() && questionAudioUrl.isBlank()) {
             throw new IllegalArgumentException("Vui lòng chọn file nghe hoặc nhập URL file nghe hợp lệ.");
         }
 

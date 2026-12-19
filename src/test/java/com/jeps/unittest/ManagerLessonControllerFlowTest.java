@@ -114,6 +114,41 @@ class ManagerLessonControllerFlowTest {
         when(detailService.buildForm(any(), any(), any(), any())).thenAnswer(i -> new LinkedHashMap<String, Object>());
     }
 
+    @Test
+    void updateRejectsDuplicateInStoredCourseDespiteSubmittedCourse() throws Exception {
+        row(12, "Hán tự", "Chapter 1", "KANJI");
+        doThrow(new IllegalArgumentException("Trùng nội dung")).when(detailService)
+                .validateUniqueContent(eq(1L), eq(12L), eq(SkillTypeEnum.KANJI), any());
+        mvc.perform(post("/manager/lessons/12").param("courseId", "2").param("title", "Hán tự"))
+                .andExpect(flash().attribute("lessonError", "Trùng nội dung"))
+                .andExpect(redirectedUrl("/manager/lessons?edit=12&courseId=1&skill=KANJI"));
+        verify(lessonService, never()).update(anyLong(), any());
+    }
+
+    @Test
+    void updateUsesStoredCourseLevelAndRedirect() throws Exception {
+        row(12, "Hán tự", "Chapter 1", "KANJI");
+        when(courseService.findCourse(2L)).thenReturn(Optional.of(new CourseOption(
+                2L, "N2 Course", "N2", "N2", "PUBLISHED", 1, null, null, null, 0.0, null, 90, null, false)));
+        mvc.perform(post("/manager/lessons/12").param("courseId", "2").param("title", "Hán tự")
+                        .param("saveToLibrary", "true"))
+                .andExpect(redirectedUrl("/manager/lessons?courseId=1&skill=KANJI"));
+        verify(detailService).save(eq(12L), eq(SkillTypeEnum.KANJI), any(), any(), eq(true), eq("N5"));
+    }
+
+    @Test
+    void invalidListeningOptionsPreventAudioStorageOnCreateAndUpdate() throws Exception {
+        row(15, "Nghe", "Chapter 1", "LISTENING");
+        String message = "Mỗi câu hỏi nghe phải có ít nhất 2 đáp án.";
+        doThrow(new IllegalArgumentException(message)).when(detailService).validateDetail(eq(SkillTypeEnum.LISTENING), any());
+        for (String path : List.of("/manager/lessons", "/manager/lessons/15")) {
+            mvc.perform(lessonForm(path, "Nghe", "LISTENING").param("questionText", "Q1", "Q2")
+                            .param("optionA", "a", "a").param("optionB", "b", ""))
+                    .andExpect(flash().attribute("lessonError", message));
+        }
+        verify(audioService, never()).applyQuestionAudioFiles(any(), any());
+    }
+
     private static CourseOption course(long id, int lessons) {
         return new CourseOption(id, "N5 Course", "JEPS-N5-000" + id, "N5", "PUBLISHED", lessons, null, null, null, 0.0, null, 90, null,
                 false);
@@ -527,13 +562,13 @@ class ManagerLessonControllerFlowTest {
     // @T Normal
     // @P Lesson #12 is a KANJI lesson of course #1 in "Chapter 1", status INACTIVE
     // @I POST /manager/lessons/12: title="Hán tự sửa", no courseId, no skillType, no sectionName, no status
-    // @E Return: redirect:/manager/lessons?skill=KANJI; skill is taken from the lesson; uniqueness is checked in course #1 excluding lesson #12; update keeps section "Chapter 1" and status INACTIVE
+    // @E Return: redirect:/manager/lessons?courseId=1&skill=KANJI; skill is taken from the lesson; uniqueness is checked in course #1 excluding lesson #12; update keeps section "Chapter 1" and status INACTIVE
     @Test
     @DisplayName("UTC_MLC_053 update keeps stored skill and course")
     void UTC_MLC_053() throws Exception {
         row(12, "Hán tự", "Chapter 1", "KANJI");
         mvc.perform(post("/manager/lessons/12").param("title", "Hán tự sửa"))
-                .andExpect(redirectedUrl("/manager/lessons?skill=KANJI"))
+                .andExpect(redirectedUrl("/manager/lessons?courseId=1&skill=KANJI"))
                 .andExpect(flash().attribute("lessonSuccess", "Đã lưu bài học “Hán tự sửa”."));
         verify(detailService).validateUniqueContent(eq(1L), eq(12L), eq(SkillTypeEnum.KANJI), any());
         ArgumentCaptor<LessonInput> captor = ArgumentCaptor.forClass(LessonInput.class);
@@ -664,7 +699,7 @@ class ManagerLessonControllerFlowTest {
     @Test
     @DisplayName("UTC_MLC_065 status database error keeps detail open")
     void UTC_MLC_065() throws Exception {
-        when(lessonService.changeStatus(anyLong(), any())).thenThrow(dbDown());
+        when(lessonService.changeStatus(anyLong(), any(), eq(false))).thenThrow(dbDown());
         mvc.perform(post("/manager/lessons/10/status").param("status", "ACTIVE").param("courseId", "1").param("skill", "VOCABULARY")
                         .param("detailId", "10"))
                 .andExpect(redirectedUrl("/manager/lessons?courseId=1&skill=VOCABULARY&detailId=10"))

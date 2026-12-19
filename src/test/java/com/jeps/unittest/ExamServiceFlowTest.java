@@ -138,6 +138,118 @@ class ExamServiceFlowTest {
 
     // ---------- checkExamPrerequisites ----------
 
+    @Test
+    void mockSubmissionCannotCompleteCourseExamFromAnotherTab() {
+        exam(8, "JLPT_MOCK", null, 60, "PUBLISHED");
+        lesson(4, 1, "EXAM", 9L);
+        questions(5, 5);
+        answers.put("activeExamCourseId", "5");
+        answers.put("activeExamLessonId", "4");
+        service.evaluateAndSaveSubmission(8L, 10L, answers, 60);
+        verify(progress, never()).markLessonCompleted(any(), any(), any());
+    }
+
+    @Test
+    void archivedCourseUsesDatabaseLinkEvenWhenExamHasNoCourseId() {
+        exam(8, "FINAL", null, 60, "PUBLISHED");
+        Lesson target = lesson(4, 1, "EXAM", 8L);
+        target.setCourse(Course.builder().id(5L).status("ARCHIVED").build());
+        when(lessons.findByExamId(8L)).thenReturn(List.of(target));
+        questions(5, 5);
+        answers.put("activeExamCourseId", "99");
+        answers.put("activeExamLessonId", "100");
+        assertThat(service.checkExamPrerequisites(8L, 10L).isUnlocked()).isTrue();
+        service.evaluateAndSaveSubmission(8L, 10L, answers, 60);
+        verify(progress).markLessonCompleted(10L, 5L, 4L);
+        verify(progress, never()).markLessonCompleted(10L, 99L, 100L);
+    }
+
+    @Test
+    void legacyFallbackWithOnlyHiddenContentRequiresNothing() {
+        exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
+        lesson(1, 1, "VIDEO", null).setStatus("INACTIVE");
+        lesson(2, 2, "EXAM", null).setStatus("INACTIVE");
+        assertThat(service.checkExamPrerequisites(8L, 10L).getTotalRequiredLessons()).isZero();
+    }
+
+    @Test
+    void hiddenLessonsDoNotCountBeforeExam() {
+        exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
+        lesson(1, 1, "VIDEO", null);
+        lesson(2, 2, "VIDEO", null).setStatus("INACTIVE");
+        lesson(3, 5, "VIDEO", null);
+        lesson(4, 9, "EXAM", 8L);
+        when(progress.getCompletedLessonIds(10L, 5L)).thenReturn(Set.of(1L), Set.of(1L, 3L));
+        assertThat(service.checkExamPrerequisites(8L, 10L).getMessage()).contains("1/2");
+        assertThat(service.checkExamPrerequisites(8L, 10L).isUnlocked()).isTrue();
+    }
+
+    @Test
+    void tiedOrdersUseLessonIdForFinalExamOnStartAndSubmit() {
+        exam(8, "FINAL", 5L, 60, "PUBLISHED");
+        lesson(4, 7, "EXAM", 8L);
+        lesson(5, 7, "VIDEO", null);
+        lesson(3, 7, "VIDEO", null);
+        assertThat(service.checkExamPrerequisites(8L, 10L).getTotalRequiredLessons()).isOne();
+        assertThatThrownBy(() -> service.evaluateAndSaveSubmission(8L, 10L, answers, 0))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("0/1");
+    }
+
+    @Test
+    void finalOnlyHasNoPrerequisites() {
+        exam(8, "FINAL", 5L, 60, "PUBLISHED");
+        lesson(4, 7, "EXAM", 8L);
+        assertThat(service.checkExamPrerequisites(8L, 10L).isUnlocked()).isTrue();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"detached", "hidden", "draft", "linkedDraft"})
+    void unavailableExamAllowsOnlyExistingAttempt(String reason) {
+        boolean detached = reason.equals("detached");
+        boolean linkedDraft = reason.equals("linkedDraft");
+        exam(8, "MIDTERM", detached || linkedDraft ? null : 5L, 60, "PUBLISHED");
+        questions(5, 5);
+        if (!detached) {
+            Lesson target = lesson(4, 1, "EXAM", 8L);
+            target.setCourse(Course.builder().id(5L).status(reason.equals("hidden") ? "PUBLISHED" : "DRAFT").build());
+            if (reason.equals("hidden")) target.setStatus("INACTIVE");
+            if (linkedDraft) when(lessons.findByExamId(8L)).thenReturn(List.of(target));
+        }
+        assertThat(service.checkExamPrerequisites(8L, 10L).isUnlocked()).isFalse();
+        assertThatThrownBy(() -> service.evaluateAndSaveSubmission(8L, 10L, answers, 30))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        Attempt active = attempt(OffsetDateTime.now().minusSeconds(30), null);
+        service.evaluateAndSaveSubmission(8L, 10L, answers, 30);
+        assertThat(active.getStatus()).isEqualTo("SUBMITTED");
+        verify(writer).saveExamResultSummary(any(), any(), any(), any(), anyBoolean(), any(), any());
+    }
+
+    @Test
+    void ambiguousLegacyLessonsDoNotGrantProgress() {
+        exam(8, "FINAL", 5L, 60, "PUBLISHED");
+        questions(5, 5);
+        lesson(1, 1, "EXAM", null).setSectionName("Kiểm tra cuối kỳ");
+        lesson(2, 2, "EXAM", null).setSectionName("Kiểm tra cuối kỳ");
+        when(progress.getCompletedLessonIds(10L, 5L)).thenReturn(Set.of(1L));
+        service.evaluateAndSaveSubmission(8L, 10L, answers, 60);
+        verify(progress, never()).markLessonCompleted(any(), any(), any());
+    }
+
+    @Test
+    void legacyMidtermIgnoresHiddenPlaceholderAndStaleIds() {
+        exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
+        questions(5, 5);
+        Lesson hidden = lesson(1, 1, "EXAM", null);
+        hidden.setStatus("INACTIVE");
+        hidden.setSectionName("Kiểm tra giữa kỳ");
+        lesson(2, 2, "EXAM", null).setSectionName("Kiểm tra giữa kỳ");
+        answers.put("activeExamLessonId", "1");
+        answers.put("activeExamCourseId", "99");
+        service.evaluateAndSaveSubmission(8L, 10L, answers, 60);
+        verify(progress).markLessonCompleted(10L, 5L, 2L);
+        verify(progress, never()).markLessonCompleted(10L, 5L, 1L);
+    }
+
     // @G checkExamPrerequisites(Long examId, Long userId)
     // @T Boundary
     // @P N/A
@@ -270,10 +382,10 @@ class ExamServiceFlowTest {
     // @I examId=8, userId=10 (nothing completed)
     // @E Return: the first exam lesson (#3) is used: required = #1, #2; unlocked=false, message="Cần hoàn thành 2 bài học trước đó để mở khóa bài thi này (0/2 bài)."
     @Test
-    @DisplayName("UTC_EXAM_049 midterm uses first exam lesson")
+    @DisplayName("UTC_EXAM_049 midterm uses matching exam chapter")
     void UTC_EXAM_049() {
         exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
-        lesson(1, 1, "VIDEO", null); lesson(2, 2, "VIDEO", null); lesson(3, 3, "EXAM", null);
+        lesson(1, 1, "VIDEO", null); lesson(2, 2, "VIDEO", null); lesson(3, 3, "EXAM", null).setSectionName("Kiểm tra giữa kỳ");
         lesson(4, 4, "VIDEO", null); lesson(5, 5, "VIDEO", null); lesson(6, 6, "EXAM", null);
         ExamPrerequisiteResult r = service.checkExamPrerequisites(8L, 10L);
         assertThat(r.getTotalRequiredLessons()).isEqualTo(2);
@@ -286,11 +398,11 @@ class ExamServiceFlowTest {
     // @I examId=8, userId=10
     // @E Return: the last exam lesson (#6) is used: 5 required lessons, all completed; unlocked=true
     @Test
-    @DisplayName("UTC_EXAM_050 final uses last exam lesson")
+    @DisplayName("UTC_EXAM_050 final uses matching exam chapter")
     void UTC_EXAM_050() {
         exam(8, "FINAL", 5L, 60, "PUBLISHED");
         lesson(1, 1, "VIDEO", null); lesson(2, 2, "VIDEO", null); lesson(3, 3, "EXAM", null);
-        lesson(4, 4, "VIDEO", null); lesson(5, 5, "VIDEO", null); lesson(6, 6, "EXAM", null);
+        lesson(4, 4, "VIDEO", null); lesson(5, 5, "VIDEO", null); lesson(6, 6, "EXAM", null).setSectionName("Kiểm tra cuối kỳ");
         when(progress.getCompletedLessonIds(10L, 5L)).thenReturn(Set.of(1L, 2L, 3L, 4L, 5L));
         ExamPrerequisiteResult r = service.checkExamPrerequisites(8L, 10L);
         assertThat(r.isUnlocked()).isTrue();
@@ -325,7 +437,7 @@ class ExamServiceFlowTest {
         exam(8, "MIDTERM", null, 60, "PUBLISHED");
         Lesson first = lesson(1, 1, "EXAM", 8L);
         first.setCourse(Course.builder().id(5L).build());
-        when(lessons.findAll()).thenReturn(List.of(first));
+        when(lessons.findByExamId(8L)).thenReturn(List.of(first));
         ExamPrerequisiteResult r = service.checkExamPrerequisites(8L, 10L);
         assertThat(r.isUnlocked()).isTrue();
         assertThat(r.getMessage()).isEqualTo("Đã hoàn thành các bài học điều kiện.");
@@ -594,27 +706,28 @@ class ExamServiceFlowTest {
     // @T Normal
     // @P MIDTERM exam #8 without course; course #5 has only normal lessons; all answers right
     // @I examId=8, userId=10, answers + activeExamCourseId=5, activeExamLessonId=77
-    // @E Return: passed=true; lesson #77 of course #5 (from the form) is marked completed
+    // @E Return: passing a detached exam cannot complete the lesson from another tab.
     @Test
-    @DisplayName("UTC_EXAM_014 passing courseExam completes lesson from form")
+    @DisplayName("UTC_EXAM_014 detached exam ignores stale lesson context")
     void UTC_EXAM_014() {
         exam(8, "MIDTERM", null, 60, "PUBLISHED");
+        attempt(OffsetDateTime.now().minusSeconds(600), null);
         questions(5, 5);
         lesson(1, 1, "VIDEO", null);
         when(lessons.findAll()).thenReturn(List.of());
         answers.put("activeExamCourseId", "5");
         answers.put("activeExamLessonId", "77");
         service.evaluateAndSaveSubmission(8L, 10L, answers, 600);
-        verify(progress).markLessonCompleted(10L, 5L, 77L);
+        verify(progress, never()).markLessonCompleted(any(), any(), any());
     }
 
     // @G evaluateAndSaveSubmission(Long examId, Long userId, Map formParams, Integer timeSpentSeconds)
     // @T Normal
     // @P MIDTERM exam #8 of course #5 is not linked; course lessons #1 (order 1) and exam lesson #3 (order 2) and #3 is given in the form; user completed #1
     // @I examId=8, userId=10, all answers right, activeExamLessonId=3
-    // @E Return: lesson #3 (from the form, found in the course) is marked completed
+    // @E Return: normal lesson #3 cannot be completed by submitting an exam.
     @Test
-    @DisplayName("UTC_EXAM_015 midterm completes the chosen course lesson")
+    @DisplayName("UTC_EXAM_015 midterm ignores unrelated lesson id")
     void UTC_EXAM_015() {
         exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
         questions(5, 5);
@@ -623,7 +736,7 @@ class ExamServiceFlowTest {
         when(progress.getCompletedLessonIds(10L, 5L)).thenReturn(Set.of(1L, 3L));
         answers.put("activeExamLessonId", "3");
         service.evaluateAndSaveSubmission(8L, 10L, answers, 600);
-        verify(progress).markLessonCompleted(10L, 5L, 3L);
+        verify(progress, never()).markLessonCompleted(any(), any(), any());
     }
 
     // @G evaluateAndSaveSubmission(Long examId, Long userId, Map formParams, Integer timeSpentSeconds)
@@ -632,11 +745,11 @@ class ExamServiceFlowTest {
     // @I examId=8, userId=10, timeSpent=600
     // @E Return: the last exam lesson #6 is marked completed (#3 is not)
     @Test
-    @DisplayName("UTC_EXAM_016 final completes last exam lesson")
+    @DisplayName("UTC_EXAM_016 final completes matching exam chapter")
     void UTC_EXAM_016() {
         exam(8, "FINAL", 5L, 60, "PUBLISHED");
         questions(5, 5);
-        lesson(1, 1, "VIDEO", null); lesson(2, 2, "VIDEO", null); lesson(3, 3, "EXAM", null); lesson(6, 6, "EXAM", null);
+        lesson(1, 1, "VIDEO", null); lesson(2, 2, "VIDEO", null); lesson(3, 3, "EXAM", null); lesson(6, 6, "EXAM", null).setSectionName("Kiểm tra cuối kỳ");
         when(progress.getCompletedLessonIds(10L, 5L)).thenReturn(Set.of(1L, 2L, 3L));
         service.evaluateAndSaveSubmission(8L, 10L, answers, 600);
         verify(progress).markLessonCompleted(10L, 5L, 6L);

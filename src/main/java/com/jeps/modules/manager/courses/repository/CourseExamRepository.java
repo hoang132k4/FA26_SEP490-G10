@@ -57,13 +57,16 @@ public class CourseExamRepository {
                 rs.getString("exam_title"), rs.getString("status"), rs.getLong("question_count")), type, level);
     }
 
+    public List<Long> linkedCourseIds(long examId) {
+        return jdbcTemplate.queryForList("""
+                SELECT course_id FROM exams WHERE exam_id = ? AND course_id IS NOT NULL
+                UNION SELECT course_id FROM lessons WHERE exam_id = ? AND course_id IS NOT NULL
+                """, Long.class, examId, examId);
+    }
+
     public int unassignExam(long examId, long courseId) {
         return jdbcTemplate.update("UPDATE exams SET course_id = NULL WHERE exam_id = ? AND course_id = ?",
                 examId, courseId);
-    }
-
-    public void deleteExamLessons(long examId, long courseId) {
-        jdbcTemplate.update("DELETE FROM lessons WHERE exam_id = ? AND course_id = ?", examId, courseId);
     }
 
     public int assignExamToCourse(long examId, long courseId, String level, String type) {
@@ -86,30 +89,20 @@ public class CourseExamRepository {
                 .stream().findFirst();
     }
 
-    /**
-     * Đề thi đã có học viên nộp bài (có dòng trong exam_results) chưa.
-     */
-    public boolean hasResults(long examId) {
-        Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM exam_results WHERE exam_id = ?", Integer.class, examId);
-        return count != null && count > 0;
-    }
-
-    /**
-     * Các đề thi được bài học của khóa học trỏ tới (lessons.exam_id), kèm số câu hỏi đã gắn; khóa là exam_id.
-     */
+    /** Đề đã gắn theo khóa hoặc theo bài học, kể cả khi thiếu một phía liên kết. */
     public Map<Long, CourseExam> findLinkedExams(long courseId) {
         Map<Long, CourseExam> exams = new LinkedHashMap<>();
         List<CourseExam> rows = jdbcTemplate.query("""
                         SELECT e.exam_id, e.exam_type, e.exam_title, e.status,
                                (SELECT COUNT(*) FROM exam_questions eq WHERE eq.exam_id = e.exam_id) AS question_count
                         FROM exams e
-                        WHERE e.exam_id IN (SELECT l.exam_id FROM lessons l WHERE l.course_id = ? AND l.exam_id IS NOT NULL)
+                        WHERE (e.course_id = ? AND UPPER(e.exam_type) IN ('MIDTERM', 'FINAL'))
+                           OR e.exam_id IN (SELECT l.exam_id FROM lessons l WHERE l.course_id = ? AND l.exam_id IS NOT NULL)
                         ORDER BY e.exam_id
                         """,
                 (rs, row) -> new CourseExam(rs.getLong("exam_id"), rs.getString("exam_type"),
                         rs.getString("exam_title"), rs.getString("status"), rs.getLong("question_count")),
-                courseId);
+                courseId, courseId);
         rows.forEach(exam -> exams.put(exam.examId(), exam));
         return exams;
     }

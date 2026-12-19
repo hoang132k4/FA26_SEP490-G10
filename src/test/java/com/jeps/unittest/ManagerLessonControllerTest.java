@@ -98,7 +98,7 @@ class ManagerLessonControllerTest {
         when(lessonService.findLessons(1L)).thenAnswer(i -> List.copyOf(rows));
         when(lessonService.findLesson(anyLong())).thenAnswer(i -> rows.stream().filter(r -> r.id() == i.<Long>getArgument(0)).findFirst());
         when(lessonService.create(anyLong(), any())).thenReturn(100L);
-        when(lessonService.changeStatus(anyLong(), any())).thenAnswer(i -> i.getArgument(1));
+        when(lessonService.changeStatus(anyLong(), any(), eq(false))).thenAnswer(i -> i.getArgument(1));
         when(lessonService.moveSection(anyLong(), anyString(), anyInt())).thenReturn(new ChapterMoveResult(true, false));
         when(detailService.buildLessonStudyView(any(LessonRow.class))).thenReturn(mock(LessonStudyView.class));
         when(detailService.buildForm(any(), any(), any(), any())).thenReturn(new java.util.LinkedHashMap<>());
@@ -180,6 +180,31 @@ class ManagerLessonControllerTest {
     void UTC_MLC_020() throws Exception {
         mvc.perform(post("/manager/lessons/sections").param("courseId", "1").param("sectionName", " "))
                 .andExpect(redirectedUrl(WS)).andExpect(flash().attribute("lessonError", NAME_ERR));
+    }
+
+    @Test
+    void duplicateChapterIgnoresCaseForStoredAndDraftNames() throws Exception {
+        row(10, "Lesson", "Chapter 1", "KANJI");
+        for (String name : List.of(" chapter 1 ", "CHAPTER 2")) {
+            MvcResult result = mvc.perform(post("/manager/lessons/sections").param("courseId", "1")
+                            .param("sectionName", name).sessionAttr("draftChapterNames",
+                                    new java.util.HashMap<>(Map.of(1L, List.of("Chapter 2"))))).andReturn();
+            assertThat(drafts(result, 1)).containsExactly("Chapter 2");
+        }
+    }
+
+    @Test
+    void cannotCreateUnassignedChapter() throws Exception {
+        MvcResult result = mvc.perform(post("/manager/lessons/sections").param("courseId", "1")
+                        .param("sectionName", " CHƯA phân chương "))
+                .andExpect(flash().attributeExists("lessonError")).andReturn();
+        assertThat(drafts(result, 1)).isEmpty();
+    }
+
+    @Test
+    void cannotRenameToUnassignedChapter() throws Exception {
+        mvc.perform(rename("Chapter 1", " Chưa phân chương ")).andExpect(flash().attributeExists("lessonError"));
+        verify(lessonService, never()).renameSection(anyLong(), anyString(), anyString());
     }
 
     // ---------- rename / delete sections ----------
@@ -311,10 +336,27 @@ class ManagerLessonControllerTest {
         row(10, "Lesson 10", "Chapter 1", "VOCABULARY");
         mvc.perform(ws(post("/manager/lessons/10/status")).param("status", "INVALID_STATUS")).andExpect(redirectedUrl(WS_VOCAB))
                 .andExpect(flash().attribute("lessonSuccess", "Đã hiển thị bài học “Lesson 10”."));
-        verify(lessonService).changeStatus(10L, LessonStatusEnum.ACTIVE);
+        verify(lessonService).changeStatus(10L, LessonStatusEnum.ACTIVE, false);
     }
 
     // ---------- detail modal ----------
+
+    @Test
+    void publicExamDetailCarriesMaintenanceContext() throws Exception {
+        row(10, "Thi", "Kiểm tra giữa kỳ", "EXAM");
+        when(lessonService.findExamChapters(1L)).thenReturn(java.util.Map.of("Kiểm tra giữa kỳ",
+                new LessonService.ExamChapterView("Kiểm tra giữa kỳ", 10L, 1L, false, "A", "PUBLISHED", 10, true)));
+        mvc.perform(get("/manager/lessons/10/detail-modal"))
+                .andExpect(model().attribute("maintenanceTitle", "N5 Course"))
+                .andExpect(model().attribute("examLessonIds", List.of(10L)));
+    }
+
+    @Test
+    void orphanExamCanBeReleasedFromLessonPage() throws Exception {
+        when(courseService.hasExam(1L, "MIDTERM")).thenReturn(true);
+        mvc.perform(get("/manager/lessons").param("courseId", "1"))
+                .andExpect(model().attribute("orphanExamTypes", List.of("MIDTERM")));
+    }
 
     @Test
     @DisplayName("UTC_MLC_066 detail modal")
@@ -423,7 +465,7 @@ class ManagerLessonControllerTest {
         MvcResult r = mvc.perform(get("/manager/lessons/flashcard/new").param("lessonId", "12"))
                 .andExpect(view().name("pages/manager/flashcard/manager-flashcard-create")).andReturn();
         ManagerFlashcardSetForm f = (ManagerFlashcardSetForm) r.getModelAndView().getModel().get("flashcardSetForm");
-        assertThat(f.getDeckName()).isEqualTo("Từ vựng bài 1");
+        assertThat(f.getDeckName()).isEqualTo("Flashcard: Từ vựng bài 1");
         assertThat(f.getJlptLevel()).isEqualTo("N5");
         assertThat(f.getLessonId()).isEqualTo(12L);
         assertThat(f.getCards()).extracting("vocabulary").containsExactly("学生", "先生");

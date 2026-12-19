@@ -30,6 +30,13 @@ public class Question {
     @Column(name = "question_type")
     private String questionType;
 
+    @Column(name = "parent_id")
+    private Long parentId;
+
+    public boolean isPassage() {
+        return "PASSAGE".equalsIgnoreCase(questionType);
+    }
+
     @Column(name = "category")
     private String category;
 

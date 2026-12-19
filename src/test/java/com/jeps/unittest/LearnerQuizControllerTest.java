@@ -89,7 +89,7 @@ class LearnerQuizControllerTest {
         when(lessons.findById(100L)).thenReturn(Optional.of(lesson));
         quiz = Quiz.builder().quizId(1L).lessonId(100L).quizTitle("Quiz 1").totalQuestions(2).status("PUBLISHED").build();
         when(quizService.getQuiz(1L)).thenReturn(quiz);
-        when(quizService.getOrCreateQuizForLesson(100L)).thenReturn(quiz);
+        when(quizService.findPracticeQuizForLesson(100L)).thenReturn(Optional.of(quiz));
         when(quizService.getQuestionsForQuiz(anyLong())).thenReturn(new ArrayList<>());
         when(quizService.getQuestionsForQuiz(1L)).thenReturn(new ArrayList<>(List.of(
                 QuizQuestionDto.builder().questionId(10L).content("<b>Q10</b><script>x()</script>").build(),
@@ -114,6 +114,65 @@ class LearnerQuizControllerTest {
     }
 
     // ---------- GET /quiz/do ----------
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"DRAFT", "INACTIVE", "AI_PRIVATE", "OTHER_OWNER"})
+    void bothSubmissionsDenyUnavailableQuiz(String state) throws Exception {
+        quiz.setStatus(state.equals("OTHER_OWNER") ? "PUBLISHED" : state);
+        if (state.equals("OTHER_OWNER")) quiz.setOwnerUserId(6L);
+        mvc.perform(post("/quiz/submit").param("quizId", "1").principal(learnerA)).andExpect(status().isForbidden());
+        mvc.perform(post("/quiz/api/submit").principal(learnerA).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"quizId\":1}")).andExpect(status().isForbidden());
+        verify(quizService, never()).submitQuiz(anyLong(), anyLong(), anyMap());
+    }
+
+    @Test
+    void ownerCanSubmitPrivateQuiz() throws Exception {
+        quiz.setOwnerUserId(5L);
+        quiz.setStatus("AI_PRIVATE");
+        mvc.perform(post("/quiz/api/submit").principal(learnerA).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"quizId\":1}")).andExpect(status().isOk());
+    }
+
+    @Test
+    void ineligibleRegistrationCanOnlyOpenPublicPreview() throws Exception {
+        enrolmentChecks(false);
+        lesson.setIsFreePreview(false);
+        mvc.perform(get("/quiz/do").param("lessonId", "100").principal(learnerA))
+                .andExpect(redirectedUrl("/courses/3"));
+        lesson.setIsFreePreview(true);
+        mvc.perform(get("/quiz/do").param("lessonId", "100").principal(learnerA))
+                .andExpect(status().isOk());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"DRAFT,true,false", "DRAFT,false,true", "ARCHIVED,false,true"})
+    void nonPublicCourseRestrictsQuiz(String status, boolean enrolled, boolean preview) throws Exception {
+        enrolmentChecks(enrolled);
+        course.setStatus(status);
+        lesson.setIsFreePreview(preview);
+        mvc.perform(get("/quiz/do").param("quizId", "1").principal(learnerA))
+                .andExpect(redirectedUrl(enrolled ? "/courses/3" : "/courses"));
+    }
+
+    @Test
+    void draftBlocksBothQuizSubmissions() throws Exception {
+        enrolmentChecks(true);
+        course.setStatus("DRAFT");
+        mvc.perform(post("/quiz/submit").param("quizId", "1").principal(learnerA))
+                .andExpect(status().isForbidden()).andExpect(status().reason("Khóa học đang được bảo trì."));
+        mvc.perform(post("/quiz/api/submit").principal(learnerA).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"quizId\":1}")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Khóa học đang được bảo trì."));
+        verify(quizService, never()).submitQuiz(anyLong(), anyLong(), anyMap());
+    }
+
+    @Test
+    void archivedCourseStillAllowsEnrolledQuiz() throws Exception {
+        enrolmentChecks(true);
+        course.setStatus("ARCHIVED");
+        mvc.perform(get("/quiz/do").param("quizId", "1").principal(learnerA)).andExpect(status().isOk());
+    }
 
     @Test
     @DisplayName("UTC_LQC_001 quiz by exerciseId")

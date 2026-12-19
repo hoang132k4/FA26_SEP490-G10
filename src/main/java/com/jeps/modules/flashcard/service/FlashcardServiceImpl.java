@@ -28,7 +28,7 @@ public class FlashcardServiceImpl implements FlashcardService {
     private final LessonRepository lessonRepository;
     private final UserFlashcardProgressRepository progressRepository;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.beans.factory.annotation.Autowired
     private com.jeps.modules.course.repository.CourseRegistrationRepository courseRegistrationRepository;
 
     private static final List<String> REVIEW_STATUSES = List.of("NEW", "REVIEWING", "MASTERED");
@@ -159,9 +159,7 @@ public class FlashcardServiceImpl implements FlashcardService {
                 raw = flashcardRepository.findByCustomDeckNameIgnoreCase(trimmed);
             }
             if (enforceOwnership) {
-                list = raw.stream()
-                        .filter(c -> isVisibleToUser(c, currentUserId))
-                        .collect(Collectors.toList());
+                list = accessibleCards(raw, currentUserId);
                 if (!raw.isEmpty() && list.isEmpty()) {
                     throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                             "Bạn không có quyền truy cập bộ thẻ riêng tư này.");
@@ -172,14 +170,7 @@ public class FlashcardServiceImpl implements FlashcardService {
         } else {
             String cleanLevel = (level != null && !level.trim().isEmpty() && !level.equalsIgnoreCase("ALL")) ? level.trim() : null;
             List<Flashcard> found = flashcardRepository.searchFlashcards(null, cleanLevel, lessonId);
-            Set<Long> enrolledLessonIds = enforceOwnership ? resolveEnrolledLessonIds(currentUserId) : null;
-            list = enforceOwnership
-                    ? found.stream()
-                            .filter(c -> isVisibleToUser(c, currentUserId))
-                            .filter(c -> enrolledLessonIds == null || c.isPersonalCard()
-                                    || (c.getLessonId() != null && enrolledLessonIds.contains(c.getLessonId())))
-                            .collect(Collectors.toList())
-                    : found;
+            list = enforceOwnership ? listedCards(found, currentUserId) : found;
         }
 
         // Trạng thái theo học viên đang luyện (chưa đăng nhập: mọi thẻ là NEW).
@@ -213,13 +204,29 @@ public class FlashcardServiceImpl implements FlashcardService {
         return combined.subList(0, max);
     }
 
-    private boolean isVisibleToUser(Flashcard card, Long currentUserId) {
-        return card != null && card.isVisibleTo(currentUserId);
+    @Override
+    public List<Flashcard> accessibleCards(List<Flashcard> cards, Long userId) {
+        if (cards.isEmpty()) return List.of();
+        Set<Long> allowed = resolveEnrolledLessonIds(userId);
+        return cards.stream().filter(c -> c != null && c.isVisibleTo(userId))
+                .filter(c -> c.isPersonalCard() || c.getLessonId() == null
+                        || allowed == null || allowed.contains(c.getLessonId()))
+                .toList();
     }
 
-    /** Thẻ cũ được tạo là "custom" nhưng không gắn người tạo: hiển thị ở tab gói cá nhân như trước. */
-    private static boolean isLegacyOrphanCustom(Flashcard card) {
-        return card.getCreatorId() == null && Boolean.TRUE.equals(card.getIsCustom());
+    @Override
+    public void requireAccessible(Flashcard card, Long userId) {
+        if (accessibleCards(List.of(card), userId).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền truy cập thẻ này.");
+        }
+    }
+
+    /** Thẻ đưa vào danh sách: thẻ chính thức không gắn bài vẫn mở trực tiếp được nhưng không liệt kê. */
+    private List<Flashcard> listedCards(List<Flashcard> cards, Long userId) {
+        return accessibleCards(cards, userId).stream()
+                .filter(c -> c.isPersonalCard() || c.getLessonId() != null
+                        || userId == null || courseRegistrationRepository == null)
+                .toList();
     }
 
     @Override
@@ -229,6 +236,7 @@ public class FlashcardServiceImpl implements FlashcardService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập để lưu tiến độ ôn tập.");
         }
         Flashcard flashcard = getFlashcardById(id);
+        requireAccessible(flashcard, userId);
         String upperStatus = normalizeStatus(status);
         if (upperStatus == null) {
             upperStatus = "REVIEWING";
@@ -301,12 +309,7 @@ public class FlashcardServiceImpl implements FlashcardService {
         long masteredCount = 0;
         long total = 0;
 
-        Set<Long> enrolledLessonIds = resolveEnrolledLessonIds(currentUserId);
-        List<Flashcard> visibleCards = flashcardRepository.findAll().stream()
-                .filter(c -> c.isVisibleTo(currentUserId) && !isLegacyOrphanCustom(c))
-                .filter(c -> enrolledLessonIds == null || c.isPersonalCard()
-                        || (c.getLessonId() != null && enrolledLessonIds.contains(c.getLessonId())))
-                .toList();
+        List<Flashcard> visibleCards = listedCards(flashcardRepository.findAll(), currentUserId);
         applyUserReviewStatuses(visibleCards, currentUserId);
 
         for (Flashcard c : visibleCards) {
@@ -337,26 +340,22 @@ public class FlashcardServiceImpl implements FlashcardService {
     @Override
     @Transactional(readOnly = true)
     public List<FlashcardDeckDto> getSystemFlashcardDecks(String keyword, String level, Long currentUserId) {
-        Set<Long> enrolledLessonIds = resolveEnrolledLessonIds(currentUserId);
-        List<Flashcard> allCards = flashcardRepository.findAll();
-        List<Flashcard> systemCards = allCards.stream()
-                // Thẻ chính thức: không có người tạo hoặc do Manager/Admin tạo cho bài học thuộc khóa học đã đăng ký.
-                .filter(c -> !c.isPersonalCard() && !isLegacyOrphanCustom(c))
-                .filter(c -> enrolledLessonIds == null
-                        || (c.getLessonId() != null && enrolledLessonIds.contains(c.getLessonId())))
-                .collect(Collectors.toList());
+        List<Flashcard> systemCards = listedCards(flashcardRepository.findAll(), currentUserId).stream()
+                .filter(c -> !c.isPersonalCard()).toList();
         applyUserReviewStatuses(systemCards, currentUserId);
 
         return groupAndFilterDecks(systemCards, keyword, level, "SYSTEM", false);
     }
 
-    /** Trả về null nếu không lọc (khi test hoặc chưa đăng nhập), hoặc tập lessonId thuộc các khóa đã đăng ký. */
+    /** Các bài đang hiện của khóa đủ quyền và không bảo trì. */
     private Set<Long> resolveEnrolledLessonIds(Long currentUserId) {
-        if (currentUserId == null || courseRegistrationRepository == null) {
+        if (courseRegistrationRepository == null) {
             return null;
         }
+        if (currentUserId == null) return Set.of();
         Set<Long> enrolledCourseIds = courseRegistrationRepository.findByUserIdWithCourse(currentUserId).stream()
                 .filter(r -> r != null && r.getCourse() != null && r.getCourse().getId() != null)
+                .filter(r -> !com.jeps.modules.course.service.CourseAccess.isDraft(r.getCourse()))
                 .filter(r -> {
                     String st = r.getStatus() != null ? r.getStatus().trim().toUpperCase(Locale.ROOT) : "";
                     return "ACTIVE".equals(st) || "COMPLETED".equals(st);
@@ -369,6 +368,8 @@ public class FlashcardServiceImpl implements FlashcardService {
         return lessonRepository.findAll().stream()
                 .filter(l -> l != null && l.getId() != null && l.getCourse() != null
                         && enrolledCourseIds.contains(l.getCourse().getId()))
+                .filter(com.jeps.modules.aisupplementary.service.LearnerVisibleLessons::isVisible)
+                .filter(l -> !com.jeps.modules.course.service.CourseAccess.isDraft(l.getCourse()))
                 .map(Lesson::getId)
                 .collect(Collectors.toSet());
     }

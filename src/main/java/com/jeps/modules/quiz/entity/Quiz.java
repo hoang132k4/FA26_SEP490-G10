@@ -42,4 +42,13 @@ public class Quiz {
     public void setId(Long id) {
         this.quizId = id;
     }
+
+    public boolean isPublicPractice() {
+        return ownerUserId == null && (status == null || status.isBlank()
+                || "PUBLISHED".equalsIgnoreCase(status) || "ACTIVE".equalsIgnoreCase(status));
+    }
+
+    public boolean isAccessibleTo(Long userId) {
+        return ownerUserId == null ? isPublicPractice() : ownerUserId.equals(userId);
+    }
 }

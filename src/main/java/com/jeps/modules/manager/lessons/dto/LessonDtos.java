@@ -183,7 +183,11 @@ public final class LessonDtos {
     /**
      * Một bài luyện tập kèm danh sách câu hỏi.
      */
-    public record PracticeQuizView(Quiz exercise, List<QuizQuestionDto> questions) { }
+    public record PracticeQuizView(Quiz exercise, List<QuizQuestionDto> questions) {
+        public List<QuizQuestionDto> scoredQuestions() {
+            return questions == null ? List.of() : questions.stream().filter(q -> !q.isPassage()).toList();
+        }
+    }
 
     /** Tổng hợp số liệu thống kê bài học trong khóa học. */
     public record LessonStats(

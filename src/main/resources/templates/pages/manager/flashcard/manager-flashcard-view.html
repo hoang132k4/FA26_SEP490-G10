@@ -1,0 +1,34 @@
+<div th:replace="~{layouts/manager-layout :: html(
+    pageTitle='Xem bộ thẻ của học viên',
+    activeMenu='manager-flashcards',
+    content=~{::#mainContent}
+)}">
+    <div id="mainContent">
+        <a class="d-inline-block mb-3" th:href="@{/manager/flashcards}">
+            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Quay lại danh sách bộ thẻ
+        </a>
+        <h2 class="fw-bold text-break" th:text="${#strings.isEmpty(personalCards[0].customDeckName)
+                ? 'Bộ thẻ không tên' : personalCards[0].customDeckName}"></h2>
+        <p class="text-muted">Bộ thẻ của học viên · Chỉ xem</p>
+        <div class="kotoba-card table-responsive p-0">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th scope="col" class="ps-3">Từ vựng</th>
+                    <th scope="col">Cách đọc</th>
+                    <th scope="col">Nghĩa</th>
+                    <th scope="col">Câu ví dụ</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="card : ${personalCards}">
+                    <th scope="row" class="ps-3 text-break" lang="ja" th:text="${card.vocabulary ?: card.frontContent}"></th>
+                    <td class="text-break" lang="ja" th:text="${card.reading ?: '—'}"></td>
+                    <td class="text-break" th:text="${card.meaning ?: card.backContent}"></td>
+                    <td class="text-break" th:text="${card.exampleSentence ?: '—'}"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

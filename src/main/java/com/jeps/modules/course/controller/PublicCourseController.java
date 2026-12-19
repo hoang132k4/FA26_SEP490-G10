@@ -1,6 +1,8 @@
 package com.jeps.modules.course.controller;
 
 import com.jeps.common.util.CurrentUserSession;
+import com.jeps.modules.aisupplementary.service.LearnerVisibleLessons;
+import com.jeps.modules.course.service.CourseAccess;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.entity.Lesson;
@@ -104,13 +106,14 @@ public class PublicCourseController {
 
             if (activeReg != null) {
                 activeCourse = activeReg.getCourse();
-                List<Lesson> lessons = courseService.getCourseLessons(activeCourse.getId());
+                List<Lesson> lessons = LearnerVisibleLessons.filter(courseService.getCourseLessons(activeCourse.getId()));
                 totalLessons = lessons.size();
-                int progress = activeReg.getProgressPercent() != null ? activeReg.getProgressPercent() : 0;
-                completedLessons = (int) Math.round((totalLessons * progress) / 100.0);
-                int nextIdx = Math.min(completedLessons, Math.max(0, totalLessons - 1));
-                if (!lessons.isEmpty()) {
-                    nextLesson = lessons.get(nextIdx);
+                if (!lessons.isEmpty() && lessonProgressService != null) {
+                    Set<Long> completedIds = lessonProgressService.getCompletedLessonIds(currentUser.getId(), activeCourse.getId());
+                    completedLessons = completedIds.size();
+                    if (CourseAccess.isPublic(activeCourse) && "ACTIVE".equalsIgnoreCase(activeReg.getStatus())) {
+                        nextLesson = lessons.stream().filter(l -> !completedIds.contains(l.getId())).findFirst().orElse(null);
+                    }
                 }
             }
 
@@ -198,20 +201,21 @@ public class PublicCourseController {
             Model model) {
         User currentUser = resolveCurrentUser(principal, session);
         Course course = catalogService.findCourse(id).orElse(null);
+        CourseRegistration registration = currentUser == null ? null
+                : courseRegistrationRepository.findByUserIdAndCourseId(currentUser.getId(), id).orElse(null);
         if (course == null) {
-            if (currentUser != null) {
-                var draft = courseRegistrationRepository.findByUserIdAndCourseId(currentUser.getId(), id)
-                        .filter(r -> isAccessEligible(r.getStatus()))
-                        .map(CourseRegistration::getCourse)
-                        .filter(c -> "DRAFT".equalsIgnoreCase(c.getStatus()));
-                if (draft.isPresent()) {
-                    model.addAttribute("learner", currentUser);
-                    model.addAttribute("currentUser", currentUser);
-                    model.addAttribute("course", draft.get());
-                    return "pages/learning/course-maintenance";
-                }
+            if (registration != null && isAccessEligible(registration.getStatus())) {
+                course = registration.getCourse();
             }
-            throw new ResponseStatusException(NOT_FOUND, "Không tìm thấy khóa học");
+            if (CourseAccess.isDraft(course)) {
+                model.addAttribute("learner", currentUser);
+                model.addAttribute("currentUser", currentUser);
+                model.addAttribute("course", course);
+                return "pages/learning/course-maintenance";
+            }
+            if (course == null || !"ARCHIVED".equalsIgnoreCase(course.getStatus())) {
+                throw new ResponseStatusException(NOT_FOUND, "Không tìm thấy khóa học");
+            }
         }
         java.math.BigDecimal finalPrice = priceCalculator.calculateFinalPrice(course);
         List<Lesson> lessons = courseService.getCourseLessons(id);
@@ -222,11 +226,9 @@ public class PublicCourseController {
         Map<String, List<Lesson>> groupedLessons = courseService.groupLessonsBySection(lessons);
 
         boolean isEnrolled = false;
-        CourseRegistration registration = null;
 
         if (currentUser != null) {
             isEnrolled = courseRegistrationRepository.existsEligibleByUserIdAndCourseId(currentUser.getId(), id);
-            registration = courseRegistrationRepository.findByUserIdAndCourseId(currentUser.getId(), id).orElse(null);
             model.addAttribute("learner", currentUser);
             model.addAttribute("currentUser", currentUser);
         }
@@ -256,13 +258,10 @@ public class PublicCourseController {
             if (lessonProgressService != null) {
                 completedLessonIds = lessonProgressService.getCompletedLessonIds(currentUser.getId(), id);
             }
-            int recorded = completedLessonIds.size();
+            completedCount = Math.min(completedLessonIds.size(), lessons.size());
             int regProgress = registration != null && registration.getProgressPercent() != null
                     ? registration.getProgressPercent()
                     : 0;
-            completedCount = recorded > 0
-                    ? Math.min(recorded, lessons.size())
-                    : (int) Math.round((lessons.size() * regProgress) / 100.0);
             boolean alreadyCompleted = regProgress >= 100
                     || (registration != null && "COMPLETED".equalsIgnoreCase(registration.getStatus()));
             progressPercent = alreadyCompleted

@@ -294,13 +294,8 @@ public class LessonService {
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void delete(long lessonId) {
         LessonRow existing = requireLesson(lessonId);
-        Optional<LessonRepository.ExamLessonLink> examLink = examLessons(existing.courseId()).stream()
-                .filter(link -> link.lessonId() == lessonId).findFirst();
-        if (examLink.filter(LessonRepository.ExamLessonLink::isFinal).isPresent()) {
-            throw new IllegalArgumentException("Không thể xóa bài thi cuối kỳ: mỗi khóa học luôn có một bài thi cuối kỳ.");
-        }
-        if (examLink.map(LessonRepository.ExamLessonLink::examId).filter(this::examHasResults).isPresent()) {
-            throw new IllegalArgumentException("Bài thi này đã có học viên làm bài, không thể xóa!");
+        if (examLessonIds(existing.courseId()).contains(lessonId)) {
+            throw new IllegalArgumentException("Hãy dùng nút Gỡ đề để bỏ bài thi khỏi khóa học.");
         }
         if (hasLearnersStudied(lessonId)) {
             throw new IllegalArgumentException("Bài học này đã có học viên học, không thể xóa!");
@@ -336,7 +331,7 @@ public class LessonService {
                 .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
         if (examChapterNames(courseId).contains(chapterOf(sectionName))) {
             throw new IllegalArgumentException(
-                    "Không thể xóa chương bài thi. Muốn bỏ bài thi giữa kỳ thì xóa bài thi trong chương.");
+                    "Hãy dùng nút Gỡ đề để bỏ bài thi khỏi khóa học.");
         }
         lessonRepository.clearSection(courseId, sectionName);
         normalizeOrders(courseId);
@@ -561,16 +556,6 @@ public class LessonService {
         }
     }
 
-    /** Bài thi đã có học viên làm (có kết quả) chưa; lỗi truy vấn thì coi như đã có để không xóa nhầm. */
-    private boolean examHasResults(Long examId) {
-        if (examId == null || courseExamRepository == null) return false;
-        try {
-            return courseExamRepository.hasResults(examId);
-        } catch (Exception exception) {
-            return true;
-        }
-    }
-
     /** Tên chương của một giá trị section_name ("Chưa phân chương" nếu trống). */
     private static String chapterOf(String sectionName) {
         return sectionName == null || sectionName.isBlank() ? UNASSIGNED_CHAPTER : sectionName.trim();
@@ -607,12 +592,18 @@ public class LessonService {
      * Đổi trạng thái hiển thị của bài học; không truyền trạng thái thì đảo trạng thái hiện tại. Trả về trạng thái mới.
      */
     @Transactional
-    @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
-    public LessonStatusEnum changeStatus(long lessonId, LessonStatusEnum requestedStatus) {
+    @CacheEvict(value = {"courses", "courseDetails", "lessons", "exams"}, allEntries = true)
+    public LessonStatusEnum changeStatus(long lessonId, LessonStatusEnum requestedStatus, boolean confirmMaintenance) {
         LessonRow existing = requireLesson(lessonId);
         LessonStatusEnum nextStatus = requestedStatus == null
                 ? existing.status().toggled()
                 : requestedStatus;
+        if (existing.isVisible() && nextStatus == LessonStatusEnum.INACTIVE) {
+            examLessons(existing.courseId()).stream().filter(l -> l.lessonId() == lessonId).findFirst().ifPresent(link -> {
+                courseService.prepareExamChange(List.of(existing.courseId()), confirmMaintenance);
+                lessonRepository.retainExamLink(link);
+            });
+        }
         lessonRepository.updateStatus(lessonId, nextStatus);
         return nextStatus;
     }

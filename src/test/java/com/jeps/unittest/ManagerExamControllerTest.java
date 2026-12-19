@@ -196,7 +196,7 @@ class ManagerExamControllerTest {
     @Test
     @DisplayName("UTC_MEC_009 bulk archive")
     void UTC_MEC_009() throws Exception {
-        when(service.bulkUpdateStatus(List.of(1L, 2L), "ARCHIVED")).thenReturn(2);
+        when(service.bulkUpdateStatus(List.of(1L, 2L), "ARCHIVED", false)).thenReturn(2);
         mvc.perform(post("/manager/exams/bulk-status").param("ids", "1,2").param("status", "ARCHIVED"))
                 .andExpect(redirectedUrl("/manager/exams"))
                 .andExpect(flash().attribute("examSuccess", "Đã cập nhật trạng thái 2 đề thi sang ARCHIVED."));
@@ -206,7 +206,7 @@ class ManagerExamControllerTest {
     @DisplayName("UTC_MEC_010 bulk publish mismatch")
     void UTC_MEC_010() throws Exception {
         String message = "Đề thi #1: số câu chưa khớp cấu trúc. Không thể chuyển sang PUBLISHED.";
-        when(service.bulkUpdateStatus(List.of(1L), "PUBLISHED")).thenThrow(new IllegalArgumentException(message));
+        when(service.bulkUpdateStatus(List.of(1L), "PUBLISHED", false)).thenThrow(new IllegalArgumentException(message));
         mvc.perform(post("/manager/exams/bulk-status").param("ids", "1").param("status", "PUBLISHED"))
                 .andExpect(redirectedUrl("/manager/exams")).andExpect(flash().attribute("examError", message))
                 .andExpect(flash().attributeCount(1));
@@ -417,7 +417,7 @@ class ManagerExamControllerTest {
         when(service.confirmAiParaphrase(8L, p, List.of(0, 1), false)).thenReturn(2);
         mvc.perform(post("/manager/exams/8/questions/ai-paraphrase/confirm").param("selectedIndices", "0", "1").session(session))
                 .andExpect(redirectedUrl("/manager/exams/8/questions")).andExpect(flash().attribute("examSuccess",
-                        "Đã lưu 2 câu hỏi mới từ AI Paraphrase (đã kiểm định ngữ nghĩa AI) vào đề thi."));
+                        "Đã lưu 2 câu hỏi mới từ AI Paraphrase vào đề thi."));
         assertThat(session.getAttribute("aiParaphrasePreview_8")).isNull();
     }
 

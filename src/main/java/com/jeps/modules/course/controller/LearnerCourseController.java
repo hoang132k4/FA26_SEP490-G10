@@ -3,6 +3,8 @@ package com.jeps.modules.course.controller;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.common.util.CurrentUserSession;
+import com.jeps.modules.aisupplementary.service.LearnerVisibleLessons;
+import com.jeps.modules.course.service.CourseAccess;
 import com.jeps.modules.exam.dto.ExamHistoryDto;
 import com.jeps.modules.course.dto.CourseRegistrationRequest;
 import com.jeps.modules.course.dto.RecommendedCourseItem;
@@ -111,16 +113,6 @@ public class LearnerCourseController {
         return results;
     }
 
-    private int computeCompletedCount(int recordedCompleted, CourseRegistration registration, int totalLessons) {
-        if (recordedCompleted > 0) {
-            return Math.min(recordedCompleted, Math.max(0, totalLessons));
-        }
-        int progress = (registration != null && registration.getProgressPercent() != null)
-                ? registration.getProgressPercent()
-                : 0;
-        return (int) Math.round((totalLessons * progress) / 100.0);
-    }
-
     /**
      * Đăng ký được phép học (cùng điều kiện với CourseRegistrationRepository.existsEligibleByUserIdAndCourseId:
      * trạng thái ACTIVE hoặc COMPLETED), kiểm tra trên bản ghi đã tải để khỏi truy vấn thêm.
@@ -211,15 +203,16 @@ public class LearnerCourseController {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.NOT_FOUND);
         }
-        if ("INACTIVE".equalsIgnoreCase(lesson.getStatus())) {
-            redirectAttributes.addFlashAttribute("errorMessage", "Bài học này hiện đang tạm ẩn.");
-            return "redirect:/courses/" + course.getId();
-        }
-
         // Chặn quyền truy cập bài học nếu học viên chưa đăng ký khóa học (ngoại trừ bài học cho phép học thử).
         // Tải bản ghi đăng ký 1 lần và dùng lại cho kiểm tra quyền + tiến độ (trước đây truy vấn lại nhiều lần).
         CourseRegistration registration = registrationService.getRegistration(learner.getId(), course.getId());
         boolean isEnrolled = isEligibleRegistration(registration);
+        if (!isEnrolled && !CourseAccess.isPublic(course)) return "redirect:/courses";
+        if (CourseAccess.isDraft(course)) return "redirect:/courses/" + course.getId();
+        if (!LearnerVisibleLessons.isVisible(lesson)) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Bài học này hiện đang tạm ẩn.");
+            return "redirect:/courses/" + course.getId();
+        }
         if (!isEnrolled) {
             if (registration != null
                     && CourseRegistration.STATUS_PENDING_PAYMENT.equalsIgnoreCase(registration.getStatus())) {
@@ -236,9 +229,7 @@ public class LearnerCourseController {
         }
 
         List<Lesson> allCourseLessons = courseService.getCourseLessons(course.getId());
-        List<Lesson> courseLessons = allCourseLessons.stream()
-                .filter(l -> !"INACTIVE".equalsIgnoreCase(l.getStatus()))
-                .toList();
+        List<Lesson> courseLessons = LearnerVisibleLessons.filter(allCourseLessons);
         Map<String, List<Lesson>> groupedLessons = courseService.groupLessonsBySection(courseLessons);
 
         // Find prev and next lesson
@@ -258,7 +249,7 @@ public class LearnerCourseController {
         Set<Long> completedLessonIds = isEnrolled
                 ? lessonProgressService.getCompletedLessonIds(learner.getId(), course.getId(), allCourseLessons, registration)
                 : new HashSet<>();
-        int completedLessonsCount = computeCompletedCount(completedLessonIds.size(), registration, courseLessons.size());
+        int completedLessonsCount = Math.min(completedLessonIds.size(), courseLessons.size());
         int effectiveProgress = syncRegistrationProgress(
                 registration, completedLessonsCount, courseLessons.size(), !completedLessonIds.isEmpty());
 
@@ -278,8 +269,6 @@ public class LearnerCourseController {
                                 ? learningRoomReferer
                                 : "/courses/" + course.getId());
                     }
-                    session.setAttribute("ACTIVE_EXAM_COURSE_ID", course.getId());
-                    session.setAttribute("ACTIVE_EXAM_LESSON_ID", prev.getId());
                     return "redirect:/exams/" + prev.getExamId() + "/take";
                 }
             }
@@ -297,8 +286,6 @@ public class LearnerCourseController {
                             ? learningRoomReferer
                             : "/learning/courses/" + course.getId() + "/lessons");
                 }
-                session.setAttribute("ACTIVE_EXAM_COURSE_ID", course.getId());
-                session.setAttribute("ACTIVE_EXAM_LESSON_ID", lesson.getId());
                 return "redirect:/exams/" + targetExamId + "/take";
             }
             redirectAttributes.addFlashAttribute("errorMessage", "Bài thi chưa được gắn đề.");
@@ -409,6 +396,11 @@ public class LearnerCourseController {
 
         // Chặn quyền hoàn thành bài học nếu học viên chưa đăng ký khóa học
         boolean isEnrolled = (course != null) && registrationService.isUserEnrolled(learner.getId(), course.getId());
+        if (!isEnrolled && !CourseAccess.isPublic(course)) return "redirect:/courses";
+        if (CourseAccess.isDraft(course)) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Khóa học đang được bảo trì.");
+            return "redirect:/courses/" + course.getId();
+        }
         if (!isEnrolled) {
             CourseRegistration registration = course != null
                     ? registrationService.getRegistration(learner.getId(), course.getId())
@@ -424,13 +416,30 @@ public class LearnerCourseController {
             return "redirect:/courses/" + (course != null ? course.getId() : 1);
         }
 
-        List<Lesson> courseLessons = courseService.getCourseLessons(course.getId());
+        List<Lesson> courseLessons = LearnerVisibleLessons.filter(courseService.getCourseLessons(course.getId()));
         int currentIdx = -1;
         for (int i = 0; i < courseLessons.size(); i++) {
             if (courseLessons.get(i).getId().equals(lesson.getId())) {
                 currentIdx = i;
                 break;
             }
+        }
+
+        if (currentIdx < 0 || !LearnerVisibleLessons.isVisible(lesson)) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Bài học này hiện đang tạm ẩn.");
+            return "redirect:/courses/" + course.getId();
+        }
+        if (lesson.isExam()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Bạn cần làm và đạt bài thi để hoàn thành bài này.");
+            return "redirect:/learning/lessons/" + lessonId;
+        }
+        Set<Long> locked = new HashSet<>();
+        Map<Long, String> messages = new HashMap<>();
+        CourseViewHelper.populateMidtermLockedLessons(courseLessons,
+                lessonProgressService.getCompletedLessonIds(learner.getId(), course.getId()), locked, messages);
+        if (locked.contains(lessonId)) {
+            redirectAttributes.addFlashAttribute("errorMessage", messages.get(lessonId));
+            return "redirect:/courses/" + course.getId();
         }
 
         // Bài luyện tập: chỉ được tính là đã học khi đã nộp bài luyện tập với kết quả đạt.
@@ -571,14 +580,6 @@ public class LearnerCourseController {
         }
     }
 
-    private boolean isCoursePublicStatus(Course course) {
-        if (course == null || course.getStatus() == null) {
-            return false;
-        }
-        String status = course.getStatus().trim().toUpperCase(Locale.ROOT);
-        return "PUBLISHED".equals(status) || "ACTIVE".equals(status) || "PUBLIC".equals(status);
-    }
-
     /**
      * UC-19: Register for Course Screen
      */
@@ -599,7 +600,7 @@ public class LearnerCourseController {
             return "redirect:/courses";
         }
 
-        if (!isCoursePublicStatus(course)) {
+        if (!CourseAccess.isPublic(course)) {
             redirectAttributes.addFlashAttribute("errorMessage",
                     "Khóa học này hiện chưa được xuất bản hoặc đã lưu trữ, không thể đăng ký.");
             return "redirect:/courses";
@@ -683,7 +684,7 @@ public class LearnerCourseController {
             return "redirect:/courses/" + id;
         } catch (IllegalStateException ex) {
             redirectAttributes.addFlashAttribute("warningMessage", ex.getMessage());
-            return isCoursePublicStatus(course) ? "redirect:/courses/" + id : "redirect:/courses";
+            return CourseAccess.isPublic(course) ? "redirect:/courses/" + id : "redirect:/courses";
         } catch (Exception ex) {
             log.error("Failed to register course ID: {} for user ID: {}", id, learner.getId(), ex);
             model.addAttribute("errorMessage",

@@ -29,6 +29,7 @@
         <div class="alert alert-success" role="alert" th:if="${flashcardSuccess}" th:text="${flashcardSuccess}"></div>
         <div class="alert alert-warning" role="alert" th:if="${lessonsError}" th:text="${lessonsError}"></div>
 
+        <h3 class="h5 fw-bold mb-3" th:if="${flashcardListAvailable}">Bộ thẻ chính thức</h3>
         <div class="kotoba-card p-0 overflow-hidden" th:if="${flashcardListAvailable}">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
@@ -45,7 +46,7 @@
                     <tbody>
                     <tr th:if="${#lists.isEmpty(flashcardSets)}">
                         <td colspan="6" class="text-center text-muted py-5">
-                            Chưa có bộ flashcard nào.
+                            Chưa có bộ thẻ chính thức.
                         </td>
                     </tr>
                     <tr th:each="deck : ${flashcardSets}">
@@ -77,5 +78,34 @@
                 </table>
             </div>
         </div>
+        <section class="mt-5" th:if="${flashcardListAvailable}" aria-labelledby="personal-title">
+            <h3 class="h5 fw-bold mb-3" id="personal-title">Bộ thẻ của học viên</h3>
+            <div class="kotoba-card table-responsive p-0">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                    <tr>
+                        <th scope="col" class="ps-3">Tên bộ thẻ</th>
+                        <th scope="col">Học viên</th>
+                        <th scope="col">Số thẻ</th>
+                        <th scope="col" class="text-end pe-3">Thao tác</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(personalSets)}">
+                        <td colspan="4" class="text-center text-muted py-4">Chưa có bộ thẻ của học viên.</td>
+                    </tr>
+                    <tr th:each="deck : ${personalSets}">
+                        <th scope="row" class="ps-3 text-break" th:text="${#strings.isEmpty(deck.deckName) ? 'Bộ thẻ không tên' : deck.deckName}"></th>
+                        <td th:text="${deck.creatorName}"></td>
+                        <td th:text="${deck.cardCount}"></td>
+                        <td class="text-end pe-3">
+                            <a class="btn btn-sm btn-outline-primary" th:href="@{/manager/flashcards/sets/{id}/view(id=${deck.representativeId})}"
+                               th:aria-label="|Xem bộ thẻ của ${deck.creatorName}|">Xem</a>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </div>
 </div>

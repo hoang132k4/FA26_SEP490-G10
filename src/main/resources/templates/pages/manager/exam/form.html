@@ -1,5 +1,6 @@
 <div th:replace="~{layouts/manager-layout :: html(pageTitle=${isEdit ? 'Sửa Đề thi - Manager' : 'Tạo Đề thi - Manager'}, activeMenu='manager-exams', content=~{::#mainContent})}">
 <div id="mainContent">
+    <th:block th:replace="~{fragments/components/exam-maintenance :: confirmation}"></th:block>
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold" style="color:var(--navy-dark);" th:text="${isEdit ? 'Sửa cấu hình đề thi' : 'Tạo đề thi'}"></h2>
@@ -9,7 +10,7 @@
     </div>
     <div class="alert alert-danger" th:if="${examError}" th:text="${examError}"></div>
     <div class="alert alert-warning" th:if="${examLocked == true && examError == null}" th:text="${examLockedMessage}"></div>
-    <form th:if="${examLocked == true}" method="post" th:action="@{/manager/exams/bulk-status}" class="mb-3">
+    <form th:if="${examLocked == true}" method="post" th:action="@{/manager/exams/bulk-status}" data-exam-change="bulk" class="mb-3">
         <input type="hidden" name="ids" th:value="${examForm.examId}">
         <input type="hidden" name="status" value="DRAFT">
         <button class="btn btn-outline-primary" type="submit">Chuyển về bản nháp</button>

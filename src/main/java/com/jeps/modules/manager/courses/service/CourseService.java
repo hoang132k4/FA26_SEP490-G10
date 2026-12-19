@@ -14,7 +14,9 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Map;
 import java.util.Locale;
@@ -118,7 +120,7 @@ public class CourseService {
      * Mã khóa học được hệ thống tự sinh từ cấp độ và course_id (xem {@link #buildCourseCode}).
      */
     @Transactional
-    @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
+    @CacheEvict(value = {"courses", "courseDetails", "lessons", "exams"}, allEntries = true)
     public long createCourse(String title, String level, Double price, Double discountPrice,
                              String shortDescription, String description, String thumbnailUrl, String objectives,
                              String prerequisites, String targetAudience, Long finalExamId, Long midtermExamId) {
@@ -139,18 +141,39 @@ public class CourseService {
     }
 
     @Transactional
-    @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
-    public void removeExamFromCourse(long courseId, String examType) {
+    @CacheEvict(value = {"courses", "courseDetails", "lessons", "exams"}, allEntries = true)
+    public void removeExamFromCourse(long courseId, String examType, boolean confirmMaintenance) {
         if (!CourseExamRepository.MIDTERM.equals(examType) && !CourseExamRepository.FINAL.equals(examType)) {
             throw new IllegalArgumentException("Chỉ có thể gỡ đề giữa kỳ hoặc cuối kỳ.");
         }
+        prepareExamChange(List.of(courseId), confirmMaintenance);
         long examId = courseExamRepository.findExamId(courseId, examType)
                 .orElseThrow(() -> new IllegalStateException("Khóa học chưa gắn đề thi này."));
+        lessonRepository.reserveExamLesson(courseId, examId,
+                CourseExamRepository.FINAL.equals(examType) ? FINAL_CHAPTER : MIDTERM_CHAPTER);
         if (courseExamRepository.unassignExam(examId, courseId) != 1) {
             throw new IllegalStateException("Đề thi đã thay đổi. Vui lòng tải lại trang.");
         }
-        courseExamRepository.deleteExamLessons(examId, courseId);
-        draftAfterExamChange(courseId);
+        lessonRepository.batchUpdateOrders(lessonRepository.findByCourse(courseId).stream().map(LessonRow::id).toList());
+    }
+
+    public static boolean isPublicStatus(String status) {
+        return status != null && Set.of("PUBLISHED", "ACTIVE", "PUBLIC").contains(status.trim().toUpperCase(Locale.ROOT));
+    }
+
+    /** Khóa dòng theo thứ tự cố định và kiểm tra cả lô trước lần ghi đầu tiên. */
+    @Transactional
+    public void prepareExamChange(List<Long> courseIds, boolean confirmed) {
+        List<Long> affected = new ArrayList<>();
+        for (long id : courseIds.stream().distinct().sorted().toList()) {
+            String status = courseRepository.findStatusById(id)
+                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khóa học."));
+            if (isPublicStatus(status)) affected.add(id);
+        }
+        if (!affected.isEmpty() && !confirmed) {
+            throw new IllegalArgumentException("Vui lòng xác nhận chuyển khóa học về bản nháp và thông báo bảo trì.");
+        }
+        affected.forEach(this::draftAfterExamChange);
     }
 
     private void draftAfterExamChange(long courseId) {
@@ -162,16 +185,21 @@ public class CourseService {
         }
     }
 
+    public List<Long> linkedCourseIds(long examId) {
+        return courseExamRepository.linkedCourseIds(examId);
+    }
+
     public boolean hasExam(long courseId, String type) {
         return courseExamRepository.findExamId(courseId, type).isPresent();
     }
 
     /**
-     * Gắn một đề thi (MIDTERM hoặc FINAL) đã xuất bản vào khóa học và tạo bài thi tương ứng.
+     * Gắn một đề thi (MIDTERM hoặc FINAL) vào khóa học và tạo bài thi tương ứng.
      */
     @Transactional
-    @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
-    public void assignExamToCourse(long courseId, String examType, long examId) {
+    @CacheEvict(value = {"courses", "courseDetails", "lessons", "exams"}, allEntries = true)
+    public void assignExamToCourse(long courseId, String examType, long examId, boolean confirmMaintenance) {
+        prepareExamChange(List.of(courseId), confirmMaintenance);
         CourseOption course = findCourse(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
         if (CourseExamRepository.MIDTERM.equalsIgnoreCase(examType)) {
@@ -188,30 +216,53 @@ public class CourseService {
             if (courseExamRepository.assignExamToCourse(midtermExamId, courseId, level, CourseExamRepository.MIDTERM) != 1) {
                 throw new IllegalArgumentException("Đề giữa kỳ không còn phù hợp hoặc đã được gắn. Vui lòng chọn lại.");
             }
-            int nextOrder = lessonRepository.nextOrderIndex(courseId);
-            int midtermOrder = nextOrder;
-            // Khi thêm giữa kỳ sau, chuyển bài cuối kỳ xuống cuối và dùng lại vị trí vừa trống.
-            var existingFinal = lessonRepository.findExamLessons(courseId).stream()
-                    .filter(LessonRepository.ExamLessonLink::isFinal).findFirst();
-            if (existingFinal.isPresent()) {
-                long finalLessonId = existingFinal.get().lessonId();
-                midtermOrder = lessonRepository.findByCourse(courseId).stream()
-                        .filter(row -> row.id() == finalLessonId).findFirst().orElseThrow().order();
-                lessonRepository.updateOrder(finalLessonId, nextOrder);
+            if (!restoreExam(courseId, MIDTERM_CHAPTER, midtermExamId)) {
+                int nextOrder = lessonRepository.nextOrderIndex(courseId);
+                var existingFinal = lessonRepository.findExamLessons(courseId).stream()
+                        .filter(LessonRepository.ExamLessonLink::isFinal).findFirst();
+                int midtermOrder = nextOrder;
+                if (existingFinal.isPresent()) {
+                    long finalId = existingFinal.get().lessonId();
+                    midtermOrder = lessonRepository.findByCourse(courseId).stream()
+                            .filter(row -> row.id() == finalId).findFirst().orElseThrow().order();
+                    lessonRepository.updateOrder(finalId, nextOrder);
+                }
+                lessonRepository.insertExamLesson(courseId, examLessonInput(CourseExamRepository.MIDTERM, level),
+                        midtermOrder, midtermExamId);
             }
-            lessonRepository.insertExamLesson(courseId, examLessonInput(CourseExamRepository.MIDTERM, level),
-                    midtermOrder, midtermExamId);
         }
         if (finalExamId != null) {
             if (courseExamRepository.assignExamToCourse(finalExamId, courseId, level, CourseExamRepository.FINAL) != 1) {
                 throw new IllegalArgumentException("Đề cuối kỳ không còn phù hợp hoặc đã được gắn. Vui lòng chọn lại.");
             }
-            lessonRepository.insertExamLesson(courseId, examLessonInput(CourseExamRepository.FINAL, level),
-                    lessonRepository.nextOrderIndex(courseId), finalExamId);
+            if (!restoreExam(courseId, FINAL_CHAPTER, finalExamId)) {
+                lessonRepository.insertExamLesson(courseId, examLessonInput(CourseExamRepository.FINAL, level),
+                        lessonRepository.nextOrderIndex(courseId), finalExamId);
+            }
         }
-        if (midtermExamId != null || finalExamId != null) {
-            draftAfterExamChange(courseId);
+    }
+
+    private boolean restoreExam(long courseId, String chapter, long examId) {
+        LessonRow saved = lessonRepository.reservedExam(courseId, chapter).orElse(null);
+        if (saved == null) return false;
+        List<LessonRow> rows = lessonRepository.findByCourse(courseId);
+        List<Long> ids = new ArrayList<>(rows.stream().map(LessonRow::id).toList());
+        int position = rows.size();
+        if (MIDTERM_CHAPTER.equals(chapter)) {
+            int limit = lessonRepository.findExamLessons(courseId).stream()
+                    .filter(LessonRepository.ExamLessonLink::isFinal)
+                    .mapToInt(link -> ids.indexOf(link.lessonId())).filter(i -> i >= 0).min().orElse(rows.size());
+            int requested = Math.max(0, Math.min(saved.order() - 1, limit));
+            position = limit;
+            for (int i = 0; i < limit; i++) {
+                if (i > 0 && Objects.equals(rows.get(i - 1).sectionName(), rows.get(i).sectionName())) continue;
+                if (Math.abs(i - requested) < Math.abs(position - requested)) position = i;
+            }
         }
+        lessonRepository.restoreExamLesson(saved.id(), examId);
+        ids.add(position, saved.id());
+        lessonRepository.batchUpdateOrders(ids);
+        return true;
     }
 
     /** Tên chương chứa bài thi giữa kỳ. */
@@ -242,10 +293,14 @@ public class CourseService {
      * Cập nhật thông tin khóa học (mã khóa học giữ nguyên), không tìm thấy thì báo lỗi.
      */
     @Transactional
-    @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
+    @CacheEvict(value = {"courses", "courseDetails", "lessons", "exams"}, allEntries = true)
     public void updateCourse(long courseId, String title, String level, Double price, Double discountPrice,
                              String shortDescription, String description, String thumbnailUrl, String objectives,
-                             String prerequisites, String targetAudience, Long finalExamId, Long midtermExamId) {
+                             String prerequisites, String targetAudience, Long finalExamId, Long midtermExamId,
+                             boolean confirmMaintenance) {
+        if (finalExamId != null || midtermExamId != null) {
+            prepareExamChange(List.of(courseId), confirmMaintenance);
+        }
         if (courseRepository.update(courseId, title, level, price, discountPrice,
                 shortDescription, description, thumbnailUrl, objectives, prerequisites, targetAudience) == 0) {
             throw new IllegalArgumentException("Không tìm thấy khóa học cần sửa.");
@@ -257,7 +312,7 @@ public class CourseService {
      * Chuyển trạng thái khóa học (DRAFT, PUBLISHED, ARCHIVED); chỉ cho xuất bản khi có ít nhất một bài học đang hoạt động.
      */
     @Transactional
-    @CacheEvict(value = {"courses", "courseDetails", "lessons"}, allEntries = true)
+    @CacheEvict(value = {"courses", "courseDetails", "lessons", "exams"}, allEntries = true)
     public void transitionCourseStatus(long courseId, String requestedStatus) {
         String targetStatus = normalizeStatus(requestedStatus);
         if (!VALID_STATUSES.contains(targetStatus)) {
@@ -269,6 +324,8 @@ public class CourseService {
         if (targetStatus.equals(normalizeStatus(currentStatus))) return;
 
         if ("PUBLISHED".equals(targetStatus) && lessonRepository != null) {
+            List<String> problems = findExamProblems(courseId);
+            if (!problems.isEmpty()) throw new IllegalArgumentException(String.join(" ", problems));
             long activeLessonCount = lessonRepository.findByCourse(courseId).stream()
                     .filter(lesson -> lesson.status() == LessonStatusEnum.ACTIVE)
                     .count();
@@ -283,53 +340,29 @@ public class CourseService {
         }
     }
 
-    /**
-     * Các vấn đề về bài thi khiến khóa học chưa xuất bản được (danh sách rỗng là hợp lệ):
-     * đúng 1 bài giữa kỳ và 1 bài cuối kỳ, mỗi bài gắn một đề đã xuất bản, bài thi đang hiển thị,
-     * trước và sau bài giữa kỳ đều có bài học, bài cuối kỳ nằm cuối khóa.
-     */
+    /** Không bắt buộc có hai kỳ thi, chỉ kiểm tra các đề đã gắn. */
     @Transactional(readOnly = true)
     public List<String> findExamProblems(long courseId) {
-        List<String> problems = new java.util.ArrayList<>();
-        if (lessonRepository == null || courseExamRepository == null) return problems;
-
-        List<LessonRow> lessons = lessonRepository.findByCourse(courseId);
-        List<LessonRepository.ExamLessonLink> links = lessonRepository.findExamLessons(courseId);
+        List<String> problems = new ArrayList<>();
+        if (courseExamRepository == null || lessonRepository == null) return problems;
         Map<Long, CourseExamRepository.CourseExam> exams = courseExamRepository.findLinkedExams(courseId);
-        List<LessonRepository.ExamLessonLink> finals = links.stream().filter(LessonRepository.ExamLessonLink::isFinal).toList();
-        List<LessonRepository.ExamLessonLink> midterms = links.stream().filter(LessonRepository.ExamLessonLink::isMidterm).toList();
-
-        if (midterms.isEmpty()) problems.add("Khóa học chưa có bài thi giữa kỳ. Hãy chọn đề khi sửa khóa học hoặc thêm lại bài đã gỡ ở mục Bài học.");
-        if (midterms.size() > 1) problems.add("Khóa học chỉ được có 1 bài thi giữa kỳ (đang có " + midterms.size() + ").");
-        if (finals.isEmpty()) problems.add("Khóa học chưa có bài thi cuối kỳ.");
-        if (finals.size() > 1) problems.add("Khóa học chỉ được có 1 bài thi cuối kỳ (đang có " + finals.size() + ").");
-
-        java.util.Set<Long> examLessonIds = new java.util.HashSet<>();
-        links.forEach(link -> examLessonIds.add(link.lessonId()));
-        for (LessonRepository.ExamLessonLink link : links) {
-            String label = link.isFinal() ? "Bài thi cuối kỳ" : "Bài thi giữa kỳ";
-            CourseExamRepository.CourseExam exam = link.examId() == null ? null : exams.get(link.examId());
-            if (exam == null) {
-                problems.add(label + " chưa được gắn đề thi.");
-            } else if (!exam.isPublished()) {
-                problems.add(label + ": đề “" + exam.title() + "” chưa xuất bản (gắn đủ câu hỏi rồi chuyển đề sang PUBLISHED).");
+        var links = lessonRepository.findExamLessons(courseId);
+        for (var exam : exams.values()) {
+            if (!exam.isPublished()) {
+                problems.add("Đề “" + exam.title() + "” chưa xuất bản. Hãy xuất bản hoặc gỡ đề.");
+            } else if ((exam.isMidterm() || exam.isFinal())
+                    && links.stream().filter(l -> l.examId() == exam.examId()).count() != 1) {
+                problems.add("Đề “" + exam.title() + "” không có đúng một bài thi tương ứng. Hãy kiểm tra hoặc gỡ đề.");
             }
-            lessons.stream().filter(lesson -> lesson.id() == link.lessonId()).findFirst()
-                    .filter(lesson -> lesson.status() != LessonStatusEnum.ACTIVE)
-                    .ifPresent(lesson -> problems.add(label + " đang bị ẩn, hãy hiển thị bài thi."));
         }
-
-        if (midterms.size() == 1 && finals.size() == 1) {
-            List<Long> order = lessons.stream().map(LessonRow::id).toList();
-            int midIndex = order.indexOf(midterms.get(0).lessonId());
-            int finalIndex = order.indexOf(finals.get(0).lessonId());
-            long before = lessons.subList(0, Math.max(midIndex, 0)).stream()
-                    .filter(lesson -> !examLessonIds.contains(lesson.id())).count();
-            long after = midIndex < 0 || finalIndex <= midIndex ? 0 : lessons.subList(midIndex + 1, finalIndex).stream()
-                    .filter(lesson -> !examLessonIds.contains(lesson.id())).count();
-            if (before == 0) problems.add("Trước bài thi giữa kỳ phải có ít nhất 1 chương bài học.");
-            if (after == 0) problems.add("Giữa bài thi giữa kỳ và bài thi cuối kỳ phải có ít nhất 1 chương bài học.");
-            if (finalIndex != order.size() - 1) problems.add("Bài thi cuối kỳ phải nằm cuối khóa học.");
+        List<LessonRow> lessons = lessonRepository.findByCourse(courseId);
+        for (var link : links) {
+            var exam = exams.get(link.examId());
+            if (exam == null) {
+                problems.add("Không tìm thấy đề thi đã gắn. Hãy kiểm tra lại liên kết đề.");
+            } else if (lessons.stream().noneMatch(l -> l.id() == link.lessonId() && l.isVisible())) {
+                problems.add("Bài thi “" + exam.title() + "” đang bị ẩn. Hãy hiển thị bài thi hoặc gỡ đề.");
+            }
         }
         return problems;
     }
@@ -340,7 +373,7 @@ public class CourseService {
     private String normalizeStatus(String status) {
         String value = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
         return switch (value) {
-            case "ACTIVE" -> "PUBLISHED";
+            case "ACTIVE", "PUBLIC" -> "PUBLISHED";
             case "INACTIVE", "UNPUBLISHED" -> "DRAFT";
             default -> value;
         };

@@ -131,7 +131,7 @@ class ManagerExamServiceAiTest {
     // @T Normal
     // @P DRAFT exam #7 (N5, 38 language questions) has 10 language questions linked, max order 10; preview of source #101 has variants v0 (4 options, answer "b"), v1 (2 options) and v2 (1 option)
     // @I selectedIndices=[0, 2, 7, null, 1], replaceSource=false
-    // @E Return: 2 (v0 and v1 saved; v2 has too few options, 7 and null are skipped); new questions are ACTIVE MULTI_CHOICE N5 GRAMMAR, v0 answer key "B", explanation "Sinh từ câu #101 (Độ tương đồng AI=0.9)"; links in LANGUAGE with order 11, 12
+    // @E Return: 2 (v0 and v1 saved; v2 has too few options, 7 and null are skipped); new questions are ACTIVE MULTI_CHOICE N5 GRAMMAR, v0 answer key "B", explanation "Sinh từ câu #101"; links in LANGUAGE with order 11, 12
     @Test
     @DisplayName("UTC_MES_049 confirm selected paraphrase variants")
     void UTC_MES_049() {
@@ -147,7 +147,7 @@ class ManagerExamServiceAiTest {
         assertThat(q0.getJlptLevel()).isEqualTo("N5");
         assertThat(q0.getSkillType()).isEqualTo("GRAMMAR");
         assertThat(q0.getAnswerKey()).contains("B");
-        assertThat(q0.getExplanation()).isEqualTo("Sinh từ câu #101 (Độ tương đồng AI=0.9)");
+        assertThat(q0.getExplanation()).isEqualTo("Sinh từ câu #101");
         assertThat(saved).hasSize(1);
         assertThat(saved.get(0)).extracting(ExamQuestion::getOrderIndex).containsExactly(11, 12);
         assertThat(saved.get(0)).extracting(ExamQuestion::getSection).containsOnly(LANG);
@@ -246,25 +246,25 @@ class ManagerExamServiceAiTest {
 
     // @G previewBatchAiParaphrase(long examId, List<Long> sourceQuestionIds, String newExamTitle, boolean cloneToNewExam)
     // @T Normal
-    // @P DRAFT exam #7 "Đề N5" links questions #111-#114 (LANGUAGE); AI results: #111 unreachable "Quota", #112 no result, #113 two variants (similarity 0.75 and 0.93), #114 no accepted variant
+    // @P DRAFT exam #7 "Đề N5" links questions #111-#114 (LANGUAGE); AI results: #111 unreachable "Quota", #112 no result, #113 two accepted variants without similarity scores, #114 no accepted variant
     // @I sourceQuestionIds=[111, 112, 113, 114], newExamTitle=null, cloneToNewExam=false
-    // @E Return: 4 items; errors "Quota", "Không kết nối được Gemini API.", none, "Không có biến thể nào đạt ngưỡng kiểm định ngữ nghĩa (0.72 – 0.98)."; #113 best variant = the 0.93 one; newExamTitle="Đề N5 (Phiên bản mới)"
+    // @E Return: 4 items; errors "Quota", "Không kết nối được Gemini API.", none, "AI không sinh được biến thể hợp lệ."; #113 uses the first accepted variant; newExamTitle="Đề N5 (Phiên bản mới)"
     @Test
     @DisplayName("UTC_MES_059 batch paraphrase preview")
     void UTC_MES_059() {
         List<ExamQuestion> examLinks = new ArrayList<>();
         for (long id = 111; id <= 114; id++) examLinks.add(link(7, Fx.mcq(id, "N5", "GRAMMAR"), LANG, (int) id));
         when(links.findByExamIdWithQuestion(7L)).thenReturn(examLinks);
-        GeneratedVariant low = variant("Thấp", 0.75, "a", "b");
-        GeneratedVariant high = variant("Cao", 0.93, "a", "b");
+        GeneratedVariant first = variant("Một", null, "a", "b");
+        GeneratedVariant second = variant("Hai", null, "a", "b");
         when(ai.paraphraseQuestionBatch(anyList(), anyInt(), anyBoolean(), anyInt())).thenReturn(Map.of(
                 111L, new AiParaphraseResult(false, "Quota", List.of(), List.of()),
-                113L, new AiParaphraseResult(true, null, List.of(low, high), List.of()),
-                114L, new AiParaphraseResult(true, null, List.of(), List.of(low))));
+                113L, new AiParaphraseResult(true, null, List.of(first, second), List.of()),
+                114L, new AiParaphraseResult(true, null, List.of(), List.of(first))));
         AiParaphraseBatchPreview p = service.previewBatchAiParaphrase(7, List.of(111L, 112L, 113L, 114L), null, false);
         assertThat(p.items()).extracting(BatchParaphraseItem::errorReason).containsExactly("Quota", "Không kết nối được Gemini API.", null,
-                "Không có biến thể nào đạt ngưỡng kiểm định ngữ nghĩa (0.72 – 0.98).");
-        assertThat(p.items().get(2).bestVariant()).isEqualTo(high);
+                "AI không sinh được biến thể hợp lệ.");
+        assertThat(p.items().get(2).bestVariant()).isEqualTo(first);
         assertThat(p.items().get(0).section()).isEqualTo(LANG);
         assertThat(p.newExamTitle()).isEqualTo("Đề N5 (Phiên bản mới)");
         assertThat(p.cloneToNewExam()).isFalse();

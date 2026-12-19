@@ -8,6 +8,10 @@ import com.jeps.modules.exam.reader.LearnerQuestionReader;
 import com.jeps.modules.exam.repository.AttemptRepository;
 import com.jeps.modules.exam.repository.ExamRepository;
 import com.jeps.modules.exam.service.ExamService;
+import com.jeps.modules.exam.service.CourseExamLink;
+import com.jeps.modules.course.repository.CourseRepository;
+import com.jeps.modules.course.service.CourseAccess;
+import com.jeps.modules.aisupplementary.service.LearnerVisibleLessons;
 import com.jeps.modules.exam.service.JlptExamStructure;
 import com.jeps.modules.exam.writer.LearnerExamResultWriter;
 import com.jeps.modules.exam.service.AssessmentScoringService;
@@ -44,6 +48,9 @@ public class ExamServiceImpl implements ExamService {
 
     @Autowired(required = false)
     private CourseRegistrationRepository courseRegistrationRepository;
+
+    @Autowired
+    private CourseRepository courseRepository;
 
     @Autowired(required = false)
     private LessonRepository lessonRepository;
@@ -157,94 +164,12 @@ public class ExamServiceImpl implements ExamService {
         return totalPossibleScore;
     }
 
-    private void autoCompleteCourseExamLessonsOnPass(Exam exam, Long userId, Map<String, String> formParams) {
-        if (exam == null || userId == null || lessonProgressService == null) {
-            return;
-        }
-        Long courseId = exam.getCourseId();
-        Long explicitLessonId = null;
-        if (formParams != null) {
-            try {
-                String cStr = formParams.get("activeExamCourseId");
-                if (courseId == null && cStr != null && !cStr.isBlank()) {
-                    courseId = Long.parseLong(cStr.trim());
-                }
-                String lStr = formParams.get("activeExamLessonId");
-                if (lStr != null && !lStr.isBlank()) {
-                    explicitLessonId = Long.parseLong(lStr.trim());
-                }
-            } catch (NumberFormatException ignored) {
-            }
-        }
-
-        List<Lesson> matchedLessons = new ArrayList<>();
-        if (lessonRepository != null) {
-            if (courseId != null) {
-                List<Lesson> courseLessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
-                for (Lesson l : courseLessons) {
-                    if (exam.getExamId() != null && exam.getExamId().equals(l.getExamId())) {
-                        matchedLessons.add(l);
-                    }
-                }
-                if (matchedLessons.isEmpty() && explicitLessonId != null) {
-                    for (Lesson l : courseLessons) {
-                        if (explicitLessonId.equals(l.getId())) {
-                            matchedLessons.add(l);
-                            break;
-                        }
-                    }
-                }
-                if (matchedLessons.isEmpty()) {
-                    // Dữ liệu cũ: chưa bài nào trỏ tới đề này. Chỉ xét bài thi chưa gắn đề nào khác.
-                    String type = exam.getExamType() != null ? exam.getExamType().toUpperCase(Locale.ROOT) : "";
-                    if ("MIDTERM".equals(type)) {
-                        courseLessons.stream()
-                                .filter(l -> l.isExam() && l.getExamId() == null)
-                                .findFirst()
-                                .ifPresent(matchedLessons::add);
-                    } else if ("FINAL".equals(type)) {
-                        courseLessons.stream()
-                                .filter(l -> l.isExam() && l.getExamId() == null)
-                                .reduce((first, second) -> second)
-                                .ifPresent(matchedLessons::add);
-                    }
-                }
-            } else {
-                List<Lesson> allLessons = lessonRepository.findAll();
-                for (Lesson l : allLessons) {
-                    if (exam.getExamId() != null && exam.getExamId().equals(l.getExamId())) {
-                        matchedLessons.add(l);
-                        if (courseId == null && l.getCourse() != null) {
-                            courseId = l.getCourse().getId();
-                        }
-                    }
-                }
-            }
-        }
-
-        if (explicitLessonId != null && courseId != null && matchedLessons.isEmpty()) {
-            try {
-                lessonProgressService.markLessonCompleted(userId, courseId, explicitLessonId);
-                log.info("Auto-marked course exam lesson {} in course {} completed for user {} after passing exam {}",
-                        explicitLessonId, courseId, userId, exam.getExamId());
-            } catch (Exception e) {
-                log.warn("Could not auto-mark explicit course exam lesson completed: {}", e.getMessage());
-            }
-            return;
-        }
-
-        for (Lesson lesson : matchedLessons) {
-            Long targetCourseId = courseId != null ? courseId
-                    : (lesson.getCourse() != null ? lesson.getCourse().getId() : null);
-            if (targetCourseId != null && lesson.getId() != null) {
-                try {
-                    lessonProgressService.markLessonCompleted(userId, targetCourseId, lesson.getId());
-                    log.info("Auto-marked course exam lesson {} in course {} completed for user {} after passing exam {}",
-                            lesson.getId(), targetCourseId, userId, exam.getExamId());
-                } catch (Exception e) {
-                    log.warn("Could not auto-mark course exam lesson {} completed: {}", lesson.getId(), e.getMessage());
-                }
-            }
+    private void autoCompleteCourseExamLessonsOnPass(CourseExamLink link, Long userId) {
+        if (lessonProgressService == null || link.target() == null || link.courseId() == null) return;
+        try {
+            lessonProgressService.markLessonCompleted(userId, link.courseId(), link.target().getId());
+        } catch (Exception e) {
+            log.warn("Could not auto-mark course exam lesson {} completed: {}", link.target().getId(), e.getMessage());
         }
     }
 
@@ -678,9 +603,13 @@ public class ExamServiceImpl implements ExamService {
         // DEF-NFR-013 (E02): Block submission to DRAFT / INACTIVE / ARCHIVED exams
         ensureExamPublishedForLearner(exam);
 
-        // DEF-NFR-013 (E03): Enforce enrollment & prerequisite completion on course exams during submit
+        Attempt activeAttempt = (userId != null && attemptRepository != null)
+                ? attemptRepository.findTopByUserIdAndExamIdAndStatusOrderByStartedAtDesc(userId, examId, "IN_PROGRESS").orElse(null)
+                : null;
+        CourseExamLink link = CourseExamLink.resolve(exam, lessonRepository);
         if (userId != null) {
-            ExamPrerequisiteResult prereq = checkExamPrerequisites(examId, userId);
+            ExamPrerequisiteResult prereq = checkPrerequisites(exam, userId, link,
+                    activeAttempt != null && activeAttempt.getStartedAt() != null);
             if (prereq != null && !prereq.isUnlocked()) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         prereq.getMessage() != null ? prereq.getMessage() : "Bạn chưa hoàn thành điều kiện tiên quyết để nộp bài thi này.");
@@ -701,10 +630,6 @@ public class ExamServiceImpl implements ExamService {
         Integer maxDurationSeconds = (exam.getDurationMinutes() != null && exam.getDurationMinutes() > 0)
                 ? exam.getDurationMinutes() * 60
                 : null;
-        Attempt activeAttempt = (userId != null && attemptRepository != null)
-                ? attemptRepository.findTopByUserIdAndExamIdAndStatusOrderByStartedAtDesc(userId, examId, "IN_PROGRESS").orElse(null)
-                : null;
-
         if (maxDurationSeconds != null && timeSpentSeconds != null
                 && timeSpentSeconds > maxDurationSeconds + EXAM_SUBMISSION_GRACE_SECONDS) {
             if (activeAttempt != null) {
@@ -796,8 +721,7 @@ public class ExamServiceImpl implements ExamService {
 
                 // Đạt bài thi của khóa học thì mở khóa bài tiếp theo.
                 if (isPassed && isCourseExamType(result.getExamType())) {
-                    Exam examEntity = examRepository.findById(examId).orElse(null);
-                    autoCompleteCourseExamLessonsOnPass(examEntity, userId, formParams);
+                    autoCompleteCourseExamLessonsOnPass(link, userId);
                 }
 
                 if (dedupKey != null) {
@@ -1172,38 +1096,18 @@ public class ExamServiceImpl implements ExamService {
                     .build();
         }
 
-        Long courseId = exam.getCourseId();
-        Lesson examLesson = null;
+        return checkPrerequisites(exam, userId, CourseExamLink.resolve(exam, lessonRepository), false);
+    }
 
-        if (lessonRepository != null) {
-            if (courseId != null) {
-                List<Lesson> lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
-                for (Lesson l : lessons) {
-                    if (examId.equals(l.getExamId())) {
-                        examLesson = l;
-                        break;
-                    }
-                }
-            } else {
-                List<Lesson> allLessons = lessonRepository.findAll();
-                for (Lesson l : allLessons) {
-                    if (examId.equals(l.getExamId())) {
-                        examLesson = l;
-                        if (l.getCourse() != null) {
-                            courseId = l.getCourse().getId();
-                        }
-                        break;
-                    }
-                }
+    private ExamPrerequisiteResult checkPrerequisites(Exam exam, Long userId, CourseExamLink link,
+                                                      boolean submittingStartedAttempt) {
+        Long courseId = link.courseId();
+        Lesson examLesson = link.target();
+        if (courseId == null) {
+            if (isCourseExamType(exam.getExamType()) && !submittingStartedAttempt) {
+                return ExamPrerequisiteResult.builder().unlocked(false)
+                        .message("Đề thi này chưa được gắn với khóa học.").build();
             }
-        }
-
-        boolean isCourseExam = (courseId != null)
-                || "MIDTERM".equalsIgnoreCase(exam.getExamType())
-                || "FINAL".equalsIgnoreCase(exam.getExamType())
-                || (examLesson != null);
-
-        if (!isCourseExam || courseId == null) {
             return ExamPrerequisiteResult.builder()
                     .unlocked(true)
                     .totalRequiredLessons(0)
@@ -1231,10 +1135,22 @@ public class ExamServiceImpl implements ExamService {
                     .build();
         }
 
-        List<Lesson> courseLessons = (lessonRepository != null)
-                ? lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId)
-                : Collections.emptyList();
+        if (!submittingStartedAttempt) {
+            var course = examLesson != null ? examLesson.getCourse() : null;
+            if (course == null && courseRepository != null) {
+                course = courseRepository.findById(courseId).orElse(null);
+            }
+            if (CourseAccess.isDraft(course)) {
+                return ExamPrerequisiteResult.builder().unlocked(false).maintenanceCourseId(courseId)
+                        .message("Khóa học đang được bảo trì.").build();
+            }
+            if (examLesson != null && !LearnerVisibleLessons.isVisible(examLesson)) {
+                return ExamPrerequisiteResult.builder().unlocked(false)
+                        .message("Bài thi này hiện đang tạm ẩn.").build();
+            }
+        }
 
+        List<Lesson> courseLessons = link.orderedLessons();
         if (courseLessons.isEmpty()) {
             return ExamPrerequisiteResult.builder()
                     .unlocked(true)
@@ -1244,41 +1160,15 @@ public class ExamServiceImpl implements ExamService {
                     .build();
         }
 
-        if (examLesson == null) {
-            // Dữ liệu cũ: đề chưa được bài học nào trỏ tới. Chỉ xét bài thi (theo loại bài) chưa gắn đề nào khác,
-            // không đoán theo tiêu đề bài học.
-            if ("MIDTERM".equalsIgnoreCase(exam.getExamType())) {
-                examLesson = courseLessons.stream()
-                        .filter(l -> l.isExam() && l.getExamId() == null)
-                        .findFirst()
-                        .orElse(null);
-            } else if ("FINAL".equalsIgnoreCase(exam.getExamType())) {
-                examLesson = courseLessons.stream()
-                        .filter(l -> l.isExam() && l.getExamId() == null)
-                        .reduce((first, second) -> second)
-                        .orElse(null);
-            }
-        }
-
-        List<Lesson> requiredLessons = new ArrayList<>();
+        List<Lesson> requiredLessons;
         if (examLesson != null) {
-            int targetOrder = examLesson.getOrderIndex() != null ? examLesson.getOrderIndex() : Integer.MAX_VALUE;
-            for (Lesson l : courseLessons) {
-                if (!l.getId().equals(examLesson.getId())) {
-                    int ord = l.getOrderIndex() != null ? l.getOrderIndex() : 0;
-                    if (ord < targetOrder) {
-                        requiredLessons.add(l);
-                    }
-                }
-            }
+            // Xác định vị trí trước khi lọc để vẫn nhận lượt nộp nếu bài thi vừa bị ẩn.
+            requiredLessons = LearnerVisibleLessons.filter(courseLessons.subList(0, courseLessons.indexOf(examLesson)));
         } else {
-            if ("MIDTERM".equalsIgnoreCase(exam.getExamType())) {
-                List<Lesson> nonExamLessons = courseLessons.stream().filter(l -> !l.isExam()).toList();
-                int half = Math.max(1, nonExamLessons.size() / 2);
-                requiredLessons = nonExamLessons.subList(0, half);
-            } else {
-                requiredLessons = courseLessons.stream().filter(l -> !l.isExam()).toList();
-            }
+            List<Lesson> content = LearnerVisibleLessons.filter(courseLessons).stream()
+                    .filter(l -> !l.isExam()).toList();
+            requiredLessons = "MIDTERM".equalsIgnoreCase(exam.getExamType()) && !content.isEmpty()
+                    ? content.subList(0, Math.max(1, content.size() / 2)) : content;
         }
 
         int totalRequired = requiredLessons.size();

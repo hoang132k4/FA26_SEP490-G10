@@ -7,6 +7,8 @@ import com.jeps.modules.exam.dto.ExamHistoryDto;
 import com.jeps.modules.exam.dto.ExamResultResponse;
 import com.jeps.modules.exam.dto.ExamTakeResponse;
 import com.jeps.modules.exam.service.ExamService;
+import com.jeps.modules.exam.service.CourseExamLink;
+import com.jeps.modules.aisupplementary.service.LearnerVisibleLessons;
 import com.jeps.modules.user.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -200,6 +202,9 @@ public class ExamController {
         ExamPrerequisiteResult prereq = examService.checkExamPrerequisites(id, userId);
         if (prereq != null && !prereq.isUnlocked()) {
             redirectAttributes.addFlashAttribute("errorMessage", prereq.getMessage());
+            if (prereq.getMaintenanceCourseId() != null) {
+                return "redirect:/courses/" + prereq.getMaintenanceCourseId();
+            }
             Exam exam = examRepository.findById(id).orElse(null);
             return resolveLockedExamRedirect(request, exam);
         }
@@ -265,16 +270,6 @@ public class ExamController {
         Map<String, String> submissionParams = allParams != null ? new java.util.HashMap<>(allParams) : new java.util.HashMap<>();
         submissionParams.remove("activeExamCourseId");
         submissionParams.remove("activeExamLessonId");
-        if (session != null) {
-            Object activeCourseId = session.getAttribute("ACTIVE_EXAM_COURSE_ID");
-            Object activeLessonId = session.getAttribute("ACTIVE_EXAM_LESSON_ID");
-            if (activeCourseId != null) {
-                submissionParams.put("activeExamCourseId", String.valueOf(activeCourseId));
-            }
-            if (activeLessonId != null) {
-                submissionParams.put("activeExamLessonId", String.valueOf(activeLessonId));
-            }
-        }
         ExamResultResponse result = examService.evaluateAndSaveSubmission(id, userId, submissionParams, effectiveTimeSpent);
         if (session != null) {
             session.removeAttribute("EXAM_START_TIME_" + id);
@@ -330,7 +325,7 @@ public class ExamController {
                 result.setRecommendation(null);
             }
             Long courseExamId = (result != null && result.getExamId() != null) ? result.getExamId() : id;
-            populateNextLessonForCourseExam(courseExamId, session, model);
+            populateNextLessonForCourseExam(courseExamId, model);
         } else if (isPlacement) {
             String targetLevel = (session != null) ? (String) session.getAttribute("placement_target_level") : null;
             String hasStudied = (session != null) ? (String) session.getAttribute("placement_has_studied") : null;
@@ -536,7 +531,7 @@ public class ExamController {
         boolean isCourseExam = isCourseExamResult(result);
         if (isCourseExam && result != null) {
             result.setRecommendation(null);
-            populateNextLessonForCourseExam(result.getExamId(), session, model);
+            populateNextLessonForCourseExam(result.getExamId(), model);
         }
         model.addAttribute("result", result);
         model.addAttribute("isCourseExam", isCourseExam);
@@ -553,90 +548,22 @@ public class ExamController {
         return "MIDTERM".equals(t) || "FINAL".equals(t);
     }
 
-    private void populateNextLessonForCourseExam(Long examId, HttpSession session, Model model) {
-        com.jeps.modules.exam.entity.Exam exam = (examId != null && examRepository != null)
-                ? examRepository.findById(examId).orElse(null)
-                : null;
-        Long examCourseId = (exam != null) ? exam.getCourseId() : null;
-
-        Long sessionCourseId = null;
-        Long sessionLessonId = null;
-        if (session != null) {
-            Object cid = session.getAttribute("ACTIVE_EXAM_COURSE_ID");
-            if (cid != null) {
-                try { sessionCourseId = Long.valueOf(String.valueOf(cid)); } catch (NumberFormatException ignored) {}
-            }
-            Object lid = session.getAttribute("ACTIVE_EXAM_LESSON_ID");
-            if (lid != null) {
-                try { sessionLessonId = Long.valueOf(String.valueOf(lid)); } catch (NumberFormatException ignored) {}
-            }
-        }
-
-        // Only trust session courseExam tracking when it matches the exam's course (or exam has no courseId)
-        Long courseId = (examCourseId != null) ? examCourseId : sessionCourseId;
-        Long activeLessonId = (courseId != null && courseId.equals(sessionCourseId)) ? sessionLessonId : null;
-
-        if (courseId == null && examId != null && lessonRepository != null) {
-            for (var l : lessonRepository.findAll()) {
-                if (!"INACTIVE".equalsIgnoreCase(l.getStatus())
-                        && examId.equals(l.getExamId())
-                        && l.getCourse() != null) {
-                    courseId = l.getCourse().getId();
-                    activeLessonId = l.getId();
-                    break;
-                }
-            }
-        }
-
+    private void populateNextLessonForCourseExam(Long examId, Model model) {
+        Exam exam = examId != null && examRepository != null ? examRepository.findById(examId).orElse(null) : null;
         String nextUrl = "/learning/courses";
         String nextLabel = "Tiếp tục bài học tiếp theo";
-        if (courseId != null) {
-            nextUrl = "/courses/" + courseId;
-            if (lessonRepository != null) {
-                var lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId).stream()
-                        .filter(l -> !"INACTIVE".equalsIgnoreCase(l.getStatus()))
-                        .toList();
-                if (!lessons.isEmpty()) {
-                    int currentIdx = -1;
-                    if (activeLessonId != null) {
-                        for (int i = 0; i < lessons.size(); i++) {
-                            if (activeLessonId.equals(lessons.get(i).getId())) {
-                                currentIdx = i;
-                                break;
-                            }
-                        }
-                    }
-                    if (currentIdx < 0 && examId != null) {
-                        for (int i = 0; i < lessons.size(); i++) {
-                            if (examId.equals(lessons.get(i).getExamId())) {
-                                currentIdx = i;
-                                break;
-                            }
-                        }
-                    }
-                    if (currentIdx < 0 && exam != null && exam.getExamType() != null) {
-                        String type = exam.getExamType().trim().toUpperCase();
-                        if ("MIDTERM".equals(type)) {
-                            for (int i = 0; i < lessons.size(); i++) {
-                                if (lessons.get(i).isExam()) {
-                                    currentIdx = i;
-                                    break;
-                                }
-                            }
-                        } else if ("FINAL".equals(type)) {
-                            for (int i = lessons.size() - 1; i >= 0; i--) {
-                                if (lessons.get(i).isExam()) {
-                                    currentIdx = i;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    if (currentIdx >= 0 && currentIdx + 1 < lessons.size()) {
-                        nextUrl = "/learning/lessons/" + lessons.get(currentIdx + 1).getId();
-                    } else if (currentIdx == lessons.size() - 1) {
-                        nextLabel = "Quay lại danh sách bài học";
-                    }
+        if (exam != null) {
+            CourseExamLink link = CourseExamLink.resolve(exam, lessonRepository);
+            if (link.courseId() != null) nextUrl = "/courses/" + link.courseId();
+            if (link.target() != null) {
+                var lessons = link.orderedLessons();
+                int index = lessons.indexOf(link.target());
+                var next = lessons.subList(index + 1, lessons.size()).stream()
+                        .filter(LearnerVisibleLessons::isVisible).findFirst();
+                if (next.isPresent()) {
+                    nextUrl = "/learning/lessons/" + next.get().getId();
+                } else {
+                    nextLabel = "Quay lại danh sách bài học";
                 }
             }
         }

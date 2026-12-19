@@ -1,6 +1,7 @@
 package com.jeps.modules.manager.courses.repository;
 
 import com.jeps.modules.manager.courses.dto.CourseOption;
+import static com.jeps.modules.manager.lessons.repository.LessonRepository.EXCLUDE_RESERVED;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.RowMapper;
@@ -70,8 +71,8 @@ public class CourseRepository {
                 + optionalColumn(columns, "course_skills", "covered_skills") + ", "
                 + optionalColumn(columns, "course_featured", "is_featured", "featured") + ", "
                 + "(SELECT CASE WHEN COUNT(l.duration_minutes) = 0 THEN NULL ELSE SUM(l.duration_minutes) END "
-                + "FROM lessons l WHERE l.course_id = c.course_id) AS course_duration_minutes, "
-                + "(SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.course_id) AS lesson_count "
+                + "FROM lessons l WHERE l.course_id = c.course_id" + EXCLUDE_RESERVED + ") AS course_duration_minutes, "
+                + "(SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.course_id" + EXCLUDE_RESERVED + ") AS lesson_count "
                 + "FROM courses c";
     }
 
@@ -125,7 +126,7 @@ public class CourseRepository {
      * Chỉ lần chuyển từ trạng thái đã xuất bản mới kích hoạt thông báo.
      */
     public boolean draftIfPublished(long courseId) {
-        return jdbcTemplate.update("UPDATE courses SET status = 'DRAFT' WHERE course_id = ? AND UPPER(status) = 'PUBLISHED'",
+        return jdbcTemplate.update("UPDATE courses SET status = 'DRAFT' WHERE course_id = ? AND UPPER(TRIM(status)) IN ('PUBLISHED','ACTIVE','PUBLIC')",
                 courseId) == 1;
     }
 
@@ -137,7 +138,7 @@ public class CourseRepository {
     }
 
     public Optional<String> findStatusById(long courseId) {
-        return jdbcTemplate.query("SELECT status FROM courses WHERE course_id = ?",
+        return jdbcTemplate.query("SELECT status FROM courses WHERE course_id = ? FOR UPDATE",
                 (rs, row) -> rs.getString("status"), courseId).stream().findFirst();
     }
 

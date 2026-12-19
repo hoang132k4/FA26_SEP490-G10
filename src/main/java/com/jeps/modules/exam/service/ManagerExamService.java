@@ -27,6 +27,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.hibernate.Session;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.jeps.modules.manager.courses.service.CourseService;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -57,6 +58,9 @@ import static com.jeps.modules.exam.service.JlptExamStructure.SECTION_LABELS;
 
 @Service
 public class ManagerExamService {
+
+    @Autowired
+    private CourseService courseService;
 
     private final EntityManager entityManager;
 
@@ -119,6 +123,7 @@ public class ManagerExamService {
         validateDomainValues(form);
         validateSectionCounts(form);
         validatePublishReady(null, form);
+        validateUniqueTitle(form, null);
         JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
         int passingScore = jlpt.passingScore();
         int totalPoints = JlptExamStructure.TOTAL_SCORE;
@@ -166,6 +171,7 @@ public class ManagerExamService {
                 }
             }
         }
+        validateUniqueTitle(form, exam);
         // Keep an exam's stored duration unless its level changes or no duration has been set.
         JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
         if (levelChanged || exam.getDurationMinutes() == null) exam.setDurationMinutes(jlpt.durationMinutes());
@@ -183,9 +189,27 @@ public class ManagerExamService {
         return examRepository.save(exam);
     }
 
+    private List<Long> affectedCourses(List<Exam> exams, String status) {
+        if ("PUBLISHED".equals(status) || "ACTIVE".equals(status)) return List.of();
+        Set<Long> ids = new LinkedHashSet<>();
+        for (Exam exam : exams) {
+            if (status.equals(exam.getStatus())) continue;
+            if (exam.getCourseId() != null) ids.add(exam.getCourseId());
+            if (isCourseExamType(exam.getExamType())) ids.addAll(courseService.linkedCourseIds(exam.getExamId()));
+        }
+        return List.copyOf(ids);
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> maintenanceCourses(List<Long> ids, String status) {
+        return affectedCourses(examRepository.findAllById(ids), status).stream()
+                .map(courseService::findCourse).flatMap(java.util.Optional::stream)
+                .filter(c -> CourseService.isPublicStatus(c.status())).map(c -> c.title() + " (#" + c.id() + ")").toList();
+    }
+
     @Transactional
-    @CacheEvict(value = "exams", allEntries = true)
-    public int bulkUpdateStatus(List<Long> ids, String newStatus) {
+    @CacheEvict(value = {"courses", "courseDetails", "lessons", "exams"}, allEntries = true)
+    public int bulkUpdateStatus(List<Long> ids, String newStatus, boolean confirmMaintenance) {
         if (ids == null || ids.isEmpty()) {
             throw new IllegalArgumentException("Vui lòng chọn ít nhất một đề thi.");
         }
@@ -196,6 +220,8 @@ public class ManagerExamService {
         if (exams.size() != ids.size()) {
             throw new IllegalArgumentException("Một số đề thi không tồn tại.");
         }
+        List<Long> affected = affectedCourses(exams, newStatus);
+        if (!affected.isEmpty()) courseService.prepareExamChange(affected, confirmMaintenance);
         int updated = 0;
         for (Exam exam : exams) {
             if (exam.getStatus().equals(newStatus)) continue;
@@ -1041,6 +1067,21 @@ public class ManagerExamService {
         }
         if (totalQuestions(form) == 0) {
             throw new IllegalArgumentException("Đề thi phải có ít nhất 1 câu hỏi.");
+        }
+    }
+
+    private void validateUniqueTitle(ManagerExamForm form, Exam current) {
+        String title = clean(form.getExamTitle());
+        if (current != null && title.equalsIgnoreCase(clean(current.getExamTitle()))
+                && form.getJlptLevel().equalsIgnoreCase(current.getJlptLevel())
+                && form.getExamType().equalsIgnoreCase(current.getExamType())) return;
+
+        boolean duplicate = examRepository.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase(
+                        form.getExamType(), form.getJlptLevel()).stream()
+                .filter(other -> current == null || !Objects.equals(current.getExamId(), other.getExamId()))
+                .anyMatch(other -> title.equalsIgnoreCase(clean(other.getExamTitle())));
+        if (duplicate) {
+            throw new IllegalArgumentException("Tên đề thi trùng với một đề cùng cấp độ và loại đề. Hãy chọn tên khác.");
         }
     }
 

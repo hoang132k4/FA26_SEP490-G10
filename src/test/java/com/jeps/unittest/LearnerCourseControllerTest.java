@@ -131,12 +131,6 @@ class LearnerCourseControllerTest extends LearnerCourseBase {
                 .andExpect(model().attribute("learner", learner));
     }
 
-    @Test
-    @DisplayName("UTC_LCC_011 learner dashboard")
-    void UTC_LCC_011() throws Exception {
-        mvc.perform(get("/learning/dashboard").principal(auth)).andExpect(redirectedUrl("/learning/my-courses"));
-    }
-
     // ---------- my courses ----------
 
     @Test
@@ -191,6 +185,48 @@ class LearnerCourseControllerTest extends LearnerCourseBase {
     }
 
     // ---------- lesson complete / study ----------
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"hidden", "missing", "exam", "locked", "draft"})
+    void rejectsInvalidCompletionBeforeCheckingPractice(String reason) throws Exception {
+        switch (reason) {
+            case "hidden" -> l13.setStatus("INACTIVE");
+            case "missing" -> when(courseService.getCourseLessons(10L)).thenReturn(List.of(l12, l14));
+            case "exam" -> l13.setExamId(42L);
+            case "locked" -> l12.setExamId(42L);
+            case "draft" -> course.setStatus("DRAFT");
+        }
+        when(quizService.hasPassedRequiredPractice(13L, 10L)).thenReturn(true);
+        mvc.perform(post("/learning/lessons/13/complete").principal(auth))
+                .andExpect(redirectedUrl(reason.equals("exam") ? "/learning/lessons/13" : "/courses/10"))
+                .andExpect(flash().attributeExists("errorMessage"));
+        verify(quizService, never()).hasPassedRequiredPractice(any(), any());
+        verify(progressService, never()).markLessonCompleted(any(), any(), any());
+    }
+
+    @Test
+    void completedMidtermAllowsNextLessonInArchivedCourse() throws Exception {
+        course.setStatus("ARCHIVED");
+        l12.setExamId(42L);
+        when(progressService.getCompletedLessonIds(10L, 10L)).thenReturn(java.util.Set.of(12L));
+        when(quizService.hasPassedRequiredPractice(13L, 10L)).thenReturn(true);
+        when(progressService.markLessonCompleted(10L, 10L, 13L)).thenReturn(true);
+        mvc.perform(post("/learning/lessons/13/complete").principal(auth))
+                .andExpect(redirectedUrl("/learning/lessons/14"));
+        verify(progressService).markLessonCompleted(10L, 10L, 13L);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"DRAFT,true,/courses/10", "DRAFT,false,/courses",
+            "ARCHIVED,false,/courses", "ARCHIVED,true,open", "PUBLISHED,false,open"})
+    void studyRespectsCourseStatus(String status, boolean enrolled, String destination) throws Exception {
+        course.setStatus(status);
+        if (!enrolled) reg = null;
+        l12.setIsFreePreview(!enrolled);
+        var response = mvc.perform(get("/learning/lessons/12").principal(auth));
+        if ("open".equals(destination)) response.andExpect(status().isOk());
+        else response.andExpect(redirectedUrl(destination));
+    }
 
     @Test
     @DisplayName("UTC_LCC_017 complete lesson -> next")

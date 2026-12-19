@@ -5,6 +5,7 @@ import com.jeps.common.util.HtmlSanitizer;
 import com.jeps.modules.auth.model.CustomUserDetails;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.Lesson;
+import com.jeps.modules.course.service.CourseAccess;
 import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.quiz.dto.QuizQuestionDto;
 import com.jeps.modules.quiz.dto.QuizResultDto;
@@ -39,33 +40,27 @@ public class QuizController {
         return CurrentUserSession.resolveUserId(userDetails, principal, session, userRepository);
     }
 
-    private boolean canAccessLessonQuiz(Long userId, Lesson lesson) {
-        if (lesson == null || lesson.getCourse() == null || courseRegistrationRepository == null) {
-            return true;
+    private String deniedLessonRedirect(Long userId, Lesson lesson) {
+        if (lesson == null || lesson.getCourse() == null) return null;
+        var course = lesson.getCourse();
+        boolean enrolled = courseRegistrationRepository == null || (userId != null
+                && courseRegistrationRepository.existsEligibleByUserIdAndCourseId(userId, course.getId()));
+        if (!enrolled && !CourseAccess.isPublic(course)) return "redirect:/courses";
+        if (CourseAccess.isDraft(course) || "INACTIVE".equalsIgnoreCase(lesson.getStatus())
+                || (!enrolled && !lesson.isFreePreview())) {
+            return "redirect:/courses/" + course.getId();
         }
-        if ("INACTIVE".equalsIgnoreCase(lesson.getStatus())) {
-            return false;
-        }
-        if (lesson.isFreePreview()) {
-            return true;
-        }
-        return userId != null && courseRegistrationRepository.existsEligibleByUserIdAndCourseId(userId, lesson.getCourse().getId());
+        return null;
     }
 
-    private boolean isAccessibleQuiz(Quiz quiz, Long userId) {
-        if (quiz == null) {
-            return false;
-        }
-        if (quiz.getOwnerUserId() != null) {
-            return userId != null && quiz.getOwnerUserId().equals(userId);
-        }
-        String status = quiz.getStatus();
-        if ("AI_PRIVATE".equalsIgnoreCase(status)) {
-            return false;
-        }
-        return status == null || status.isBlank()
-                || "PUBLISHED".equalsIgnoreCase(status)
-                || "ACTIVE".equalsIgnoreCase(status);
+    private String submissionDenial(Quiz quiz, Long userId) {
+        if (quiz == null || !quiz.isAccessibleTo(userId)) return "Bạn không có quyền nộp bài tập này.";
+        if (quiz.getLessonId() == null) return null;
+        Lesson lesson = lessonRepository.findById(quiz.getLessonId()).orElse(null);
+        if (lesson == null) return "Không tìm thấy bài học.";
+        if (deniedLessonRedirect(userId, lesson) == null) return null;
+        return CourseAccess.isDraft(lesson.getCourse()) ? "Khóa học đang được bảo trì."
+                : "Bạn cần đăng ký và thanh toán hoàn tất khóa học để nộp bài tập này.";
     }
 
     @GetMapping("/do")
@@ -76,7 +71,8 @@ public class QuizController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             Principal principal,
             HttpSession session,
-            Model model
+            Model model,
+            org.springframework.web.servlet.mvc.support.RedirectAttributes redirect
     ) {
         if (exerciseId != null && quizId == null) {
             quizId = exerciseId; // backward-compat: teammate code gọi ?exerciseId=...
@@ -91,33 +87,36 @@ public class QuizController {
             return "redirect:/auth/login?continue=" + target;
         }
 
+        Lesson requestedLesson = null;
         if (lessonId != null) {
-            Lesson requestedLesson = lessonRepository.findById(lessonId).orElse(null);
-            if (requestedLesson != null && !canAccessLessonQuiz(userId, requestedLesson)) {
-                return requestedLesson.getCourse() != null
-                        ? "redirect:/courses/" + requestedLesson.getCourse().getId()
-                        : "redirect:/learning/my-courses";
+            requestedLesson = lessonRepository.findById(lessonId).orElse(null);
+            if (requestedLesson == null) {
+                redirect.addFlashAttribute("errorMessage", "Không tìm thấy bài học.");
+                return "redirect:/courses";
             }
+            String denied = deniedLessonRedirect(userId, requestedLesson);
+            if (denied != null) return denied;
         }
 
         Quiz quiz;
         if (quizId != null) {
             quiz = quizService.getQuiz(quizId);
         } else {
-            quiz = quizService.getOrCreateQuizForLesson(lessonId);
+            quiz = quizService.findPracticeQuizForLesson(lessonId).orElse(null);
+            if (quiz == null) {
+                redirect.addFlashAttribute("errorMessage", "Bài học chưa có bài tập được công khai.");
+                return requestedLesson.getCourse() == null ? "redirect:/courses" : "redirect:/courses/" + requestedLesson.getCourse().getId();
+            }
         }
 
-        if (!isAccessibleQuiz(quiz, userId)) {
+        if (quiz == null || !quiz.isAccessibleTo(userId)) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền truy cập bài tập này.");
         }
 
         Lesson lesson = (quiz.getLessonId() != null) ? lessonRepository.findById(quiz.getLessonId()).orElse(null) : null;
-        if (lesson != null && !canAccessLessonQuiz(userId, lesson)) {
-            return lesson.getCourse() != null
-                    ? "redirect:/courses/" + lesson.getCourse().getId()
-                    : "redirect:/learning/my-courses";
-        }
+        String denied = deniedLessonRedirect(userId, lesson);
+        if (denied != null) return denied;
 
         List<QuizQuestionDto> questions = quizService.getQuestionsForQuiz(quiz.getQuizId());
         if (questions != null) {
@@ -132,7 +131,7 @@ public class QuizController {
 
         model.addAttribute("quiz", quiz);
         model.addAttribute("questions", questions);
-        model.addAttribute("totalQuestions", questions.size());
+        model.addAttribute("totalQuestions", (int) questions.stream().filter(q -> !q.isPassage()).count());
         model.addAttribute("lesson", lesson);
         model.addAttribute("course", course);
         model.addAttribute("activeMenu", "my-courses");
@@ -157,16 +156,9 @@ public class QuizController {
         }
 
         Quiz ex = quizService.getQuiz(quizId);
-        if (!isAccessibleQuiz(ex, userId)) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền nộp bài tập này.");
-        }
-        if (courseRegistrationRepository != null && ex != null && ex.getLessonId() != null) {
-            Lesson lesson = lessonRepository.findById(ex.getLessonId()).orElse(null);
-            if (lesson != null && !canAccessLessonQuiz(userId, lesson)) {
-                throw new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.FORBIDDEN, "Bạn cần đăng ký và thanh toán hoàn tất khóa học để nộp bài tập này.");
-            }
+        String denial = submissionDenial(ex, userId);
+        if (denial != null) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, denial);
         }
 
         Map<Long, String> answers = new HashMap<>();
@@ -210,12 +202,9 @@ public class QuizController {
         } catch (IllegalArgumentException ex) {
             return org.springframework.http.ResponseEntity.status(404).body(Map.of("message", "Không tìm thấy bài tập."));
         }
-        if (quiz != null && quiz.getLessonId() != null) {
-            Lesson lesson = lessonRepository.findById(quiz.getLessonId()).orElse(null);
-            if (lesson != null && !canAccessLessonQuiz(userId, lesson)) {
-                return org.springframework.http.ResponseEntity.status(403)
-                        .body(Map.of("message", "Bạn cần đăng ký khóa học để nộp bài tập này."));
-            }
+        String denial = submissionDenial(quiz, userId);
+        if (denial != null) {
+            return org.springframework.http.ResponseEntity.status(403).body(Map.of("message", denial));
         }
 
         Map<Long, String> answers = new HashMap<>();

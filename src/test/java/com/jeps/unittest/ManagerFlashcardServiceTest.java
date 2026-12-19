@@ -75,6 +75,7 @@ class ManagerFlashcardServiceTest {
         c.setVocabulary(vocab);
         c.setMeaning(meaning);
         c.setCreatorId(11L);
+        c.setCreatorRole("MANAGER");
         c.setCustom(true);
         return c;
     }

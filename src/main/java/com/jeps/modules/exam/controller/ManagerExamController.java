@@ -127,12 +127,19 @@ public class ManagerExamController {
         return "redirect:/manager/exams";
     }
 
+    @GetMapping("/maintenance-courses")
+    @ResponseBody
+    public List<String> maintenanceCourses(@RequestParam List<Long> ids, @RequestParam String status) {
+        return managerExamService.maintenanceCourses(ids, status);
+    }
+
     @PostMapping("/bulk-status")
     public String bulkUpdateStatus(@RequestParam List<Long> ids,
+                                   @RequestParam(defaultValue = "false") boolean confirmMaintenance,
                                    @RequestParam String status,
                                    RedirectAttributes redirectAttributes) {
         try {
-            int count = managerExamService.bulkUpdateStatus(ids, status);
+            int count = managerExamService.bulkUpdateStatus(ids, status, confirmMaintenance);
             redirectAttributes.addFlashAttribute("examSuccess", "Đã cập nhật trạng thái " + count + " đề thi sang " + status + ".");
         } catch (IllegalArgumentException exception) {
             redirectAttributes.addFlashAttribute("examError", exception.getMessage());

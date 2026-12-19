@@ -36,6 +36,12 @@ public interface FlashcardService {
      */
     Flashcard updateReviewStatus(Long id, String status, Long userId);
 
+    /** Báo lỗi 403 nếu học viên không được mở thẻ này. */
+    void requireAccessible(Flashcard card, Long userId);
+
+    /** Lọc các thẻ học viên được mở theo quyền khóa học, trạng thái bài và chủ thẻ. */
+    List<Flashcard> accessibleCards(List<Flashcard> cards, Long userId);
+
     /**
      * Gán trạng thái ghi nhớ và thời điểm chấm gần nhất của học viên userId (các trường @Transient reviewStatus,
      * lastReviewedAt) cho các thẻ; thẻ chưa ôn là NEW.

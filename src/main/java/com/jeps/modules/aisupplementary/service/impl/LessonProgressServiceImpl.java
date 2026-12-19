@@ -106,8 +106,9 @@ public class LessonProgressServiceImpl implements LessonProgressService {
 
         int progressPercent = registration.getProgressPercent() != null ? registration.getProgressPercent() : 0;
         LessonProgressMapDto progressDto = readScheduleProgress(userId, courseId);
-        // Giống getLessonProgress: tổng số bài để suy ra dữ liệu cũ là toàn bộ bài của khóa (countByCourseId).
-        applyLegacyInferredCount(progressDto, progressPercent, allCourseLessons.size());
+        // Khớp countByCourseId: chỉ loại dòng giữ chỗ sau khi gỡ đề, vẫn tính bài ẩn thông thường.
+        int totalLessons = (int) allCourseLessons.stream().filter(l -> !isReservedExam(l)).count();
+        applyLegacyInferredCount(progressDto, progressPercent, totalLessons);
 
         int legacyCount = resolveLegacyCompletedCount(progressDto, progressPercent, courseLessons.size());
         for (int i = 0; i < courseLessons.size(); i++) {
@@ -410,6 +411,12 @@ public class LessonProgressServiceImpl implements LessonProgressService {
     private boolean isAccessEligible(String status) {
         return CourseRegistration.STATUS_ACTIVE.equalsIgnoreCase(status)
                 || CourseRegistration.STATUS_COMPLETED.equalsIgnoreCase(status);
+    }
+
+    private static boolean isReservedExam(Lesson lesson) {
+        return lesson != null && "EXAM".equals(lesson.getSkillType()) && lesson.getExamId() == null
+                && "INACTIVE".equals(lesson.getStatus())
+                && ("Kiểm tra giữa kỳ".equals(lesson.getSectionName()) || "Kiểm tra cuối kỳ".equals(lesson.getSectionName()));
     }
 
     /**

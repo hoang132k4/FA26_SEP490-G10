@@ -80,6 +80,8 @@ class ManagerFlashcardControllerTest {
         c.setVocabulary(vocab);
         c.setMeaning("nghĩa " + id);
         c.setCustomDeckName("Deck");
+        c.setCreatorId(21L);
+        c.setCreatorRole("MANAGER");
         c.setJlptLevel("N5");
         c.setCustom(true);
         return c;
@@ -111,7 +113,7 @@ class ManagerFlashcardControllerTest {
     @Test
     @DisplayName("UTC_MFC_001 list")
     void UTC_MFC_001() throws Exception {
-        when(service.findFlashcardDecks()).thenReturn(List.of(new ManagerFlashcardDeck(1L, 5L, "Deck", "N5", 21L, true, 2)));
+        when(service.findFlashcardDecks()).thenReturn(List.of(new ManagerFlashcardDeck(1L, 5L, "Deck", "N5", 21L, true, 2, "MANAGER", "Minh")));
         Lesson l5 = Fx.lesson(5, " Bài 1 ");
         Lesson l6 = Fx.lesson(6, null);
         when(service.findLessons()).thenReturn(List.of(l5, l6));

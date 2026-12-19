@@ -627,6 +627,13 @@ class LessonDetailValidationTest {
 
     // ── listening ──
 
+    @Test
+    void listeningUploadValidatesOptionsBeforeAudioHasUrl() {
+        ok(SkillTypeEnum.LISTENING, listening("questionAudioMode", "file", "questionAudioUrl", ""));
+        rejected(SkillTypeEnum.LISTENING, listening("questionAudioMode", "file", "questionAudioUrl", "", "optionB", ""),
+                "Mỗi câu hỏi nghe phải có ít nhất 2 đáp án.");
+    }
+
     // @G validateDetail(LISTENING, params)
     // @T Normal
     // @P N/A

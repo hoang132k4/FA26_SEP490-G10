@@ -1,0 +1,15 @@
+<th:block th:fragment="confirmation">
+    <dialog id="exam-maintenance" class="border-0 rounded-4 shadow p-4"
+            style="width:min(32rem, 94vw);color:var(--navy-dark)"
+            aria-labelledby="exam-maintenance-title" aria-describedby="exam-maintenance-note"
+            th:data-preview="@{/manager/exams/maintenance-courses}">
+        <h2 class="h5 fw-bold" id="exam-maintenance-title">Xác nhận bảo trì khóa học</h2>
+        <ul class="fw-semibold my-3 ps-3" style="overflow-wrap:anywhere"></ul>
+        <p id="exam-maintenance-note">Các khóa trên sẽ chuyển về bản nháp. Học viên sẽ nhận thông báo bảo trì và chỉ có thể tiếp tục học khi khóa được xuất bản lại.</p>
+        <div class="d-flex flex-wrap gap-2 justify-content-end">
+            <button type="button" class="btn btn-outline-secondary" autofocus data-cancel>Hủy</button>
+            <button type="button" class="btn btn-primary" data-confirm>Chuyển về bản nháp và thông báo bảo trì</button>
+        </div>
+    </dialog>
+    <script defer th:src="@{/js/exam-maintenance.js}"></script>
+</th:block>
