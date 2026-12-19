@@ -76,8 +76,8 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
     }
 
     // Ngưỡng độ chính xác (%) để xếp loại kỹ năng: dưới 50 là yếu, từ 70 trở lên là mạnh
-    public static final double WEAK_THRESHOLD = 50.0;
-    public static final double STRONG_THRESHOLD = 70.0;
+    public static final double WEAK_THRESHOLD = AssessmentScoringService.WEAK_THRESHOLD;
+    public static final double STRONG_THRESHOLD = AssessmentScoringService.STRONG_THRESHOLD;
 
     /**
      * Phân tích năng lực theo bài kiểm tra đầu vào, không giới hạn khóa học.
@@ -96,7 +96,7 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
     }
 
     /**
-     * Phân tích năng lực 5 kỹ năng: dùng resultId nếu đúng cấp độ khóa học,
+     * Phân tích năng lực 3 nhóm kỹ năng: dùng resultId nếu đúng cấp độ khóa học,
      * nếu không thì lấy bài kiểm tra đầu vào mới nhất cùng cấp độ; không có dữ liệu thì trả về hồ sơ rỗng.
      */
     @Override
@@ -148,7 +148,7 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
     }
 
     /**
-     * Tái hiệu chỉnh năng lực theo bài thi cột mốc, không truyền cấp độ khóa học.
+     * Tái hiệu chỉnh năng lực theo bài thi khóa học, không truyền cấp độ khóa học.
      */
     @Override
     public SkillProfileDto analyzeAndRecalibrateSkills(Long userId, Long courseId, Long fallbackResultId) {
@@ -156,8 +156,8 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
     }
 
     /**
-     * Tái hiệu chỉnh năng lực theo bài thi cột mốc mới nhất của khóa học và so sánh với bài kiểm tra đầu vào
-     * để tính mức tiến bộ; chưa thi cột mốc thì dùng lại kết quả bài kiểm tra đầu vào.
+     * Tái hiệu chỉnh năng lực theo bài thi giữa kỳ hoặc cuối kỳ mới nhất và so sánh với bài kiểm tra đầu vào
+     * để tính mức tiến bộ; chưa có kết quả thì dùng lại kết quả bài kiểm tra đầu vào.
      */
     @Override
     public SkillProfileDto analyzeAndRecalibrateSkills(Long userId, Long courseId, String courseLevel, Long fallbackResultId) {
@@ -167,20 +167,20 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
 
         String standardLevel = resolveCourseLevel(courseId, courseLevel);
 
-        Long latestMilestoneResultId = findLatestMilestoneResultId(userId, courseId, standardLevel);
+        Long latestCourseExamResultId = findLatestCourseExamResultId(userId, courseId, standardLevel);
 
-        if (latestMilestoneResultId != null) {
+        if (latestCourseExamResultId != null) {
             try {
-                ExamResultResponse milestoneResult = examService.getHistoricalResult(latestMilestoneResultId, userId);
-                if (milestoneResult != null) {
-                    SkillProfileDto recalibratedProfile = buildProfileFromResult(userId, latestMilestoneResultId, milestoneResult);
-                    recalibratedProfile.setRecalibratedFromMilestone(true);
-                    recalibratedProfile.setMilestoneExamTitle(milestoneResult.getExamTitle() != null ? milestoneResult.getExamTitle() : "Bài kiểm tra Cột mốc");
-                    recalibratedProfile.setMilestoneCompletionDate(milestoneResult.getCompletionDate());
-                    recalibratedProfile.setMilestoneScore(milestoneResult.getPercentage() != null ? milestoneResult.getPercentage().intValue() : null);
+                ExamResultResponse courseExamResult = examService.getHistoricalResult(latestCourseExamResultId, userId);
+                if (courseExamResult != null) {
+                    SkillProfileDto recalibratedProfile = buildProfileFromResult(userId, latestCourseExamResultId, courseExamResult);
+                    recalibratedProfile.setRecalibratedFromCourseExam(true);
+                    recalibratedProfile.setCourseExamTitle(courseExamResult.getExamTitle() != null ? courseExamResult.getExamTitle() : "Bài kiểm tra khóa học");
+                    recalibratedProfile.setCourseExamCompletionDate(courseExamResult.getCompletionDate());
+                    recalibratedProfile.setCourseExamScore(courseExamResult.getPercentage() != null ? courseExamResult.getPercentage().intValue() : null);
                     recalibratedProfile.setRecalibrationNote(
-                            String.format("Đã tái hiệu chỉnh theo Bài thi Cột mốc: %s",
-                                    recalibratedProfile.getMilestoneExamTitle()));
+                            String.format("Đã cập nhật năng lực theo kết quả bài thi %s",
+                                    recalibratedProfile.getCourseExamTitle()));
 
                     // So với bài kiểm tra đầu vào cùng cấp độ để tính mức tiến bộ (accuracyDelta)
                     SkillProfileDto baselineProfile = analyzeLearnerSkills(userId, fallbackResultId, courseId, standardLevel);
@@ -198,23 +198,23 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                         }
                     }
 
-                    log.info("Successfully recalibrated skills from Milestone Exam resultId={} for userId={}, courseId={}, level={}",
-                            latestMilestoneResultId, userId, courseId, standardLevel);
+                    log.info("Successfully recalibrated skills from course exam resultId={} for userId={}, courseId={}, level={}",
+                            latestCourseExamResultId, userId, courseId, standardLevel);
                     return applyWeeklyQuizRecalibration(recalibratedProfile, userId, courseId);
                 }
             } catch (Exception ex) {
-                log.warn("Failed to load milestone exam resultId={} for recalibration: {}", latestMilestoneResultId, ex.getMessage());
+                log.warn("Failed to load course exam resultId={} for recalibration: {}", latestCourseExamResultId, ex.getMessage());
             }
         }
 
-        // Chưa có bài thi cột mốc: dùng kết quả bài kiểm tra đầu vào đúng cấp độ, kết hợp quiz 7 ngày qua
+        // Chưa có bài thi khóa học: dùng kết quả bài kiểm tra đầu vào đúng cấp độ, kết hợp quiz 7 ngày qua
         SkillProfileDto placementProfile = analyzeLearnerSkills(userId, fallbackResultId, courseId, standardLevel);
         return applyWeeklyQuizRecalibration(placementProfile, userId, courseId);
     }
 
     /**
-     * Cập nhật lại năng lực 5 kỹ năng dựa trên các bài quiz học viên đã làm trong 7 ngày gần nhất.
-     * Nếu đã có điểm đánh giá đầu vào/cột mốc: pha trộn 40% nền tảng + 60% kết quả quiz tuần qua.
+     * Cập nhật lại năng lực 3 nhóm kỹ năng dựa trên các bài quiz học viên đã làm trong 7 ngày gần nhất.
+     * Nếu đã có điểm đánh giá đầu vào/khóa học: pha trộn 40% nền tảng + 60% kết quả quiz tuần qua.
      */
     private SkillProfileDto applyWeeklyQuizRecalibration(SkillProfileDto profile, Long userId, Long courseId) {
         if (profile == null || userId == null || exerciseResultRepository == null) {
@@ -336,98 +336,70 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
     private String normalizeSkillForQuiz(String rawSkill) {
         if (rawSkill == null || rawSkill.isBlank()) return null;
         String upper = rawSkill.trim().toUpperCase();
-        if (upper.contains("KANJI") || upper.contains("HÁN")) return "KANJI";
-        if (upper.contains("VOCAB") || upper.contains("TỪ VỰNG")) return "VOCABULARY";
-        if (upper.contains("GRAMMAR") || upper.contains("NGỮ PHÁP")) return "GRAMMAR";
+        if (upper.contains("KANJI") || upper.contains("HÁN") || upper.contains("VOCAB")
+                || upper.contains("TỪ VỰNG") || upper.contains("GRAMMAR") || upper.contains("NGỮ PHÁP")
+                || upper.equals("LANGUAGE_KNOWLEDGE")) return "LANGUAGE_KNOWLEDGE";
         if (upper.contains("READ") || upper.contains("ĐỌC")) return "READING";
         if (upper.contains("LISTEN") || upper.contains("NGHE")) return "LISTENING";
         return null;
     }
 
     /**
-     * Tìm resultId của bài thi cột mốc mới nhất thuộc khóa học (theo bài học cột mốc, courseId hoặc cấp độ JLPT).
+     * Ưu tiên đúng khóa học. Chỉ lọc theo cấp độ khi không có mã khóa học.
      */
-    private Long findLatestMilestoneResultId(Long userId, Long courseId, String targetCourseLevel) {
+    private Long findLatestCourseExamResultId(Long userId, Long courseId, String targetCourseLevel) {
         try {
             List<ExamHistoryDto> history = examService.getLearnerExamHistory(userId);
             if (history == null || history.isEmpty()) {
                 return null;
             }
 
-            String standardLevel = resolveCourseLevel(courseId, targetCourseLevel);
-
-            // Gom examId của các bài thi cột mốc thuộc khóa học từ bài học, courseId và cấp độ JLPT
-            Set<Long> courseMilestoneExamIds = new HashSet<>();
+            // Đề có thể được liên kết qua lessons.exam_id hoặc exams.course_id.
+            Set<Long> courseExamIds = new HashSet<>();
 
             if (courseId != null && lessonRepository != null) {
                 try {
                     List<Lesson> lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
                     if (lessons != null) {
                         for (Lesson l : lessons) {
-                            if (l.isMilestoneExam() && l.getExamId() != null) {
-                                courseMilestoneExamIds.add(l.getExamId());
+                            if (l.isExam() && l.getExamId() != null) {
+                                courseExamIds.add(l.getExamId());
                             }
                         }
                     }
                 } catch (Exception ex) {
-                    log.warn("Could not query milestone lessons for courseId={}: {}", courseId, ex.getMessage());
+                    log.warn("Could not query exam lessons for courseId={}: {}", courseId, ex.getMessage());
                 }
             }
 
             if (courseId != null && examRepository != null) {
                 try {
-                    List<Exam> byCourse = examRepository.findByCourseIdAndExamTypeIgnoreCase(courseId, "MILESTONE");
-                    if (byCourse != null) {
-                        for (Exam e : byCourse) {
-                            courseMilestoneExamIds.add(e.getExamId());
+                    for (Exam exam : examRepository.findByCourseId(courseId)) {
+                        if ("MIDTERM".equalsIgnoreCase(exam.getExamType()) || "FINAL".equalsIgnoreCase(exam.getExamType())) {
+                            courseExamIds.add(exam.getExamId());
                         }
                     }
                 } catch (Exception ex) {
-                    log.warn("Could not query milestone exams by courseId={}: {}", courseId, ex.getMessage());
+                    log.warn("Could not query course exams by courseId={}: {}", courseId, ex.getMessage());
                 }
             }
-
-            if (standardLevel != null && !standardLevel.isBlank() && examRepository != null) {
-                try {
-                    List<Exam> byLevel = examRepository.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase("MILESTONE", standardLevel);
-                    if (byLevel != null) {
-                        for (Exam e : byLevel) {
-                            courseMilestoneExamIds.add(e.getExamId());
-                        }
-                    }
-                } catch (Exception ex) {
-                    log.warn("Could not query milestone exams by level={}: {}", standardLevel, ex.getMessage());
-                }
-            }
-
-            final String targetLevel = standardLevel;
 
             return history.stream()
                     .filter(h -> {
-                        boolean isMilestone = "MILESTONE".equalsIgnoreCase(h.getExamType())
-                                || (h.getExamTitle() != null && (
-                                        h.getExamTitle().toLowerCase().contains("cột mốc") ||
-                                        h.getExamTitle().toLowerCase().contains("milestone")));
-                        if (!isMilestone) {
+                        if (!"MIDTERM".equalsIgnoreCase(h.getExamType()) && !"FINAL".equalsIgnoreCase(h.getExamType())) {
                             return false;
                         }
-
-                        if (!courseMilestoneExamIds.isEmpty() && h.getExamId() != null && courseMilestoneExamIds.contains(h.getExamId())) {
-                            return true;
+                        if (courseId != null) {
+                            return courseExamIds.contains(h.getExamId());
                         }
-
-                        if (targetLevel != null && !targetLevel.isBlank()) {
-                            return isExamMatchingLevel(h.getExamId(), h.getExamTitle(), h.getJlptLevel(), courseId, targetLevel);
-                        }
-
-                        // Không có ngữ cảnh khóa học thì nhận mọi bài thi cột mốc
-                        return courseMilestoneExamIds.isEmpty();
+                        return targetCourseLevel == null || targetCourseLevel.isBlank()
+                                || isExamMatchingLevel(h.getExamId(), h.getExamTitle(), h.getJlptLevel(), null, targetCourseLevel);
                     })
                     .max(Comparator.comparing(ExamHistoryDto::getResultId))
                     .map(ExamHistoryDto::getResultId)
                     .orElse(null);
         } catch (Exception e) {
-            log.warn("Error finding latest milestone result for userId={}, courseId={}: {}", userId, courseId, e.getMessage());
+            log.warn("Error finding latest course exam result for userId={}, courseId={}: {}", userId, courseId, e.getMessage());
             return null;
         }
     }
@@ -446,11 +418,7 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
 
             return history.stream()
                     .filter(h -> {
-                        boolean isPlacement = "PLACEMENT_TEST".equalsIgnoreCase(h.getExamType())
-                                || (h.getExamTitle() != null && (
-                                        h.getExamTitle().toLowerCase().contains("đánh giá năng lực") ||
-                                        h.getExamTitle().toLowerCase().contains("placement")));
-                        if (!isPlacement) {
+                        if (!"PLACEMENT_TEST".equalsIgnoreCase(h.getExamType())) {
                             return false;
                         }
 
@@ -562,11 +530,9 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
     private SkillProfileDto buildProfileFromResult(Long userId, Long resultId, ExamResultResponse result) {
         Map<String, int[]> accumulators = new LinkedHashMap<>();
         // Mỗi kỹ năng lưu [số câu đúng, tổng số câu]
-        accumulators.put("KANJI", new int[]{0, 0});
-        accumulators.put("VOCABULARY", new int[]{0, 0});
-        accumulators.put("GRAMMAR", new int[]{0, 0});
-        accumulators.put("READING", new int[]{0, 0});
-        accumulators.put("LISTENING", new int[]{0, 0});
+        for (String key : AssessmentScoringService.SKILL_GROUPS) {
+            accumulators.put(key, new int[2]);
+        }
 
         List<QuestionDto> questions = result.getQuestions();
         boolean hasGranularQuestions = questions != null && !questions.isEmpty();
@@ -597,23 +563,10 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                     if ("NOT_ASSESSED".equalsIgnoreCase(score.getStatus()) || score.getTotalQuestions() == 0) {
                         continue;
                     }
-                    String group = score.getSkillGroup();
-                    int total = score.getTotalQuestions();
-                    int correct = score.getCorrectCount();
-                    if ("READING".equalsIgnoreCase(group)) {
-                        accumulators.put("READING", new int[]{correct, total});
-                    } else if ("LISTENING".equalsIgnoreCase(group)) {
-                        accumulators.put("LISTENING", new int[]{correct, total});
-                    } else if ("KANJI".equalsIgnoreCase(group)) {
-                        accumulators.put("KANJI", new int[]{correct, total});
-                    } else if ("VOCABULARY".equalsIgnoreCase(group)) {
-                        accumulators.put("VOCABULARY", new int[]{correct, total});
-                    } else if ("GRAMMAR".equalsIgnoreCase(group)) {
-                        accumulators.put("GRAMMAR", new int[]{correct, total});
-                    } else if ("VOCAB_GRAMMAR".equalsIgnoreCase(group)) {
-                        // Nhóm gộp Từ vựng - Ngữ pháp: dùng chung điểm cho cả hai kỹ năng
-                        accumulators.put("VOCABULARY", new int[]{correct, total});
-                        accumulators.put("GRAMMAR", new int[]{correct, total});
+                    int[] counts = accumulators.get(AssessmentScoringService.skillGroup(score.getSkillGroup()));
+                    if (counts != null) {
+                        counts[0] += score.getCorrectCount();
+                        counts[1] += score.getTotalQuestions();
                     }
                 }
             }
@@ -700,7 +653,7 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
      * Xác định kỹ năng chuẩn của một câu hỏi.
      */
     private String mapQuestionToSkill(QuestionDto q) {
-        return scoringService.resolveCanonicalSkill(q);
+        return AssessmentScoringService.skillGroup(scoringService.resolveCanonicalSkill(q));
     }
 
     /**
@@ -711,11 +664,11 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
     }
 
     /**
-     * Tạo hồ sơ năng lực rỗng (5 kỹ năng UNKNOWN) khi học viên chưa làm bài đánh giá.
+     * Tạo hồ sơ năng lực rỗng (3 nhóm kỹ năng UNKNOWN) khi học viên chưa làm bài đánh giá.
      */
     private SkillProfileDto buildEmptyProfile(Long userId, Long resultId) {
         Map<String, SkillMetricDto> map = new LinkedHashMap<>();
-        for (String key : List.of("KANJI", "VOCABULARY", "GRAMMAR", "READING", "LISTENING")) {
+        for (String key : AssessmentScoringService.SKILL_GROUPS) {
             map.put(key, SkillMetricDto.builder()
                     .skillKey(key)
                     .skillName(getDisplayName(key))

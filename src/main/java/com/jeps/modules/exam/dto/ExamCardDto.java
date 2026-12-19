@@ -18,5 +18,9 @@ public class ExamCardDto {
     private Integer totalQuestions;
     private Integer passingScore;
     private String status;
-    private boolean ready; // true if totalQuestions > 0
+    private boolean ready;
+
+    public boolean isRandomCandidate() {
+        return ready && "PUBLISHED".equalsIgnoreCase(status);
+    }
 }

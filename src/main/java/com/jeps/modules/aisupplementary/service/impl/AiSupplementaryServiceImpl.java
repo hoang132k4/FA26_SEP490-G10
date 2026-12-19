@@ -142,7 +142,7 @@ public class AiSupplementaryServiceImpl implements AiSupplementaryService {
             candidateLessons.add(CandidateLessonDto.builder()
                     .id(lesson.getId())
                     .title(lesson.getTitle())
-                    .contentType(lesson.isExam() || lesson.isMilestoneExam() ? "EXAM" : "LESSON")
+                    .contentType(lesson.isExam() ? "EXAM" : "LESSON")
                     .skillDisplayName(formatSkillVi(lesson.getSkillType()))
                     .completed(done)
                     .inProgress(inProg)
@@ -326,7 +326,7 @@ public class AiSupplementaryServiceImpl implements AiSupplementaryService {
                     .thresholdTier("NO_DATA")
                     .badgeLabel("Chưa có dữ liệu đánh giá")
                     .badgeClass("bg-secondary-subtle text-secondary")
-                    .recommendationMessage("Chưa có điểm đánh giá kỹ năng. Hãy hoàn thành bài quiz hoặc bài thi cột mốc.")
+                    .recommendationMessage("Chưa có điểm đánh giá kỹ năng. Hãy hoàn thành bài quiz hoặc bài thi khóa học.")
                     .suggestSupplementaryQuiz(false)
                     .build();
         }
@@ -421,6 +421,7 @@ public class AiSupplementaryServiceImpl implements AiSupplementaryService {
     private String formatSkillVi(String skillType) {
         if (skillType == null || skillType.isBlank()) return "Chung";
         return switch (skillType.trim().toUpperCase()) {
+            case "LANGUAGE_KNOWLEDGE" -> "Kiến thức ngôn ngữ";
             case "VOCABULARY" -> "Từ vựng";
             case "GRAMMAR" -> "Ngữ pháp";
             case "KANJI" -> "Hán tự";

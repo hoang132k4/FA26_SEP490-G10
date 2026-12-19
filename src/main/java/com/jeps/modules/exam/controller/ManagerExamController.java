@@ -67,15 +67,23 @@ public class ManagerExamController {
         var counts = managerExamService.countsByType();
         model.addAttribute("placementCount", counts.getOrDefault("PLACEMENT_TEST", 0L));
         model.addAttribute("mockCount", counts.getOrDefault("JLPT_MOCK", 0L));
-        model.addAttribute("milestoneCount", counts.getOrDefault("MILESTONE", 0L));
         model.addAttribute("jlptStructures", JlptExamStructure.all().values());
         model.addAttribute("jlptStructureMap", JlptExamStructure.all());
         return "pages/manager/exam/list";
     }
 
     @GetMapping("/new")
-    public String createPage(Model model) {
-        return formPage(managerExamService.newForm(), model, null);
+    public String createPage(@RequestParam(value = "examType", required = false) String examType,
+                             @RequestParam(value = "jlptLevel", required = false) String jlptLevel,
+                             Model model) {
+        ManagerExamForm form = managerExamService.newForm();
+        if (examType != null && !examType.isBlank()) {
+            form.setExamType(examType.trim().toUpperCase(java.util.Locale.ROOT));
+        }
+        if (jlptLevel != null && !jlptLevel.isBlank()) {
+            form.setJlptLevel(jlptLevel.trim().toUpperCase(java.util.Locale.ROOT));
+        }
+        return formPage(form, model, null);
     }
 
     @GetMapping("/{examId}/edit")

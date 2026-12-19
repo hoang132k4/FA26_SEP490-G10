@@ -52,6 +52,7 @@ import static org.mockito.Mockito.when;
 /** Report 5.1 – sheet ExamService (ExamServiceImpl + AssessmentScoringServiceImpl). */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@org.springframework.test.context.ActiveProfiles("test")
 class ExamServiceTest {
 
     @Mock ExamRepository exams;
@@ -135,6 +136,61 @@ class ExamServiceTest {
         });
     }
 
+    @Test
+    void placementRandomizesAmongPublishedExamsAtTheAssignedLevel() {
+        section("VOCAB_GRAMMAR", 2, 1);
+        var draft = exam(4, "PLACEMENT_TEST", "N3");
+        draft.setStatus("DRAFT");
+        var pool = List.of(exam(1, "PLACEMENT_TEST", "N3"), exam(2, "PLACEMENT_TEST", "N3"),
+                exam(3, "PLACEMENT_TEST", "N3"), draft, exam(5, "PLACEMENT_TEST", "N4"));
+        when(exams.findByExamTypeIgnoreCase("PLACEMENT_TEST")).thenReturn(pool);
+        var ids = new java.util.HashSet<Long>();
+        for (int i = 0; i < 20; i++) ids.add(service.getPlacementExamForTaking("N3").getExamId());
+        assertThat(ids).hasSizeGreaterThanOrEqualTo(2).isSubsetOf(1L, 2L, 3L);
+    }
+
+    @Test
+    void historyShowsBothCourseExamTypesAndHidesRetiredTypes() {
+        var db = new org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder()
+                .generateUniqueName(true).setType(org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType.H2)
+                .build();
+        try {
+            var jdbc = new org.springframework.jdbc.core.JdbcTemplate(db);
+            jdbc.execute("CREATE TABLE exams (exam_id BIGINT, exam_title VARCHAR, exam_type VARCHAR, jlpt_level VARCHAR)");
+            jdbc.execute("CREATE TABLE exam_results (result_id BIGINT, exam_id BIGINT, user_id BIGINT, start_time TIMESTAMP, "
+                    + "end_time TIMESTAMP, total_score INT, percentage DECIMAL, passed_status BOOLEAN, result_status VARCHAR)");
+            jdbc.execute("INSERT INTO exams VALUES (1,'A','MIDTERM','N5'), (2,'B','FINAL','N5'), (3,'C','MILESTONE','N5')");
+            jdbc.execute("INSERT INTO exam_results (result_id, exam_id, user_id) VALUES (1,1,7),(2,2,7),(3,3,7)");
+            var reader = new com.jeps.modules.exam.reader.impl.JdbcLearnerExamResultReader(jdbc);
+            assertThat(reader.findExamHistoryByUserId(7L)).extracting(item -> item.getExamTypeLabel())
+                    .containsExactly("Thi cuối kỳ", "Thi giữa kỳ");
+        } finally {
+            db.shutdown();
+        }
+    }
+
+    @Test
+    void randomMockUsesReadyExamsAtRequestedLevel() {
+        var pool = java.util.stream.LongStream.rangeClosed(1, 4)
+                .mapToObj(id -> new Exam(id, "JLPT", "JLPT_MOCK", "N3", 60, 10, null, "PUBLISHED", null)).toList();
+        when(exams.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase("JLPT_MOCK", "N3")).thenReturn(pool);
+        for (long id = 1; id <= 3; id++) {
+            when(questionReader.countQuestionsByExamId(id)).thenReturn(10L);
+        }
+        var ids = new java.util.HashSet<Long>();
+        for (int i = 0; i < 20; i++) ids.add(service.getRandomMockExam("N3"));
+        assertThat(ids).hasSizeGreaterThanOrEqualTo(2).isSubsetOf(1L, 2L, 3L);
+    }
+
+    @Test
+    void placementRejectsEmptyExamAndOtherLevels() {
+        when(exams.findByExamTypeIgnoreCase("PLACEMENT_TEST")).thenReturn(List.of(
+                new Exam(1L, "A", "PLACEMENT_TEST", "N5", 60, 10, null, "PUBLISHED", null),
+                new Exam(2L, "B", "PLACEMENT_TEST", "N3", 60, 10, null, "PUBLISHED", null)));
+        assertThatThrownBy(() -> service.getPlacementExamForTaking("N3"))
+                .isInstanceOfSatisfying(ResponseStatusException.class, ex -> assertThat(ex.getStatusCode().value()).isEqualTo(404));
+    }
+
     // ---------- placement evaluation ----------
 
     @Test
@@ -173,7 +229,7 @@ class ExamServiceTest {
         assertThat(scoring.getSkillDisplayName("UNKNOWN")).isEqualTo("UNKNOWN");
     }
 
-    @Test @DisplayName("UTC_EXAM_021") void UTC_EXAM_021() { assertThat(scoring.resolveMilestonePassingThreshold(150, 90)).isEqualTo(90); }
+    @Test @DisplayName("UTC_EXAM_021") void UTC_EXAM_021() { assertThat(scoring.resolveCourseExamPassingThreshold(150, 90)).isEqualTo(90); }
 
     @Test
     @DisplayName("UTC_EXAM_022 JLPT pass marks")
@@ -280,6 +336,39 @@ class ExamServiceTest {
         });
     }
 
+    @Test
+    void languageAccuracyUsesQuestionCountsAndDoesNotRankKanjiSeparately() {
+        exam(8, "PLACEMENT_TEST", "N3");
+        section("KANJI", 1, 1, 10);
+        section("VOCABULARY", 5, 1, 1);
+        section("GRAMMAR", 4, 1, 1);
+        section("READING", 5, 4);
+        section("LISTENING", 5, 3);
+        var result = evaluate(8);
+        assertThat(result.getCanonicalSkills()).extracting(ExamResultResponse.SkillScoreDto::getSkillName)
+                .containsExactly("Kiến thức ngôn ngữ", "Đọc hiểu", "Nghe hiểu");
+        var language = result.getCanonicalSkills().get(0);
+        assertThat(language.getTotalQuestions()).isEqualTo(10);
+        assertThat(language.getCorrectCount()).isEqualTo(3);
+        assertThat(language.getPercentage()).isEqualByComparingTo("30");
+        assertThat(result.getStrongestSkill()).isEqualTo("Đọc hiểu");
+        assertThat(result.getWeakestSkill()).isEqualTo("Kiến thức ngôn ngữ");
+    }
+
+    @Test
+    void n5KeepsTwoGradingSectionsAndThreeAnalysisGroups() {
+        exam(8, "JLPT_MOCK", "N5");
+        section("VOCAB_GRAMMAR", 10, 4);
+        section("READING", 5, 5);
+        section("LISTENING", 5, 3);
+        var result = evaluate(8);
+        assertThat(result.getSkillBreakdown()).hasSize(2);
+        assertThat(result.getScore()).isEqualTo(108);
+        assertThat(result.getCanonicalSkills()).hasSize(3);
+        assertThat(result.getStrongestSkill()).isEqualTo("Đọc hiểu");
+        assertThat(result.getWeakestSkill()).isEqualTo("Kiến thức ngôn ngữ");
+    }
+
     // ---------- evaluateSubmission ----------
 
     @Test
@@ -305,26 +394,16 @@ class ExamServiceTest {
     }
 
     @Test
-    @DisplayName("UTC_EXAM_033 milestone exams of a course")
-    void UTC_EXAM_033() {
-        when(exams.findMilestoneAndCourseExams(3L)).thenReturn(List.of(
-                new Exam(21L, "Midterm", "MIDTERM", "N4", 45, 20, null, "PUBLISHED", null, 3L),
-                new Exam(22L, "Final", "FINAL", "N4", 60, 30, null, "PUBLISHED", null, 3L)));
-        List<ExamCardDto> list = service.getMilestoneExams(3L);
-        assertThat(list).extracting(ExamCardDto::getExamId).containsExactly(21L, 22L);
-    }
-
-    @Test
     @DisplayName("UTC_EXAM_034 status notices")
     void UTC_EXAM_034() {
         exam(15, "PLACEMENT_TEST", "N4");
         section("VOCAB_GRAMMAR", 4, 1);
         assertThat(evaluate(15).getStatusNotice())
                 .isEqualTo("Đánh giá năng lực đầu vào hoàn tất. Hệ thống ghi nhận điểm số thực tế để làm cơ sở tư vấn học tập.");
-        Exam milestone = exam(16, "MILESTONE", "N4");
-        milestone.setPassingScore(60);
+        Exam courseExam = exam(16, "MIDTERM", "N4");
+        courseExam.setPassingScore(60);
         assertThat(service.evaluateSubmission(16L, Map.of(), 60).getStatusNotice())
-                .isEqualTo("Bạn chưa đạt điểm yêu cầu cho bài kiểm tra cột mốc này. Hãy xem lại kiến thức và ôn tập thêm.");
+                .isEqualTo("Bạn chưa đạt điểm yêu cầu cho bài thi khóa học này. Hãy xem lại kiến thức và ôn tập thêm.");
         exam(17, "JLPT_MOCK", "N4");
         assertThat(evaluate(17).getStatusNotice()).isEqualTo("Kết quả bài thi thử JLPT đã được tính toán từ dữ liệu đề thi Supabase.");
     }
@@ -373,6 +452,10 @@ class ExamServiceTest {
         assertThat(r.getPassed()).isTrue();
         assertThat(r.getQuestions()).hasSize(4);
         assertThat(r.getCorrectCount()).isEqualTo(3);
+        assertThat(r.getCanonicalSkills()).hasSize(3);
+        assertThat(r.getCanonicalSkills().get(0).getPercentage()).isEqualByComparingTo("75");
+        assertThat(r.getStrongestSkill()).isEqualTo("Kiến thức ngôn ngữ");
+        assertThat(r.getWeakestSkill()).isNull();
     }
 
     @Test
@@ -387,26 +470,4 @@ class ExamServiceTest {
         assertThat(list).extracting(ExamCardDto::getTotalQuestions).containsExactly(107, 67);
     }
 
-    @Test
-    @DisplayName("UTC_EXAM_039 not a milestone exam")
-    void UTC_EXAM_039() {
-        exam(8, "JLPT_MOCK", "N3");
-        assertThatThrownBy(() -> service.getMilestoneExamForTaking(8L)).isInstanceOfSatisfying(ResponseStatusException.class, e -> {
-            assertThat(e.getStatusCode().value()).isEqualTo(400);
-            assertThat(e.getReason()).isEqualTo("Đề thi này không phải là bài kiểm tra cột mốc hoặc kỳ thi khóa học.");
-        });
-    }
-
-    @Test
-    @DisplayName("UTC_EXAM_040 milestone exam")
-    void UTC_EXAM_040() {
-        exam(10, "MILESTONE", "N4");
-        section("VOCAB_GRAMMAR", 2, 0);
-        section("READING", 1, 0);
-        ExamTakeResponse r = service.getMilestoneExamForTaking(10L);
-        assertThat(r.getExamId()).isEqualTo(10L);
-        assertThat(r.getExamType()).isEqualTo("MILESTONE");
-        assertThat(r.getVocabGrammarQuestions()).hasSize(2);
-        assertThat(r.getReadingQuestions()).hasSize(1);
-    }
 }

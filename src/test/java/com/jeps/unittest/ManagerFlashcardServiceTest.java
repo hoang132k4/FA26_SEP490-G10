@@ -44,8 +44,23 @@ class ManagerFlashcardServiceTest {
     @BeforeEach
     void setUp() {
         service = new ManagerFlashcardService(repo, lessons);
+        Lesson sampleLesson = Lesson.builder()
+                .title("Bài 5")
+                .sectionName("Chương 1")
+                .skillType("VOCABULARY")
+                .orderIndex(1)
+                .durationMinutes(20)
+                .status("ACTIVE")
+                .build();
+        sampleLesson.setId(5L);
         when(lessons.existsById(5L)).thenReturn(true);
         when(lessons.existsById(6L)).thenReturn(true);
+        when(lessons.findById(5L)).thenReturn(Optional.of(sampleLesson));
+        when(lessons.save(any(Lesson.class))).thenAnswer(inv -> {
+            Lesson l = inv.getArgument(0);
+            l.setId(50L);
+            return l;
+        });
         when(repo.findById(anyLong())).thenReturn(Optional.empty());
         when(repo.findDeckCards(anyLong())).thenReturn(List.of());
         when(repo.insertAll(any())).thenAnswer(i -> i.getArgument(0));
@@ -149,7 +164,13 @@ class ManagerFlashcardServiceTest {
         assertThat(first.getReviewStatus()).isEqualTo("NEW");
         assertThat(first.getCreatorId()).isEqualTo(11L);
         assertThat(first.getCustomDeckName()).isEqualTo("N5 Bài 1");
+        assertThat(first.getLessonId()).isEqualTo(50L);
         assertThat(first.isCustom()).isTrue();
+        ArgumentCaptor<Lesson> lessonCaptor = ArgumentCaptor.forClass(Lesson.class);
+        verify(lessons).save(lessonCaptor.capture());
+        assertThat(lessonCaptor.getValue().getTitle()).isEqualTo("Flashcard: N5 Bài 1");
+        assertThat(lessonCaptor.getValue().getSectionName()).isEqualTo("Chương 1");
+        assertThat(lessonCaptor.getValue().getSkillType()).isEqualTo("VOCABULARY");
         assertThat(cards.get(1).getExampleSentence()).isNull();
         assertThat(cards.get(1).getReading()).isNull();
     }

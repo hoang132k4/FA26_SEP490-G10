@@ -1,5 +1,8 @@
 package com.jeps.modules.aisupplementary.controller;
 
+import static com.jeps.modules.exam.service.AssessmentScoringService.STRONG_THRESHOLD;
+import static com.jeps.modules.exam.service.AssessmentScoringService.WEAK_THRESHOLD;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.common.util.QuestionOptionsCodec;
 import com.jeps.modules.aisupplementary.dto.AiSupplementaryDtos.AiSupplementaryPageResponse;
@@ -12,6 +15,7 @@ import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
 import com.jeps.modules.course.service.CourseRegistrationService;
 import com.jeps.modules.exam.dto.AiParaphraseDtos;
+import com.jeps.modules.exam.dto.ExamHistoryDto;
 import com.jeps.modules.exam.dto.ExamResultResponse;
 import com.jeps.modules.exam.service.AiQuestionGeneratorClient;
 import com.jeps.modules.exam.service.ExamService;
@@ -190,21 +194,11 @@ public class AiSupplementaryController {
         }
 
         ExamResultResponse placementResult = null;
-        boolean usedMockExam = false;
         if (currentUser != null && examService != null) {
             try {
-                var history = examService.getLearnerExamHistory(currentUser.getId());
-                if (history != null) {
-                    var latestExam = history.stream()
-                            .filter(h -> "PLACEMENT_TEST".equalsIgnoreCase(h.getExamType())
-                                    || "JLPT_MOCK".equalsIgnoreCase(h.getExamType())
-                                    || (h.getExamTitle() != null && h.getExamTitle().toLowerCase().contains("placement")))
-                            .findFirst()
-                            .orElse(null);
-                    if (latestExam != null && latestExam.getResultId() != null) {
-                        placementResult = examService.getHistoricalResult(latestExam.getResultId(), currentUser.getId());
-                        usedMockExam = "JLPT_MOCK".equalsIgnoreCase(latestExam.getExamType());
-                    }
+                Long placementId = ExamHistoryDto.latestPlacementResultId(examService.getLearnerExamHistory(currentUser.getId()));
+                if (placementId != null) {
+                    placementResult = examService.getHistoricalResult(placementId, currentUser.getId());
                 }
             } catch (Exception ex) {
                 log.warn("Could not load assessment for AI roadmap user={}: {}", principal.getName(), ex.getMessage());
@@ -295,13 +289,13 @@ public class AiSupplementaryController {
                                 ? sk.getSkillName().trim()
                                 : (sk.getSkillGroup() != null ? sk.getSkillGroup().trim() : "");
                         if (!sName.isBlank()) {
-                            String tier = spct < 60.0 ? "WEAK" : (spct < 80.0 ? "MEDIUM" : "STRONG");
+                            String tier = spct < WEAK_THRESHOLD ? "WEAK" : (spct < STRONG_THRESHOLD ? "MEDIUM" : "STRONG");
                             Map<String, Object> sd = new LinkedHashMap<>();
                             sd.put("skillName", sName);
-                            sd.put("percentage", Math.round(spct));
+                            sd.put("percentage", sk.getPercentage());
                             sd.put("tier", tier);
                             skillDiagnosis.add(sd);
-                            if (spct < 60.0) weakSkillSet.add(sName);
+                            if (spct < WEAK_THRESHOLD) weakSkillSet.add(sName);
                         }
                     }
                 }
@@ -315,10 +309,8 @@ public class AiSupplementaryController {
                 pacingMultiplier = placementScorePct < 60.0 ? 1.25 : 1.0;
             }
             String weakText = weakSkillSet.isEmpty() ? "Tổng hợp" : String.join(", ", weakSkillSet);
-            String examSourceLabel = usedMockExam ? "Bài thi thử JLPT " : "Bài đầu vào ";
             placementSummary = String.format(Locale.ROOT,
-                    "%s%s đạt %.0f%% (%d/%d câu) · Kỹ năng yếu: %s%s",
-                    examSourceLabel,
+                    "Bài đầu vào %s đạt %.1f%% (%d/%d câu) · Kỹ năng yếu: %s%s",
                     placementLevel,
                     placementScorePct,
                     placementResult.getCorrectCount(),
@@ -334,9 +326,9 @@ public class AiSupplementaryController {
                         Map<String, Object> sd = new LinkedHashMap<>();
                         sd.put("skillName", sName);
                         sd.put("percentage", Math.round(spct));
-                        sd.put("tier", spct < 60.0 ? "WEAK" : (spct < 80.0 ? "MEDIUM" : "STRONG"));
+                        sd.put("tier", spct < WEAK_THRESHOLD ? "WEAK" : (spct < STRONG_THRESHOLD ? "MEDIUM" : "STRONG"));
                         skillDiagnosis.add(sd);
-                        if (spct < 60.0) weakSkillSet.add(sName);
+                        if (spct < WEAK_THRESHOLD) weakSkillSet.add(sName);
                     }
                 });
             }
@@ -549,6 +541,7 @@ public class AiSupplementaryController {
         roadmapPayload.put("dailyHours", dailyHours);
         roadmapPayload.put("totalLessons", totalLessonsAll);
         roadmapPayload.put("totalWeeks", totalWeeksAll);
+        roadmapPayload.put("placementResultId", placementResult != null ? placementResult.getResultId() : null);
         roadmapPayload.put("placementSummary", placementSummary);
         roadmapPayload.put("placementLevel", placementLevel);
         roadmapPayload.put("placementScorePct", placementScorePct);

@@ -37,7 +37,7 @@ public class AdminController {
 
     @GetMapping("/dashboard")
     public String dashboard(Model model) {
-        model.addAttribute("totalUsers", adminService.getTotalUsers());
+           model.addAttribute("totalUsers", adminService.getTotalUsers());
         model.addAttribute("activeUsers", adminService.getActiveUsers());
         model.addAttribute("inactiveUsers", adminService.getInactiveUsers());
         model.addAttribute("recentLogs", adminService.getSystemLogs(

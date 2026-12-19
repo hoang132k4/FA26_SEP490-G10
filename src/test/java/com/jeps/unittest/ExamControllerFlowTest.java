@@ -72,6 +72,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@org.springframework.test.context.ActiveProfiles("test")
 class ExamControllerFlowTest {
 
     private static final String EMAIL = "learner@jeps.edu.vn";
@@ -181,22 +182,16 @@ class ExamControllerFlowTest {
 
     // ---------- login ----------
 
-    // @G Exam pages login check (placement intro, placement take, milestone exam, milestone list, start exam, result, history detail)
     // @T Abnormal
     // @P The visitor is not logged in
-    // @I GET /exams/placement, /exams/placement/take, /exams/milestone/12, /exams/milestones, /exams/8/start, /exams/result/8, /exams/history/301
-    // @E Return: redirect to /auth/login with continue = the requested page (e.g. "/auth/login?continue=/exams/milestone/12"); no exam service call
     @Test
     @DisplayName("UTC_EXAMC_028 exam pages need login")
     void UTC_EXAMC_028() throws Exception {
         mvc.perform(get("/exams/placement")).andExpect(redirectedUrl("/auth/login?continue=/exams/placement"));
         mvc.perform(get("/exams/placement/take")).andExpect(redirectedUrl("/auth/login?continue=/exams/placement/take"));
-        mvc.perform(get("/exams/milestone/12")).andExpect(redirectedUrl("/auth/login?continue=/exams/milestone/12"));
-        mvc.perform(get("/exams/milestones")).andExpect(redirectedUrl("/auth/login?continue=/exams/milestones"));
         mvc.perform(get("/exams/8/start")).andExpect(redirectedUrl("/auth/login?continue=/exams/8/start"));
         mvc.perform(get("/exams/result/8")).andExpect(redirectedUrl("/auth/login?continue=/exams/result/8"));
         mvc.perform(get("/exams/history/301")).andExpect(redirectedUrl("/auth/login?continue=/exams/history/301"));
-        verify(examService, never()).getMilestoneExamForTaking(any());
     }
 
     // @G getAuthenticatedUserId(HttpSession, Principal) via GET /exams/history
@@ -276,55 +271,15 @@ class ExamControllerFlowTest {
         assertThat(session.getAttribute("placement_target_level")).isNull();
     }
 
+    @Test
+    void retiredExamRoutesAreNotMapped() throws Exception {
+        for (String path : List.of("/exams/milestones", "/exams/milestone/12")) {
+            mvc.perform(get(path).principal(learner))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNotFound());
+        }
+    }
+
     // ---------- locked exams ----------
-
-    // @G startMilestoneExam(Long id, HttpServletRequest, HttpSession, Model, Principal, RedirectAttributes)
-    // @T Abnormal
-    // @P Milestone exam #12 is locked for user #20 (1/3 lessons done)
-    // @I GET /exams/milestone/12 with Referer "http://localhost/learning/courses/3/lessons/12"
-    // @E Return: redirect:/learning/courses/3/lessons/12; flash errorMessage="Cần hoàn thành 2 bài học trước đó để mở khóa bài thi này (1/3 bài)."; exam is not loaded
-    @Test
-    @DisplayName("UTC_EXAMC_033 locked milestone back to lesson")
-    void UTC_EXAMC_033() throws Exception {
-        when(examService.checkExamPrerequisites(12L, 20L)).thenReturn(locked());
-        mvc.perform(get("/exams/milestone/12").principal(learner).header("Referer", "http://localhost/learning/courses/3/lessons/12"))
-                .andExpect(redirectedUrl("/learning/courses/3/lessons/12"))
-                .andExpect(flash().attribute("errorMessage", "Cần hoàn thành 2 bài học trước đó để mở khóa bài thi này (1/3 bài)."));
-        verify(examService, never()).getMilestoneExamForTaking(any());
-    }
-
-    // @G startMilestoneExam(Long id, HttpServletRequest, HttpSession, Model, Principal, RedirectAttributes)
-    // @T Abnormal
-    // @P Exam #12 of course #3 and exam #13 (not in the database) are locked for user #20
-    // @I (1) GET /exams/milestone/12 with Referer "http://localhost/courses/catalog"; (2) GET /exams/milestone/12 with Referer "::bad uri"; (3) GET /exams/milestone/13 without Referer
-    // @E Return: (1) and (2) redirect:/courses/3 (course of the exam); (3) redirect:/courses
-    @Test
-    @DisplayName("UTC_EXAMC_034 locked milestone back to course")
-    void UTC_EXAMC_034() throws Exception {
-        courseExam(12, "MILESTONE", 3L);
-        when(examService.checkExamPrerequisites(anyLong(), any())).thenReturn(locked());
-        mvc.perform(get("/exams/milestone/12").principal(learner).header("Referer", "http://localhost/courses/catalog"))
-                .andExpect(redirectedUrl("/courses/3"));
-        mvc.perform(get("/exams/milestone/12").principal(learner).header("Referer", "::bad uri"))
-                .andExpect(redirectedUrl("/courses/3"));
-        mvc.perform(get("/exams/milestone/13").principal(learner)).andExpect(redirectedUrl("/courses"));
-    }
-
-    // @G startMilestoneExam(Long id, HttpServletRequest, HttpSession, Model, Principal, RedirectAttributes)
-    // @T Normal
-    // @P Milestone exam #12 (45 minutes) is unlocked for user #20
-    // @I GET /exams/milestone/12
-    // @E Return: view take-exam; model exam = milestone exam #12, pageTitle="Kiểm tra cột mốc khóa học - JEPS"; session EXAM_DURATION_SECONDS_12=2700
-    @Test
-    @DisplayName("UTC_EXAMC_035 start unlocked milestone")
-    void UTC_EXAMC_035() throws Exception {
-        ExamTakeResponse exam = take(12, 45);
-        when(examService.getMilestoneExamForTaking(12L)).thenReturn(exam);
-        MockHttpSession session = new MockHttpSession();
-        MvcResult r = mvc.perform(get("/exams/milestone/12").principal(learner).session(session)).andExpect(view().name(TAKE)).andReturn();
-        assertThat(model(r)).containsEntry("exam", exam).containsEntry("pageTitle", "Kiểm tra cột mốc khóa học - JEPS");
-        assertThat(session.getAttribute("EXAM_DURATION_SECONDS_12")).isEqualTo(2700);
-    }
 
     // @G startExam(Long id, HttpServletRequest, HttpSession, Model, Principal, RedirectAttributes)
     // @T Abnormal
@@ -345,24 +300,24 @@ class ExamControllerFlowTest {
 
     // @G submitExam(Long id, Map allParams, Integer timeSpentSeconds, HttpSession, Principal)
     // @T Normal
-    // @P Session: EXAM_START_TIME_8 = 100 s ago, EXAM_DURATION_SECONDS_8=3600, ACTIVE_MILESTONE_COURSE_ID=3, ACTIVE_MILESTONE_LESSON_ID=12; service returns result #301
-    // @I POST /exams/8/submit: q_1=11, timeSpentSeconds=30, activeMilestoneCourseId=99 (forged)
-    // @E Return: redirect:/exams/result/8?resultId=301; time sent to the service is the server time (~100 s); params carry activeMilestoneCourseId=3 and activeMilestoneLessonId=12 from the session; start time and duration are removed from session; EXAM_RESULT_8 stored
+    // @P Session: EXAM_START_TIME_8 = 100 s ago, EXAM_DURATION_SECONDS_8=3600, ACTIVE_EXAM_COURSE_ID=3, ACTIVE_EXAM_LESSON_ID=12; service returns result #301
+    // @I POST /exams/8/submit: q_1=11, timeSpentSeconds=30, activeExamCourseId=99 (forged)
+    // @E Return: redirect:/exams/result/8?resultId=301; time sent to the service is the server time (~100 s); params carry activeExamCourseId=3 and activeExamLessonId=12 from the session; start time and duration are removed from session; EXAM_RESULT_8 stored
     @Test
-    @DisplayName("UTC_EXAMC_006 submit uses server time and session milestone")
+    @DisplayName("UTC_EXAMC_006 submit uses server time and session courseExam")
     void UTC_EXAMC_006() throws Exception {
         ExamResultResponse res = ExamResultResponse.builder().examId(8L).resultId(301L).build();
         when(examService.evaluateAndSaveSubmission(anyLong(), any(), any(), any())).thenReturn(res);
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("EXAM_START_TIME_8", System.currentTimeMillis() - 100_000);
         session.setAttribute("EXAM_DURATION_SECONDS_8", 3600);
-        session.setAttribute("ACTIVE_MILESTONE_COURSE_ID", 3L);
-        session.setAttribute("ACTIVE_MILESTONE_LESSON_ID", 12L);
-        mvc.perform(post("/exams/8/submit").param("q_1", "11").param("timeSpentSeconds", "30").param("activeMilestoneCourseId", "99")
+        session.setAttribute("ACTIVE_EXAM_COURSE_ID", 3L);
+        session.setAttribute("ACTIVE_EXAM_LESSON_ID", 12L);
+        mvc.perform(post("/exams/8/submit").param("q_1", "11").param("timeSpentSeconds", "30").param("activeExamCourseId", "99")
                 .principal(learner).session(session)).andExpect(redirectedUrl("/exams/result/8?resultId=301"));
         assertThat(submittedTime()).isBetween(99, 102);
-        assertThat(submitted()).containsEntry("q_1", "11").containsEntry("activeMilestoneCourseId", "3")
-                .containsEntry("activeMilestoneLessonId", "12");
+        assertThat(submitted()).containsEntry("q_1", "11").containsEntry("activeExamCourseId", "3")
+                .containsEntry("activeExamLessonId", "12");
         assertThat(session.getAttribute("EXAM_START_TIME_8")).isNull();
         assertThat(session.getAttribute("EXAM_DURATION_SECONDS_8")).isNull();
         assertThat(session.getAttribute("EXAM_RESULT_8")).isSameAs(res);
@@ -426,7 +381,7 @@ class ExamControllerFlowTest {
     // @T Normal
     // @P Session has MIDTERM result of exam #8 (course #3); course #3 lessons: #10 (exam #8), #11
     // @I GET /exams/result/8
-    // @E Return: view result; isMilestoneExam=true; recommendation cleared; nextLessonUrl="/learning/lessons/11", nextLessonLabel="Tiếp tục bài học tiếp theo"
+    // @E Return: view result; isCourseExam=true; recommendation cleared; nextLessonUrl="/learning/lessons/11", nextLessonLabel="Tiếp tục bài học tiếp theo"
     @Test
     @DisplayName("UTC_EXAMC_012 next lesson after midterm")
     void UTC_EXAMC_012() throws Exception {
@@ -435,7 +390,7 @@ class ExamControllerFlowTest {
         lesson(11, "VIDEO", null, "ACTIVE");
         ExamResultResponse res = result(8, "MIDTERM", "N5", 80);
         MvcResult r = resultPage(withResult(res), 8);
-        assertThat(model(r)).containsEntry("isMilestoneExam", true).containsEntry("nextLessonUrl", "/learning/lessons/11")
+        assertThat(model(r)).containsEntry("isCourseExam", true).containsEntry("nextLessonUrl", "/learning/lessons/11")
                 .containsEntry("nextLessonLabel", "Tiếp tục bài học tiếp theo");
         assertThat(res.getRecommendation()).isNull();
     }
@@ -457,19 +412,19 @@ class ExamControllerFlowTest {
 
     // @G examResultPage(Long id, Long resultId, Model, HttpSession, Principal) – next lesson after a course exam
     // @T Normal
-    // @P MILESTONE exam #8 has no course; session ACTIVE_MILESTONE_COURSE_ID="3", ACTIVE_MILESTONE_LESSON_ID="10"; course #3 lessons #10, #11 (INACTIVE), #12
+    // @P MIDTERM exam #8 has no course; session ACTIVE_EXAM_COURSE_ID="3", ACTIVE_EXAM_LESSON_ID="10"; course #3 lessons #10, #11 (INACTIVE), #12
     // @I GET /exams/result/8
     // @E Return: nextLessonUrl="/learning/lessons/12" (inactive lesson #11 skipped)
     @Test
-    @DisplayName("UTC_EXAMC_014 next lesson from session milestone")
+    @DisplayName("UTC_EXAMC_014 next lesson from session courseExam")
     void UTC_EXAMC_014() throws Exception {
-        courseExam(8, "MILESTONE", null);
+        courseExam(8, "MIDTERM", null);
         lesson(10, "EXAM", null, "ACTIVE");
         lesson(11, "VIDEO", null, "INACTIVE");
         lesson(12, "VIDEO", null, "ACTIVE");
-        MockHttpSession session = withResult(result(8, "MILESTONE", "N5", 80));
-        session.setAttribute("ACTIVE_MILESTONE_COURSE_ID", "3");
-        session.setAttribute("ACTIVE_MILESTONE_LESSON_ID", "10");
+        MockHttpSession session = withResult(result(8, "MIDTERM", "N5", 80));
+        session.setAttribute("ACTIVE_EXAM_COURSE_ID", "3");
+        session.setAttribute("ACTIVE_EXAM_LESSON_ID", "10");
         assertThat(model(resultPage(session, 8))).containsEntry("nextLessonUrl", "/learning/lessons/12");
     }
 
@@ -488,21 +443,21 @@ class ExamControllerFlowTest {
         lesson(21, "VIDEO", null, "ACTIVE");
         when(lessons.findAll()).thenReturn(List.of(inactive, linked));
         MockHttpSession session = withResult(result(8, "MIDTERM", "N5", 80));
-        session.setAttribute("ACTIVE_MILESTONE_COURSE_ID", "x");
-        session.setAttribute("ACTIVE_MILESTONE_LESSON_ID", "x");
+        session.setAttribute("ACTIVE_EXAM_COURSE_ID", "x");
+        session.setAttribute("ACTIVE_EXAM_LESSON_ID", "x");
         assertThat(model(resultPage(session, 8))).containsEntry("nextLessonUrl", "/learning/lessons/21");
         verify(lessons).findByCourseIdOrderByOrderIndexAsc(4L);
     }
 
     // @G examResultPage(Long id, Long resultId, Model, HttpSession, Principal) – next lesson after a course exam
     // @T Boundary
-    // @P MILESTONE exam #8 is not in the database and no lesson links to it
+    // @P MIDTERM exam #8 is not in the database and no lesson links to it
     // @I GET /exams/result/8
     // @E Return: nextLessonUrl="/learning/courses", nextLessonLabel="Tiếp tục bài học tiếp theo"
     @Test
     @DisplayName("UTC_EXAMC_016 next lesson unknown")
     void UTC_EXAMC_016() throws Exception {
-        MvcResult r = resultPage(withResult(result(8, "MILESTONE", "N5", 80)), 8);
+        MvcResult r = resultPage(withResult(result(8, "MIDTERM", "N5", 80)), 8);
         assertThat(model(r)).containsEntry("nextLessonUrl", "/learning/courses").containsEntry("nextLessonLabel", "Tiếp tục bài học tiếp theo");
     }
 
@@ -526,7 +481,7 @@ class ExamControllerFlowTest {
     // @T Normal
     // @P Result #301 of user #20 is a MIDTERM result of exam #8 (course #3, lessons #10 exam #8, #11)
     // @I GET /exams/history/301
-    // @E Return: view result; isHistoricalView=true, isMilestoneExam=true, nextLessonUrl="/learning/lessons/11"; recommendation cleared
+    // @E Return: view result; isHistoricalView=true, isCourseExam=true, nextLessonUrl="/learning/lessons/11"; recommendation cleared
     @Test
     @DisplayName("UTC_EXAMC_037 historical course exam result")
     void UTC_EXAMC_037() throws Exception {
@@ -536,7 +491,7 @@ class ExamControllerFlowTest {
         ExamResultResponse res = result(8, "MIDTERM", "N5", 70);
         when(examService.getHistoricalResult(301L, 20L)).thenReturn(res);
         MvcResult r = mvc.perform(get("/exams/history/301").principal(learner)).andExpect(view().name(RESULT)).andReturn();
-        assertThat(model(r)).containsEntry("isHistoricalView", true).containsEntry("isMilestoneExam", true)
+        assertThat(model(r)).containsEntry("isHistoricalView", true).containsEntry("isCourseExam", true)
                 .containsEntry("nextLessonUrl", "/learning/lessons/11").containsEntry("activeMenu", "history");
         assertThat(res.getRecommendation()).isNull();
     }
@@ -557,7 +512,7 @@ class ExamControllerFlowTest {
         when(recommendations.getRecommendationsFromExamResult(res, 20L, "N3", "YES", "N3")).thenReturn(rec);
         MvcResult r = mvc.perform(get("/exams/result/8").param("resultId", "301").principal(learner)).andExpect(view().name(RESULT)).andReturn();
         assertThat(model(r)).containsEntry("recommendationData", rec).containsEntry("activeMenu", "exams")
-                .containsEntry("isMilestoneExam", false);
+                .containsEntry("isCourseExam", false);
     }
 
     // @G examResultPage(Long id, Long resultId, Model, HttpSession, Principal) – JLPT mock recommendation
@@ -703,5 +658,18 @@ class ExamControllerFlowTest {
                         .content("{\"questionId\":\"abc\",\"content\":\"問題\",\"options\":\"A\"}"))
                 .andExpect(jsonPath("$.ok").value(true));
         verify(questions, never()).save(any());
+    }
+
+    @Test
+    void mockRequiresOneSpecificLevel() throws Exception {
+        mvc.perform(get("/exams/mock/random").param("level", "ALL").principal(learner))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+    }
+
+    @Test
+    void randomMockStartsSelectedExam() throws Exception {
+        when(examService.getRandomMockExam("N3")).thenReturn(42L);
+        mvc.perform(get("/exams/mock/random").param("level", "N3").principal(learner))
+                .andExpect(redirectedUrl("/exams/42/start"));
     }
 }

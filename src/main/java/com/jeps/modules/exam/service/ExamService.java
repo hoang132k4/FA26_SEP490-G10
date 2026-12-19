@@ -15,6 +15,8 @@ public interface ExamService {
      */
     List<ExamCardDto> getLearnerExams(String jlptLevel);
 
+    long getRandomMockExam(String jlptLevel);
+
     /**
      * Lấy dữ liệu đề thi và câu hỏi từ database cho màn hình làm bài (không chứa đáp án đúng).
      */
@@ -29,33 +31,6 @@ public interface ExamService {
      * Lấy bài thi đánh giá đầu vào theo cấp độ được chỉ định (assignedLevel: N5, N4, N3, N2, N1).
      */
     ExamTakeResponse getPlacementExamForTaking(String assignedLevel);
-
-    /**
-     * Lấy bản đồ thông tin bài thi đánh giá đầu vào theo từng cấp độ JLPT (N5..N1) từ database.
-     */
-    default Map<String, ExamCardDto> getPlacementExamsByLevel() {
-        return java.util.Collections.emptyMap();
-    }
-
-    /**
-     * Lấy danh sách các bài kiểm tra cột mốc (Milestone Exam) theo khóa học nếu có.
-     */
-    List<ExamCardDto> getMilestoneExams(Long courseId);
-
-    /**
-     * Lấy dữ liệu bài kiểm tra cột mốc (Milestone Exam) để làm bài.
-     */
-    ExamTakeResponse getMilestoneExamForTaking(Long examId);
-
-    /**
-     * Xác định đường dẫn bài kiểm tra cột mốc (Milestone Exam) cho khóa học (bao gồm khóa học mới tạo).
-     */
-    default String resolveMilestoneExamUrl(Long courseId, String courseLevel, Long lessonId) {
-        if (courseId != null && lessonId != null) {
-            return "/exams/milestones?courseId=" + courseId + "&lessonId=" + lessonId;
-        }
-        return courseId != null ? "/exams/milestones?courseId=" + courseId : "/exams/milestones";
-    }
 
     /**
      * Chấm điểm bài thi thực tế từ các câu hỏi và đáp án đúng trong database.
@@ -90,7 +65,7 @@ public interface ExamService {
     }
 
     /**
-     * Lấy danh sách các bài thi của khóa học theo loại (MIDTERM, FINAL, MILESTONE) có cache in-memory.
+     * Lấy danh sách các bài thi của khóa học theo loại (MIDTERM, FINAL) có cache in-memory.
      */
     List<com.jeps.modules.exam.entity.Exam> getCourseExamsByType(Long courseId, String examType);
 }

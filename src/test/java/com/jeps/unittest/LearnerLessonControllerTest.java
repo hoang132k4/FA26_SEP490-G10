@@ -83,7 +83,7 @@ class LearnerLessonControllerTest extends LearnerCourseBase {
         l13.setExamId(77L);
         mvc.perform(get("/learning/lessons/13").principal(auth))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/exams/77/start"));
+                .andExpect(redirectedUrl("/exams/77/take"));
     }
 
     @Test

@@ -84,6 +84,17 @@ public class ForeignKeyFixRunner implements ApplicationRunner {
             log.warn("ForeignKeyFixRunner: Skipped AI_PRIVATE status constraint update ({}).", ex.getMessage());
         }
 
+        try {
+            jdbcTemplate.execute(
+                    "CREATE TABLE IF NOT EXISTS question_audio_files (" +
+                    "id VARCHAR(36) PRIMARY KEY, " +
+                    "content_type VARCHAR(100) NOT NULL, " +
+                    "audio_data BYTEA NOT NULL)"
+            );
+        } catch (Exception ex) {
+            log.warn("ForeignKeyFixRunner: Skipped question_audio_files table check ({}).", ex.getMessage());
+        }
+
         log.info("ForeignKeyFixRunner: Database schema and canonical columns verified.");
     }
 }

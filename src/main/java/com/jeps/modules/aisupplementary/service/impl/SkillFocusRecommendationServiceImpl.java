@@ -67,7 +67,7 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
 
         int exCount = 0;
         int fcCount = 0;
-        if (!lesson.isMilestoneExam() && lesson.getId() != null) {
+        if (!lesson.isExam() && lesson.getId() != null) {
             try {
                 Long lessonId = lesson.getId();
                 List<Quiz> exercises = exerciseRepository.findAllByLessonId(lessonId);
@@ -92,7 +92,7 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
         }
 
         List<Long> lessonIds = lessons.stream()
-                .filter(l -> l != null && !l.isMilestoneExam() && l.getId() != null)
+                .filter(l -> l != null && !l.isExam() && l.getId() != null)
                 .map(Lesson::getId)
                 .toList();
 
@@ -172,7 +172,7 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
 
     /**
      * Tạo DTO gợi ý: chọn hệ số thời lượng, nhãn và lý do theo mức độ thành thạo kỹ năng của bài học.
-     * Bài kiểm tra cột mốc luôn giữ nguyên thời lượng chuẩn.
+     * Bài kiểm tra khóa học luôn giữ nguyên thời lượng chuẩn.
      */
     private LessonSkillFocusDto buildFocusDto(Lesson lesson, SkillProfileDto profile, int exCount, int fcCount) {
         if (lesson == null) return null;
@@ -181,17 +181,17 @@ public class SkillFocusRecommendationServiceImpl implements SkillFocusRecommenda
                 ? lesson.getDurationMinutes()
                 : 60;
 
-        if (lesson.isMilestoneExam()) {
+        if (lesson.isExam()) {
             return LessonSkillFocusDto.builder()
                     .lessonId(lesson.getId())
                     .lessonTitle(lesson.getTitle())
                     .rawSkillType("EXAM")
-                    .skillDisplayName("Kiểm tra cột mốc")
+                    .skillDisplayName("Kiểm tra khóa học")
                     .proficiency(SkillProficiency.UNKNOWN)
                     .durationMultiplier(1.0)
                     .baseDurationMinutes(baseDuration)
                     .recommendedDurationMinutes(baseDuration)
-                    .focusBadgeText("Kiểm tra cột mốc [Bắt buộc]")
+                    .focusBadgeText("Kiểm tra khóa học [Bắt buộc]")
                     .focusBadgeClass("bg-warning text-dark")
                     .recommendationReason("Bài kiểm tra định kỳ bắt buộc để đánh giá năng lực và mở khóa giai đoạn học tập tiếp theo.")
                     .availableExercisesCount(0)

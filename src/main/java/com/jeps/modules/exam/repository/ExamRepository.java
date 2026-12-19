@@ -28,14 +28,6 @@ public interface ExamRepository extends JpaRepository<Exam, Long> {
   List<Exam> findByCourseIdAndExamTypeIgnoreCase(Long courseId, String examType);
 
     @Query("""
-            SELECT e FROM Exam e
-            WHERE (:courseId IS NOT NULL AND e.courseId = :courseId)
-               OR (:courseId IS NULL AND UPPER(e.examType) = 'MILESTONE')
-            ORDER BY e.examId ASC
-            """)
-    List<Exam> findMilestoneAndCourseExams(@Param("courseId") Long courseId);
-
-    @Query("""
             select e from Exam e
             where (:search = '' or lower(e.examTitle) like lower(concat('%', :search, '%')))
               and (:examType = '' or upper(e.examType) = upper(:examType))

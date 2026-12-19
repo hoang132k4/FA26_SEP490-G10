@@ -548,9 +548,9 @@ class ManagerExamServiceTest {
     @Test
     @DisplayName("UTC_MES_027 counts by type")
     void UTC_MES_027() {
-        when(exams.countPerType()).thenReturn(List.of(new Object[]{"JLPT_MOCK", 4L}, new Object[]{"MILESTONE", 2L}));
+        when(exams.countPerType()).thenReturn(List.of(new Object[]{"JLPT_MOCK", 4L}, new Object[]{"MIDTERM", 2L}));
         Map<String, Long> counts = service.countsByType();
-        assertThat(counts).containsOnly(Map.entry("JLPT_MOCK", 4L), Map.entry("MILESTONE", 2L));
+        assertThat(counts).containsOnly(Map.entry("JLPT_MOCK", 4L), Map.entry("MIDTERM", 2L));
         assertThat(counts.getOrDefault("PLACEMENT_TEST", 0L)).isZero();
         verify(exams, times(1)).countPerType();
         verify(exams, never()).countByExamTypeIgnoreCase(anyString());
@@ -593,7 +593,7 @@ class ManagerExamServiceTest {
     @Test
     @DisplayName("UTC_MES_032 options")
     void UTC_MES_032() {
-        assertThat(service.options().examTypes()).contains("MIDTERM", "FINAL");
+        assertThat(service.options().examTypes()).containsExactlyInAnyOrder("PLACEMENT_TEST", "JLPT_MOCK", "MIDTERM", "FINAL");
     }
 
     @Test

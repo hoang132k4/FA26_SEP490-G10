@@ -6,6 +6,7 @@ import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.dto.QuestionImportException;
 import com.jeps.modules.question.service.ManagerQuestionService;
 import com.jeps.modules.question.service.QuestionAudioDatabaseService;
+import com.jeps.modules.question.service.QuestionAudioGeneratorService;
 import com.jeps.modules.question.service.QuestionAudioStorageService;
 import com.jeps.modules.question.service.QuestionImportService;
 import jakarta.validation.Valid;
@@ -36,15 +37,18 @@ public class ManagerQuestionController {
     private final QuestionImportService questionImportService;
     private final QuestionAudioStorageService audioStorageService;
     private final QuestionAudioDatabaseService audioDatabaseService;
+    private final QuestionAudioGeneratorService audioGeneratorService;
 
     public ManagerQuestionController(ManagerQuestionService managerQuestionService,
                                      QuestionImportService questionImportService,
                                      QuestionAudioStorageService audioStorageService,
-                                     QuestionAudioDatabaseService audioDatabaseService) {
+                                     QuestionAudioDatabaseService audioDatabaseService,
+                                     QuestionAudioGeneratorService audioGeneratorService) {
         this.managerQuestionService = managerQuestionService;
         this.questionImportService = questionImportService;
         this.audioStorageService = audioStorageService;
         this.audioDatabaseService = audioDatabaseService;
+        this.audioGeneratorService = audioGeneratorService;
     }
 
     public record QuestionDetail(Long id, String content, String questionType, String options,
@@ -211,6 +215,32 @@ public class ManagerQuestionController {
             redirectAttributes.addFlashAttribute("questionError", exception.getMessage());
         }
         return "redirect:" + (returnTo != null && returnTo.startsWith("/manager/") ? returnTo : "/manager/questions");
+    }
+
+    @PostMapping("/{id}/generate-audio")
+    public String generateAudio(@PathVariable long id, RedirectAttributes redirectAttributes) {
+        try {
+            audioGeneratorService.generateForQuestion(id);
+            redirectAttributes.addFlashAttribute("questionSuccess", "Đã tạo audio cho câu hỏi #" + id + ".");
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("questionError", "Lỗi tạo audio câu #" + id + ": " + e.getMessage());
+        }
+        return "redirect:/manager/questions";
+    }
+
+    @PostMapping("/generate-audio-batch")
+    public String generateAudioBatch(RedirectAttributes redirectAttributes) {
+        try {
+            int count = audioGeneratorService.generateBatch();
+            if (count == 0) {
+                redirectAttributes.addFlashAttribute("questionSuccess", "Tất cả câu hỏi listening đã có audio.");
+            } else {
+                redirectAttributes.addFlashAttribute("questionSuccess", "Đang tạo audio cho " + count + " câu hỏi listening (chạy nền, xem log để theo dõi).");
+            }
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("questionError", "Lỗi tạo audio hàng loạt: " + e.getMessage());
+        }
+        return "redirect:/manager/questions";
     }
 
     @PostMapping("/{id}/delete")

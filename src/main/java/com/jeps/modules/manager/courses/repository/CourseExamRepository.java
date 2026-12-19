@@ -1,6 +1,5 @@
 package com.jeps.modules.manager.courses.repository;
 
-import com.jeps.modules.exam.service.JlptExamStructure;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -46,25 +45,35 @@ public class CourseExamRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    /**
-     * Tạo đề nháp (DRAFT, chưa có câu hỏi) cho khóa học, cấu trúc mặc định theo cấp độ JLPT; trả về exam_id.
-     */
-    public long insertDraftExam(long courseId, String examType, String title, String level, String description) {
-        JlptExamStructure jlpt = JlptExamStructure.of(level);
-        Long examId = jdbcTemplate.queryForObject("""
-                        INSERT INTO exams (exam_title, exam_type, jlpt_level, duration_minutes, total_points,
-                                           total_questions, language_questions, reading_questions, listening_questions,
-                                           passing_score, status, description, course_id)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?)
-                        RETURNING exam_id
-                        """, Long.class,
-                title, examType, jlpt.level(), jlpt.durationMinutes(), JlptExamStructure.TOTAL_SCORE,
-                jlpt.totalQuestions(), jlpt.languageQuestions(), jlpt.readingQuestions(), jlpt.listeningQuestions(),
-                jlpt.passingScore(), description, courseId);
-        if (examId == null) {
-            throw new IllegalStateException("Không lấy được mã đề thi vừa tạo.");
-        }
-        return examId;
+    public List<CourseExam> findAvailableExams(String level, String type) {
+        return jdbcTemplate.query("""
+                SELECT e.exam_id, e.exam_type, e.exam_title, e.status,
+                       (SELECT COUNT(*) FROM exam_questions q WHERE q.exam_id = e.exam_id) AS question_count
+                FROM exams e
+                WHERE UPPER(e.exam_type) = ? AND UPPER(e.jlpt_level) = UPPER(?)
+                  AND e.course_id IS NULL
+                ORDER BY e.exam_id
+                """, (rs, row) -> new CourseExam(rs.getLong("exam_id"), rs.getString("exam_type"),
+                rs.getString("exam_title"), rs.getString("status"), rs.getLong("question_count")), type, level);
+    }
+
+    public int unassignExam(long examId, long courseId) {
+        return jdbcTemplate.update("UPDATE exams SET course_id = NULL WHERE exam_id = ? AND course_id = ?",
+                examId, courseId);
+    }
+
+    public void deleteExamLessons(long examId, long courseId) {
+        jdbcTemplate.update("DELETE FROM lessons WHERE exam_id = ? AND course_id = ?", examId, courseId);
+    }
+
+    public int assignExamToCourse(long examId, long courseId, String level, String type) {
+        return jdbcTemplate.update("""
+                UPDATE exams SET course_id = ?
+                WHERE exam_id = ? AND course_id IS NULL
+                  AND UPPER(jlpt_level) = UPPER(?) AND UPPER(exam_type) = ?
+                  AND NOT EXISTS (SELECT 1 FROM exams assigned
+                                  WHERE assigned.course_id = ? AND UPPER(assigned.exam_type) = ?)
+                """, courseId, examId, level, type, courseId, type);
     }
 
     /**

@@ -117,10 +117,6 @@ public class ManagerExamService {
     @CacheEvict(value = "exams", allEntries = true)
     public Exam create(ManagerExamForm form) {
         validateDomainValues(form);
-        if (isCourseExamType(form.getExamType())) {
-            throw new IllegalArgumentException("Đề giữa kỳ/cuối kỳ được tạo tự động theo khóa học "
-                    + "(trang Bài học → “Thêm bài giữa kỳ”; đề cuối kỳ có sẵn khi tạo khóa học).");
-        }
         validateSectionCounts(form);
         validatePublishReady(null, form);
         JlptExamStructure jlpt = JlptExamStructure.of(form.getJlptLevel());
@@ -151,7 +147,7 @@ public class ManagerExamService {
                 throw new IllegalArgumentException("Không thể đổi loại đề hoặc cấp độ của đề giữa kỳ/cuối kỳ thuộc khóa học.");
             }
         } else if (isCourseExamType(form.getExamType()) && !form.getExamType().equalsIgnoreCase(exam.getExamType())) {
-            throw new IllegalArgumentException("Chỉ đề do khóa học tạo mới là đề giữa kỳ/cuối kỳ. Hãy chọn loại đề khác.");
+            throw new IllegalArgumentException("Hãy tạo đề mới để sử dụng cho kỳ thi giữa kỳ hoặc cuối kỳ.");
         }
         boolean levelChanged = !form.getJlptLevel().equals(exam.getJlptLevel());
         if (levelChanged && examQuestionRepository.countByExamId(examId) > 0) {

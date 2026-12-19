@@ -126,14 +126,14 @@ class ManagerCourseControllerTest {
         r.andExpect(status().isOk()).andExpect(view().name(LIST))
                 .andExpect(model().attribute("courseErrors", hasEntry(field, message)))
                 .andExpect(model().attribute("courseError", CHECK));
-        verify(courseService, never()).createCourse(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(courseService, never()).createCourse(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), isNull(), isNull());
     }
 
     private void updateRejected(ResultActions r, String field, String message) throws Exception {
         r.andExpect(view().name(LIST))
                 .andExpect(model().attribute("courseErrors", hasEntry(field, message)))
                 .andExpect(model().attribute("courseForm", hasEntry("id", (Object) "1")));
-        verify(courseService, never()).updateCourse(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(courseService, never()).updateCourse(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), isNull(), isNull());
     }
 
     // ---------- list / forms ----------
@@ -198,7 +198,7 @@ class ManagerCourseControllerTest {
     void UTC_MCC_008() throws Exception {
         createdOk(create());
         verify(courseService, times(1)).createCourse(eq("N5 Course"), eq("N5"), eq(500000.0), isNull(), eq("Desc"), isNull(),
-                isNull(), eq("Obj"), isNull(), isNull());
+                isNull(), eq("Obj"), isNull(), isNull(), isNull(), isNull());
     }
 
     @Test
@@ -222,14 +222,14 @@ class ManagerCourseControllerTest {
         update(1, "name", "Updated Course", "price", "600000").andExpect(redirectedUrl("/manager/courses"))
                 .andExpect(flash().attribute("courseSuccess", "Đã cập nhật khóa học."));
         verify(courseService, times(1)).updateCourse(eq(1L), eq("Updated Course"), eq("N5"), eq(600000.0), any(), any(), any(),
-                any(), any(), any(), any());
+                any(), any(), any(), any(), isNull(), isNull());
     }
 
     @Test
     @DisplayName("UTC_MCC_011 update missing course")
     void UTC_MCC_011() throws Exception {
         doThrow(new IllegalArgumentException("Không tìm thấy khóa học cần sửa.")).when(courseService)
-                .updateCourse(eq(999999L), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+                .updateCourse(eq(999999L), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), isNull(), isNull());
         update(999999).andExpect(view().name(LIST))
                 .andExpect(model().attribute("courseErrors", hasEntry("imageFile", "Không tìm thấy khóa học cần sửa.")));
     }

@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "exams")
+@org.hibernate.annotations.SQLRestriction("upper(exam_type) in ('PLACEMENT_TEST', 'JLPT_MOCK', 'MIDTERM', 'FINAL')")
 public class Exam {
 
     @Id

@@ -10,11 +10,24 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Shared scoring engine for all JEPS assessment types (Placement, Milestone, JLPT Mock).
+ * Shared scoring engine for all JEPS assessment types (Placement, CourseExam, JLPT Mock).
  * Guarantees consistent mathematical evaluation, question weighting, rounding,
  * handling of unanswered/malformed answers, and skill-level breakdown across all assessments.
  */
 public interface AssessmentScoringService {
+
+    double WEAK_THRESHOLD = 50.0;
+    double STRONG_THRESHOLD = 70.0;
+    List<String> SKILL_GROUPS = List.of("LANGUAGE_KNOWLEDGE", "READING", "LISTENING");
+
+    static String skillGroup(String skill) {
+        if (skill == null) return null;
+        String key = skill.trim().toUpperCase(java.util.Locale.ROOT);
+        return switch (key) {
+            case "KANJI", "VOCABULARY", "GRAMMAR", "VOCAB_GRAMMAR" -> "LANGUAGE_KNOWLEDGE";
+            default -> key;
+        };
+    }
 
     /**
      * Score a collection of questions against learner form inputs with an Exam entity context.
@@ -33,7 +46,7 @@ public interface AssessmentScoringService {
      *
      * @param questions           Questions with options and evaluation metadata
      * @param formParams          Form parameters containing learner answers
-     * @param examType            Exam type (e.g., "PLACEMENT_TEST", "MILESTONE", "JLPT_MOCK")
+     * @param examType            Exam type (e.g., "PLACEMENT_TEST", "MIDTERM", "FINAL", "JLPT_MOCK")
      * @param jlptLevel           Target JLPT level (e.g., "N5", "N4", "N3", "N2", "N1")
      * @param customPassingScore  Custom passing score configured on exam, or null for default
      * @return Complete evaluation result
@@ -54,8 +67,8 @@ public interface AssessmentScoringService {
     SingleQuestionScoreResult scoreSingleQuestion(QuestionDto question, String rawUserAnswer);
 
     /**
-     * Resolves a question into one of the 5 canonical JLPT skills:
-     * KANJI, VOCABULARY, GRAMMAR, READING, LISTENING
+     * Resolves the source skill before grouping questions for analysis:
+     * KANJI, VOCABULARY, GRAMMAR, VOCAB_GRAMMAR, LANGUAGE_KNOWLEDGE, READING, LISTENING
      *
      * @param question Question DTO
      * @return Canonical skill key
@@ -71,7 +84,7 @@ public interface AssessmentScoringService {
     String getSkillDisplayName(String skillKey);
 
     /**
-     * Computes the 5 canonical skills breakdown from evaluated questions.
+     * Groups evaluated questions by JLPT skill and computes accuracy by question count.
      *
      * @param scoredQuestions Scored questions containing user correctness and points
      * @param includeUntested Whether to include skills that have 0 questions (marked as NOT_ASSESSED)
@@ -90,12 +103,12 @@ public interface AssessmentScoringService {
     int resolvePassingScore(String examType, String jlptLevel, Integer customPassingScore);
 
     /**
-     * Resolves the unambiguous required passing score for a Milestone Assessment.
+     * Resolves the unambiguous required passing score for a course exam.
      *
      * @param totalPossibleScore Maximum possible points in the exam
      * @param customPassingScore Configured passing score on exam, or null
      * @return Required integer passing score
      */
-    int resolveMilestonePassingThreshold(int totalPossibleScore, Integer customPassingScore);
+    int resolveCourseExamPassingThreshold(int totalPossibleScore, Integer customPassingScore);
 }
 

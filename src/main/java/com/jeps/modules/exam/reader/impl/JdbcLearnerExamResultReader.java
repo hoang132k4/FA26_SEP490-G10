@@ -38,6 +38,7 @@ public class JdbcLearnerExamResultReader implements LearnerExamResultReader {
                    ROW_NUMBER() OVER (PARTITION BY r.user_id, r.exam_id ORDER BY r.end_time ASC NULLS LAST, r.result_id ASC) AS attempt_number
             FROM exam_results r
             JOIN exams e ON e.exam_id = r.exam_id
+              AND UPPER(e.exam_type) IN ('PLACEMENT_TEST', 'JLPT_MOCK', 'MIDTERM', 'FINAL')
             WHERE r.user_id = ?
             ORDER BY r.end_time DESC NULLS LAST, r.result_id DESC
             """;
@@ -80,6 +81,7 @@ public class JdbcLearnerExamResultReader implements LearnerExamResultReader {
                    r.start_time, r.end_time, r.total_score, r.percentage, r.passed_status, r.result_status
             FROM exam_results r
             JOIN exams e ON e.exam_id = r.exam_id
+              AND UPPER(e.exam_type) IN ('PLACEMENT_TEST', 'JLPT_MOCK', 'MIDTERM', 'FINAL')
             WHERE r.result_id = ? AND r.user_id = ?
             """;
 
@@ -167,7 +169,8 @@ public class JdbcLearnerExamResultReader implements LearnerExamResultReader {
         if (type == null) return "Bài thi";
         return switch (type.toUpperCase()) {
             case "PLACEMENT_TEST" -> "Đánh giá đầu vào";
-            case "MILESTONE" -> "Kiểm tra cột mốc";
+            case "MIDTERM" -> "Thi giữa kỳ";
+            case "FINAL" -> "Thi cuối kỳ";
             case "JLPT_MOCK" -> "Thi thử JLPT";
             default -> type;
         };

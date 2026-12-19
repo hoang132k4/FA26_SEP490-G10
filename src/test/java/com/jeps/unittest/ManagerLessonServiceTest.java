@@ -399,8 +399,7 @@ class ManagerLessonServiceTest {
             links.add(new ExamLessonLink(900L, i.getArgument(3), "MIDTERM"));
             return 900L;
         });
-        when(examRepo.findExamId(1L, CourseExamRepository.MIDTERM)).thenReturn(Optional.empty());
-        when(examRepo.insertDraftExam(eq(1L), eq("MIDTERM"), anyString(), anyString(), anyString())).thenReturn(501L);
+        when(examRepo.findExamId(1L, CourseExamRepository.MIDTERM)).thenReturn(Optional.of(501L));
     }
 
     @Test
@@ -409,7 +408,6 @@ class ManagerLessonServiceTest {
         chapters("C1", "C2", "C3");
         midtermInsertable();
         assertThat(service.addMidtermExam(1L, "C1")).isEqualTo(900L);
-        verify(examRepo).insertDraftExam(eq(1L), eq("MIDTERM"), eq("Bài thi giữa kỳ - N5 Online Course"), eq("N5"), anyString());
         verify(repo).insertExamLesson(eq(1L), any(), anyInt(), eq(501L));
         assertThat(lastOrder()).containsExactly(11L, 900L, 12L, 13L);
     }

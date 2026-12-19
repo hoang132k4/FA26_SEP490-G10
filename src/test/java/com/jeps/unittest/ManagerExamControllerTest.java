@@ -119,7 +119,7 @@ class ManagerExamControllerTest {
         when(service.countsByType()).thenReturn(Map.of("JLPT_MOCK", 3L, "PLACEMENT_TEST", 1L));
         mvc.perform(get("/manager/exams")).andExpect(view().name("pages/manager/exam/list"))
                 .andExpect(model().attributeExists("exams", "options", "pageUrl")).andExpect(model().attribute("mockCount", 3L))
-                .andExpect(model().attribute("placementCount", 1L)).andExpect(model().attribute("milestoneCount", 0L));
+                .andExpect(model().attribute("placementCount", 1L));
     }
 
     @Test

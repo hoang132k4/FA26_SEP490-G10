@@ -1,5 +1,8 @@
 package com.jeps.modules.aisupplementary.service.impl;
 
+import static com.jeps.modules.exam.service.AssessmentScoringService.STRONG_THRESHOLD;
+import static com.jeps.modules.exam.service.AssessmentScoringService.WEAK_THRESHOLD;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.modules.aisupplementary.dto.AiSupplementaryDtos.AiSupplementaryPageResponse;
 import com.jeps.modules.aisupplementary.dto.AiSupplementaryDtos.CandidateLessonDto;
@@ -276,8 +279,8 @@ public class WeeklyAiSupplementaryService {
                             if (sName != null && !sName.isBlank()) {
                                 double pct = sk.getPercentage().doubleValue();
                                 skillScores.put(sName, pct);
-                                if (pct < 60.0 && !weakSkills.contains(sName)) weakSkills.add(sName);
-                                if (pct >= 80.0 && !strongSkills.contains(sName)) strongSkills.add(sName);
+                                if (pct < WEAK_THRESHOLD && !weakSkills.contains(sName)) weakSkills.add(sName);
+                                if (pct >= STRONG_THRESHOLD && !strongSkills.contains(sName)) strongSkills.add(sName);
                             }
                         }
                     }
