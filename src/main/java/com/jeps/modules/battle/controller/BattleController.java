@@ -24,15 +24,17 @@ public class BattleController {
     @PostMapping("/rooms")
     public BattleRoom createRoom(@AuthenticationPrincipal Object user,
                                  @RequestParam String mode,
-                                 @RequestParam(defaultValue="2") int maxPlayers) {
-        return battleService.createRoom(requireUser(user),mode,maxPlayers);
+                                 @RequestParam(defaultValue="2") int maxPlayers,
+                                 @RequestParam(defaultValue="N5") String jlptLevel) {
+        return battleService.createRoom(requireUser(user),mode,maxPlayers,jlptLevel);
     }
 
     @PostMapping("/matchmaking")
     public BattleRoom findMatch(@AuthenticationPrincipal Object user,
                                 @RequestParam String mode,
-                                @RequestParam(defaultValue="2") int maxPlayers) {
-        return battleService.findMatch(requireUser(user),mode,maxPlayers);
+                                @RequestParam(defaultValue="2") int maxPlayers,
+                                @RequestParam(defaultValue="N5") String jlptLevel) {
+        return battleService.findMatch(requireUser(user),mode,maxPlayers,jlptLevel);
     }
 
     @PostMapping("/rooms/{roomCode}/join")
