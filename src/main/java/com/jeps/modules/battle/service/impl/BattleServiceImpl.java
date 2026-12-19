@@ -1943,7 +1943,7 @@ public class BattleServiceImpl implements BattleService {
         return value instanceof Number number?number.intValue():null;
     }
     private String randomCode(){
-        String chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        String chars="ABCDEFGHJKLMNPQRSTUVWXYZ123456789";
         SecureRandom random=new SecureRandom();StringBuilder sb=new StringBuilder();
         for(int i=0;i<6;i++)sb.append(chars.charAt(random.nextInt(chars.length())));
         return sb.toString();
