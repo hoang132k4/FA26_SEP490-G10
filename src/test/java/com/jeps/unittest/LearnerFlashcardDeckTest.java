@@ -67,6 +67,74 @@ class LearnerFlashcardDeckTest {
 
     // ---------- fixtures ----------
 
+    private com.jeps.modules.flashcard.controller.FlashcardController controller() {
+        var controller = new com.jeps.modules.flashcard.controller.FlashcardController(service, lessons,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+        ReflectionTestUtils.setField(controller, "flashcardRepository", cards);
+        return controller;
+    }
+
+    private final org.springframework.security.core.Authentication learner = com.jeps.unittest.support.Fx.auth(
+            10, "learner@test.vn", com.jeps.common.constants.RoleEnum.LEARNER);
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"PENDING_PAYMENT", "DRAFT", "HIDDEN", "NONE"})
+    void blockedCourseCardsCannotBeOpenedEvenInPreview(String state) throws Exception {
+        Lesson l = lesson(11, "A", "N5", 1, null, null);
+        l.setIsFreePreview(true);
+        l.setStatus(state.equals("HIDDEN") ? "INACTIVE" : "ACTIVE");
+        l.getCourse().setStatus(state.equals("DRAFT") ? "DRAFT" : "PUBLISHED");
+        if (state.equals("NONE")) enrolled(10);
+        else enrolled(10, 1L, state.equals("PENDING_PAYMENT") ? state : "ACTIVE");
+        when(cards.findById(1L)).thenReturn(java.util.Optional.of(system(1, 11L, "N5", "一")));
+        var mvc = com.jeps.unittest.support.Mvc.of(controller());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/flashcards/1").principal(learner))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+    }
+
+    @Test
+    void cannotWriteProgressForRestrictedCard() {
+        enrolled(10);
+        when(cards.findById(1L)).thenReturn(java.util.Optional.of(system(1, 11L, "N5", "一")));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.updateReviewStatus(1L, "MASTERED", 10L))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        org.mockito.Mockito.verifyNoInteractions(progress);
+    }
+
+    @Test
+    void namedDeckAndListRespectHiddenLessonsAndDraftCourses() {
+        enrolled(10, 1L, "ACTIVE", 2L, "COMPLETED", 3L, "ACTIVE");
+        lesson(11, "A", "N5", 1, null, null).setStatus("INACTIVE");
+        lesson(21, "B", "N5", 2, null, null).getCourse().setStatus("ARCHIVED");
+        lesson(31, "C", "N5", 3, null, null).getCourse().setStatus("DRAFT");
+        system(1, 11L, "N5", "一");
+        system(2, 21L, "N5", "二");
+        system(3, 31L, "N5", "三");
+        system(4, 41L, "N5", "四");
+        personal(5, 10L, "Mine", 11L, "N5");
+        personal(6, 20L, "Other", 11L, "N5");
+        when(cards.findByCustomDeckName("A")).thenReturn(all);
+        assertThat(service.getPracticeFlashcards(null, null, "A", 20, 10L))
+                .extracting(Flashcard::getFlashcardId).containsExactlyInAnyOrder(2L, 5L);
+        assertThat(service.getSystemFlashcardDecks(null, null, 10L)).extracting(FlashcardDeckDto::getLessonId)
+                .containsExactly(21L);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void reviewFiltersBeforeLimitAndFallback(boolean reviewing) {
+        enrolled(10, 1L, "ACTIVE");
+        lesson(11, "A", "N5", 1, null, null).setStatus("INACTIVE");
+        lesson(12, "B", "N5", 1, null, null);
+        Flashcard hidden = system(1, 11L, "N5", "一");
+        Flashcard visible = system(2, 12L, "N5", "二");
+        when(cards.findReviewingByCourseId(1L, 10L)).thenReturn(reviewing ? List.of(hidden, visible) : List.of(hidden));
+        when(cards.findUnmasteredByCourseId(1L, 10L)).thenReturn(List.of(hidden, visible));
+        var model = new org.springframework.ui.ExtendedModelMap();
+        controller().practice(null, null, null, 1L, true, "flashcard", 1, learner, model);
+        assertThat(model.get("cards")).isEqualTo(List.of(visible));
+    }
+
     private Flashcard system(long id, Long lessonId, String level, String vocab) {
         Flashcard f = Flashcard.builder().flashcardId(id).lessonId(lessonId).isCustom(false).vocabulary(vocab)
                 .meaning("nghĩa " + id).reading("よみ" + id).jlptLevel(level).build();
@@ -157,7 +225,7 @@ class LearnerFlashcardDeckTest {
     // @T Normal
     // @P Learner #10 has an ACTIVE registration in course #1 and a CANCELLED one in course #2; lesson #11 (course #1, N5, description "Mô tả bài 1"), lesson #21 (course #2, N2); system cards #1 (lesson #11), #2 (lesson #21), #3 (no lesson)
     // @I keyword=null, level=null, currentUserId=10
-    // @E Return: only deck lesson-11 (cards of enrolled courses); description "Mô tả bài 1", icon bi-flower1
+    // @E Return: only deck lesson-11 (cards of enrolled courses); the card without a lesson still opens directly
     @Test
     @DisplayName("UTC_LFS_013 system decks only from enrolled courses")
     void UTC_LFS_013() {
@@ -169,9 +237,10 @@ class LearnerFlashcardDeckTest {
         enrolled(10, 1L, "active", 2L, "CANCELLED");
         List<FlashcardDeckDto> decks = service.getSystemFlashcardDecks(null, null, 10L);
         assertThat(decks).extracting(FlashcardDeckDto::getDeckId).containsExactly("lesson-11");
-        assertThat(decks.get(0).getDescription()).isEqualTo("Mô tả bài 1");
-        assertThat(decks.get(0).getIconClass()).isEqualTo("bi-flower1");
-        assertThat(decks.get(0).getTopicName()).isEqualTo("Chủ đề bài học");
+        assertThat(service.accessibleCards(all, 10L)).extracting(Flashcard::getFlashcardId).containsExactly(1L, 3L);
+        assertThat(deck(decks, "lesson-11").getDescription()).isEqualTo("Mô tả bài 1");
+        assertThat(deck(decks, "lesson-11").getIconClass()).isEqualTo("bi-flower1");
+        assertThat(deck(decks, "lesson-11").getTopicName()).isEqualTo("Chủ đề bài học");
     }
 
     // @G getSystemFlashcardDecks(String keyword, String level, Long currentUserId)

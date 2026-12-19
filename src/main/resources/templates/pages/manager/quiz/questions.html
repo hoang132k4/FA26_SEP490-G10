@@ -18,7 +18,7 @@
     <!-- Câu hỏi đã gắn vào quiz -->
     <div class="kotoba-card overflow-hidden mb-4">
         <div class="px-4 py-3 border-bottom d-flex justify-content-between align-items-center">
-            <span class="fw-bold" style="color:var(--navy-dark);">Câu hỏi trong quiz (<span th:text="${quizQuestions != null ? #lists.size(quizQuestions) : 0}">0</span>)</span>
+            <span class="fw-bold" style="color:var(--navy-dark);">Câu hỏi trong quiz (<span th:text="${scoredCount}">0</span>)</span>
         </div>
         <div class="table-responsive">
             <table class="table table-hover mb-0 align-middle">

@@ -22,7 +22,8 @@ public class ManagerFlashcardRepository {
 
     private static final String COLUMNS = """
             flashcard_id, lesson_id, front_content, back_content, vocabulary, reading,
-            meaning, example_sentence, jlpt_level, review_status, creator_id, custom_deck_name, is_custom
+            meaning, example_sentence, jlpt_level, review_status, creator_id, custom_deck_name, is_custom,
+            (SELECT u.role FROM users u WHERE u.user_id = flashcards.creator_id) AS creator_role
             """;
 
     private static final String INSERT_SQL = """
@@ -54,8 +55,9 @@ public class ManagerFlashcardRepository {
     public List<ManagerFlashcardDeck> findDecks() {
         return jdbcTemplate.query("""
                 SELECT MIN(flashcard_id) AS representative_id, lesson_id, custom_deck_name,
-                       MIN(jlpt_level) AS jlpt_level, creator_id, is_custom, COUNT(*) AS card_count
-                FROM flashcards
+                       MIN(jlpt_level) AS jlpt_level, creator_id, is_custom, COUNT(*) AS card_count,
+                       MAX(u.role) AS creator_role, COALESCE(NULLIF(TRIM(MAX(u.full_name)), ''), 'Không xác định') AS creator_name
+                FROM flashcards f LEFT JOIN users u ON u.user_id = f.creator_id
                 GROUP BY lesson_id, custom_deck_name, creator_id, is_custom
                 ORDER BY MAX(flashcard_id) DESC
                 """, this::mapDeck);
@@ -145,7 +147,7 @@ public class ManagerFlashcardRepository {
     private ManagerFlashcard mapFlashcard(ResultSet resultSet, int rowNumber) throws SQLException {
         ManagerFlashcard flashcard = new ManagerFlashcard();
         flashcard.setFlashcardId(resultSet.getLong("flashcard_id"));
-        flashcard.setLessonId(resultSet.getLong("lesson_id"));
+        flashcard.setLessonId(resultSet.getObject("lesson_id", Long.class));
         flashcard.setFrontContent(resultSet.getString("front_content"));
         flashcard.setBackContent(resultSet.getString("back_content"));
         flashcard.setVocabulary(resultSet.getString("vocabulary"));
@@ -155,6 +157,7 @@ public class ManagerFlashcardRepository {
         flashcard.setJlptLevel(resultSet.getString("jlpt_level"));
         flashcard.setReviewStatus(resultSet.getString("review_status"));
         flashcard.setCreatorId(resultSet.getObject("creator_id", Long.class));
+        flashcard.setCreatorRole(resultSet.getString("creator_role"));
         flashcard.setCustomDeckName(resultSet.getString("custom_deck_name"));
         flashcard.setCustom(resultSet.getBoolean("is_custom"));
         return flashcard;
@@ -168,6 +171,6 @@ public class ManagerFlashcardRepository {
                 resultSet.getString("jlpt_level"),
                 resultSet.getObject("creator_id", Long.class),
                 resultSet.getBoolean("is_custom"),
-                resultSet.getInt("card_count"));
+                resultSet.getInt("card_count"), resultSet.getString("creator_role"), resultSet.getString("creator_name"));
     }
 }

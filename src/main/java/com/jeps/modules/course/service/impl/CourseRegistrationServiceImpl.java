@@ -69,6 +69,9 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
 
         User user = lockUser(userId);
         Course course = findCourse(request.getCourseId());
+        if (!isPublicCourse(course)) {
+            throw new IllegalStateException("Khóa học này hiện chưa được xuất bản hoặc đã lưu trữ, không thể đăng ký.");
+        }
         BigDecimal amount = priceCalculator.calculateFinalPrice(course);
         if (amount.signum() <= 0) {
             throw new IllegalStateException("Khóa học miễn phí không cần thanh toán.");

@@ -432,14 +432,19 @@ class ManagerQuestionServiceTest {
     }
 
     @Test
-    @DisplayName("UTC_MQS_028 bulk DRAFT blocked by published quiz")
+    @DisplayName("UTC_MQS_028 bulk DRAFT skips question used by published quiz")
     void UTC_MQS_028() {
         when(questions.findChildIdsByParentIds(List.of(1L, 2L))).thenReturn(List.of());
         when(questions.findIdsUsedInActiveExams(List.of(1L, 2L))).thenReturn(List.of());
         when(questions.findIdsUsedInActiveQuizzes(List.of(1L, 2L))).thenReturn(List.of(2L));
-        assertThatThrownBy(() -> service.bulkUpdateStatus(List.of(1L, 2L), "DRAFT")).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Câu hỏi #2 đang được sử dụng trong đề thi/quiz đang hoạt động. Không thể chuyển sang DRAFT.");
-        verify(questions, never()).bulkSetStatus(anyList(), anyString());
+        when(questions.bulkSetStatus(List.of(1L), "DRAFT")).thenReturn(1);
+
+        var result = service.bulkUpdateStatus(List.of(1L, 2L), "DRAFT");
+
+        assertThat(result.updated()).isEqualTo(1);
+        assertThat(result.skipped()).isEqualTo(1);
+        verify(questions).bulkSetStatus(List.of(1L), "DRAFT");
+        verify(questions).bulkSetStatusByParentIds(List.of(1L), "DRAFT");
     }
 
     @Test
@@ -556,4 +561,162 @@ class ManagerQuestionServiceTest {
 
     @SuppressWarnings("unused")
     private static Set<Long> none() { return Set.of(); }
+
+    private Question storedChoice() {
+        Question question = stored(1, "MULTI_CHOICE", "ACTIVE");
+        question.setOptions("""
+                [{"key":"A","text":" A "},{"key":"B","text":"B"},{"key":"C","text":"C"},{"key":"D","text":"D"}]
+                """);
+        question.setAnswerKey("[\"A\"]");
+        return question;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"A", "B", "C", "D", "key", "remove", "add", "removeA", "removeKey"})
+    void publishedUsageLocksChoices(String change) {
+        Question question = storedChoice();
+        if ("add".equals(change)) question.setOptions("""
+                [{"key":"A","text":"A"},{"key":"B","text":"B"}]
+                """);
+        String original = question.getOptions();
+        if ("key".equals(change) || "C".equals(change)) when(questions.countActiveQuizUsages(1L)).thenReturn(1L);
+        else when(questions.countActiveExamUsages(1L)).thenReturn(1L);
+        ManagerQuestionForm form = service.toForm(question);
+        switch (change) {
+            case "A" -> form.setOptionA("X");
+            case "B" -> form.setOptionB("X");
+            case "C", "add" -> form.setOptionC("X");
+            case "D" -> form.setOptionD("X");
+            case "remove" -> form.setOptionD("");
+            case "removeA" -> form.setOptionA("");
+            case "removeKey" -> form.setAnswerKeys(List.of());
+            case "key" -> form.setAnswerKeys(List.of("B"));
+        }
+        assertThatThrownBy(() -> service.update(1, form)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("DRAFT");
+        assertThat(question.getOptions()).isEqualTo(original);
+        assertThat(question.getAnswerKey()).isEqualTo("[\"A\"]");
+        verify(questions, never()).save(any());
+    }
+
+    @Test
+    void publishedUsageAllowsTextAndAudioEdits() {
+        Question question = storedChoice();
+        when(questions.countActiveQuizUsages(1L)).thenReturn(1L);
+        ManagerQuestionForm form = service.toForm(question);
+        form.setOptionA("A");
+        form.setOptionB(" B ");
+        form.setAnswerKeys(List.of(" A "));
+        form.setContent("Mới");
+        form.setExplanation("Giải thích");
+        form.setAudioUrl("/new.mp3");
+        service.update(1, form);
+        assertThat(question.getContent()).isEqualTo("Mới");
+        assertThat(question.getExplanation()).isEqualTo("Giải thích");
+        assertThat(question.getAudioUrl()).isEqualTo("/new.mp3");
+    }
+
+    @Test
+    void draftExamAllowsAnswerChanges() {
+        Question question = storedChoice();
+        when(questions.countExamUsages(1L)).thenReturn(1L);
+        ManagerQuestionForm form = service.toForm(question);
+        form.setOptionB("Mới");
+        form.setAnswerKeys(List.of("B"));
+        service.update(1, form);
+        assertThat(question.getOptions()).contains("Mới");
+        assertThat(question.getAnswerKey()).contains("B");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"A,B", "B,D"})
+    void duplicateChoicesUseExamNormalization(String first, String second) {
+        var form = mc("DRAFT");
+        form.setOptionB("  Ab   c  ");
+        if ("A".equals(first)) form.setOptionA("ＡＢ c");
+        else form.setOptionD("ab c");
+        assertThatThrownBy(() -> service.create(form)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(first + " và " + second);
+        verify(questions, never()).save(any());
+    }
+
+    @Test
+    void distinctChoicesIgnoreOptionalBlanks() {
+        var form = mc("DRAFT");
+        form.setOptionC(" ");
+        form.setOptionD("");
+        assertThat(service.create(form).getOptions()).contains("A", "B");
+    }
+
+    @Test
+    void unchangedLegacyDuplicateDoesNotBlockExplanation() {
+        Question question = storedChoice();
+        question.setOptions("""
+                [{"key":"A","text":"x"},{"key":"B","text":"x"}]
+                """);
+        var form = service.toForm(question);
+        form.setExplanation("Mới");
+        assertThat(service.update(1, form).getExplanation()).isEqualTo("Mới");
+    }
+
+    private void bankQuestion(Long parent) {
+        var key = org.mockito.Mockito.mock(QuestionRepository.ImportedKey.class);
+        when(key.getContent()).thenReturn("câu hỏi");
+        when(key.getQuestionType()).thenReturn("MULTI_CHOICE");
+        when(key.getJlptLevel()).thenReturn("N5");
+        when(key.getSkillType()).thenReturn("VOCABULARY");
+        when(key.getParentId()).thenReturn(parent);
+        when(questions.findImportedKeys(Set.of("câu hỏi"))).thenReturn(List.of(key));
+    }
+
+    @Test
+    void manualDuplicateUsesImportKey() {
+        bankQuestion(null);
+        var form = mc("ACTIVE");
+        form.setContent("  CÂU HỎI ");
+        form.setJlptLevel("N5");
+        form.setSkillType("VOCABULARY");
+        assertThatThrownBy(() -> service.create(form)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("trùng");
+        verify(questions, never()).save(any());
+    }
+
+    @Test
+    void changedContentCannotMatchBank() {
+        bankQuestion(null);
+        Question question = storedChoice();
+        question.setContent("Khác");
+        var form = service.toForm(question);
+        form.setContent("Câu hỏi");
+        assertThatThrownBy(() -> service.update(1, form)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("trùng");
+        assertThat(question.getContent()).isEqualTo("Khác");
+    }
+
+    @Test
+    void differentParentOrLevelAllowsSameQuestion() {
+        bankQuestion(8L);
+        stored(8, "PASSAGE", "DRAFT");
+        stored(9, "PASSAGE", "DRAFT");
+        var form = mc("DRAFT");
+        form.setSkillType("VOCABULARY");
+        form.setJlptLevel("N5");
+        form.setParentId(9L);
+        assertThat(service.create(form).getParentId()).isEqualTo(9L);
+        form.setParentId(8L);
+        form.setJlptLevel("N4");
+        assertThat(service.create(form).getJlptLevel()).isEqualTo("N4");
+    }
+
+    @Test
+    void unchangedBankKeyAndBlankListeningSkipLookup() {
+        bankQuestion(null);
+        var form = service.toForm(storedChoice());
+        form.setExplanation("Mới");
+        assertThat(service.update(1, form).getExplanation()).isEqualTo("Mới");
+        var listening = passage("DRAFT", "LISTENING");
+        listening.setContent(" ");
+        service.create(listening);
+        verify(questions, never()).findImportedKeys(any());
+    }
 }

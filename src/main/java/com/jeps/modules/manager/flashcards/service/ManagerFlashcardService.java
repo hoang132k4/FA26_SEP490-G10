@@ -124,9 +124,17 @@ public class ManagerFlashcardService {
         return flashcardRepository.insertAll(savedCards);
     }
 
+    public static void requireEditable(ManagerFlashcard card) {
+        if (card.isPersonalCard()) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Chỉ được xem bộ thẻ của học viên.");
+        }
+    }
+
     @Transactional
     public int updateFlashcardSet(long representativeId, ManagerFlashcardSetForm form) {
         List<ManagerFlashcard> existingCards = flashcardRepository.findDeckCards(representativeId);
+        existingCards.forEach(ManagerFlashcardService::requireEditable);
         if (existingCards.isEmpty()) {
             throw new IllegalArgumentException("Không tìm thấy bộ thẻ cần cập nhật.");
         }
@@ -174,7 +182,7 @@ public class ManagerFlashcardService {
             flashcard.setBackContent(flashcard.getMeaning());
             flashcard.setJlptLevel(optional(form.getJlptLevel()));
             flashcard.setCustomDeckName(deckName);
-            flashcard.setCustom(true);
+            flashcard.setCustom(existingCards.get(0).isCustom());
 
             if (cardId != null && !flashcardRepository.update(flashcard)) {
                 throw new IllegalArgumentException("Flashcard đã bị xóa hoặc không còn tồn tại.");
@@ -194,6 +202,7 @@ public class ManagerFlashcardService {
     public ManagerFlashcard updateFlashcard(long flashcardId, ManagerFlashcardForm form) {
         ManagerFlashcard flashcard = flashcardRepository.findById(flashcardId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy flashcard cần cập nhật."));
+        requireEditable(flashcard);
         requireLesson(form.getLessonId());
         flashcard.setLessonId(form.getLessonId());
         flashcard.setVocabulary(required(form.getVocabulary(), "Từ vựng"));
@@ -205,7 +214,7 @@ public class ManagerFlashcardService {
         flashcard.setJlptLevel(optional(form.getJlptLevel()));
         flashcard.setReviewStatus(optional(form.getReviewStatus()));
         flashcard.setCustomDeckName(optional(form.getCustomDeckName()));
-        flashcard.setCustom(form.isCustom());
+        flashcard.setCustom(flashcard.getCreatorId() != null && form.isCustom());
         if (!flashcardRepository.update(flashcard)) {
             throw new IllegalArgumentException("Flashcard đã bị xóa hoặc không còn tồn tại.");
         }

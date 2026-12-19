@@ -9,6 +9,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,16 +36,22 @@ public class LessonAudioStorageService {
     public void applyQuestionAudioFiles(MultiValueMap<String, String> params, List<MultipartFile> files) throws IOException {
         List<String> urls = params.get("questionAudioUrl");
         List<String> modes = params.get("questionAudioMode");
-        int fileIndex = 0;
+        List<String> questions = params.get("questionText");
+        List<String> extensions = new ArrayList<>();
         if (urls == null || urls.isEmpty()) throw new IllegalArgumentException("Mỗi câu hỏi nghe cần chọn file nghe hoặc nhập URL.");
+        if (questions != null && urls.size() < questions.size()) {
+            throw new IllegalArgumentException("Mỗi câu hỏi nghe cần chọn file nghe hoặc nhập URL.");
+        }
         for (int index = 0; index < urls.size(); index++) {
             String mode = modes == null || index >= modes.size() ? "url" : modes.get(index);
             String url = urls.get(index) == null ? "" : urls.get(index).trim();
             if ("file".equalsIgnoreCase(mode)) {
+                int fileIndex = extensions.size();
                 MultipartFile file = files != null && fileIndex < files.size() ? files.get(fileIndex) : null;
-                fileIndex++;
                 if (!hasFile(file)) throw new IllegalArgumentException("Câu hỏi nghe số " + (index + 1) + " cần chọn file nghe.");
-                url = store(file);
+                extensions.add(AudioFileValidator.validate(file, MAX_AUDIO_SIZE,
+                        "File nghe không được vượt quá 50 MB.").extension());
+                continue;
             } else if (!"url".equalsIgnoreCase(mode)) {
                 throw new IllegalArgumentException("Vui lòng chọn file nghe hoặc URL cho câu hỏi số " + (index + 1) + ".");
             }
@@ -52,7 +59,16 @@ public class LessonAudioStorageService {
             if (!((url.startsWith("/") && !url.startsWith("//")) || url.matches("(?i)^https?://.+"))) {
                 throw new IllegalArgumentException("URL bài nghe phải bắt đầu bằng http://, https:// hoặc đường dẫn nội bộ /uploads/.");
             }
-            urls.set(index, url);
+        }
+
+        int fileIndex = 0;
+        for (int index = 0; index < urls.size(); index++) {
+            if (modes != null && index < modes.size() && "file".equalsIgnoreCase(modes.get(index))) {
+                urls.set(index, store(files.get(fileIndex), extensions.get(fileIndex)));
+                fileIndex++;
+            } else {
+                urls.set(index, urls.get(index).trim());
+            }
         }
     }
 
@@ -66,11 +82,9 @@ public class LessonAudioStorageService {
     /**
      * Lưu file âm thanh với tên ngẫu nhiên (chỉ nhận MP3, WAV, OGG, M4A, AAC, WEBM) và trả về đường dẫn /uploads/lessons/audio/...
      */
-    private String store(MultipartFile file) throws IOException {
-        AudioFileValidator.ValidatedAudio validated = AudioFileValidator.validate(
-                file, MAX_AUDIO_SIZE, "File nghe không được vượt quá 50 MB.");
+    private String store(MultipartFile file, String extension) throws IOException {
         Files.createDirectories(uploadDirectory);
-        String filename = UUID.randomUUID() + validated.extension();
+        String filename = UUID.randomUUID() + extension;
         Path destination = uploadDirectory.resolve(filename).normalize();
         if (!destination.startsWith(uploadDirectory)) throw new IllegalArgumentException("Tên file nghe không hợp lệ.");
         file.transferTo(destination);

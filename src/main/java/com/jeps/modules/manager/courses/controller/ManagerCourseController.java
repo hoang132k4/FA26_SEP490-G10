@@ -69,6 +69,10 @@ public class ManagerCourseController {
         if (model.getAttribute("courseForm") instanceof Map<?, ?> form) {
             String level = String.valueOf(form.get("level"));
             String id = String.valueOf(form.get("id"));
+            if (!id.isBlank()) {
+                courseService.findCourse(Long.parseLong(id)).filter(c -> CourseService.isPublicStatus(c.status()))
+                        .ifPresent(c -> model.addAttribute("maintenanceTitle", c.title()));
+            }
             for (String type : List.of("MIDTERM", "FINAL")) {
                 boolean linked = !id.isBlank() && courseService.hasExam(Long.parseLong(id), type);
                 model.addAttribute("linked" + type, linked);
@@ -213,6 +217,7 @@ public class ManagerCourseController {
      */
     @PostMapping("/{courseId}")
     public String updateCourse(@RequestParam(required = false) Long finalExamId,
+                               @RequestParam(defaultValue = "false") boolean confirmMaintenance,
                                @RequestParam(required = false) Long midtermExamId,
                                @PathVariable long courseId, @RequestParam(required = false) String name,
                                @RequestParam(required = false) String level,
@@ -231,10 +236,14 @@ public class ManagerCourseController {
                 courseFormValues(String.valueOf(courseId), name, existingCourseCode(courseId), level, price, discountPrice,
                         shortDescription, description, objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
         try {
+            if (!confirmMaintenance && (finalExamId != null || midtermExamId != null)
+                    && courseService.findCourse(courseId).filter(c -> CourseService.isPublicStatus(c.status())).isPresent()) {
+                throw new IllegalArgumentException("Vui lòng xác nhận chuyển khóa học về bản nháp và thông báo bảo trì.");
+            }
             String savedThumbnail = resolveThumbnailUrl(thumbnailUrl, imageFile);
             courseService.updateCourse(courseId, clean(name), validLevel(level), validPrice(price), parseOptionalPrice(discountPrice),
                     cleanOptional(shortDescription), cleanOptional(description), savedThumbnail, cleanOptional(objectives),
-                    cleanOptional(prerequisites), cleanOptional(targetAudience), finalExamId, midtermExamId);
+                    cleanOptional(prerequisites), cleanOptional(targetAudience), finalExamId, midtermExamId, confirmMaintenance);
             redirectAttributes.addFlashAttribute("courseSuccess", "Đã cập nhật khóa học.");
         } catch (IllegalArgumentException exception) {
             errors.put("imageFile", exception.getMessage());

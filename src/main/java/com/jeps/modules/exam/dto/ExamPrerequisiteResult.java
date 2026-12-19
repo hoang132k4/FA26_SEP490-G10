@@ -14,4 +14,5 @@ public class ExamPrerequisiteResult {
     private int totalRequiredLessons;
     private int completedRequiredLessons;
     private String message;
+    private Long maintenanceCourseId;
 }

@@ -1,0 +1,14 @@
+<div th:replace="~{layouts/learner-layout :: html(
+    pageTitle='Bảo trì khóa học - JEPS',
+    activeMenu='courses',
+    content=~{::#mainContent}
+)}">
+    <div id="mainContent">
+        <h1 class="h3 mb-3" th:text="${course.title}">Khóa học</h1>
+        <div class="alert alert-warning" role="status">
+            <i class="bi bi-tools me-2" aria-hidden="true"></i>
+            Khóa học đang được bảo trì, nội dung có thể thay đổi. Vui lòng chờ khóa học được xuất bản lại.
+        </div>
+        <a th:href="@{/learning/courses}" class="btn btn-outline-primary">Về khóa học của tôi</a>
+    </div>
+</div>

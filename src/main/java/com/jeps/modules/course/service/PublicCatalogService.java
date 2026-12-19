@@ -119,7 +119,7 @@ public class PublicCatalogService {
         return registrationCounts;
     }
 
-    @Cacheable(value = "courseDetails", key = "#id")
+    @Cacheable(value = "courseDetails", key = "'public_' + #id")
     public Optional<Course> findCourse(Long id) {
         return courseRepository.findById(id).filter(this::isPublic);
     }

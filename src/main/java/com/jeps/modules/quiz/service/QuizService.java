@@ -9,7 +9,7 @@ import java.util.Map;
 
 public interface QuizService {
 
-    Quiz getOrCreateQuizForLesson(Long lessonId);
+    java.util.Optional<Quiz> findPracticeQuizForLesson(Long lessonId);
 
     Quiz getQuiz(Long quizId);
 
@@ -26,6 +26,4 @@ public interface QuizService {
     List<Long> getRequiredPracticeQuizIds(Long lessonId);
 
     boolean hasPassedRequiredPractice(Long lessonId, Long userId);
-
-    void seedQuizQuestionsForLesson(Long lessonId);
 }

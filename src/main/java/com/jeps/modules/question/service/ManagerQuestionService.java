@@ -17,6 +17,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.util.*;
 
 @Service
@@ -85,7 +86,9 @@ public class ManagerQuestionService {
 
     @Transactional
     public Question create(ManagerQuestionForm form) {
-        Question saved = saveNew(form, null);
+        validateDomain(form, null, null);
+        validateBankKey(form, null);
+        Question saved = saveNew(form);
         if (!"PASSAGE".equals(saved.getQuestionType())) {
             questionOptionRepository.saveAll(buildOptions(saved, form, Map.of()));
         }
@@ -94,15 +97,46 @@ public class ManagerQuestionService {
 
     // Import owns the transaction and writes the options together after row validation.
     public Question createImported(ManagerQuestionForm form, Question parent, List<QuestionOption> pendingOptions) {
-        Question saved = saveNew(form, parent);
+        validateDomain(form, parent, null);
+        Question saved = saveNew(form);
         if (!"PASSAGE".equals(saved.getQuestionType())) {
             pendingOptions.addAll(buildOptions(saved, form, Map.of()));
         }
         return saved;
     }
 
-    private Question saveNew(ManagerQuestionForm form, Question parent) {
-        validateDomain(form, parent);
+    record BankKey(String content, String type, String level, String skill, Long parentId) {
+        BankKey {
+            content = Objects.toString(content, "").trim().toLowerCase(Locale.ROOT);
+            level = Objects.toString(level, "").trim();
+            skill = Objects.toString(skill, "").trim();
+        }
+
+        static BankKey of(ManagerQuestionForm form) {
+            return new BankKey(form.getContent(), form.getQuestionType(), form.getJlptLevel(),
+                    form.getSkillType(), form.getParentId());
+        }
+
+        static BankKey of(QuestionRepository.ImportedKey key) {
+            return new BankKey(key.getContent(), key.getQuestionType(), key.getJlptLevel(),
+                    key.getSkillType(), key.getParentId());
+        }
+    }
+
+    private void validateBankKey(ManagerQuestionForm form, Question current) {
+        BankKey key = BankKey.of(form);
+        if (key.content().isEmpty()) return;
+        if (current != null && key.equals(new BankKey(current.getContent(), current.getQuestionType(),
+                current.getJlptLevel(), current.getSkillType(), current.getParentId()))) return;
+        for (var candidate : questionRepository.findImportedKeys(Set.of(key.content()))) {
+            if (current != null && Objects.equals(current.getId(), candidate.getId())) continue;
+            if (key.equals(BankKey.of(candidate))) {
+                throw new IllegalArgumentException("Câu hỏi trùng với câu hỏi trong ngân hàng.");
+            }
+        }
+    }
+
+    private Question saveNew(ManagerQuestionForm form) {
         if ("PASSAGE".equals(form.getQuestionType()) && "ACTIVE".equals(form.getStatus())) {
             throw new IllegalArgumentException("Bài đọc/nghe phải có ít nhất một câu hỏi con trước khi chuyển sang ACTIVE.");
         }
@@ -113,10 +147,10 @@ public class ManagerQuestionService {
 
     @Transactional
     public Question update(long id, ManagerQuestionForm form) {
-        validateDomain(form, null);
         Question question = findById(id);
+        validateDomain(form, null, question);
         validatePlacementUnchanged(question, form);
-        validateStatusTransition(question, form.getStatus());
+        validateBankKey(form, question);
         if ("PASSAGE".equals(question.getQuestionType())
                 && ("ACTIVE".equals(form.getStatus()) || !question.getStatus().equals(form.getStatus()))) {
             cascadeStatusToChildren(id, form.getStatus());
@@ -357,7 +391,43 @@ public class ManagerQuestionService {
         }
     }
 
-    private void validateDomain(ManagerQuestionForm form, Question parent) {
+    private List<String> choices(ManagerQuestionForm form) {
+        return Arrays.asList(optional(form.getOptionA()), optional(form.getOptionB()),
+                optional(form.getOptionC()), optional(form.getOptionD()));
+    }
+
+    private List<String> trimmedKeys(ManagerQuestionForm form) {
+        return form.getAnswerKeys() == null ? List.of() : form.getAnswerKeys().stream().map(this::optional).toList();
+    }
+
+    private void validateChoices(ManagerQuestionForm form, Question current) {
+        List<String> values = choices(form);
+        ManagerQuestionForm stored = current == null ? null : toForm(current);
+        List<String> previous = stored == null ? List.of() : choices(stored);
+        if (stored != null && (!previous.equals(values) || !trimmedKeys(stored).equals(trimmedKeys(form)))
+                && (questionRepository.countActiveExamUsages(current.getId()) > 0
+                    || questionRepository.countActiveQuizUsages(current.getId()) > 0)) {
+            throw new IllegalArgumentException("Hãy chuyển đề thi hoặc quiz đang sử dụng câu hỏi về DRAFT trước khi đổi lựa chọn hoặc đáp án đúng.");
+        }
+        if (isBlank(form.getOptionA()) || isBlank(form.getOptionB())) {
+            throw new IllegalArgumentException("Cần ít nhất đáp án A và B.");
+        }
+        Map<String, Integer> seen = new HashMap<>();
+        for (int i = 0; i < values.size(); i++) {
+            if (values.get(i) == null) continue;
+            String value = Normalizer.normalize(values.get(i), Normalizer.Form.NFKC)
+                    .replaceAll("(?U)\\s+", " ").trim().toLowerCase(Locale.ROOT);
+            if (value.isEmpty()) continue;
+            Integer first = seen.putIfAbsent(value, i);
+            if (first == null) continue;
+            if (current != null && values.get(first).equals(previous.get(first))
+                    && values.get(i).equals(previous.get(i))) continue;
+            throw new IllegalArgumentException("Lựa chọn " + (char) ('A' + first) + " và " + (char) ('A' + i)
+                    + " trùng nội dung.");
+        }
+    }
+
+    private void validateDomain(ManagerQuestionForm form, Question parent, Question current) {
         for (String text : Arrays.asList(form.getContent(), form.getExplanation(), form.getOptionA(),
                 form.getOptionB(), form.getOptionC(), form.getOptionD())) {
             if (text != null && java.util.regex.Pattern.compile("<[\\s]*[a-zA-Z!/?]").matcher(text).find()) {
@@ -382,13 +452,13 @@ public class ManagerQuestionService {
         if (!listeningPassage && isBlank(form.getContent())) {
             throw new IllegalArgumentException("Nội dung câu hỏi không được để trống.");
         }
+        if (current != null) validateStatusTransition(current, form.getStatus());
         if (!"PASSAGE".equals(form.getQuestionType())) {
-            if (isBlank(form.getOptionA()) || isBlank(form.getOptionB())) {
-                throw new IllegalArgumentException("Cần ít nhất đáp án A và B.");
-            }
+            validateChoices(form, current);
             if (form.getAnswerKeys() == null || form.getAnswerKeys().isEmpty()) {
                 throw new IllegalArgumentException("Vui lòng chọn đáp án đúng.");
             }
+            form.setAnswerKeys(trimmedKeys(form));
             List<String> validKeys = new ArrayList<>(List.of("A", "B"));
             if (!isBlank(form.getOptionC())) validKeys.add("C");
             if (!isBlank(form.getOptionD())) validKeys.add("D");

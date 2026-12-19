@@ -133,7 +133,7 @@ class ManagerCourseControllerTest {
         r.andExpect(view().name(LIST))
                 .andExpect(model().attribute("courseErrors", hasEntry(field, message)))
                 .andExpect(model().attribute("courseForm", hasEntry("id", (Object) "1")));
-        verify(courseService, never()).updateCourse(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), isNull(), isNull());
+        verify(courseService, never()).updateCourse(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), isNull(), isNull(), eq(false));
     }
 
     // ---------- list / forms ----------
@@ -222,14 +222,14 @@ class ManagerCourseControllerTest {
         update(1, "name", "Updated Course", "price", "600000").andExpect(redirectedUrl("/manager/courses"))
                 .andExpect(flash().attribute("courseSuccess", "Đã cập nhật khóa học."));
         verify(courseService, times(1)).updateCourse(eq(1L), eq("Updated Course"), eq("N5"), eq(600000.0), any(), any(), any(),
-                any(), any(), any(), any(), isNull(), isNull());
+                any(), any(), any(), any(), isNull(), isNull(), eq(false));
     }
 
     @Test
     @DisplayName("UTC_MCC_011 update missing course")
     void UTC_MCC_011() throws Exception {
         doThrow(new IllegalArgumentException("Không tìm thấy khóa học cần sửa.")).when(courseService)
-                .updateCourse(eq(999999L), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), isNull(), isNull());
+                .updateCourse(eq(999999L), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), isNull(), isNull(), eq(false));
         update(999999).andExpect(view().name(LIST))
                 .andExpect(model().attribute("courseErrors", hasEntry("imageFile", "Không tìm thấy khóa học cần sửa.")));
     }

@@ -90,6 +90,10 @@ public class Flashcard {
      */
     @com.fasterxml.jackson.annotation.JsonIgnore
     public boolean isPersonalCard() {
+        return isPersonalCard(creatorId, isCustom, creatorRole);
+    }
+
+    public static boolean isPersonalCard(Long creatorId, Boolean isCustom, String creatorRole) {
         return (creatorId != null || Boolean.TRUE.equals(isCustom))
                 && !"MANAGER".equalsIgnoreCase(creatorRole)
                 && !"ADMIN".equalsIgnoreCase(creatorRole);

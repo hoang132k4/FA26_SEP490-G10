@@ -281,6 +281,18 @@ class ExamControllerFlowTest {
 
     // ---------- locked exams ----------
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"start", "take"})
+    void maintenanceRedirectsToLinkedCourseBeforeOpeningExam(String action) throws Exception {
+        when(examService.checkExamPrerequisites(8L, 20L)).thenReturn(ExamPrerequisiteResult.builder()
+                .unlocked(false).maintenanceCourseId(3L).message("Khóa học đang được bảo trì.").build());
+        mvc.perform(get("/exams/8/" + action).principal(learner)
+                        .header("Referer", "http://localhost/learning/lessons/44"))
+                .andExpect(redirectedUrl("/courses/3"));
+        verify(examService, never()).getExamForTaking(any());
+        verify(examService, never()).startOrGetAttemptStartTime(any(), any());
+    }
+
     // @G startExam(Long id, HttpServletRequest, HttpSession, Model, Principal, RedirectAttributes)
     // @T Abnormal
     // @P Exam #8 is locked for user #20
@@ -302,9 +314,9 @@ class ExamControllerFlowTest {
     // @T Normal
     // @P Session: EXAM_START_TIME_8 = 100 s ago, EXAM_DURATION_SECONDS_8=3600, ACTIVE_EXAM_COURSE_ID=3, ACTIVE_EXAM_LESSON_ID=12; service returns result #301
     // @I POST /exams/8/submit: q_1=11, timeSpentSeconds=30, activeExamCourseId=99 (forged)
-    // @E Return: redirect:/exams/result/8?resultId=301; time sent to the service is the server time (~100 s); params carry activeExamCourseId=3 and activeExamLessonId=12 from the session; start time and duration are removed from session; EXAM_RESULT_8 stored
+    // @E Server time is used, client and session lesson identifiers are ignored.
     @Test
-    @DisplayName("UTC_EXAMC_006 submit uses server time and session courseExam")
+    @DisplayName("UTC_EXAMC_006 submit uses server time and ignores stale lesson context")
     void UTC_EXAMC_006() throws Exception {
         ExamResultResponse res = ExamResultResponse.builder().examId(8L).resultId(301L).build();
         when(examService.evaluateAndSaveSubmission(anyLong(), any(), any(), any())).thenReturn(res);
@@ -316,8 +328,7 @@ class ExamControllerFlowTest {
         mvc.perform(post("/exams/8/submit").param("q_1", "11").param("timeSpentSeconds", "30").param("activeExamCourseId", "99")
                 .principal(learner).session(session)).andExpect(redirectedUrl("/exams/result/8?resultId=301"));
         assertThat(submittedTime()).isBetween(99, 102);
-        assertThat(submitted()).containsEntry("q_1", "11").containsEntry("activeExamCourseId", "3")
-                .containsEntry("activeExamLessonId", "12");
+        assertThat(submitted()).containsEntry("q_1", "11").doesNotContainKeys("activeExamCourseId", "activeExamLessonId");
         assertThat(session.getAttribute("EXAM_START_TIME_8")).isNull();
         assertThat(session.getAttribute("EXAM_DURATION_SECONDS_8")).isNull();
         assertThat(session.getAttribute("EXAM_RESULT_8")).isSameAs(res);
@@ -414,9 +425,9 @@ class ExamControllerFlowTest {
     // @T Normal
     // @P MIDTERM exam #8 has no course; session ACTIVE_EXAM_COURSE_ID="3", ACTIVE_EXAM_LESSON_ID="10"; course #3 lessons #10, #11 (INACTIVE), #12
     // @I GET /exams/result/8
-    // @E Return: nextLessonUrl="/learning/lessons/12" (inactive lesson #11 skipped)
+    // @E Return: no course link may be inferred from session state.
     @Test
-    @DisplayName("UTC_EXAMC_014 next lesson from session courseExam")
+    @DisplayName("UTC_EXAMC_014 no next lesson from stale session")
     void UTC_EXAMC_014() throws Exception {
         courseExam(8, "MIDTERM", null);
         lesson(10, "EXAM", null, "ACTIVE");
@@ -425,7 +436,7 @@ class ExamControllerFlowTest {
         MockHttpSession session = withResult(result(8, "MIDTERM", "N5", 80));
         session.setAttribute("ACTIVE_EXAM_COURSE_ID", "3");
         session.setAttribute("ACTIVE_EXAM_LESSON_ID", "10");
-        assertThat(model(resultPage(session, 8))).containsEntry("nextLessonUrl", "/learning/lessons/12");
+        assertThat(model(resultPage(session, 8))).containsEntry("nextLessonUrl", "/learning/courses");
     }
 
     // @G examResultPage(Long id, Long resultId, Model, HttpSession, Principal) – next lesson after a course exam
@@ -441,7 +452,7 @@ class ExamControllerFlowTest {
         Lesson linked = lesson(20, "EXAM", 8L, "ACTIVE");
         linked.setCourse(Course.builder().id(4L).build());
         lesson(21, "VIDEO", null, "ACTIVE");
-        when(lessons.findAll()).thenReturn(List.of(inactive, linked));
+        when(lessons.findByExamId(8L)).thenReturn(List.of(inactive, linked));
         MockHttpSession session = withResult(result(8, "MIDTERM", "N5", 80));
         session.setAttribute("ACTIVE_EXAM_COURSE_ID", "x");
         session.setAttribute("ACTIVE_EXAM_LESSON_ID", "x");
@@ -471,8 +482,9 @@ class ExamControllerFlowTest {
     void UTC_EXAMC_017() throws Exception {
         courseExam(8, "FINAL", 3L);
         courseExam(9, "MIDTERM", 3L);
-        lesson(1, "VIDEO", null, "ACTIVE"); lesson(2, "EXAM", null, "ACTIVE"); lesson(3, "VIDEO", null, "ACTIVE");
-        lesson(4, "EXAM", null, "ACTIVE"); lesson(5, "VIDEO", null, "ACTIVE");
+        lesson(1, "VIDEO", null, "ACTIVE"); lesson(2, "EXAM", null, "ACTIVE").setSectionName("Kiểm tra giữa kỳ");
+        lesson(3, "VIDEO", null, "ACTIVE"); lesson(4, "EXAM", null, "ACTIVE").setSectionName("Kiểm tra cuối kỳ");
+        lesson(5, "VIDEO", null, "ACTIVE");
         assertThat(model(resultPage(withResult(result(8, "FINAL", "N5", 80)), 8))).containsEntry("nextLessonUrl", "/learning/lessons/5");
         assertThat(model(resultPage(withResult(result(9, "MIDTERM", "N5", 80)), 9))).containsEntry("nextLessonUrl", "/learning/lessons/3");
     }

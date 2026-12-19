@@ -99,6 +99,20 @@ class LessonDetailServiceTest {
 
     // ── buildLessonStudyView ──
 
+    @Test
+    void learnerSeesPublishedQuizzesAndManagerAlsoSeesDrafts() {
+        when(quizzes.findAllByLessonId(1L)).thenReturn(List.of(
+                Quiz.builder().quizId(1L).status("DRAFT").build(),
+                Quiz.builder().quizId(2L).status("INACTIVE").build(),
+                Quiz.builder().quizId(3L).status("ACTIVE").ownerUserId(5L).build(),
+                Quiz.builder().quizId(4L).status("PUBLISHED").build()));
+        when(lessons.findById(1L)).thenReturn(java.util.Optional.of(lesson(1, "Test", "KANJI")));
+        assertThat(service.buildLessonStudyView(1L).practiceQuizzes())
+                .extracting(v -> v.exercise().getQuizId()).containsExactly(4L);
+        assertThat(service.buildLessonStudyView(lesson(1, "Test", "KANJI")).practiceQuizzes())
+                .extracting(v -> v.exercise().getQuizId()).containsExactly(1L, 2L, 4L);
+    }
+
     // @G buildLessonStudyView(long lessonId)
     // @T Abnormal
     // @P Lesson id=999 does not exist

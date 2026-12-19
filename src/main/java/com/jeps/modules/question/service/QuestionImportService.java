@@ -14,6 +14,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import com.jeps.modules.question.service.ManagerQuestionService.BankKey;
 import java.text.Normalizer;
 import java.util.*;
 import java.util.function.UnaryOperator;
@@ -73,7 +74,7 @@ public class QuestionImportService {
         List<QuestionOption> pendingOptions = new ArrayList<>();
         Map<String, Question> passageByGroup = new HashMap<>();
         Set<String> failedGroups = new HashSet<>();
-        Set<List<String>> seenQuestions = new HashSet<>();
+        Set<BankKey> seenQuestions = new HashSet<>();
         Set<String> contents = new HashSet<>();
         for (var row : rows) {
             String content = row.getOrDefault("content", "").trim().toLowerCase(Locale.ROOT);
@@ -81,8 +82,7 @@ public class QuestionImportService {
         }
         if (!contents.isEmpty()) {
             for (var key : questionRepository.findImportedKeys(contents)) {
-                seenQuestions.add(List.of(key.getContent(), key.getQuestionType(), key.getJlptLevel(),
-                        key.getSkillType(), Objects.toString(key.getParentId(), "")));
+                seenQuestions.add(BankKey.of(key));
             }
         }
         Map<Long, ManagerQuestionForm> passagesToActivate = new LinkedHashMap<>();
@@ -114,15 +114,9 @@ public class QuestionImportService {
                         form.setParentId(parent.getId());
                     }
                 }
-                String normalizedContent = form.getContent().trim().toLowerCase(Locale.ROOT);
-                if (!normalizedContent.isEmpty()) {
-                    String level = Objects.toString(form.getJlptLevel(), "");
-                    String skill = Objects.toString(form.getSkillType(), "");
-                    List<String> key = List.of(normalizedContent, form.getQuestionType(), level, skill,
-                            Objects.toString(form.getParentId(), ""));
-                    if (!seenQuestions.add(key)) {
-                        throw new IllegalArgumentException("Câu hỏi trùng với câu hỏi trong file hoặc ngân hàng.");
-                    }
+                BankKey key = BankKey.of(form);
+                if (!key.content().isEmpty() && !seenQuestions.add(key)) {
+                    throw new IllegalArgumentException("Câu hỏi trùng với câu hỏi trong file hoặc ngân hàng.");
                 }
                 boolean activateAfterChildren = isPassage && "ACTIVE".equals(form.getStatus());
                 if (activateAfterChildren) form.setStatus("DRAFT");

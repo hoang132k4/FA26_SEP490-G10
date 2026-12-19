@@ -102,6 +102,93 @@ class LearnerQuizServiceTest {
 
     // ---------- fixtures ----------
 
+    @Test
+    void onlyPublicSystemPracticeIsRequired() {
+        Quiz draft = quiz(1, 100L, 60, 10);
+        draft.setStatus("DRAFT");
+        Quiz inactive = quiz(2, 100L, 60, 10);
+        inactive.setStatus("INACTIVE");
+        Quiz personal = quiz(3, 100L, 60, 10);
+        personal.setOwnerUserId(5L);
+        Quiz published = quiz(4, 100L, 60, 10);
+        when(quizzes.findAllByLessonId(100L)).thenReturn(List.of(draft, inactive, personal, published));
+        assertThat(service.getRequiredPracticeQuizIds(100L)).containsExactly(4L);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"MISSING", "NONE", "DRAFT", "VALID"})
+    void lessonGetNeverCreatesContent(String state) throws Exception {
+        var users = org.mockito.Mockito.mock(com.jeps.modules.user.repository.UserRepository.class);
+        when(users.findByEmailIgnoreCase("a@test.vn")).thenReturn(Optional.of(Fx.user(5, "a@test.vn")));
+        var mvc = com.jeps.unittest.support.Mvc.of(new com.jeps.modules.quiz.controller.QuizController(service, lessons, users));
+        if (!state.equals("MISSING")) lesson(100, "Test", "N5");
+        if (state.equals("DRAFT") || state.equals("VALID")) {
+            Quiz existing = state.equals("DRAFT") ? quiz(1, 100L, 60) : quiz(1, 100L, 60, 10);
+            if (state.equals("DRAFT")) existing.setStatus("DRAFT");
+            when(quizzes.findAllByLessonId(100L)).thenReturn(List.of(existing));
+        }
+        var response = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/quiz/do")
+                .param("lessonId", "100").principal(Fx.principal("a@test.vn"))).andReturn();
+        verify(quizzes, never()).save(any());
+        verify(questions, never()).save(any());
+        verify(links, never()).save(any());
+        if (state.equals("VALID")) assertThat(response.getResponse().getStatus()).isEqualTo(200);
+        else {
+            assertThat(response.getResponse().getRedirectedUrl()).isEqualTo(state.equals("MISSING") ? "/courses" : "/courses/3");
+            assertThat(response.getFlashMap().isEmpty()).isFalse();
+        }
+    }
+
+    @Test
+    void passageProvidesContextWithoutPoints() {
+        quiz(1, 100L, 60, 10, 11);
+        question(10).setQuestionType("PASSAGE");
+        bank.get(11L).setParentId(10L);
+        var shown = service.getQuestionsForQuiz(1L);
+        assertThat(shown).hasSize(2);
+        assertThat(shown.get(0).isPassage()).isTrue();
+        assertThat(shown.get(1).getPassageContent()).isEqualTo("Question 10");
+        var result = submit(1, Map.of(11L, "A"));
+        assertThat(result.getPercentage()).isEqualByComparingTo("100");
+        assertThat(result.getTotalQuestions()).isOne();
+        assertThat(savedDetails()).extracting(QuizResultDetail::getQuestionId).containsExactly(11L);
+    }
+
+    @Test
+    void mixedPassagesAndRegularQuestionsWithoutKeys() {
+        quiz(1, 100L, 60, 10, 11, 12, 13, 14);
+        question(10, "A").setQuestionType("PASSAGE");
+        question(12).setQuestionType("PASSAGE");
+        question(14);
+        var result = submit(1, Map.of(10L, "A", 11L, "A", 13L, "A"));
+        assertThat(result.getTotalQuestions()).isEqualTo(3);
+        assertThat(result.getCorrectCount()).isEqualTo(2);
+    }
+
+    @Test
+    void passageOnlyCannotPass() {
+        quiz(1, 100L, 0, 10);
+        question(10).setQuestionType("PASSAGE");
+        var result = submit(1, Map.of());
+        assertThat(result.getTotalQuestions()).isZero();
+        assertThat(result.isPassed()).isFalse();
+    }
+
+    @Test
+    void managerCountsOnlyScoredQuestions() {
+        var db = new org.springframework.jdbc.core.JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                "jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1"));
+        db.batchUpdate("CREATE TABLE quizzes(quiz_id BIGINT, total_questions INT)",
+                "CREATE TABLE quiz_questions(quiz_id BIGINT, question_id BIGINT)",
+                "CREATE TABLE questions(id BIGINT, question_type VARCHAR)",
+                "INSERT INTO quizzes VALUES(1,0)", "INSERT INTO quiz_questions VALUES(1,10),(1,11)",
+                "INSERT INTO questions VALUES(10,'PASSAGE'),(11,'MULTI_CHOICE')");
+        var manager = new com.jeps.modules.quiz.repository.ManagerQuizRepository(db);
+        manager.syncTotalQuestions(1);
+        assertThat(db.queryForObject("SELECT total_questions FROM quizzes", Integer.class)).isOne();
+        assertThat(manager.countQuizQuestions(1)).isOne();
+    }
+
     /** Question with options A-D (texts "a{id}".."d{id}") and the given answer keys. */
     private Question question(long id, String... correctKeys) {
         Question q = Question.builder().id(id).content("Question " + id).explanation("Explain " + id)
@@ -152,33 +239,6 @@ class LearnerQuizServiceTest {
         return c.getValue();
     }
 
-    private int seededQuestionCount() {
-        ArgumentCaptor<QuizQuestion> c = ArgumentCaptor.forClass(QuizQuestion.class);
-        verify(links, atLeastOnce()).save(c.capture());
-        return c.getAllValues().size();
-    }
-
-    // ---------- getOrCreateQuizForLesson ----------
-
-    @Test
-    @DisplayName("UTC_LQS_001 creates quiz")
-    void UTC_LQS_001() {
-        lesson(200, "Lesson 2", "N5");
-        Quiz q = service.getOrCreateQuizForLesson(200L);
-        assertThat(q.getQuizId()).isNotNull();
-        assertThat(q.getLessonId()).isEqualTo(200L);
-        verify(quizzes, atLeastOnce()).save(any(Quiz.class));
-    }
-
-    @Test
-    @DisplayName("UTC_LQS_002 auto-create")
-    void UTC_LQS_002() {
-        lesson(100, "Hiragana", "N5");
-        Quiz q = service.getOrCreateQuizForLesson(100L);
-        assertThat(q.getQuizTitle()).isEqualTo("Bài tập trắc nghiệm: Hiragana");
-        assertThat(q.getStatus()).isEqualTo("PUBLISHED");
-    }
-
     // ---------- getQuestionsForQuiz ----------
 
     @Test
@@ -218,18 +278,6 @@ class LearnerQuizServiceTest {
     void UTC_LQS_005() {
         assertThatThrownBy(() -> service.getResult(99999L)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Không tìm thấy kết quả làm bài ID: 99999");
-    }
-
-    // ---------- seedQuizQuestionsForLesson ----------
-
-    @Test
-    @DisplayName("UTC_LQS_006 totalQuestions updated")
-    void UTC_LQS_006() {
-        Quiz q = quiz(1, 100L, 60);
-        q.setTotalQuestions(0);
-        service.seedQuizQuestionsForLesson(100L);
-        assertThat(q.getTotalQuestions()).isEqualTo(5);
-        verify(quizzes).save(q);
     }
 
     // ---------- submitQuiz ----------

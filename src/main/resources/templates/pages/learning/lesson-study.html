@@ -653,7 +653,7 @@
                     </script>
                     <section class="lq-quiz" th:each="pq : ${studyView.practiceQuizzes}"
                         th:with="passScore=${pq.exercise.passingScore != null ? pq.exercise.passingScore : 60},
-                                 totalQ=${pq.questions != null ? pq.questions.size() : 0},
+                                 scored=${pq.scoredQuestions()}, totalQ=${scored.size()},
                                  passCount=${(totalQ * passScore + 99) / 100}"
                         th:attr="data-exercise-id=${pq.exercise.quizId},data-passing-score=${passScore},data-submit-url=@{/quiz/api/submit},data-csrf-token=${_csrf != null ? _csrf.token : ''},data-csrf-header=${_csrf != null ? _csrf.headerName : ''}">
 
@@ -698,16 +698,19 @@
                                     <div class="lq-progress">Đã làm <b class="lq-answered-count">0</b>/<span
                                             th:text="${totalQ}">21</span> câu</div>
                                     <div class="lq-nav">
-                                        <button type="button" class="lq-nav-btn" th:each="q, qStat : ${pq.questions}"
+                                        <button type="button" class="lq-nav-btn" th:each="q, qStat : ${scored}"
                                             th:attr="data-goto=${qStat.index},aria-label=|Câu ${qStat.count}|"
                                             th:text="${qStat.count}">1</button>
                                     </div>
                                 </aside>
 
                                 <div class="lq-main">
-                                    <div class="lq-question" th:each="q, qStat : ${pq.questions}"
+                                    <div class="lq-question" th:each="q, qStat : ${scored}"
                                         th:attr="data-index=${qStat.index},data-question-id=${q.questionId}"
                                         th:hidden="${qStat.index != 0}">
+                                        <div class="border-start border-primary border-3 ps-3 mb-3 lh-lg text-break"
+                                             style="white-space:pre-line" lang="ja" th:if="${q.passageContent != null}"
+                                             th:text="${q.passageContent}"></div>
                                         <div class="lq-question-box">
                                             <span class="lq-question-num" th:text="|${qStat.count}.|">1.</span>
                                             <span class="lq-question-text" th:text="${q.content}">彼女は年齢より10歳くらい（　）見える。</span>

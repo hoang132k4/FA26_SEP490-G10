@@ -15,6 +15,12 @@ public class ManagerFlashcard {
     private Long creatorId;
     private String customDeckName;
     private boolean custom;
+    private String creatorRole;
+
+    public void setCreatorRole(String creatorRole) { this.creatorRole = creatorRole; }
+    public boolean isPersonalCard() {
+        return com.jeps.modules.flashcard.entity.Flashcard.isPersonalCard(creatorId, custom, creatorRole);
+    }
 
     public Long getFlashcardId() { return flashcardId; }
     public void setFlashcardId(Long flashcardId) { this.flashcardId = flashcardId; }

@@ -42,7 +42,8 @@ public class ManagerQuizRepository {
         return jdbcTemplate.query("""
                 SELECT e.quiz_id, e.lesson_id, l.title AS lesson_title, e.quiz_title,
                        e.total_questions, e.passing_score, e.status,
-                       (SELECT COUNT(*) FROM quiz_questions eq WHERE eq.quiz_id = e.quiz_id) AS linked_question_count
+                       (SELECT COUNT(*) FROM quiz_questions eq JOIN questions q ON q.id = eq.question_id
+                        WHERE eq.quiz_id = e.quiz_id AND UPPER(COALESCE(q.question_type, '')) <> 'PASSAGE') AS linked_question_count
                 """ + SEARCH_FROM_WHERE + " ORDER BY e.quiz_id DESC LIMIT ? OFFSET ?",
                 (rs, row) -> mapQuiz(rs.getLong("quiz_id"), rs.getLong("lesson_id"),
                         rs.getString("lesson_title"), rs.getString("quiz_title"),
@@ -76,10 +77,11 @@ public class ManagerQuizRepository {
         return jdbcTemplate.query("""
                 SELECT e.quiz_id, e.lesson_id, l.title AS lesson_title, e.quiz_title,
                        e.total_questions, e.passing_score, e.status,
-                       COUNT(eq.question_id) AS linked_question_count
+                       COUNT(CASE WHEN UPPER(COALESCE(q.question_type, '')) <> 'PASSAGE' THEN eq.question_id END) AS linked_question_count
                 FROM quizzes e
                 LEFT JOIN lessons l ON l.lesson_id = e.lesson_id
                 LEFT JOIN quiz_questions eq ON eq.quiz_id = e.quiz_id
+                LEFT JOIN questions q ON q.id = eq.question_id
                 WHERE e.quiz_id = ?
                 GROUP BY e.quiz_id, e.lesson_id, l.title, e.quiz_title,
                          e.total_questions, e.passing_score, e.status
@@ -89,12 +91,19 @@ public class ManagerQuizRepository {
                         rs.getString("status"), rs.getLong("linked_question_count")), id).stream().findFirst();
     }
 
+    private static final String REGULAR_LESSON = """
+            l.exam_id IS NULL
+            AND UPPER(COALESCE(l.skill_type, '')) <> 'EXAM'
+            AND UPPER(COALESCE(l.lesson_type, '')) <> 'EXAM'
+            """;
+
     public List<LessonOption> findLessons() {
         return jdbcTemplate.query("""
                 SELECT l.lesson_id, l.title AS lesson_title, l.section_name, c.title AS course_title, c.level AS jlpt_level
                 FROM lessons l LEFT JOIN courses c ON c.course_id = l.course_id
+                WHERE %s
                 ORDER BY c.level DESC, c.course_id, l.order_index, l.lesson_id
-                """,
+                """.formatted(REGULAR_LESSON),
                 (rs, row) -> {
                     String section = rs.getString("section_name");
                     String course = rs.getString("course_title");
@@ -108,7 +117,7 @@ public class ManagerQuizRepository {
 
     public boolean lessonExists(long lessonId) {
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM lessons WHERE lesson_id = ?)", Boolean.class, lessonId));
+                "SELECT EXISTS (SELECT 1 FROM lessons l WHERE l.lesson_id = ? AND " + REGULAR_LESSON + ")", Boolean.class, lessonId));
     }
 
     /** quizzes.lesson_id is UNIQUE in the database. */
@@ -124,7 +133,7 @@ public class ManagerQuizRepository {
 
     public Map<Long, StatusCheck> findStatusChecks(Set<Long> ids, boolean publishing) {
         String sql = publishing ? """
-                SELECT z.quiz_id, z.status, COUNT(qq.question_id) AS linked,
+                SELECT z.quiz_id, z.status, COUNT(CASE WHEN UPPER(COALESCE(q.question_type, '')) <> 'PASSAGE' THEN qq.question_id END) AS linked,
                        COUNT(CASE WHEN q.status <> 'ACTIVE' THEN 1 END) AS inactive
                 FROM quizzes z
                 LEFT JOIN quiz_questions qq ON qq.quiz_id = z.quiz_id
@@ -166,7 +175,7 @@ public class ManagerQuizRepository {
     public void syncTotalQuestions(long quizId) {
         jdbcTemplate.update("""
                 UPDATE quizzes
-                SET total_questions = (SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?)
+                SET total_questions = (SELECT COUNT(*) FROM quiz_questions qq JOIN questions q ON q.id = qq.question_id WHERE qq.quiz_id = ? AND UPPER(COALESCE(q.question_type, '')) <> 'PASSAGE')
                 WHERE quiz_id = ?
                 """, quizId, quizId);
     }
@@ -201,7 +210,7 @@ public class ManagerQuizRepository {
 
     public long countQuizQuestions(long quizId) {
         return jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?", Long.class, quizId);
+                "SELECT COUNT(*) FROM quiz_questions qq JOIN questions q ON q.id = qq.question_id WHERE qq.quiz_id = ? AND UPPER(COALESCE(q.question_type, '')) <> 'PASSAGE'", Long.class, quizId);
     }
 
     private static final String AVAILABLE_QUESTIONS_WHERE = """

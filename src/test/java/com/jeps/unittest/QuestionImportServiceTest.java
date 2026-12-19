@@ -131,7 +131,7 @@ class QuestionImportServiceTest {
     void UTC_QIS_001() {
         MockMultipartFile csv = new MockMultipartFile("file", "questions.csv", "text/csv", "content\nabc".getBytes());
         assertThat(errorsOf(() -> service.importFile(csv, null)))
-                .containsExactly("Chỉ hỗ trợ file .xlsx. Hãy tải file mẫu và điền dữ liệu.");
+                .containsExactly("Chỉ hỗ trợ file .xlsx hoặc .zip. Hãy tải file mẫu và điền dữ liệu.");
         verify(questions, never()).save(any());
     }
 
@@ -254,5 +254,14 @@ class QuestionImportServiceTest {
                 .containsExactly("Dòng 2: Câu hỏi trùng với câu hỏi trong file hoặc ngân hàng.");
         verify(questions, times(1)).findImportedKeys(any());
         verify(questions, never()).save(any());
+    }
+
+    @Test
+    void duplicateChoiceReportsSpreadsheetRow() throws IOException {
+        var bad = mc("Hai");
+        bad.put("option_d", " b ");
+        var file = xlsx(List.of(mc("Một"), bad));
+        assertThat(errorsOf(() -> service.importFile(file, null))).singleElement()
+                .asString().contains("Dòng 3", "B và D");
     }
 }

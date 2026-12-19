@@ -32,7 +32,14 @@ public class LessonRepository {
      */
     private static final String SKILL_VALUE = "skill_type";
 
-    private static final String LESSON_SELECT = """
+    // Chỉ dòng EXAM đã gỡ ở chương chuẩn mới được giữ riêng để tái dùng lesson_id.
+    public static final String RESERVED_EXAM = """
+            (skill_type = 'EXAM' AND exam_id IS NULL AND status = 'INACTIVE'
+             AND section_name IN ('Kiểm tra giữa kỳ', 'Kiểm tra cuối kỳ'))
+            """;
+    public static final String EXCLUDE_RESERVED = " AND (" + RESERVED_EXAM + ") IS NOT TRUE ";
+
+    private static final String LESSON_SELECT_BASE = """
             SELECT lesson_id,
                    course_id,
                    title AS lesson_title,
@@ -48,6 +55,7 @@ public class LessonRepository {
             WHERE (exam_id IS NULL OR exam_id IN
                    (SELECT exam_id FROM exams WHERE UPPER(exam_type) IN ('MIDTERM', 'FINAL')))
             """;
+    private static final String LESSON_SELECT = LESSON_SELECT_BASE + EXCLUDE_RESERVED;
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -93,7 +101,7 @@ public class LessonRepository {
      */
     public List<Long> findIdsInOrder(long courseId, String skill) {
         return jdbcTemplate.queryForList(
-                "SELECT lesson_id FROM lessons WHERE course_id = ? AND " + SKILL_VALUE
+                "SELECT lesson_id FROM lessons WHERE course_id = ?" + EXCLUDE_RESERVED + " AND " + SKILL_VALUE
                         + " IS NOT DISTINCT FROM ? ORDER BY order_index, lesson_id",
                 Long.class, courseId, skill);
     }
@@ -103,7 +111,7 @@ public class LessonRepository {
      */
     public int nextOrderIndex(long courseId) {
         Integer highest = jdbcTemplate.queryForObject(
-                "SELECT COALESCE(MAX(order_index), 0) FROM lessons WHERE course_id = ?",
+                "SELECT COALESCE(MAX(order_index), 0) FROM lessons WHERE course_id = ?" + EXCLUDE_RESERVED,
                 Integer.class, courseId);
         return highest == null ? 1 : highest + 1;
     }
@@ -168,6 +176,38 @@ public class LessonRepository {
         return lessonId;
     }
 
+    public void reserveExamLesson(long courseId, long examId, String chapter) {
+        var matches = findExamLessons(courseId).stream().filter(l -> l.examId() == examId).toList();
+        if (matches.isEmpty()) return;
+        if (matches.size() > 1) throw new IllegalArgumentException("Có nhiều bài học cùng gắn đề này. Vui lòng kiểm tra lại.");
+        int changed = jdbcTemplate.update("""
+                UPDATE lessons SET exam_id = NULL, skill_type = 'EXAM', status = 'INACTIVE',
+                       section_name = ?, updated_at = NOW()
+                WHERE course_id = ? AND lesson_id = ? AND (exam_id IS NULL OR exam_id = ?)
+                """, chapter, courseId, matches.get(0).lessonId(), examId);
+        if (changed != 1) throw new IllegalArgumentException("Bài thi đã thay đổi. Vui lòng tải lại trang.");
+    }
+
+    /** Ghi liên kết cũ trước khi ẩn để không nhầm bài thi đang gắn với dòng đã gỡ. */
+    public void retainExamLink(ExamLessonLink link) {
+        jdbcTemplate.update("UPDATE lessons SET exam_id = ? WHERE lesson_id = ? AND exam_id IS NULL",
+                link.examId(), link.lessonId());
+    }
+
+    public Optional<LessonRow> reservedExam(long courseId, String chapter) {
+        List<LessonRow> rows = jdbcTemplate.query(LESSON_SELECT_BASE + " AND course_id = ? AND section_name = ? AND "
+                + RESERVED_EXAM, lessonRowMapper, courseId, chapter);
+        if (rows.size() > 1) throw new IllegalArgumentException("Có nhiều bài thi đã gỡ trong cùng chương.");
+        return rows.stream().findFirst();
+    }
+
+    public void restoreExamLesson(long lessonId, long examId) {
+        if (jdbcTemplate.update("UPDATE lessons SET exam_id = ?, status = 'ACTIVE', updated_at = NOW() "
+                + "WHERE lesson_id = ? AND " + RESERVED_EXAM, examId, lessonId) != 1) {
+            throw new IllegalArgumentException("Bài thi đã thay đổi. Vui lòng tải lại trang.");
+        }
+    }
+
     /**
      * Một bài thi trong khóa học: bài trỏ tới đề thi (exam_id) hoặc bài có skill_type EXAM (dữ liệu cũ).
      * examType là loại đề (MIDTERM, FINAL, ...); null nếu bài chưa gắn đề.
@@ -190,16 +230,30 @@ public class LessonRepository {
      */
     public List<ExamLessonLink> findExamLessons(long courseId) {
         return jdbcTemplate.query("""
-                        SELECT l.lesson_id, l.exam_id, e.exam_type
+                        WITH legacy AS (
+                            SELECT course_id, section_name, MIN(lesson_id) AS lesson_id
+                            FROM lessons
+                            WHERE course_id = ? AND exam_id IS NULL
+                              AND (UPPER(skill_type) = 'EXAM' OR UPPER(lesson_type) = 'EXAM')
+                              AND COALESCE(UPPER(TRIM(status)), '') IN ('', 'ACTIVE')
+                            GROUP BY course_id, section_name HAVING COUNT(*) = 1
+                        )
+                        SELECT l.lesson_id, e.exam_id, e.exam_type
                         FROM lessons l
-                        JOIN exams e ON e.exam_id = l.exam_id
+                        LEFT JOIN legacy old_link ON old_link.lesson_id = l.lesson_id
+                        JOIN exams e ON e.exam_id = l.exam_id OR (
+                            e.course_id = old_link.course_id
+                            AND old_link.section_name = CASE UPPER(e.exam_type)
+                                WHEN 'MIDTERM' THEN 'Kiểm tra giữa kỳ' WHEN 'FINAL' THEN 'Kiểm tra cuối kỳ' END
+                            AND NOT EXISTS (SELECT 1 FROM lessons direct_link
+                                            WHERE direct_link.course_id = l.course_id AND direct_link.exam_id = e.exam_id))
                         WHERE l.course_id = ?
                           AND UPPER(e.exam_type) IN ('MIDTERM', 'FINAL')
                         ORDER BY l.order_index, l.lesson_id
                         """,
                 (rs, row) -> new ExamLessonLink(rs.getLong("lesson_id"), rs.getObject("exam_id", Long.class),
                         rs.getString("exam_type")),
-                courseId);
+                courseId, courseId);
     }
 
     /**
@@ -227,27 +281,23 @@ public class LessonRepository {
     }
 
     /**
-     * Xóa bài học cùng dữ liệu liên quan: chi tiết, flashcard, bài luyện tập và câu hỏi của bài luyện tập.
+     * Xóa nội dung của bài, giữ thẻ cá nhân và câu hỏi trong ngân hàng cùng đáp án.
      */
     public void delete(long lessonId) {
         jdbcTemplate.update("DELETE FROM lesson_details WHERE lesson_id = ?", lessonId);
-        jdbcTemplate.update("DELETE FROM flashcards WHERE lesson_id = ?", lessonId);
-        // Không bọc try/catch: trên PostgreSQL câu lệnh lỗi sẽ abort cả transaction, nuốt lỗi chỉ làm
-        // câu DELETE lessons phía sau hỏng với thông báo khó hiểu. Để lỗi lan ra cho transaction rollback.
-        List<Long> exIds = jdbcTemplate.queryForList("SELECT quiz_id FROM quizzes WHERE lesson_id = ?", Long.class, lessonId);
-        if (!exIds.isEmpty()) {
-            for (Long exId : exIds) {
-                List<Long> qIds = jdbcTemplate.queryForList("SELECT question_id FROM quiz_questions WHERE quiz_id = ?", Long.class, exId);
-                jdbcTemplate.update("DELETE FROM quiz_questions WHERE quiz_id = ?", exId);
-                if (!qIds.isEmpty()) {
-                    for (Long qId : qIds) {
-                        jdbcTemplate.update("DELETE FROM question_options WHERE question_id = ?", qId);
-                        jdbcTemplate.update("DELETE FROM questions WHERE id = ?", qId);
-                    }
-                }
-            }
-            jdbcTemplate.update("DELETE FROM quizzes WHERE lesson_id = ?", lessonId);
-        }
+        // Thẻ chính thức theo Flashcard.isPersonalCard(), kể cả bộ do manager tạo có is_custom = true.
+        jdbcTemplate.update("""
+                DELETE FROM flashcards
+                WHERE lesson_id = ? AND (
+                    (creator_id IS NULL AND is_custom IS NOT TRUE)
+                    OR creator_id IN (SELECT user_id FROM users WHERE UPPER(role) IN ('MANAGER', 'ADMIN'))
+                )
+                """, lessonId);
+        jdbcTemplate.update("UPDATE flashcards SET lesson_id = NULL WHERE lesson_id = ?", lessonId);
+        jdbcTemplate.update("""
+                DELETE FROM quiz_questions WHERE quiz_id IN (SELECT quiz_id FROM quizzes WHERE lesson_id = ?)
+                """, lessonId);
+        jdbcTemplate.update("DELETE FROM quizzes WHERE lesson_id = ?", lessonId);
         jdbcTemplate.update("DELETE FROM lessons WHERE lesson_id = ?", lessonId);
     }
 

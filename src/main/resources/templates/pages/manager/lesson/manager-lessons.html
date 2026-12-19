@@ -4,6 +4,7 @@
     content=~{::#mainContent}
 )}">
     <div id="mainContent" class="lesson-page">
+    <th:block th:replace="~{fragments/components/exam-maintenance :: confirmation}"></th:block>
 
         <div class="lesson-page-heading">
             <div>
@@ -551,11 +552,18 @@
                     </div>
                 </div>
             </div>
+            <form th:each="type : ${orphanExamTypes}" method="post" class="alert alert-warning d-flex flex-wrap gap-2 align-items-center"
+                  th:action="@{/manager/lessons/remove-exam}" data-exam-change="remove" th:data-course-title="${maintenanceTitle}">
+                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                <input type="hidden" name="examType" th:value="${type}">
+                <span class="me-auto" th:text="|${type == 'FINAL' ? 'Đề cuối kỳ' : 'Đề giữa kỳ'} vẫn gắn với khóa nhưng không còn bài thi. Gỡ đề để chọn lại.|"></span>
+                <button type="submit" class="btn btn-sm btn-outline-danger">Gỡ đề</button>
+            </form>
             <!-- Pop-up Thêm bài giữa kỳ -->
             <div class="modal fade" id="addMidtermModal" tabindex="-1" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered">
                     <div class="modal-content">
-                        <form method="post" th:action="@{/manager/lessons/exams/assign}">
+                        <form method="post" th:action="@{/manager/lessons/exams/assign}" data-exam-change="assign" th:data-course-title="${maintenanceTitle}">
                             <div class="modal-header">
                                 <h5 class="modal-title">Thêm bài giữa kỳ</h5>
                                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
@@ -587,40 +595,13 @@
                             </div>
                         </form>
                     </div>
-                    <div class="small text-muted" th:text="${examChapter.finalExam()} ? 'Kiểm tra kiến thức toàn khóa học.' : 'Kiểm tra kiến thức các chương phía trên; học viên phải đậu mới mở được các chương phía dưới.'">Phạm vi</div>
-                </div>
-                <div class="manager-exam-actions">
-                    <form th:if="${examChapter.examId() != null}" method="post"
-                          th:action="@{/manager/lessons/remove-exam}"
-                          onsubmit="return confirm('Gỡ đề này khỏi khóa học? Lịch sử thi của học viên vẫn được giữ nguyên.');">
-                        <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                        <input type="hidden" name="examType" th:value="${examChapter.finalExam() ? 'FINAL' : 'MIDTERM'}">
-                        <button type="submit" class="btn btn-outline-danger btn-sm">
-                            <i class="bi bi-x-circle me-1" aria-hidden="true"></i>Gỡ đề
-                        </button>
-                    </form>
-                    <button th:if="${examChapter.examId() != null}" type="button" class="manager-exam-icon-btn js-exam-preview"
-                            th:attr="data-preview-url=@{/manager/exams/{id}/preview(id=${examChapter.examId()})},
-                                     data-exam-title=${examChapter.examTitle() != null ? examChapter.examTitle() : examChapter.label()}"
-                            aria-label="Xem chi tiết đề" title="Xem chi tiết đề"><i class="bi bi-eye-fill" aria-hidden="true"></i></button>
-                    <a th:if="${examChapter.examId() != null}" class="manager-exam-icon-btn"
-                       th:href="@{/manager/exams/{id}/questions(id=${examChapter.examId()})}"
-                       aria-label="Soạn câu hỏi" title="Soạn câu hỏi"><i class="bi bi-list-check" aria-hidden="true"></i></a>
-                    <a th:if="${examChapter.examId() != null}" class="manager-exam-icon-btn"
-                       th:href="@{/manager/exams/{id}/edit(id=${examChapter.examId()})}"
-                       aria-label="Sửa đề" title="Sửa đề"><i class="bi bi-pencil-fill" aria-hidden="true"></i></a>
-                    <form th:if="${!examChapter.finalExam()}" method="post" th:action="@{/manager/lessons/{id}/delete(id=${examChapter.lessonId()})}"
-                          onsubmit="return confirm('Xóa bài thi giữa kỳ khỏi khóa học? Đề thi vẫn được giữ lại để có thể thêm lại sau.')">
-                        <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                        <button type="submit" class="manager-exam-icon-btn is-danger" aria-label="Xóa bài thi giữa kỳ" title="Xóa bài thi giữa kỳ"><i class="bi bi-trash-fill" aria-hidden="true"></i></button>
-                    </form>
                 </div>
             </div>
             <!-- Pop-up Thêm bài cuối kỳ -->
             <div class="modal fade" id="addFinalModal" tabindex="-1" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered">
                     <div class="modal-content">
-                        <form method="post" th:action="@{/manager/lessons/exams/assign}">
+                        <form method="post" th:action="@{/manager/lessons/exams/assign}" data-exam-change="assign" th:data-course-title="${maintenanceTitle}">
                             <div class="modal-header">
                                 <h5 class="modal-title">Thêm bài cuối kỳ</h5>
                                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
@@ -756,6 +737,15 @@
                             Phạm vi</div>
                     </div>
                     <div class="manager-exam-actions">
+                        <form th:if="${examChapter.examId() != null}" method="post"
+                              th:action="@{/manager/lessons/remove-exam}"
+                              data-exam-change="remove" th:data-course-title="${maintenanceTitle}">
+                            <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                            <input type="hidden" name="examType" th:value="${examChapter.finalExam() ? 'FINAL' : 'MIDTERM'}">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                <i class="bi bi-x-circle me-1" aria-hidden="true"></i>Gỡ đề
+                            </button>
+                        </form>
                         <button th:if="${examChapter.examId() != null}" type="button"
                             class="manager-exam-icon-btn js-exam-preview"
                             th:attr="data-preview-url=@{/manager/exams/{id}/preview(id=${examChapter.examId()})},
@@ -769,13 +759,13 @@
                         <a th:if="${examChapter.examId() != null}" class="manager-exam-icon-btn"
                             th:href="@{/manager/exams/{id}/edit(id=${examChapter.examId()})}" aria-label="Sửa đề"
                             title="Sửa đề"><i class="bi bi-pencil-fill" aria-hidden="true"></i></a>
-                        <form th:if="${!examChapter.finalExam()}" method="post"
-                            th:action="@{/manager/lessons/{id}/delete(id=${examChapter.lessonId()})}"
-                            onsubmit="return confirm('Xóa bài thi giữa kỳ khỏi khóa học? Đề thi vẫn được giữ lại để có thể thêm lại sau.')">
+                        <form method="post" th:with="visible=${visibleLessonIds.contains(examChapter.lessonId())}"
+                              th:action="@{/manager/lessons/{id}/status(id=${examChapter.lessonId()})}"
+                              data-exam-change="visibility" th:data-course-title="${visible ? maintenanceTitle : null}">
                             <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                            <button type="submit" class="manager-exam-icon-btn is-danger"
-                                aria-label="Xóa bài thi giữa kỳ" title="Xóa bài thi giữa kỳ"><i class="bi bi-trash-fill"
-                                    aria-hidden="true"></i></button>
+                            <input type="hidden" name="status" th:value="${visible ? 'INACTIVE' : 'ACTIVE'}">
+                            <button class="btn btn-sm btn-outline-secondary" type="submit"
+                                    th:text="${visible ? 'Ẩn bài thi' : 'Hiện bài thi'}"></button>
                         </form>
                     </div>
                 </div>
@@ -972,7 +962,8 @@
                             </div>
 
                             <div class="manager-lesson-detail-status">
-                                <form method="post" th:action="@{/manager/lessons/{id}/status(id=${detailLesson.id})}">
+                                <form method="post" th:action="@{/manager/lessons/{id}/status(id=${detailLesson.id})}"
+                                      data-exam-change="visibility" th:data-course-title="${detailLesson.visible and examLessonIds.contains(detailLesson.id) ? maintenanceTitle : null}">
                                     <input type="hidden" name="courseId" th:value="${selectedCourseId}">
                                     <input type="hidden" name="skill" th:value="${detailLesson.skillValue}">
                                     <input type="hidden" name="detailId" th:value="${detailLesson.id}">
@@ -984,7 +975,7 @@
                                         <input class="form-check-input" type="checkbox" role="switch"
                                             th:checked="${detailLesson.visible}"
                                             th:attr="aria-label=${detailLesson.visible ? 'Ẩn bài học' : 'Hiện bài học'}"
-                                            onchange="this.form.submit()">
+                                            onchange="this.form.requestSubmit()">
                                     </div>
                                 </form>
                             </div>
@@ -1419,7 +1410,7 @@
                                                 <div>
                                                     <h6 th:text="${practice.exercise.quizTitle}">Bài luyện tập</h6>
                                                     <span
-                                                        th:text="|${#lists.size(practice.questions)} câu hỏi · đạt ${practice.exercise.passingScore}%|">5
+                                                        th:text="|${practice.scoredQuestions().size()} câu hỏi · đạt ${practice.exercise.passingScore}%|">5
                                                         câu hỏi · đạt 60%</span>
                                                 </div>
                                                 <span class="badge"
@@ -1429,7 +1420,7 @@
                                             <div class="manager-practice-question"
                                                 th:each="quizQuestion, quizStat : ${practice.questions}">
                                                 <div class="manager-practice-question-title"><b
-                                                        th:text="|Câu ${quizStat.count}|">Câu 1</b><span
+                                                        th:text="${quizQuestion.passage ? 'Bài đọc/nghe' : 'Câu ' + quizQuestion.orderIndex}">Câu 1</b><span
                                                         th:text="${quizQuestion.content}">Nội dung câu hỏi</span></div>
                                                 <audio
                                                     th:if="${quizQuestion.audioUrl != null and !#strings.isEmpty(quizQuestion.audioUrl)}"
@@ -1592,7 +1583,8 @@
                         </form>
                     </li>
                     <li>
-                        <form th:action="@{/manager/lessons/{id}/status(id=${lesson.id})}" method="post">
+                        <form th:action="@{/manager/lessons/{id}/status(id=${lesson.id})}" data-exam-change="visibility"
+                              th:data-course-title="${lesson.visible and examLessonIds.contains(lesson.id) ? maintenanceTitle : null}" method="post">
                             <input type="hidden" name="courseId" th:value="${selectedCourseId}">
                             <input type="hidden" name="skill" th:value="${selectedSkill}">
                             <input type="hidden" name="status" th:value="${lesson.visible ? 'INACTIVE' : 'ACTIVE'}">

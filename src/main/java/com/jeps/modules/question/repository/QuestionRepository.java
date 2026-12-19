@@ -17,6 +17,7 @@ import java.util.Set;
 public interface QuestionRepository extends JpaRepository<Question, Long> {
 
     interface ImportedKey {
+        Long getId();
         String getContent();
         String getQuestionType();
         String getJlptLevel();
@@ -25,7 +26,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     }
 
     @Query("""
-            select lower(trim(q.content)) as content, q.questionType as questionType,
+            select q.id as id, lower(trim(q.content)) as content, q.questionType as questionType,
                    coalesce(q.jlptLevel, '') as jlptLevel, coalesce(q.skillType, '') as skillType,
                    q.parentId as parentId
             from Question q where lower(trim(q.content)) in :contents

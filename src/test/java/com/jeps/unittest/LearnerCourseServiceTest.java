@@ -112,6 +112,21 @@ class LearnerCourseServiceTest {
         assertThat(calc.calculateFinalPrice(500000.0, 300000.0)).isEqualByComparingTo("300000");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"DRAFT,false", "ARCHIVED,false", "DRAFT,true", "ARCHIVED,true"})
+    void unpublishedCourseBlocksPendingRegistration(String status, boolean existing) {
+        course.setStatus(status);
+        if (existing) {
+            CourseRegistration pending = new CourseRegistration();
+            pending.setStatus(CourseRegistration.STATUS_PENDING_PAYMENT);
+            when(registrations.findForUpdateByUserIdAndCourseId(10L, 100L)).thenReturn(Optional.of(pending));
+        }
+        assertThatThrownBy(() -> registrationService.createPendingRegistration(10L, request(100L)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Khóa học này hiện chưa được xuất bản hoặc đã lưu trữ, không thể đăng ký.");
+        verify(registrations, never()).save(any());
+    }
+
     // ---------- pending / paid ----------
 
     @Test

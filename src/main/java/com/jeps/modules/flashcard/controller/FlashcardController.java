@@ -78,6 +78,7 @@ public class FlashcardController {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền xem thẻ Flashcard riêng tư này.");
         }
+        flashcardService.requireAccessible(flashcard, currentUserId);
         flashcardService.applyUserReviewStatuses(List.of(flashcard), currentUserId);
         Lesson lesson = null;
         if (flashcard.getLessonId() != null) {
@@ -243,8 +244,10 @@ public class FlashcardController {
         Long currentUserId = getCurrentUserId(authentication);
         List<Flashcard> cards;
         if (courseId != null && reviewOnly && flashcardRepository != null) {
-            List<Flashcard> reviewing = flashcardRepository.findReviewingByCourseId(courseId, currentUserId);
-            cards = !reviewing.isEmpty() ? reviewing : flashcardRepository.findUnmasteredByCourseId(courseId, currentUserId);
+            cards = flashcardService.accessibleCards(flashcardRepository.findReviewingByCourseId(courseId, currentUserId), currentUserId);
+            if (cards.isEmpty()) {
+                cards = flashcardService.accessibleCards(flashcardRepository.findUnmasteredByCourseId(courseId, currentUserId), currentUserId);
+            }
             if (limit != null && limit > 0 && cards.size() > limit) {
                 cards = cards.subList(0, limit);
             }
@@ -305,7 +308,6 @@ public class FlashcardController {
         }
         Flashcard existing = flashcardService.getFlashcardById(request.getFlashcardId());
         Long currentUserId = getCurrentUserId(authentication);
-        // Thẻ chính thức (kể cả bộ thẻ Manager tạo) ai cũng ôn được; chỉ chặn thẻ cá nhân của học viên khác.
         if (!existing.isVisibleTo(currentUserId)) {
             return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
                     .body(Map.of("error", "Bạn không có quyền cập nhật thẻ Flashcard của người khác."));

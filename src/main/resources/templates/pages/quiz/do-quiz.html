@@ -66,15 +66,16 @@
                 <!-- Left Column: Questions List -->
                 <div class="col-lg-8">
                     <div th:each="q, qStat : ${questions}" 
-                         class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white question-card"
+                         class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white"
+                         th:classappend="${q.passage ? 'passage-card' : 'question-card'}"
                          th:id="'question-card-' + ${q.questionId}">
                         
                         <!-- Question Header -->
-                        <div class="d-flex justify-content-between align-items-start mb-3">
+                        <div th:if="${!q.passage}" class="d-flex justify-content-between align-items-start mb-3">
                             <div class="d-flex align-items-center gap-2">
                                 <span class="badge rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center"
                                       style="width: 32px; height: 32px; font-size: 0.95rem; font-weight: 700;"
-                                      th:text="${qStat.index + 1}">1</span>
+                                      th:text="${q.orderIndex}">1</span>
                                 <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1 small"
                                       th:if="${q.category != null}" th:text="${q.category}">Từ vựng (Goi)</span>
                             </div>
@@ -146,12 +147,12 @@
                         <!-- Question Numbers Grid -->
                         <div class="d-flex flex-wrap gap-2 mb-4">
                             <button type="button" 
-                                    th:each="q, qStat : ${questions}"
+                                    th:each="q, qStat : ${questions}" th:unless="${q.passage}"
                                     th:id="'palette-btn-' + ${q.questionId}"
                                     class="palette-btn btn btn-outline-secondary rounded-3 d-flex align-items-center justify-content-center fw-bold"
                                     style="width: 44px; height: 44px;"
                                     th:onclick="'scrollToQuestion(' + ${q.questionId} + ')'"
-                                    th:text="${qStat.index + 1}">1</button>
+                                    th:text="${q.orderIndex}">1</button>
                         </div>
 
                         <!-- Legend -->

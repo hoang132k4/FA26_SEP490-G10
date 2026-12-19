@@ -13,6 +13,8 @@ public class QuizQuestionDto {
     private Long questionId;
     private Integer orderIndex;
     private String content;
+    private boolean passage;
+    private String passageContent;
     private String explanation;
     private String category;
     private String jlptLevel;

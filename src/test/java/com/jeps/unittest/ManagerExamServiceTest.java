@@ -743,7 +743,7 @@ class ManagerExamServiceTest {
     // ---------- bulkUpdateStatus ----------
 
     private void badStatus(String status) {
-        fails(() -> service.bulkUpdateStatus(List.of(1L), status), "Trạng thái không hợp lệ.");
+        fails(() -> service.bulkUpdateStatus(List.of(1L), status, false), "Trạng thái không hợp lệ.");
         verify(exams, never()).findAllById(any());
     }
     @Test @DisplayName("UTC_MES_045 unknown status") void UTC_MES_045() { badStatus("PENDING"); }
@@ -753,7 +753,7 @@ class ManagerExamServiceTest {
     void UTC_MES_046() {
         examById.put(1L, exam(1, "DRAFT", "N5", 2, 1, 1));
         examById.put(2L, exam(2, "PUBLISHED", "N5", 2, 1, 1));
-        assertThat(service.bulkUpdateStatus(List.of(1L, 2L), "DRAFT")).isEqualTo(1);
+        assertThat(service.bulkUpdateStatus(List.of(1L, 2L), "DRAFT", false)).isEqualTo(1);
         assertThat(examById.get(2L).getStatus()).isEqualTo("DRAFT");
         verify(links, never()).countPerSection(anyLong());
     }
@@ -761,7 +761,7 @@ class ManagerExamServiceTest {
     private void publishable(String status) {
         examById.put(1L, exam(1, "DRAFT", "N5", 2, 1, 1));
         link(2, 1, 1);
-        assertThat(service.bulkUpdateStatus(List.of(1L), status)).isEqualTo(1);
+        assertThat(service.bulkUpdateStatus(List.of(1L), status, false)).isEqualTo(1);
         assertThat(examById.get(1L).getStatus()).isEqualTo(status);
     }
 
@@ -839,5 +839,47 @@ class ManagerExamServiceTest {
         assertThat(service.importQuestions(7, file)).isEqualTo(35);
         assertThat(savedLinks()).hasSize(35);
         verify(importer).importExamFile(eq(file), eq("N5"), any());
+    }
+
+    private void existingMockExam() {
+        Exam other = exam(8, "DRAFT", "N5", 38, 5, 24);
+        other.setExamTitle("  ĐỀ THI THỬ ");
+        when(exams.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase("JLPT_MOCK", "N5"))
+                .thenReturn(List.of(examById.get(7L), other));
+    }
+
+    @Test
+    void createRejectsDuplicateTitleWithinLevelAndType() {
+        existingMockExam();
+        var form = defaults("JLPT_MOCK", "N5", "DRAFT");
+        form.setExamTitle(" Đề thi thử  ");
+        assertThatThrownBy(() -> service.create(form)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("trùng");
+        verify(exams, never()).save(any());
+    }
+
+    @Test
+    void updateRejectsAnotherExamTitleBeforeMutation() {
+        existingMockExam();
+        assertThatThrownBy(() -> service.update(7, defaults("JLPT_MOCK", "N5", "DRAFT")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("trùng");
+        assertThat(examById.get(7L).getExamTitle()).isEqualTo("Đề");
+    }
+
+    @Test
+    void titleCanRepeatInDifferentLevelOrType() {
+        existingMockExam();
+        assertThat(service.create(defaults("JLPT_MOCK", "N4", "DRAFT")).getJlptLevel()).isEqualTo("N4");
+        assertThat(service.create(defaults("MIDTERM", "N5", "DRAFT")).getExamType()).isEqualTo("MIDTERM");
+    }
+
+    @Test
+    void unchangedLegacyTitleAllowsEditingDescription() {
+        existingMockExam();
+        examById.get(7L).setExamTitle("ĐỀ THI THỬ");
+        var form = defaults("JLPT_MOCK", "N5", "DRAFT");
+        form.setDescription("Mới");
+        assertThat(service.update(7, form).getDescription()).isEqualTo("Mới");
+        verify(exams, never()).findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase(anyString(), anyString());
     }
 }

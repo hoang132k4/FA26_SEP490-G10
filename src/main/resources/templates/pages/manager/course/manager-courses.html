@@ -4,6 +4,7 @@
     content=~{::#mainContent}
 )}">
 <div id="mainContent">
+    <th:block th:replace="~{fragments/components/exam-maintenance :: confirmation}"></th:block>
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
         <div>
             <h2 class="fw-bold mb-1" style="color: var(--navy-dark); font-size:1.65rem;">Quản lý Khóa học</h2>
@@ -39,7 +40,7 @@
     <div class="modal fade" id="courseModal" tabindex="-1" aria-labelledby="courseModalTitle" aria-hidden="true" th:if="${courseForm != null}">
         <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable course-modal-dialog">
             <div class="modal-content border-0 rounded-4 shadow">
-                <form method="post" enctype="multipart/form-data" th:action="${courseForm['id'] == '' ? '/manager/courses' : '/manager/courses/' + courseForm['id']}">
+                <form method="post" enctype="multipart/form-data" data-exam-change="edit" th:data-course-title="${maintenanceTitle}" th:action="${courseForm['id'] == '' ? '/manager/courses' : '/manager/courses/' + courseForm['id']}">
                     <input type="hidden" id="courseImageMode" name="imageMode" th:value="${courseForm['imageMode']}">
                     <div class="modal-header">
                         <h2 class="modal-title fs-5 fw-bold" id="courseModalTitle" th:text="${courseForm['id'] == '' ? 'Thêm khóa học' : 'Sửa khóa học'}">Thêm khóa học</h2>
@@ -119,12 +120,12 @@
                                                 <option value="">Chưa chọn (thêm sau)</option>
                                                 <option th:each="exam : ${availableMIDTERM}" th:value="${exam.examId}"
                                                         th:selected="${param.midtermExamId != null and param.midtermExamId[0] == exam.examId.toString()}"
-                                                        th:text="|${exam.title} (${exam.questionCount} câu)|"></option>
+                                                        th:text="|${exam.title} (${exam.questionCount} câu · ${exam.status})|"></option>
                                             </select>
                                             <div class="form-text text-warning-emphasis" role="status"
-                                                 th:text="${#lists.isEmpty(availableMIDTERM) ? 'Chưa có đề thi giữa kỳ cấp ' + courseForm['level'] + ' nào đã xuất bản và còn trống. Vui lòng tạo đề thi trước.' : ''}"></div>
+                                                 th:text="${#lists.isEmpty(availableMIDTERM) ? 'Chưa có đề thi giữa kỳ cấp ' + courseForm['level'] + ' còn trống. Vui lòng tạo đề thi trước.' : ''}"></div>
                                         </th:block>
-                                        <div class="form-text">Trong mục Bài học, hãy đặt bài giữa kỳ giữa hai chương trước khi xuất bản.</div>
+                                        <div class="form-text">Nếu có bài giữa kỳ, bạn có thể đổi vị trí trong mục Bài học.</div>
                                     </div>
                                     <div class="col-12 col-md-6">
                                         <label class="form-label" for="finalExamId">Đề thi cuối kỳ</label>
@@ -135,10 +136,10 @@
                                                 <option value="">Chưa chọn (thêm sau)</option>
                                                 <option th:each="exam : ${availableFINAL}" th:value="${exam.examId}"
                                                         th:selected="${param.finalExamId != null and param.finalExamId[0] == exam.examId.toString()}"
-                                                        th:text="|${exam.title} (${exam.questionCount} câu)|"></option>
+                                                        th:text="|${exam.title} (${exam.questionCount} câu · ${exam.status})|"></option>
                                             </select>
                                             <div class="form-text text-warning-emphasis" role="status"
-                                                 th:text="${#lists.isEmpty(availableFINAL) ? 'Chưa có đề thi cuối kỳ cấp ' + courseForm['level'] + ' nào đã xuất bản và còn trống. Vui lòng tạo đề thi trước.' : ''}"></div>
+                                                 th:text="${#lists.isEmpty(availableFINAL) ? 'Chưa có đề thi cuối kỳ cấp ' + courseForm['level'] + ' còn trống. Vui lòng tạo đề thi trước.' : ''}"></div>
                                         </th:block>
                                     </div>
                                     <!-- Mã khóa học do hệ thống tự sinh khi lưu (JEPS-{cấp độ}-{course_id}) nên không hiển thị trên form. -->
@@ -218,9 +219,9 @@
                         if (!response.ok) throw new Error();
                         const exams = await response.json();
                         if (version !== requestVersion) return;
-                        exams.forEach(exam => select.add(new Option(exam.title + ' (' + exam.questionCount + ' câu)', exam.examId)));
+                        exams.forEach(exam => select.add(new Option(exam.title + ' (' + exam.questionCount + ' câu · ' + exam.status + ')', exam.examId)));
                         message.textContent = exams.length ? '' : 'Chưa có đề thi ' + select.dataset.label +
-                            ' cấp ' + level + ' nào đã xuất bản và còn trống. Vui lòng tạo đề thi trước.';
+                            ' cấp ' + level + ' còn trống. Vui lòng tạo đề thi trước.';
                         select.disabled = false;
                     } catch {
                         if (version === requestVersion) message.textContent = 'Không tải được đề thi. Vui lòng tải lại trang.';

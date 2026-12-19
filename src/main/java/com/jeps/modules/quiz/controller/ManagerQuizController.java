@@ -66,7 +66,9 @@ public class ManagerQuizController {
     @GetMapping("/{id}/edit")
     public String editPage(@PathVariable long id, Model model, RedirectAttributes redirectAttributes) {
         try {
-            model.addAttribute("quizForm", managerQuizService.toForm(managerQuizService.findById(id)));
+            var quiz = managerQuizService.findById(id);
+            model.addAttribute("quizForm", managerQuizService.toForm(quiz));
+            model.addAttribute("published", "PUBLISHED".equals(quiz.status()));
             addOptions(model);
             model.addAttribute("isEdit", true);
             model.addAttribute("linkedCount", managerQuizService.countQuizQuestions(id));
@@ -94,6 +96,7 @@ public class ManagerQuizController {
     @PostMapping("/{id}")
     public String update(@PathVariable long id, @Valid @ModelAttribute("quizForm") ManagerQuizForm form,
                          BindingResult result, Model model, RedirectAttributes redirectAttributes) {
+        form.setId(id);
         if (result.hasErrors()) return formPage(form, model, true);
         try {
             managerQuizService.update(id, form);
@@ -122,6 +125,10 @@ public class ManagerQuizController {
         model.addAttribute("quizForm", form);
         addOptions(model);
         model.addAttribute("isEdit", isEdit);
+        if (isEdit) {
+            model.addAttribute("published", managerQuizService.isPublished(form.getId()));
+            model.addAttribute("linkedCount", managerQuizService.countQuizQuestions(form.getId()));
+        }
         return "pages/manager/quiz/form";
     }
 
@@ -149,6 +156,7 @@ public class ManagerQuizController {
 
             var quizQs = managerQuizService.getQuizQuestions(id);
             model.addAttribute("quizQuestions", quizQs);
+            model.addAttribute("scoredCount", quizQs.stream().filter(q -> !"PASSAGE".equalsIgnoreCase(q.questionType())).count());
             Set<Long> parentIds = new HashSet<>();
             Set<Long> passageIds = new HashSet<>();
             quizQs.forEach(row -> {

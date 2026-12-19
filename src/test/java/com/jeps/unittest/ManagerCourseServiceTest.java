@@ -51,6 +51,7 @@ class ManagerCourseServiceTest {
     @BeforeEach
     void setUp() {
         service = new CourseService(courses);
+        when(courses.findStatusById(1L)).thenReturn(Optional.of("DRAFT"));
         service.setLessonRepository(lessons);
         service.setCourseExamRepository(courseExams);
     }
@@ -85,6 +86,32 @@ class ManagerCourseServiceTest {
         verify(lessons).insertExamLesson(10L, CourseService.examLessonInput("FINAL", "N5"), 2, 77L);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"DRAFT", "HIDDEN"})
+    void publishingRejectsUnavailableLinkedExam(String reason) {
+        when(courses.findStatusById(1L)).thenReturn(Optional.of("DRAFT"));
+        when(courses.transitionStatus(1L, "PUBLISHED")).thenReturn(1);
+        when(lessons.findByCourse(1L)).thenReturn(List.of(row(11, 1, LessonStatusEnum.ACTIVE),
+                row(12, 2, reason.equals("HIDDEN") ? LessonStatusEnum.INACTIVE : LessonStatusEnum.ACTIVE)));
+        when(lessons.findExamLessons(1L)).thenReturn(List.of(new ExamLessonLink(12, 501L, "MIDTERM")));
+        when(courseExams.findLinkedExams(1L)).thenReturn(Map.of(501L,
+                new CourseExamRepository.CourseExam(501, "MIDTERM", "N5 A",
+                        reason.equals("DRAFT") ? "DRAFT" : "PUBLISHED", 30)));
+        assertThatThrownBy(() -> service.transitionCourseStatus(1L, "PUBLISHED"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("N5 A");
+        verify(courses, never()).transitionStatus(1L, "PUBLISHED");
+    }
+
+    @Test
+    void publicCourseEditCannotAssignWithoutConsent() {
+        when(courses.findStatusById(1L)).thenReturn(Optional.of("PUBLISHED"));
+        when(courses.update(eq(1L), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+        when(courseExams.assignExamToCourse(77L, 1L, "N5", "FINAL")).thenReturn(1);
+        assertThatThrownBy(() -> service.updateCourse(1L, "Course", "N5", 0.0, null, null, null, null,
+                null, null, null, 77L, null, false)).isInstanceOf(IllegalArgumentException.class);
+        verify(courses, never()).update(eq(1L), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
     @Test
     void addingMidtermLaterKeepsExistingFinalLast() {
         when(courses.update(eq(1L), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
@@ -92,9 +119,9 @@ class ManagerCourseServiceTest {
         when(lessons.nextOrderIndex(1L)).thenReturn(4);
         when(lessons.findByCourse(1L)).thenReturn(List.of(row(9, 3, LessonStatusEnum.ACTIVE)));
         when(lessons.findExamLessons(1L)).thenReturn(List.of(new LessonRepository.ExamLessonLink(9L, 77L, "FINAL")));
-        service.updateCourse(1L, "Course", "N5", 0.0, null, null, null, null, null, null, null, null, 76L);
+        service.updateCourse(1L, "Course", "N5", 0.0, null, null, null, null, null, null, null, null, 76L, false);
         verify(lessons).updateOrder(9L, 4);
-        verify(courses).draftIfPublished(1L);
+        verify(courses, never()).draftIfPublished(1L);
         verify(lessons).insertExamLesson(1L, CourseService.examLessonInput("MIDTERM", "N5"), 3, 76L);
     }
 
@@ -108,7 +135,7 @@ class ManagerCourseServiceTest {
     void unavailableExamRejectsUpdate() {
         when(courses.update(eq(1L), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
         assertThatThrownBy(() -> service.updateCourse(1L, "Course", "N5", 0.0, null, null, null, null,
-                null, null, null, 77L, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Đề cuối kỳ");
+                null, null, null, 77L, null, false)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Đề cuối kỳ");
     }
 
     @Test
@@ -148,7 +175,7 @@ class ManagerCourseServiceTest {
     @DisplayName("UTC_MCS_003 update course")
     void UTC_MCS_003() {
         when(courses.update(eq(1L), anyString(), anyString(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
-        service.updateCourse(1L, "N5 Course Updated", "N5", 600000.0, null, "d", null, null, "o", null, null, null, null);
+        service.updateCourse(1L, "N5 Course Updated", "N5", 600000.0, null, "d", null, null, "o", null, null, null, null, false);
         verify(courses).update(eq(1L), eq("N5 Course Updated"), eq("N5"), eq(600000.0), isNull(), eq("d"), isNull(), isNull(),
                 eq("o"), isNull(), isNull());
     }
@@ -157,7 +184,7 @@ class ManagerCourseServiceTest {
     @DisplayName("UTC_MCS_004 update missing course")
     void UTC_MCS_004() {
         when(courses.update(eq(999999L), anyString(), anyString(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
-        assertThatThrownBy(() -> service.updateCourse(999999L, "N5 Course", "N5", 600000.0, null, "d", null, null, "o", null, null, null, null))
+        assertThatThrownBy(() -> service.updateCourse(999999L, "N5 Course", "N5", 600000.0, null, "d", null, null, "o", null, null, null, null, false))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Không tìm thấy khóa học cần sửa.");
     }
 
@@ -248,8 +275,9 @@ class ManagerCourseServiceTest {
                     """);
             var repo = new CourseExamRepository(jdbc);
             assertThat(repo.findAvailableExams("N5", "FINAL"))
-                    .extracting(CourseExamRepository.CourseExam::examId).containsExactly(1L);
-            assertThat(repo.assignExamToCourse(2, 10, "N5", "FINAL")).isZero();
+                    .extracting(CourseExamRepository.CourseExam::examId).containsExactly(1L, 2L);
+            assertThat(repo.assignExamToCourse(2, 12, "N5", "FINAL")).isOne();
+            assertThat(repo.assignExamToCourse(1, 12, "N5", "FINAL")).isZero();
             assertThat(repo.assignExamToCourse(3, 10, "N5", "FINAL")).isZero();
             assertThat(repo.assignExamToCourse(4, 10, "N5", "FINAL")).isZero();
             assertThat(repo.assignExamToCourse(1, 10, "N5", "FINAL")).isOne();
