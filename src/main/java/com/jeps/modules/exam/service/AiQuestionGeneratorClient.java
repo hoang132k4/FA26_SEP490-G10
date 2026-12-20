@@ -286,8 +286,8 @@ public class AiQuestionGeneratorClient {
                     ? String.valueOf(parsed.get("explanation")).trim()
                     : "";
             if (explanation.isBlank()) {
-                explanation = "- Đáp án đúng (" + (correctAnswer != null ? correctAnswer : "")
-                        + "): Hãy đối chiếu cấu trúc câu và ngữ cảnh tiếng Nhật của câu hỏi.";
+                // Không trả câu chung chung: nó sẽ bị lưu thành lời giải của câu hỏi.
+                return new ExplainAnswerResult(true, null, "AI chưa tạo được lời giải. Vui lòng thử lại sau.");
             }
             return new ExplainAnswerResult(true, explanation, null);
         } catch (Exception ex) {

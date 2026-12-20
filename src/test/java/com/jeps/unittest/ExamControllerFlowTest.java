@@ -673,6 +673,29 @@ class ExamControllerFlowTest {
     }
 
     @Test
+    void savedVietnameseExplanationIsReusedWithoutCallingAi() throws Exception {
+        Question q = Fx.mcq(101, "N4", "VOCABULARY");
+        q.setExplanation("[AI] - Nghĩa câu: Tôi học.\n- Đáp án đúng (B): vì lịch sự.");
+        when(questions.findById(101L)).thenReturn(Optional.of(q));
+        mvc.perform(post("/exams/ai-explain").contentType(MediaType.APPLICATION_JSON).principal(learner)
+                        .content("{\"questionId\":101,\"content\":\"問題\"}"))
+                .andExpect(jsonPath("$.ok").value(true)).andExpect(jsonPath("$.cached").value(true))
+                .andExpect(jsonPath("$.explanation").value("- Nghĩa câu: Tôi học.\n- Đáp án đúng (B): vì lịch sự."));
+        verify(ai, never()).explainAnswer(any(), any(), any(), any(), any(), any());
+        verify(questions, never()).save(any());
+    }
+
+    @Test
+    void unusableAiAnswerIsNotTurnedIntoAnExplanation() {
+        var engine = org.mockito.Mockito.mock(com.jeps.modules.exam.service.JavaAiEngineService.class);
+        var client = new com.jeps.modules.exam.service.AiQuestionGeneratorClient("http://unused");
+        org.springframework.test.util.ReflectionTestUtils.setField(client, "aiEngine", engine);
+        when(engine.generateJsonWithLlm(anyString(), org.mockito.ArgumentMatchers.anyDouble(),
+                org.mockito.ArgumentMatchers.anyInt())).thenReturn("{\"explanation\": \"- Nghĩa");
+        assertThat(client.explainAnswer("問題", List.of("A"), "A", null, "N5", "GRAMMAR").explanation()).isNull();
+    }
+
+    @Test
     void mockRequiresOneSpecificLevel() throws Exception {
         mvc.perform(get("/exams/mock/random").param("level", "ALL").principal(learner))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());

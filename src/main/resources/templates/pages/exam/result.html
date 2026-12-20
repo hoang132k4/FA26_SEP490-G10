@@ -373,7 +373,13 @@
                     </div>
 
                     <!-- Detailed Explanation Box (Image 3 Style) -->
-                    <div class="p-3 rounded-3" style="background-color: #ECFDF5; border: 1px solid #A7F3D0;"
+                    <div class="p-3 rounded-3 exam-explain-box" style="background-color: #ECFDF5; border: 1px solid #A7F3D0;"
+                         th:data-needs-ai="${!hasBaseExp}"
+                         th:data-question-id="${q.id}"
+                         th:data-jlpt-level="${result.jlptLevel}"
+                         th:data-skill-type="${q.category != null ? q.category : q.skillGroupLabel}"
+                         th:data-csrf-header="${_csrf != null ? _csrf.headerName : ''}"
+                         th:data-csrf-token="${_csrf != null ? _csrf.token : ''}"
                          th:with="hasBaseExp=${q.explanation != null and !q.explanation.isBlank()},
                                   isCachedAiExp=${hasBaseExp and (#strings.startsWith(q.explanation, '[AI]') or (#strings.contains(q.explanation, '- Nghĩa câu:') and #strings.contains(q.explanation, '- Đáp án đúng')))}">
                         <div class="d-flex justify-content-between align-items-center gap-2 mb-1 flex-wrap">
@@ -384,25 +390,13 @@
                                     <i class="bi bi-stars me-1"></i>Do AI sinh
                                 </span>
                             </div>
-                            <button type="button"
-                                    class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 fw-semibold ai-explain-btn"
-                                    th:data-question-id="${q.id}"
-                                    th:data-jlpt-level="${result.jlptLevel}"
-                                    th:data-skill-type="${q.category != null ? q.category : q.skillGroupLabel}"
-                                    th:data-csrf-header="${_csrf != null ? _csrf.headerName : ''}"
-                                    th:data-csrf-token="${_csrf != null ? _csrf.token : ''}"
-                                    th:data-needs-ai="${!hasBaseExp}"
-                                    onclick="explainWithAi(this)">
-                                <i class="bi bi-stars me-1"></i><span th:text="${hasBaseExp} ? 'AI giải thích lại' : 'AI giải thích đáp án'">AI giải thích đáp án</span>
-                            </button>
                         </div>
                         <p th:if="${hasBaseExp}"
                            class="mb-0 text-dark small base-explanation-text" style="line-height: 1.6; white-space: pre-line;"
                            th:text="${#strings.startsWith(q.explanation, '[AI]') ? #strings.trim(#strings.substringAfter(q.explanation, '[AI]')) : q.explanation}"></p>
-                        <div class="ai-explain-output mt-1 small text-dark"
-                             th:classappend="${hasBaseExp} ? 'd-none pt-2 border-top border-success-subtle' : ''"
+                        <div th:if="${!hasBaseExp}" class="ai-explain-output mt-1 small text-dark" aria-live="polite"
                              style="line-height: 1.65;">
-                            <span th:if="${!hasBaseExp}" class="text-muted">
+                            <span class="text-muted">
                                 <span class="spinner-border spinner-border-sm me-1"></span>Đang tạo lời giải AI...
                             </span>
                         </div>
@@ -438,16 +432,15 @@
         </div>
 
         <script>
-        async function explainWithAi(btn) {
-            const box = btn.closest('.question-review-box');
-            const out = box.querySelector('.ai-explain-output');
-            const content = (box.querySelector('.question-content')?.innerText || '').trim();
-
+        // Câu chưa có lời giải thì AI tự tạo. Trả về data của server, hoặc null nếu chưa tạo được.
+        async function requestAiExplanation(box) {
+            const card = box.closest('.question-review-box');
+            const content = (card.querySelector('.question-content')?.innerText || '').trim();
             const options = [];
             let correctAnswer = '';
             let userAnswer = null;
 
-            box.querySelectorAll('.options-container > div').forEach(row => {
+            card.querySelectorAll('.options-container > div').forEach(row => {
                 const textEl = row.querySelector('.text-dark > span:last-child');
                 const optText = (textEl ? textEl.innerText : '').trim();
                 if (optText) options.push(optText);
@@ -461,47 +454,28 @@
                 }
             });
 
-            btn.disabled = true;
-            const origHtml = btn.innerHTML;
-            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang phân tích...';
-            out.classList.remove('d-none');
-            out.innerHTML = '<span class="text-muted">AI đang phân tích câu hỏi và các đáp án...</span>';
-
             try {
                 const headers = { 'Content-Type': 'application/json' };
-                const csrfHeader = btn.dataset.csrfHeader;
-                const csrfToken = btn.dataset.csrfToken;
-                if (csrfHeader && csrfToken) {
-                    headers[csrfHeader] = csrfToken;
+                if (box.dataset.csrfHeader && box.dataset.csrfToken) {
+                    headers[box.dataset.csrfHeader] = box.dataset.csrfToken;
                 }
-
                 const resp = await fetch('/exams/ai-explain', {
                     method: 'POST',
                     headers,
                     body: JSON.stringify({
-                        questionId: btn.dataset.questionId ? Number(btn.dataset.questionId) : null,
+                        questionId: box.dataset.questionId ? Number(box.dataset.questionId) : null,
                         content,
                         options,
                         correctAnswer,
                         userAnswer,
-                        jlptLevel: btn.dataset.jlptLevel || 'N5',
-                        skillType: btn.dataset.skillType || 'VOCABULARY'
+                        jlptLevel: box.dataset.jlptLevel || 'N5',
+                        skillType: box.dataset.skillType || 'VOCABULARY'
                     })
                 });
                 const data = await resp.json();
-                if (data.ok) {
-                    const aiBadge = box.querySelector('.exam-ai-badge');
-                    if (aiBadge) aiBadge.classList.remove('d-none');
-                    out.innerHTML = '<div class="fw-bold text-primary mb-1"><i class="bi bi-cpu me-1"></i>Giải thích do AI sinh:</div>'
-                        + '<div style="white-space: pre-line;">' + escapeHtml(data.explanation) + '</div>';
-                } else {
-                    out.innerHTML = '<span class="text-danger">' + escapeHtml(data.message || 'Không thể tạo lời giải AI.') + '</span>';
-                }
+                return data.ok && data.explanation ? data : null;
             } catch (e) {
-                out.innerHTML = '<span class="text-danger">Lỗi kết nối tới server khi gọi AI giải thích.</span>';
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = origHtml;
+                return null;
             }
         }
 
@@ -514,17 +488,33 @@
         }
 
         async function autoRunExamAiExplanations() {
-            const pendingBtns = Array.from(document.querySelectorAll('.ai-explain-btn[data-needs-ai="true"]'));
-            if (pendingBtns.length === 0) return;
-            let cursor = 0;
-            const concurrency = Math.min(2, pendingBtns.length);
-            async function worker() {
-                while (cursor < pendingBtns.length) {
-                    const idx = cursor++;
-                    await explainWithAi(pendingBtns[idx]);
+            const queue = Array.from(document.querySelectorAll('.exam-explain-box[data-needs-ai="true"]'))
+                .map(box => ({ box, tries: 0 }));
+            const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+            // Gemini giới hạn số lần gọi mỗi phút: đề thiếu nhiều lời giải thì gọi giãn ra.
+            const gap = queue.length > 12 ? 4500 : 0;
+
+            while (queue.length > 0) {
+                // Câu đang hiện trên màn hình được tạo trước.
+                const visible = queue.findIndex(({ box }) => {
+                    const rect = box.getBoundingClientRect();
+                    return rect.bottom > 0 && rect.top < window.innerHeight;
+                });
+                const task = queue.splice(Math.max(visible, 0), 1)[0];
+                const out = task.box.querySelector('.ai-explain-output');
+                const data = await requestAiExplanation(task.box);
+                if (data) {
+                    task.box.querySelector('.exam-ai-badge')?.classList.remove('d-none');
+                    out.innerHTML = '<div style="white-space: pre-line;">'
+                        + escapeHtml(data.explanation.replace(/^\[AI\]\s*/, '')) + '</div>';
+                    if (!data.cached && queue.length > 0) await wait(gap);
+                } else if (++task.tries < 3) {
+                    queue.push(task);
+                    await wait(15000);
+                } else {
+                    out.innerHTML = '<span class="text-muted">Chưa tạo được lời giải cho câu này. Bạn hãy tải lại trang sau ít phút.</span>';
                 }
             }
-            await Promise.all(Array.from({ length: concurrency }, () => worker()));
         }
 
         if (document.readyState === 'loading') {
