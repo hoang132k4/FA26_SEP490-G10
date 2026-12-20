@@ -104,8 +104,8 @@ public class JavaAiEngineService {
 
         List<String> candidateModels = new ArrayList<>();
         candidateModels.add(geminiModel);
-        if (!"gemini-2.5-flash".equalsIgnoreCase(geminiModel)) {
-            candidateModels.add("gemini-2.5-flash");
+        if (!"gemini-3.5-flash-lite".equalsIgnoreCase(geminiModel)) {
+            candidateModels.add("gemini-3.5-flash-lite");
         }
         if (!"gemini-2.5-flash-lite".equalsIgnoreCase(geminiModel)) {
             candidateModels.add("gemini-2.5-flash-lite");
@@ -116,6 +116,7 @@ public class JavaAiEngineService {
             String modelToUse = candidateModels.get(mIdx);
             int attempts = (mIdx == 0) ? 2 : 1;
             for (int attempt = 0; attempt < attempts; attempt++) {
+                if (!json && Thread.currentThread().isInterrupted()) throw new IllegalStateException("Chat cancelled");
                 try {
                     String url = "https://generativelanguage.googleapis.com/v1beta/models/" + modelToUse + ":generateContent";
                     Map<String, Object> generationConfig = new HashMap<>(Map.of(
@@ -148,12 +149,23 @@ public class JavaAiEngineService {
                             }
                             String text = sb.toString().trim();
                             if (!text.isEmpty()) {
+                                if (!json && "MAX_TOKENS".equals(candMap.get("finishReason"))) {
+                                    int end = text.length();
+                                    while (end > 0 && "。！？.!?\n".indexOf(text.charAt(end - 1)) < 0) end--;
+                                    if (end == 0) return "";
+                                    return text.substring(0, end).stripTrailing()
+                                            + "\nBạn có thể nhắn “tiếp” để xem phần còn lại.";
+                                }
                                 return text;
                             }
                         }
                     }
                     lastError = new IllegalStateException("Gemini API (" + modelToUse + ") returned empty response");
                 } catch (Exception ex) {
+                    if (ex instanceof org.springframework.web.client.HttpClientErrorException.TooManyRequests limited) {
+                        lastError = limited;
+                        break;
+                    }
                     String safeMsg = ex.getMessage() != null ? ex.getMessage().replaceAll("key=[^&\\s\\)]+", "key=***") : "error";
                     log.warn("Gemini API ({}) attempt {} failed: {}", modelToUse, attempt + 1, safeMsg);
                     lastError = (ex instanceof RuntimeException re) ? re : new RuntimeException(safeMsg, ex);

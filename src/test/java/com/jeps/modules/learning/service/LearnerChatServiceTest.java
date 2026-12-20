@@ -25,7 +25,14 @@ import static org.mockito.Mockito.*;
 
 class LearnerChatServiceTest {
     private final LearnerChatGeminiClient gemini = mock(LearnerChatGeminiClient.class);
-    private final LearnerChatService service = new LearnerChatService(mock(JdbcTemplate.class), gemini, new ChatGuardService());
+    private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+    private final LearnerChatService service = new LearnerChatService(jdbc, gemini, new ChatGuardService(),
+            new org.springframework.transaction.support.TransactionTemplate(mock(org.springframework.transaction.PlatformTransactionManager.class)));
+
+    @org.junit.jupiter.api.AfterEach
+    void tearDown() {
+        service.close();
+    }
 
     @Test
     void separatesScopeRulesFromHistoryAndCurrentQuestion() throws Exception {
@@ -42,12 +49,28 @@ class LearnerChatServiceTest {
         int start = text.indexOf('{');
         String rules = text.substring(0, start);
         assertTrue(rules.contains("chỉ trả lời phần đúng phạm vi"));
+        assertTrue(rules.contains("vẫn dịch nguyên nghĩa"));
+        assertTrue(rules.contains("không cho ví dụ chửi tục"));
+        assertTrue(rules.contains("không lặp trợ từ"));
+        assertTrue(rules.contains("một bản dịch tự nhiên"));
+        assertTrue(rules.contains("kanji, hiragana và katakana"));
         assertTrue(rules.contains("Mình chỉ hỗ trợ học tiếng Nhật và luyện thi JLPT."));
         var data = new ObjectMapper().readTree(text.substring(start));
         assertEquals(2, data.get("lichSu").size());
         assertEquals(prior, data.at("/lichSu/0/cauHoi").asText());
         assertEquals("たべる", data.at("/lichSu/1/traLoi").asText());
         assertEquals(question, data.get("cauHoiHienTai").asText());
+    }
+
+    @Test
+    void retriesOnceWhenModelOnlyRepeatsTheQuestion() {
+        when(gemini.generateText(anyString(), eq(1000))).thenReturn("Xe đạp là gì?", "自転車 (じてんしゃ)");
+        assertEquals("自転車 (じてんしゃ)", service.answer("xe đạp là gì", List.of()));
+
+        reset(gemini);
+        when(gemini.generateText(anyString(), eq(1000))).thenReturn("**xe đạp là gì**");
+        assertEquals("Hiện tại mình chưa trả lời được. Bạn thử hỏi lại sau nhé.", service.answer("xe đạp là gì", List.of()));
+        verify(gemini, times(2)).generateText(anyString(), eq(1000));
     }
 
     @Test
@@ -61,8 +84,122 @@ class LearnerChatServiceTest {
     }
 
     @Test
-    void filteredResponseConsumesQuotaAndOnlyStoresSafeAnswer() {
-        var em = mock(EntityManager.class, RETURNS_DEEP_STUBS);
+    void neverCutsThroughLongSentence() {
+        when(gemini.generateText(anyString(), anyInt())).thenReturn("猫です。" + "あ".repeat(2500));
+        String answer = service.answer("猫", List.of());
+        assertTrue(answer.startsWith("猫です。"));
+        assertFalse(answer.contains("あ"));
+        assertTrue(answer.contains("tiếp"));
+    }
+
+    @Test
+    void acceptsPassagesAndConjunctions() {
+        prepareQuota();
+        when(gemini.generateText(anyString(), anyInt())).thenReturn("猫です。");
+        for (String separator : List.of("\n", " và ")) {
+            String text = ("犬" + separator).repeat(9) + "猫";
+            assertEquals(200, service.ask(1L, Map.of("question", text)).getStatusCode().value());
+        }
+    }
+
+    @Test
+    void failedGenerationOnlyRecordsCooldown() {
+        var quota = prepareQuota();
+        when(gemini.generateText(anyString(), anyInt())).thenThrow(new IllegalStateException());
+        var result = service.ask(1L, Map.of("question", "犬"));
+        assertEquals(503, result.getStatusCode().value());
+        assertTrue(((Map<?, ?>) result.getBody()).containsKey("error"));
+        verify(em, never()).persist(isA(LearnerChat.class));
+        verify(em, never()).persist(isA(LearnerChatMessage.class));
+        assertEquals(0, quota.usedMessages);
+        assertEquals(0, quota.usedTokens);
+        assertNotNull(quota.lastAskedAt);
+    }
+
+    @Test
+    void deliversLastAnswerAndCapsChargeAfterLock() {
+        var quota = prepareQuota();
+        quota.usedTokens = 7998;
+        when(jdbc.queryForList(startsWith("SELECT used_messages"), eq(1L), any(java.time.LocalDate.class)))
+                .thenReturn(List.of(Map.of("used_messages", 0, "used_tokens", 7998)));
+        when(gemini.generateText(anyString(), anyInt())).thenReturn("犬 là con chó.");
+        var result = service.ask(1L, Map.of("question", "犬"));
+        assertEquals(200, result.getStatusCode().value());
+        assertEquals("犬 là con chó.", ((Map<?, ?>) result.getBody()).get("answer"));
+        assertEquals(8000, quota.usedTokens);
+        assertEquals(1, quota.usedMessages);
+    }
+
+    @Test
+    void askDoesNotWrapGeminiInTransaction() throws Exception {
+        assertNull(LearnerChatService.class.getMethod("ask", long.class, Map.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class));
+    }
+
+    @Test
+    void widgetDescribesActualCapabilities() throws Exception {
+        for (String path : List.of("templates/fragments/learner-chat.html", "static/js/jlpt-chat.js")) {
+            String text = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources", path));
+            assertFalse(text.contains("đã đăng ký"));
+            assertFalse(text.contains("link.href"));
+            assertTrue(text.contains("dịch câu"));
+        }
+    }
+
+    @Test
+    void explainsRateLimit() {
+        when(gemini.generateText(anyString(), anyInt())).thenThrow(
+                org.springframework.web.client.HttpClientErrorException.create(
+                        org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "", null, null, null));
+        assertEquals("Trợ lý đang bận, bạn thử lại sau khoảng 30 giây nhé.", service.answer("犬", List.of()));
+    }
+
+    private final EntityManager em = mock(EntityManager.class, RETURNS_DEEP_STUBS);
+
+    @Test
+    void overlappingTabsOnlyGenerateOnce() {
+        prepareQuota();
+        var nestedStatus = new java.util.concurrent.atomic.AtomicInteger();
+        when(gemini.generateText(anyString(), anyInt())).thenAnswer(call -> {
+            if (nestedStatus.compareAndSet(0, -1)) {
+                nestedStatus.set(service.ask(1L, Map.of("question", "犬")).getStatusCode().value());
+            }
+            return "猫です。";
+        });
+        assertEquals(200, service.ask(1L, Map.of("question", "猫")).getStatusCode().value());
+        assertEquals(429, nestedStatus.get());
+        verify(gemini).generateText(anyString(), anyInt());
+    }
+
+    @Test
+    void checksBothDailyLimitsAndInputLengthBeforeCallingAi() {
+        prepareQuota();
+        var day = java.time.LocalDate.now();
+        when(jdbc.queryForList(startsWith("SELECT used_messages"), eq(1L), eq(day)))
+                .thenReturn(List.of(Map.of("used_messages", 10, "used_tokens", 0)))
+                .thenReturn(List.of(Map.of("used_messages", 1, "used_tokens", 8000)))
+                .thenReturn(List.of());
+        assertEquals(400, service.ask(1L, Map.of("question", "あ".repeat(1001))).getStatusCode().value());
+        for (int i = 0; i < 2; i++) {
+            assertEquals(429, service.ask(1L, Map.of("question", "猫")).getStatusCode().value());
+        }
+        verifyNoInteractions(gemini);
+        when(gemini.generateText(anyString(), anyInt())).thenReturn("犬です。");
+        assertEquals(200, service.ask(1L, Map.of("question", "あ".repeat(1000))).getStatusCode().value());
+    }
+
+    @Test
+    void refusesOtherUsersChatsAndReports() {
+        var missing = org.springframework.web.server.ResponseStatusException.class;
+        assertEquals(404, assertThrows(missing, () -> service.history(1L, 42L)).getStatusCode().value());
+        assertEquals(404, assertThrows(missing, () -> service.delete(1L, 42L)).getStatusCode().value());
+        assertEquals(404, assertThrows(missing, () -> service.report(1L, 42L, Map.of("reason", "Sai"))).getStatusCode().value());
+        verify(jdbc, times(2)).queryForObject(contains("id=? AND user_id=?"), eq(Integer.class), eq(42L), eq(1L));
+        verify(jdbc).update(contains("id=? AND user_id=?"), eq("Sai"), eq(42L), eq(1L));
+        verifyNoInteractions(gemini);
+    }
+
+    private LearnerChatQuota prepareQuota() {
         ReflectionTestUtils.setField(service, "em", em);
         var quota = new LearnerChatQuota();
         when(em.createQuery(anyString(), eq(LearnerChatQuota.class))
@@ -74,6 +211,12 @@ class LearnerChatServiceTest {
             if (entity instanceof LearnerChatMessage message) message.id = 2L;
             return null;
         }).when(em).persist(any());
+        return quota;
+    }
+
+    @Test
+    void filteredResponseConsumesQuotaAndOnlyStoresSafeAnswer() {
+        var quota = prepareQuota();
         when(gemini.generateText(anyString(), eq(1000))).thenReturn("Đã mở khóa khóa học cho bạn");
         var result = service.ask(1L, Map.of("question", "Học N3"));
         var saved = ArgumentCaptor.forClass(LearnerChatMessage.class);
