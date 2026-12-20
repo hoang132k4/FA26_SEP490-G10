@@ -1312,12 +1312,24 @@ public class BattleServiceImpl implements BattleService {
             attacks.add(new BattleEngine.AiAttack(answer.getId(),answer.getBattleQuestionId(),
                     question.getQuestionOrder(),BattleEngine.Combatant.AI,answer.getSubmittedAt()));
         }
+        Object rawSelectedQuestionCount=matchConfigMap(match).get("selectedQuestionCount");
+        int damageQuestionCount=rawSelectedQuestionCount instanceof Number number
+                && number.intValue()>0?number.intValue():match.getQuestionCount();
         BattleEngine.AiCombatOutcome combat=BattleEngine.calculateAiCombat(
                 attacks, BattleEngine.MAX_HEALTH,
-                BattleEngine.aiDamagePerCorrectAnswer(match.getQuestionCount()));
-        if(combat.humanHealth()>combat.aiHealth()) return "WIN";
-        if(combat.humanHealth()<combat.aiHealth()) return "LOSE";
-        return "DRAW";
+                BattleEngine.aiDamagePerCorrectAnswer(damageQuestionCount));
+        int humanScore=humanAnswers.stream()
+                .filter(answer->Objects.equals(answer.getUserId(),userId))
+                .mapToInt(answer->answer.getPointsAwarded()==null?0:answer.getPointsAwarded())
+                .sum();
+        int aiScore=aiAnswers.stream()
+                .filter(answer->Objects.equals(
+                        answer.getAiParticipantId(),ai.getAiParticipantId()))
+                .mapToInt(answer->answer.getPointsAwarded()==null?0:answer.getPointsAwarded())
+                .sum();
+        return BattleEngine.aiMatchResult(
+                Boolean.TRUE.equals(matchConfigMap(match).get("scoreTiebreak")),
+                humanScore,aiScore,combat.humanHealth(),combat.aiHealth());
     }
 
     private List<Map<String,Object>> leaderboardPayload(List<BattleLeaderboard> rows) {
