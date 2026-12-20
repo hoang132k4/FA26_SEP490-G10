@@ -125,9 +125,17 @@ public class ExamController {
             @RequestParam(value = "assignedLevel", required = false) String assignedLevel,
             HttpSession session,
             Model model,
-            Principal principal) {
+            Principal principal,
+            RedirectAttributes redirectAttributes) {
         if (!isAuthenticated(session, principal)) {
             return "redirect:/auth/login?continue=/exams/placement/take";
+        }
+
+        ExamTakeResponse examData;
+        try {
+            examData = examService.getPlacementExamForTaking(assignedLevel);
+        } catch (ResponseStatusException ex) {
+            return backToLevelChoice(ex, "/exams/placement", "đề kiểm tra đầu vào", assignedLevel, redirectAttributes);
         }
 
         if (targetLevel != null && !targetLevel.isBlank()) {
@@ -141,7 +149,6 @@ public class ExamController {
         }
 
         Long userId = getAuthenticatedUserId(session, principal);
-        ExamTakeResponse examData = examService.getPlacementExamForTaking(assignedLevel);
         sanitizeExamTake(examData);
         recordExamStartTime(session, model, examData, userId);
         model.addAttribute("exam", examData);
@@ -172,7 +179,8 @@ public class ExamController {
     }
 
     @GetMapping("/exams/mock/random")
-    public String randomMockExam(@RequestParam String level, HttpSession session, Principal principal) {
+    public String randomMockExam(@RequestParam String level, HttpSession session, Principal principal,
+            RedirectAttributes redirectAttributes) {
         if (!isAuthenticated(session, principal)) {
             return "redirect:/auth/login?continue=/exams/mock";
         }
@@ -180,7 +188,24 @@ public class ExamController {
         if (!MOCK_LEVELS.contains(selected)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vui lòng chọn cấp độ từ N5 đến N1.");
         }
-        return "redirect:/exams/" + examService.getRandomMockExam(selected) + "/start";
+        try {
+            return "redirect:/exams/" + examService.getRandomMockExam(selected) + "/start";
+        } catch (ResponseStatusException ex) {
+            return backToLevelChoice(ex, "/exams/mock", "đề thi thử", selected, redirectAttributes);
+        }
+    }
+
+    /** Bậc chưa có đề: quay lại trang chọn bậc kèm thông báo, không chuyển sang đề của bậc khác. */
+    private String backToLevelChoice(ResponseStatusException ex, String page, String examLabel, String level,
+            RedirectAttributes redirectAttributes) {
+        if (ex.getStatusCode().value() != HttpStatus.NOT_FOUND.value()) {
+            throw ex;
+        }
+        String selected = level == null ? "" : level.trim().toUpperCase(java.util.Locale.ROOT);
+        redirectAttributes.addFlashAttribute("noExamMessage", MOCK_LEVELS.contains(selected)
+                ? "Bậc " + selected + " hiện chưa có " + examLabel + ". Vui lòng chọn bậc khác."
+                : "Hiện chưa có " + examLabel + " phù hợp. Vui lòng chọn bậc khác.");
+        return "redirect:" + page;
     }
 
     /**
