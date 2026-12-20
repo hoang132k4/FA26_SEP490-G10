@@ -167,4 +167,40 @@ class LearnerLessonServiceTest {
         assertThat(all.get(all.size() - 1).getLessonProgress()).contains("\"12\"").contains("COMPLETED");
         assertThat(fresh.getProgressPercent()).isEqualTo(50);
     }
+
+    private Lesson removedExam(long id, String chapter) {
+        Lesson l = lesson(id, (int) id, course);
+        l.setSkillType("EXAM");
+        l.setSectionName(chapter);
+        l.setStatus("INACTIVE");
+        when(lessons.findById(id)).thenReturn(Optional.of(l));
+        return l;
+    }
+
+    @Test
+    void passingRemovedMidtermMarksOnlyMidtermWhileCourseHasLessonsLeft() throws Exception {
+        course.setStatus("DRAFT");
+        Lesson midterm = removedExam(14, "Kiểm tra giữa kỳ");
+        when(lessons.findByCourseIdOrderByOrderIndexAsc(10L)).thenReturn(List.of(lesson1, midterm, lesson2));
+        path.setLessonProgress(json(12));
+        assertThat(service.markLessonCompleted(10L, 10L, 14L)).isTrue();
+        LessonProgressMapDto dto = new ObjectMapper().readValue(path.getLessonProgress(), LessonProgressMapDto.class);
+        assertThat(dto.getLessons()).containsOnlyKeys("12", "14");
+        assertThat(reg.getProgressPercent()).isEqualTo(50);
+        assertThat(reg.getStatus()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void passingRemovedMidtermDoesNotCompleteCourseWhenFinalIsAlsoRemoved() {
+        course.setStatus("DRAFT");
+        Lesson midterm = removedExam(14, "Kiểm tra giữa kỳ");
+        Lesson finalExam = removedExam(15, "Kiểm tra cuối kỳ");
+        when(lessons.findByCourseIdOrderByOrderIndexAsc(10L)).thenReturn(List.of(lesson1, lesson2, midterm, finalExam));
+        path.setLessonProgress(json(12, 13));
+        assertThat(service.markLessonCompleted(10L, 10L, 14L)).isTrue();
+        assertThat(reg.getProgressPercent()).isEqualTo(99);
+        assertThat(reg.getStatus()).isEqualTo("ACTIVE");
+        assertThat(service.markLessonCompleted(10L, 10L, 15L)).isTrue();
+        assertThat(reg.getStatus()).isEqualTo("COMPLETED");
+    }
 }

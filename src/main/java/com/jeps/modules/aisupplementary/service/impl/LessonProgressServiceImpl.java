@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.entity.Lesson;
+import com.jeps.modules.course.service.CourseAccess;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
@@ -200,7 +201,8 @@ public class LessonProgressServiceImpl implements LessonProgressService {
 
         LessonProgressMapDto progressDto = parseProgressDto(lp != null ? lp.getLessonProgress() : null);
 
-        List<Lesson> courseLessons = LearnerVisibleLessons.filter(lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId));
+        List<Lesson> allLessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
+        List<Lesson> courseLessons = LearnerVisibleLessons.filter(allLessons);
         int totalLessons = courseLessons.size();
 
         int currentPercent = reg.getProgressPercent() != null ? reg.getProgressPercent() : 0;
@@ -258,6 +260,11 @@ public class LessonProgressServiceImpl implements LessonProgressService {
                             ? 100
                             : Math.min(99, (int) Math.round((completedCount * 100.0) / totalLessons)))
                     : 0;
+            // Đang bảo trì và còn bài thi vừa bị gỡ chưa đậu: chưa chốt hoàn thành khóa, chờ khóa xuất bản lại.
+            if (calculatedPercent >= 100 && CourseAccess.isDraft(lesson.getCourse())
+                    && allLessons.stream().anyMatch(l -> isReservedExam(l) && !progressDto.isLessonCompleted(l.getId()))) {
+                calculatedPercent = 99;
+            }
             int newPercent = (wasCourseCompleted || currentPercent >= 100)
                     ? 100
                     : (!progressDto.getLessons().isEmpty()
