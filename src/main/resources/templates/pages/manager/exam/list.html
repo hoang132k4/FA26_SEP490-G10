@@ -53,7 +53,7 @@
             <div class="col-lg-4"><input class="form-control" name="search" th:value="${search}" placeholder="Tìm theo tên đề thi..."></div>
             <div class="col-md-4 col-lg-2"><select class="form-select" name="examType"><option value="">Tất cả loại</option><option th:each="item : ${options.examTypes}" th:value="${item}" th:text="${item}" th:selected="${item == examType}"></option></select></div>
             <div class="col-md-4 col-lg-2"><select class="form-select" name="jlptLevel"><option value="">Tất cả cấp độ</option><option th:each="item : ${options.jlptLevels}" th:value="${item}" th:text="${item}" th:selected="${item == jlptLevel}"></option></select></div>
-            <div class="col-md-4 col-lg-2"><select class="form-select" name="status"><option value="">Tất cả trạng thái</option><option th:each="item : ${options.statuses}" th:value="${item}" th:text="${item}" th:selected="${item == status}"></option></select></div>
+            <div class="col-md-4 col-lg-2"><select class="form-select" name="status"><option value="">Tất cả trạng thái</option><option th:each="item : ${options.statuses}" th:value="${item}" th:text="${options.statusLabel(item)}" th:selected="${item == status}"></option></select></div>
             <div class="col-lg-2 d-flex gap-2"><button class="btn btn-outline-primary flex-grow-1" type="submit">Lọc</button><a class="btn btn-outline-secondary" th:href="@{/manager/exams}">Xoá</a></div>
         </div>
     </form>
@@ -62,7 +62,7 @@
           class="d-flex align-items-center flex-wrap gap-2 mb-3">
         <label for="batch-status">Trạng thái các đề đã chọn</label>
         <select class="form-select form-select-sm w-auto" id="batch-status" name="status">
-            <option th:each="item : ${options.statuses}" th:value="${item}" th:text="${item}"></option>
+            <option th:each="item : ${options.statuses}" th:value="${item}" th:text="${options.statusLabel(item)}"></option>
         </select>
         <button type="submit" class="btn btn-sm btn-outline-primary">Áp dụng</button>
     </form>
@@ -87,7 +87,8 @@
                                     th:attr="aria-label=|Trạng thái đề thi #${exam.examId}|"
                                     onchange="this.form.requestSubmit()">
                                 <option th:each="item : ${options.statuses}" th:value="${item}"
-                                        th:selected="${item == exam.status}" th:text="${item}"></option>
+                                        th:selected="${item == exam.status or (item == 'PUBLISHED' and exam.status == 'ACTIVE')}"
+                                        th:text="${options.statusLabel(item)}"></option>
                             </select>
                         </form>
                     </td>

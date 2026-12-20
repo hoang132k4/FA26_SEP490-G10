@@ -32,7 +32,8 @@ public interface ExamRepository extends JpaRepository<Exam, Long> {
             where (:search = '' or lower(e.examTitle) like lower(concat('%', :search, '%')))
               and (:examType = '' or upper(e.examType) = upper(:examType))
               and (:jlptLevel = '' or upper(e.jlptLevel) = upper(:jlptLevel))
-              and (:status = '' or upper(e.status) = upper(:status))
+              and (:status = '' or upper(e.status) = upper(:status)
+                   or (upper(:status) = 'PUBLISHED' and upper(e.status) = 'ACTIVE'))
             order by e.examId desc
             """)
     Page<Exam> searchForManager(@Param("search") String search,

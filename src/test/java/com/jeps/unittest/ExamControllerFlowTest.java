@@ -684,4 +684,23 @@ class ExamControllerFlowTest {
         mvc.perform(get("/exams/mock/random").param("level", "N3").principal(learner))
                 .andExpect(redirectedUrl("/exams/42/start"));
     }
+
+    @Test
+    void levelWithoutExamReturnsToLevelChoiceWithMessage() throws Exception {
+        var noExam = new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.NOT_FOUND, "x");
+        when(examService.getRandomMockExam("N2")).thenThrow(noExam);
+        when(examService.getPlacementExamForTaking("N3")).thenThrow(noExam);
+        var flash = org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash();
+        MockHttpSession session = new MockHttpSession();
+        mvc.perform(get("/exams/mock/random").param("level", "n2").principal(learner))
+                .andExpect(redirectedUrl("/exams/mock"))
+                .andExpect(flash.attribute("noExamMessage", "Bậc N2 hiện chưa có đề thi thử. Vui lòng chọn bậc khác."));
+        mvc.perform(get("/exams/placement/take").param("targetLevel", "N3").param("assignedLevel", "N3")
+                        .principal(learner).session(session))
+                .andExpect(redirectedUrl("/exams/placement"))
+                .andExpect(flash.attribute("noExamMessage", "Bậc N3 hiện chưa có đề kiểm tra đầu vào. Vui lòng chọn bậc khác."));
+        assertThat(session.getAttribute("placement_assigned_level")).isNull();
+        verify(examService, never()).startOrGetAttemptStartTime(any(), any());
+    }
 }

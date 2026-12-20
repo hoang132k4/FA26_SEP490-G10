@@ -31,6 +31,9 @@ import org.hibernate.Session;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -300,6 +303,73 @@ class ManagerExamServiceTest {
         verify(links, never()).countByExamIdAndSection(anyLong(), anyString());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"PUBLISHED", "ACTIVE"})
+    void publishedContentIsLockedBeforeReadingQuestionsOrUploads(String status) {
+        examById.get(7L).setStatus(status);
+        String message = "Đề thi đang PUBLISHED nên không thể thay đổi câu hỏi. Hãy chuyển đề về DRAFT trước.";
+        var upload = org.mockito.Mockito.mock(org.springframework.web.multipart.MultipartFile.class);
+        fails(() -> service.addQuestionsToExam(7, add("LANGUAGE", 10L)), message);
+        fails(() -> service.reorderSection(7, "LANGUAGE", List.of(10L)), message);
+        fails(() -> service.importQuestions(7, upload), message);
+        fails(() -> service.importQuestions(7, upload, List.of(upload)), message);
+        org.mockito.Mockito.verifyNoInteractions(links, questions, importer, audio, upload, em, query);
+        verify(exams, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SCHEDULED", "ARCHIVED"})
+    void otherExistingStatusesStillAllowContentChanges(String status) {
+        examById.put(7L, exam(7, status, "N5", 1, 0, 0));
+        var question = q(10, "VOCABULARY");
+        service.addQuestionsToExam(7, add("LANGUAGE", 10L));
+        section(10, 1);
+        service.reorderSection(7, "LANGUAGE", List.of(10L));
+        rows(row(2, question, "LANGUAGE"));
+        assertThat(service.importQuestions(7, file)).isOne();
+        assertThat(savedLinks()).hasSize(2);
+        verify(query, times(2)).executeUpdate();
+    }
+
+    @Test
+    void bulkPublishSkipsIncompleteLegacyExam() {
+        examById.put(1L, exam(1, "ACTIVE", "N5", 38, 5, 24));
+        examById.put(2L, exam(2, "DRAFT", "N5", 2, 1, 1));
+        link(2, 1, 1);
+        assertThat(service.bulkUpdateStatus(List.of(1L, 2L), "PUBLISHED", false)).isOne();
+        assertThat(examById.get(1L).getStatus()).isEqualTo("ACTIVE");
+        assertThat(examById.get(2L).getStatus()).isEqualTo("PUBLISHED");
+        verify(links, never()).countPerSection(1L);
+        verify(links, never()).findInactiveQuestionIds(1L);
+        verify(links).countPerSection(2L);
+        verify(links).findInactiveQuestionIds(2L);
+        verify(exams).saveAll(List.of(examById.get(2L)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ACTIVE", "SCHEDULED"})
+    void rejectsHiddenStatusesOnEveryWrite(String status) {
+        var form = defaults("JLPT_MOCK", "N5", status);
+        fails(() -> service.create(form), "Trạng thái đề thi không hợp lệ.");
+        fails(() -> service.update(7, form), "Trạng thái đề thi không hợp lệ.");
+        fails(() -> service.bulkUpdateStatus(List.of(7L), status, false), "Trạng thái không hợp lệ.");
+        verify(exams, never()).save(any());
+        verify(exams, never()).saveAll(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DRAFT,DRAFT", "PUBLISHED,PUBLISHED", "ACTIVE,PUBLISHED", "ARCHIVED,ARCHIVED",
+            "SCHEDULED,SCHEDULED", ",''"})
+    void examStatusLabels(String status, String label) {
+        var option = new com.jeps.modules.manager.courses.repository.CourseExamRepository.CourseExam(
+                7L, "MIDTERM", "Đề", status, 10);
+        var chapter = new com.jeps.modules.manager.lessons.service.LessonService.ExamChapterView(
+                "Chương", 1L, 7L, false, "Đề", status, 10, option.isPublished());
+        assertThat(service.options().statusLabel(status)).isEqualTo(label);
+        assertThat(option.statusLabel()).isEqualTo(label);
+        assertThat(chapter.statusLabel()).isEqualTo(label);
+    }
+
     // ---------- addQuestionsToExam ----------
 
     @Test
@@ -374,6 +444,31 @@ class ManagerExamServiceTest {
     }
 
     @Test @DisplayName("UTC_MES_015 missing question") void UTC_MES_015() { reorderFails(List.of(10L)); }
+
+    @Test
+    void draftZipImportReadsWorkbookAndAudio() throws Exception {
+        examById.put(7L, exam(7, "DRAFT", "N5", 0, 0, 1));
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var zip = new java.util.zip.ZipOutputStream(bytes)) {
+            for (String name : List.of("questions.xlsx", "audio/sample.mp3")) {
+                zip.putNextEntry(new java.util.zip.ZipEntry(name));
+                zip.write(1);
+                zip.closeEntry();
+            }
+        }
+        var archive = new MockMultipartFile("file", "exam.zip", "application/zip", bytes.toByteArray());
+        when(audio.store(any())).thenReturn("/audio/sample.mp3");
+        when(importer.importExamFile(any(), eq("N5"), any())).thenAnswer(call -> {
+            var workbook = call.<org.springframework.web.multipart.MultipartFile>getArgument(0);
+            assertThat(workbook.getOriginalFilename()).isEqualTo("questions.xlsx");
+            var resolve = call.<java.util.function.UnaryOperator<String>>getArgument(2);
+            assertThat(resolve.apply("sample.mp3")).isEqualTo("/audio/sample.mp3");
+            return List.of(row(2, q(10, "LISTENING"), "LISTENING"));
+        });
+        assertThat(service.importQuestions(7, archive)).isOne();
+        verify(audio).store(any());
+        assertThat(savedLinks()).hasSize(1);
+    }
 
     // ---------- importQuestions ----------
 
@@ -593,6 +688,7 @@ class ManagerExamServiceTest {
     @Test
     @DisplayName("UTC_MES_032 options")
     void UTC_MES_032() {
+        assertThat(service.options().statuses()).containsExactly("DRAFT", "PUBLISHED", "ARCHIVED");
         assertThat(service.options().examTypes()).containsExactlyInAnyOrder("PLACEMENT_TEST", "JLPT_MOCK", "MIDTERM", "FINAL");
     }
 

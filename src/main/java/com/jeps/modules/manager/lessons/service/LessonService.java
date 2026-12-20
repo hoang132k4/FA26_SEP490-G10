@@ -1,5 +1,6 @@
 package com.jeps.modules.manager.lessons.service;
 
+import com.jeps.common.constants.ExamStatusEnum;
 import com.jeps.common.constants.LessonStatusEnum;
 import com.jeps.common.constants.SkillTypeEnum;
 import com.jeps.modules.manager.courses.dto.CourseOption;
@@ -345,6 +346,10 @@ public class LessonService {
     /** Thông tin một chương bài thi trên trang quản lý bài học. */
     public record ExamChapterView(String chapterName, long lessonId, Long examId, boolean finalExam,
                                   String examTitle, String examStatus, long questionCount, boolean published) {
+
+        public String statusLabel() {
+            return ExamStatusEnum.label(examStatus);
+        }
 
         /** Nhãn loại bài thi. */
         public String label() {

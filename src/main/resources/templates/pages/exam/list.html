@@ -23,6 +23,11 @@
             </div>
         </section>
 
+        <div th:if="${noExamMessage}" class="alert alert-warning rounded-3 mb-4 d-flex align-items-center gap-2" role="alert">
+            <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+            <span th:text="${noExamMessage}">Bậc này hiện chưa có đề.</span>
+        </div>
+
         <form method="get" th:action="@{/exams/mock/random}" class="kotoba-card p-4 p-lg-5 bg-white rounded-4">
             <fieldset>
                 <legend class="h4 fw-bold mb-3">Chọn cấp độ JLPT</legend>

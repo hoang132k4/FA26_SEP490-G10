@@ -7,7 +7,7 @@
         <div class="exam-preview-config-head">
             <h3 id="examPreviewConfigTitle">Cấu hình đề thi</h3>
             <span class="exam-preview-status" th:classappend="${published} ? ' is-published' : ''"
-                  th:text="${statusLabel}">Bản nháp</span>
+                  th:text="${statusLabel}">DRAFT</span>
         </div>
         <dl class="exam-preview-facts">
             <div><dt>Loại đề</dt><dd th:text="${examTypeLabel ?: '—'}">Thi giữa kỳ</dd></div>

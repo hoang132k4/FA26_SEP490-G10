@@ -212,6 +212,41 @@ class ManagerExamControllerTest {
                 .andExpect(flash().attributeCount(1));
     }
 
+    @Test
+    void legacyFilterSelectsPublished() throws Exception {
+        mvc.perform(get("/manager/exams").param("status", "ACTIVE"))
+                .andExpect(model().attribute("status", "PUBLISHED"));
+        verify(service).search("", "", "", "PUBLISHED", 0);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"PUBLISHED", "ACTIVE", "DRAFT"})
+    void questionPageKeepsDetailsAndCloneButLocksPublishedContent(String status) throws Exception {
+        exam.setStatus(status);
+        when(service.sectionProgress(exam)).thenReturn(List.of(
+                new com.jeps.modules.exam.dto.SectionProgress("LANGUAGE", "Ngôn ngữ", 1, 1)));
+        when(service.getExamQuestions(1L)).thenReturn(List.of(new ExamQuestionRow(10L, "Câu mẫu", "MULTI_CHOICE",
+                "N5", "GRAMMAR", "LANGUAGE", 1, "[]", "A", null)));
+        var result = mvc.perform(get(QUESTIONS)).andReturn();
+        var resolver = new org.thymeleaf.templateresolver.ClassLoaderTemplateResolver();
+        resolver.setPrefix("templates/");
+        resolver.setSuffix(".html");
+        resolver.setCharacterEncoding("UTF-8");
+        var engine = new org.thymeleaf.spring6.SpringTemplateEngine();
+        engine.setTemplateResolver(resolver);
+        var exchange = org.thymeleaf.web.servlet.JakartaServletWebApplication
+                .buildApplication(result.getRequest().getServletContext())
+                .buildExchange(result.getRequest(), result.getResponse());
+        var context = new org.thymeleaf.context.WebContext(exchange);
+        context.setVariables(result.getModelAndView().getModel());
+        String html = engine.process("pages/manager/exam/questions", java.util.Set.of("#mainContent"), context);
+        assertThat(html).contains("Câu mẫu", "Xem chi tiết câu hỏi", "id=\"batchParaphraseForm\"");
+        String[] edits = {"id=\"examImportFile\"", "id=\"selectAll\"", "Gỡ khỏi đề", "id=\"reorderForm\"",
+                "Kéo để đổi thứ tự", "Sortable.min.js"};
+        if (status.equals("DRAFT")) assertThat(html).contains(edits);
+        else assertThat(html).doesNotContain(edits).contains("Đề thi đang PUBLISHED. Hãy chuyển đề về DRAFT để sửa câu hỏi.");
+    }
+
     // ---------- questions page ----------
 
     @Test
@@ -467,7 +502,7 @@ class ManagerExamControllerTest {
         when(service.findById(8L)).thenReturn(published);
         when(reader.findQuestionsForEvaluation(8L)).thenReturn(List.of(q(1, "LANGUAGE", null), q(2, "LANGUAGE", null), q(3, "READING", null)));
         MvcResult r = mvc.perform(get("/manager/exams/8/preview")).andExpect(view().name("pages/manager/exam/preview :: preview"))
-                .andExpect(model().attribute("statusLabel", "Đã xuất bản")).andExpect(model().attribute("published", true))
+                .andExpect(model().attribute("statusLabel", "PUBLISHED")).andExpect(model().attribute("published", true))
                 .andExpect(model().attribute("questionCount", 3)).andReturn();
         List<PreviewSection> sections = sections(r);
         assertThat(sections).hasSize(2);
