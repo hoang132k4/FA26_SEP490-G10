@@ -83,8 +83,7 @@ public class AiBattleServiceImpl implements AiBattleService {
         BattleMatch match=BattleMatch.builder()
                 .roomId(null).battleMode("1V1").matchStatus(BattleStatus.Match.IN_PROGRESS)
                 .questionCount(count).durationSeconds(duration)
-                .matchConfig(Map.of("mode","AI","jlptLevel",level,"difficulty",diff,
-                        "knockoutOnly",true,"selectedQuestionCount",count))
+                .matchConfig(Map.of("mode","AI","jlptLevel",level,"difficulty",diff))
                 .createdAt(now).startedAt(now).build();
         BattleMatch saved=matchRepository.save(match);
         BattleMatchPlayer player=BattleMatchPlayer.builder()
@@ -102,15 +101,10 @@ public class AiBattleServiceImpl implements AiBattleService {
                 saved,level,count,userId,ai.getAiParticipantId());
         int actualQuestionCount=snapshots.size();
         saved.setQuestionCount(actualQuestionCount);
-        Map<String,Object> config=matchConfigMap(saved);
-        config.put("selectedQuestionCount",count);
-        config.put("knockoutOnly",true);
-        saved.setMatchConfig(config);
         player.setUnansweredQuestions(actualQuestionCount);
         ai.setUnansweredQuestions(actualQuestionCount);
         saved.setStartedAt(now());
         battleQuestionRepository.saveAll(snapshots);
-        matchRepository.saveAndFlush(saved);
         matchPlayerRepository.save(player);
         aiParticipantRepository.save(ai, saved);
         BattleRoundState.initialize(saved);
@@ -152,7 +146,6 @@ public class AiBattleServiceImpl implements AiBattleService {
             finishedState.put("matchStatus",match.getMatchStatus());
             finishedState.put("battleMode",match.getBattleMode());
             finishedState.put("questionCount",match.getQuestionCount());
-            finishedState.put("knockoutOnly",isKnockoutOnly(match));
             finishedState.put("stateVersion",BattleRoundState.stateVersion(match));
             finishedState.put("playerFinished",true);
             finishedState.put("matchRemainingMs",0L);
@@ -189,8 +182,7 @@ public class AiBattleServiceImpl implements AiBattleService {
         state.put("matchStatus",match.getMatchStatus());
         state.put("battleMode",match.getBattleMode());
         state.put("questionCount",count);
-        boolean knockoutOnly=isKnockoutOnly(match);
-        state.put("knockoutOnly",knockoutOnly);
+        state.put("durationSeconds",match.getDurationSeconds());
         state.put("aiName",ai==null?"AI":ai.getAiName());
         state.put("difficulty",ai==null?"NORMAL":ai.getDifficulty());
         state.put("jlptLevel",ai==null?"N5":ai.getJlptLevel());
@@ -201,14 +193,13 @@ public class AiBattleServiceImpl implements AiBattleService {
         state.put("question",question);
         state.put("answeredCurrentQuestion",answered);
         OffsetDateTime matchDeadline=matchDeadline(match);
-        long matchRemainingMs=knockoutOnly?Long.MAX_VALUE:
-                Math.max(0L,java.time.Duration.between(now,matchDeadline).toMillis());
-        state.put("questionDeadline",playerFinished||knockoutOnly?"":matchDeadline.toString());
+        long matchRemainingMs=Math.max(0L,java.time.Duration.between(now,matchDeadline).toMillis());
+        state.put("questionDeadline",playerFinished?"":matchDeadline.toString());
         state.put("questionStartsInMs",playerFinished?0L:Math.max(0L,
                 java.time.Duration.between(now,questionStartedAt).toMillis()));
         state.put("questionRemainingMs",matchRemainingMs);
         state.put("matchRemainingMs",matchRemainingMs);
-        state.put("matchDeadline",knockoutOnly?"":matchDeadline.toString());
+        state.put("matchDeadline",matchDeadline.toString());
         state.put("humanScore",humanAnswers.score());
         state.put("aiScore",aiAnswers.score());
         state.put("humanCorrect",humanAnswers.correctAnswers());
@@ -377,16 +368,6 @@ public class AiBattleServiceImpl implements AiBattleService {
         return "AI".equalsIgnoreCase(String.valueOf(matchConfigMap(match).get("mode")));
     }
 
-    private boolean isKnockoutOnly(BattleMatch match) {
-        return Boolean.TRUE.equals(matchConfigMap(match).get("knockoutOnly"));
-    }
-
-    private int selectedQuestionCount(BattleMatch match) {
-        Object raw=matchConfigMap(match).get("selectedQuestionCount");
-        if(raw instanceof Number number && number.intValue()>0) return number.intValue();
-        return match.getQuestionCount()==null?0:match.getQuestionCount();
-    }
-
     @Override
     @Transactional(readOnly=true)
     public Map<String,Object> getAiMatchResult(Long userId,Long matchId){
@@ -409,12 +390,9 @@ public class AiBattleServiceImpl implements AiBattleService {
         CombatSummary combat=calculateCombat(
                 match,human,ai,now(),humanMatchAnswers,aiMatchAnswers,questions);
         String result=abandoned?"CANCELLED":"DRAW";
-        boolean scoreTiebreak=Boolean.TRUE.equals(
-                matchConfigMap(match).get("scoreTiebreak"));
         if(!abandoned && ai!=null){
-            result=BattleEngine.aiMatchResult(scoreTiebreak,
-                    humanAnswers.score(),aiAnswers.score(),
-                    combat.humanHealth(),combat.aiHealth());
+            if(combat.humanHealth()>combat.aiHealth()) result="WIN";
+            else if(combat.humanHealth()<combat.aiHealth()) result="LOSE";
         }
         Map<String,Object> payload=new LinkedHashMap<>();
         payload.put("matchId",matchId);
@@ -422,7 +400,6 @@ public class AiBattleServiceImpl implements AiBattleService {
         payload.put("questionCount",match.getQuestionCount()==null?0:match.getQuestionCount());
         payload.put("jlptLevel",ai==null?"N5":ai.getJlptLevel());
         payload.put("result",result);
-        payload.put("scoreTiebreak",scoreTiebreak);
         payload.put("humanScore",humanAnswers.score());
         payload.put("aiScore",aiAnswers.score());
         payload.put("humanCorrect",humanAnswers.correctAnswers());
@@ -526,19 +503,15 @@ public class AiBattleServiceImpl implements AiBattleService {
         int aiIndex=currentAiQuestionIndex(aiQuestions,
                 aiAnswerRepository.findByMatchIdAndAiParticipantId(matchId,ai.getAiParticipantId()));
         int questionCount=match.getQuestionCount()==null?0:match.getQuestionCount();
-        if(calculateCombat(match,human,ai,now()).knockout()) return true;
-        if(isKnockoutOnly(match)) {
-            return humanIndex>=questionCount && aiIndex>=questionCount
-                    && !hasMoreQuestions(ai,aiQuestions);
-        }
         if(humanIndex>=questionCount && aiIndex>=questionCount) return true;
-        return match.getStartedAt()!=null && !now().isBefore(matchDeadline(match));
+        if(match.getStartedAt()!=null && !now().isBefore(matchDeadline(match))) return true;
+        return calculateCombat(match,human,ai,now()).knockout();
     }
 
     private boolean shouldProcessAiMatch(BattleMatch match,OffsetDateTime currentTime){
         if(match==null || !BattleStatus.Match.IN_PROGRESS.equals(match.getMatchStatus())
                 || !isAiMatch(match) || match.getStartedAt()==null) return false;
-        if(!isKnockoutOnly(match) && !currentTime.isBefore(matchDeadline(match))) return true;
+        if(!currentTime.isBefore(matchDeadline(match))) return true;
         int count=match.getQuestionCount()==null?0:match.getQuestionCount();
         if(count<=0) return false;
         List<BattleAiParticipant> participants=aiParticipantRepository.findAllByMatchId(match.getMatchId());
@@ -578,8 +551,7 @@ public class AiBattleServiceImpl implements AiBattleService {
     private void processAiForMatch(BattleMatch match,BattleAiParticipant ai,
                                    List<BattleQuestion> questions){
         OffsetDateTime now=now();
-        if(match.getStartedAt()==null
-                ||(!isKnockoutOnly(match)&&!now.isBefore(matchDeadline(match)))) return;
+        if(match.getStartedAt()==null||!now.isBefore(matchDeadline(match))) return;
         int count=match.getQuestionCount()==null?0:match.getQuestionCount();
         if(count<=0) return;
         List<BattleQuestion> aiQuestions=questionsForPlayer(
@@ -614,8 +586,11 @@ public class AiBattleServiceImpl implements AiBattleService {
         String correctLabel=answerSnapshot instanceof Map<?,?> answer
                 ?String.valueOf(answer.get("label")):null;
         if(correctLabel==null || !optionLabels.contains(correctLabel)) return;
-        String answerLabel=AiOpponentStrategy.chooseAnswerLabel(
-                correctLabel,optionLabels,ai.getDifficulty(),random);
+        AiOpponentStrategy.AiProfile profile=AiOpponentStrategy.resolve(ai.getDifficulty());
+        List<String> incorrectLabels=optionLabels.stream()
+                .filter(label->!label.equalsIgnoreCase(correctLabel)).toList();
+        String answerLabel=incorrectLabels.isEmpty() || random.nextDouble()<profile.accuracy()
+                ?correctLabel:incorrectLabels.get(random.nextInt(incorrectLabels.size()));
         BattleEngine.AnswerOutcome answerOutcome=BattleEngine.resolveAnswer(
                 answerLabel,correctLabel,question.getPoints());
         boolean correct=answerOutcome.correct();
@@ -637,9 +612,6 @@ public class AiBattleServiceImpl implements AiBattleService {
         ai.setUnansweredQuestions(progress.unansweredQuestions());
         ai.setUpdatedAt(now());
         aiParticipantRepository.saveAnswerProgress(ai,match);
-        BattleMatchPlayer human=matchPlayerRepository.findByMatchId(match.getMatchId()).stream()
-                .findFirst().orElse(null);
-        if(human!=null) appendQuestionBatchIfRequired(match,human,ai,questions);
         entityManager.clear();
         BattleMatch latestMatch=matchRepository.findForUpdateByMatchId(match.getMatchId())
                 .orElseThrow(() -> new IllegalStateException("Battle match does not exist."));
@@ -654,7 +626,7 @@ public class AiBattleServiceImpl implements AiBattleService {
                 "questionOrder",question.getQuestionOrder()==null?0:question.getQuestionOrder(),
                 "isCorrect",correct,
                 "points",points,
-                "currentQuestionIndex",Math.min(latestMatch.getQuestionCount(),index+1),
+                "currentQuestionIndex",Math.min(count,index+1),
                 "stateVersion",stateVersion));
     }
 
@@ -690,41 +662,17 @@ public class AiBattleServiceImpl implements AiBattleService {
         int aiIndex=currentAiQuestionIndex(aiQuestions,
                 aiAnswerRepository.findByMatchIdAndAiParticipantId(matchId,ai.getAiParticipantId()));
         int questionCount=match.getQuestionCount()==null?0:match.getQuestionCount();
-        boolean knockedOut=calculateCombat(match,human,ai,now()).knockout();
-        if(knockedOut) {
-            finishAiMatch(match,ai,matchPlayerRepository.findByMatchId(matchId),now());
-            return;
-        }
-        if(isKnockoutOnly(match)) {
-            boolean appended=appendQuestionBatchIfRequired(match,human,ai,questions);
-            if(appended) return;
-            boolean complete=humanIndex>=questionCount&&aiIndex>=questionCount;
-            if(complete&&!hasMoreQuestions(ai,aiQuestions)) {
-                finishAiMatch(match,ai,matchPlayerRepository.findByMatchId(matchId),now(),true);
-            }
-            return;
-        }
         boolean complete=humanIndex>=questionCount&&aiIndex>=questionCount;
         boolean expired=match.getStartedAt()!=null&&!now().isBefore(matchDeadline(match));
-        if(complete||expired) {
+        boolean knockedOut=calculateCombat(match,human,ai,now()).knockout();
+        if(complete||expired||knockedOut) {
             finishAiMatch(match,ai,matchPlayerRepository.findByMatchId(matchId),now());
         }
     }
 
     private void finishAiMatch(BattleMatch match,BattleAiParticipant ai,
                                List<BattleMatchPlayer> humans,OffsetDateTime ended) {
-        finishAiMatch(match,ai,humans,ended,false);
-    }
-
-    private void finishAiMatch(BattleMatch match,BattleAiParticipant ai,
-                               List<BattleMatchPlayer> humans,OffsetDateTime ended,
-                               boolean scoreTiebreak) {
         Long matchId=match.getMatchId();
-        if(scoreTiebreak) {
-            Map<String,Object> config=matchConfigMap(match);
-            config.put("scoreTiebreak",true);
-            match.setMatchConfig(config);
-        }
         match.setMatchStatus(BattleStatus.Match.FINISHED);
         match.setEndedAt(ended);
         if(!humans.isEmpty()){
@@ -757,10 +705,7 @@ public class AiBattleServiceImpl implements AiBattleService {
                 ai.setParticipantStatus(BattleStatus.Player.FINISHED);
                 ai.setUpdatedAt(ended);
                 CombatSummary combat=calculateCombat(match,human,ai,ended);
-                boolean humanWon="WIN".equals(BattleEngine.aiMatchResult(scoreTiebreak,
-                        humanAnswers.score(),aiAnswers.score(),
-                        combat.humanHealth(),combat.aiHealth()));
-                if(humanWon) {
+                if(combat.humanHealth()>combat.aiHealth()) {
                     match.setWinnerUserId(human.getUserId());
                     coinService.processVerifiedRewardByActivity(
                             human.getUserId(), "BATTLE", "BATTLE_WIN",
@@ -855,7 +800,7 @@ public class AiBattleServiceImpl implements AiBattleService {
                     DAMAGE_PER_CORRECT_ANSWER,false,Map.of(),List.of());
         }
         int damagePerCorrectAnswer=
-                BattleEngine.aiDamagePerCorrectAnswer(selectedQuestionCount(match));
+                BattleEngine.aiDamagePerCorrectAnswer(match.getQuestionCount());
 
         Map<Long,BattleQuestion> questionsById=new HashMap<>();
         for(BattleQuestion question:questions) {
@@ -977,9 +922,26 @@ public class AiBattleServiceImpl implements AiBattleService {
 
     private List<BattleQuestion> createQuestionSnapshots(BattleMatch match,String level,int count,
                                                           Long userId,Long aiParticipantId){
-        List<Question> candidates=eligibleQuestions(level);
-        Map<Long,BattleQuestionOptionResolver.Snapshot> optionsByQuestion=
-                resolveQuestionOptions(candidates);
+        List<Question> candidates=questionRepository
+                .findByStatusAndJlptLevelIgnoreCaseOrderByIdAsc("ACTIVE",level).stream()
+                .filter(q->q.getParentId()==null && !"PASSAGE".equalsIgnoreCase(q.getQuestionType()))
+                .filter(q->q.getContent()!=null && !q.getContent().isBlank())
+                .toList();
+        Map<Long,List<QuestionOption>> normalizedOptionsByQuestion=new HashMap<>();
+        if(!candidates.isEmpty()) {
+            List<Long> candidateIds=candidates.stream().map(Question::getId).toList();
+            for(QuestionOption option:optionRepository
+                    .findByQuestionIdInOrderByQuestionIdAscLabelAsc(candidateIds)) {
+                normalizedOptionsByQuestion.computeIfAbsent(option.getQuestionId(),key->new ArrayList<>())
+                        .add(option);
+            }
+        }
+        Map<Long,BattleQuestionOptionResolver.Snapshot> optionsByQuestion=new HashMap<>();
+        for(Question question:candidates) {
+            BattleQuestionOptionResolver.resolve(question,
+                    normalizedOptionsByQuestion.getOrDefault(question.getId(),List.of()))
+                    .ifPresent(snapshot->optionsByQuestion.put(question.getId(),snapshot));
+        }
         List<Question> selectedQuestions=candidates.stream()
                 .filter(question -> optionsByQuestion.containsKey(question.getId()))
                 .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
@@ -1013,161 +975,6 @@ public class AiBattleServiceImpl implements AiBattleService {
         config.put("playerQuestionIds",assignments);
         match.setMatchConfig(config);
         return snapshots;
-    }
-
-    private boolean appendQuestionBatchIfRequired(BattleMatch match,BattleMatchPlayer human,
-                                                   BattleAiParticipant ai,
-                                                   List<BattleQuestion> questions) {
-        if(!isKnockoutOnly(match)) return false;
-        Long matchId=match.getMatchId();
-        List<BattleAnswer> humanAnswers=
-                answerRepository.findByMatchIdAndUserId(matchId,human.getUserId());
-        List<BattleAiAnswer> aiAnswers=
-                aiAnswerRepository.findByMatchIdAndAiParticipantId(matchId,ai.getAiParticipantId());
-        if(calculateCombat(match,human,ai,now(),humanAnswers,aiAnswers,questions).knockout()) {
-            return false;
-        }
-
-        int currentCount=match.getQuestionCount()==null?0:match.getQuestionCount();
-        List<BattleQuestion> humanQuestions=questionsForPlayer(
-                match,String.valueOf(human.getUserId()),questions);
-        List<BattleQuestion> aiQuestions=questionsForPlayer(
-                match,"AI:"+ai.getAiParticipantId(),questions);
-        int humanIndex=currentHumanQuestionIndex(match,human.getUserId(),questions,humanAnswers);
-        int aiIndex=currentAiQuestionIndex(aiQuestions,aiAnswers);
-        if(humanIndex<currentCount && aiIndex<currentCount) return false;
-
-        int batchSize=selectedQuestionCount(match);
-        if(batchSize<=0) {
-            throw new IllegalStateException("AI Battle question batch size is invalid.");
-        }
-        Set<Long> usedQuestionIds=humanQuestions.stream()
-                .map(BattleQuestion::getQuestionId)
-                .filter(Objects::nonNull)
-                .collect(java.util.stream.Collectors.toSet());
-
-        List<Question> candidates=eligibleQuestions(ai.getJlptLevel());
-        Map<Long,BattleQuestionOptionResolver.Snapshot> optionsByQuestion=
-                resolveQuestionOptions(candidates);
-        List<Question> randomizedCandidates=candidates.stream()
-                .filter(question->optionsByQuestion.containsKey(question.getId())
-                        && !usedQuestionIds.contains(question.getId()))
-                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-        Collections.shuffle(randomizedCandidates,new SecureRandom());
-        List<Question> selectedQuestions=randomizedCandidates.stream()
-                .limit(batchSize)
-                .toList();
-        if(selectedQuestions.isEmpty()) return false;
-
-        List<BattleQuestion> addedQuestions=new ArrayList<>();
-        List<Long> addedIds=new ArrayList<>();
-        int nextOrder=currentCount+1;
-        for(int index=0;index<selectedQuestions.size();index++) {
-            long questionId=(long)nextOrder+index;
-            Question source=selectedQuestions.get(index);
-            BattleQuestionOptionResolver.Snapshot options=optionsByQuestion.get(source.getId());
-            BattleQuestion snapshot=BattleQuestion.builder()
-                    .matchId(matchId).battleQuestionId(questionId)
-                    .questionId(source.getId()).legacyQuestionId(source.getId())
-                    .questionOrder(nextOrder+index).questionType(source.getQuestionType())
-                    .promptSnapshot(Map.of("content",source.getContent()))
-                    .optionsSnapshot(options.options())
-                    .correctAnswerSnapshot(Map.of("label",options.correctLabel()))
-                    .explanationSnapshot(objectMapper.valueToTree(source.getExplanation()))
-                    .points(1).createdAt(now()).build();
-            addedQuestions.add(snapshot);
-            addedIds.add(questionId);
-        }
-
-        Map<String,Object> config=matchConfigMap(match);
-        Object rawAssignments=config.get("playerQuestionIds");
-        if(!(rawAssignments instanceof Map<?,?> rawMap)) {
-            throw new IllegalStateException("AI Battle question assignments are invalid.");
-        }
-        Map<String,Object> assignments=new LinkedHashMap<>();
-        rawMap.forEach((key,value)->{
-            if(key instanceof String playerKey) assignments.put(playerKey,value);
-        });
-        appendQuestionIds(assignments,String.valueOf(human.getUserId()),addedIds);
-        appendQuestionIds(assignments,"AI:"+ai.getAiParticipantId(),addedIds);
-        config.put("playerQuestionIds",assignments);
-        match.setMatchConfig(config);
-        match.setQuestionCount(currentCount+addedQuestions.size());
-        List<BattleQuestion> allQuestions=new ArrayList<>(questions);
-        allQuestions.addAll(battleQuestionRepository.saveAll(addedQuestions));
-
-        BattleEngine.ScoreSummary humanProgress=summarizeHumanAnswers(
-                match,human.getUserId(),humanAnswers,allQuestions);
-        human.setScore(humanProgress.score());
-        human.setCorrectAnswers(humanProgress.correctAnswers());
-        human.setWrongAnswers(humanProgress.wrongAnswers());
-        human.setUnansweredQuestions(humanProgress.unansweredQuestions());
-        matchPlayerRepository.save(human);
-
-        BattleEngine.ScoreSummary aiProgress=summarizeAiAnswers(match,ai,aiAnswers,allQuestions);
-        ai.setScore(aiProgress.score());
-        ai.setCorrectAnswers(aiProgress.correctAnswers());
-        ai.setWrongAnswers(aiProgress.wrongAnswers());
-        ai.setUnansweredQuestions(aiProgress.unansweredQuestions());
-        ai.setUpdatedAt(now());
-        aiParticipantRepository.saveAnswerProgress(ai,match);
-        BattleRoundState.incrementVersion(match);
-        matchRepository.saveAndFlush(match);
-        return true;
-    }
-
-    private void appendQuestionIds(Map<String,Object> assignments,String playerKey,
-                                   List<Long> questionIds) {
-        Object rawIds=assignments.get(playerKey);
-        if(!(rawIds instanceof List<?> currentIds)) {
-            throw new IllegalStateException("AI Battle question assignment is missing.");
-        }
-        List<Object> updatedIds=new ArrayList<>(currentIds);
-        updatedIds.addAll(questionIds);
-        assignments.put(playerKey,updatedIds);
-    }
-
-    private List<Question> eligibleQuestions(String level) {
-        return questionRepository
-                .findByStatusAndJlptLevelIgnoreCaseOrderByIdAsc("ACTIVE",level).stream()
-                .filter(question->question.getParentId()==null
-                        && !"PASSAGE".equalsIgnoreCase(question.getQuestionType()))
-                .filter(question->question.getContent()!=null&&!question.getContent().isBlank())
-                .toList();
-    }
-
-    private boolean hasMoreQuestions(BattleAiParticipant ai,
-                                     List<BattleQuestion> assignedQuestions) {
-        Set<Long> usedQuestionIds=assignedQuestions.stream()
-                .map(BattleQuestion::getQuestionId)
-                .filter(Objects::nonNull)
-                .collect(java.util.stream.Collectors.toSet());
-        List<Question> candidates=eligibleQuestions(ai.getJlptLevel());
-        Map<Long,BattleQuestionOptionResolver.Snapshot> optionsByQuestion=
-                resolveQuestionOptions(candidates);
-        return candidates.stream().anyMatch(question->
-                !usedQuestionIds.contains(question.getId())
-                        && optionsByQuestion.containsKey(question.getId()));
-    }
-
-    private Map<Long,BattleQuestionOptionResolver.Snapshot> resolveQuestionOptions(
-            List<Question> candidates) {
-        Map<Long,List<QuestionOption>> optionsByQuestion=new HashMap<>();
-        if(!candidates.isEmpty()) {
-            List<Long> candidateIds=candidates.stream().map(Question::getId).toList();
-            for(QuestionOption option:optionRepository
-                    .findByQuestionIdInOrderByQuestionIdAscLabelAsc(candidateIds)) {
-                optionsByQuestion.computeIfAbsent(option.getQuestionId(),key->new ArrayList<>())
-                        .add(option);
-            }
-        }
-        Map<Long,BattleQuestionOptionResolver.Snapshot> resolved=new HashMap<>();
-        for(Question question:candidates) {
-            BattleQuestionOptionResolver.resolve(question,
-                    optionsByQuestion.getOrDefault(question.getId(),List.of()))
-                    .ifPresent(snapshot->resolved.put(question.getId(),snapshot));
-        }
-        return resolved;
     }
 
     private void requireHuman(Long matchId,Long userId){

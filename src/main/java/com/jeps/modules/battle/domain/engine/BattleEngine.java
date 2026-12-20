@@ -29,16 +29,6 @@ public final class BattleEngine {
         return (MAX_HEALTH + questionCount - 1) / questionCount;
     }
 
-    public static String aiMatchResult(boolean scoreTiebreak,int humanScore,int aiScore,
-                                       int humanHealth,int aiHealth) {
-        if(scoreTiebreak && humanScore!=aiScore) {
-            return humanScore>aiScore?"WIN":"LOSE";
-        }
-        if(humanHealth>aiHealth) return "WIN";
-        if(humanHealth<aiHealth) return "LOSE";
-        return "DRAW";
-    }
-
     public static PlayerProgress applyAnswer(
             Integer score, Integer correctAnswers, Integer wrongAnswers,
             Integer unansweredQuestions, AnswerOutcome outcome) {
