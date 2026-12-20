@@ -115,6 +115,12 @@ app:
           starttls:
             enable: ${SPRING_MAIL_SMTP_STARTTLS:false}
 
+  # Brevo HTTP API (port 443). Set BREVO_API_KEY on the server; leave it empty to send through SMTP.
+  brevo:
+    api-key: ${BREVO_API_KEY:}
+    sender-email: ${BREVO_SENDER_EMAIL:${SPRING_MAIL_USERNAME:phanmanh14122000@gmail.com}}
+    sender-name: ${BREVO_SENDER_NAME:JEPS Support}
+
 # Payment credentials must be supplied through environment variables.
 # LOCAL_* values are loaded from .env.local only when the local profile is active.
 BANK_ACCOUNT_NUMBER: ${PAYMENT_BANK_ACCOUNT_NUMBER:${LOCAL_BANK_ACCOUNT_NUMBER:0979431974}}
