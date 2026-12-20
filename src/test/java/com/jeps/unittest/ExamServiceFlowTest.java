@@ -224,6 +224,42 @@ class ExamServiceFlowTest {
         verify(writer).saveExamResultSummary(any(), any(), any(), any(), anyBoolean(), any(), any());
     }
 
+    /** Started in course #5 (lesson #4); then the exam is removed, moved to another course and/or set to DRAFT. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({",PUBLISHED,5", ",DRAFT,5", "6,PUBLISHED,5", ",PUBLISHED,0"})
+    void startedAttemptCountsForItsOwnLessonAfterRemoval(Long newCourseId, String newStatus, int correct) {
+        exam(8, "MIDTERM", 5L, 60, "PUBLISHED");
+        questions(5, correct);
+        Lesson target = lesson(4, 2, "EXAM", 8L);
+        service.startOrGetAttemptStartTime(8L, 10L);
+        ArgumentCaptor<Attempt> created = ArgumentCaptor.forClass(Attempt.class);
+        verify(attempts).save(created.capture());
+        Attempt active = created.getValue();
+        when(attempts.findTopByUserIdAndExamIdAndStatusOrderByStartedAtDesc(10L, 8L, "IN_PROGRESS")).thenReturn(Optional.of(active));
+
+        exam(8, "MIDTERM", newCourseId, 60, newStatus);
+        target.setExamId(null);
+        target.setStatus("INACTIVE");
+        lesson(3, 2, "VIDEO", null); // reordering may put an unfinished lesson at the same position
+        when(registrations.existsEligibleByUserIdAndCourseId(10L, 6L)).thenReturn(false);
+
+        service.evaluateAndSaveSubmission(8L, 10L, answers, 30);
+        assertThat(active.getStatus()).isEqualTo("SUBMITTED");
+        if (correct == 5) verify(progress).markLessonCompleted(10L, 5L, 4L);
+        verify(progress, org.mockito.Mockito.times(correct == 5 ? 1 : 0)).markLessonCompleted(any(), any(), any());
+    }
+
+    @Test
+    void draftExamStillRejectsExpiredOrUnlimitedAttempts() {
+        exam(8, "MIDTERM", null, 60, "DRAFT");
+        attempt(OffsetDateTime.now().minusHours(2), null);
+        assertThatThrownBy(() -> service.evaluateAndSaveSubmission(8L, 10L, answers, 30)).hasMessageContaining("hết thời gian");
+        exam(8, "MIDTERM", null, null, "DRAFT");
+        attempt(OffsetDateTime.now().minusHours(2), null);
+        assertThatThrownBy(() -> service.evaluateAndSaveSubmission(8L, 10L, answers, 30)).hasMessageContaining("chưa được xuất bản");
+        verify(writer, never()).saveExamResultSummary(any(), any(), any(), any(), anyBoolean(), any(), any());
+    }
+
     @Test
     void ambiguousLegacyLessonsDoNotGrantProgress() {
         exam(8, "FINAL", 5L, 60, "PUBLISHED");

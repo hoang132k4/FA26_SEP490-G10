@@ -573,11 +573,13 @@ public class ExamServiceImpl implements ExamService {
                     long elapsedSeconds = Math.max(0L,
                             java.time.Duration.between(active.getStartedAt().toInstant(), now).getSeconds());
                     if (elapsedSeconds <= maxDurationSeconds + EXAM_SUBMISSION_GRACE_SECONDS) {
+                        rememberCourseLesson(active, exam);
                         return active.getStartedAt().toInstant();
                     }
                     active.setStatus("EXPIRED");
                     attemptRepository.save(active);
                 } else {
+                    rememberCourseLesson(active, exam);
                     return active.getStartedAt().toInstant();
                 }
             }
@@ -588,10 +590,42 @@ public class ExamServiceImpl implements ExamService {
                 .examId(examId)
                 .status("IN_PROGRESS")
                 .startedAt(java.time.OffsetDateTime.now())
-                .answers("{}")
+                .answers(courseLessonJson(exam))
                 .build();
         Attempt saved = attemptRepository.save(created);
         return saved.getStartedAt() != null ? saved.getStartedAt().toInstant() : now;
+    }
+
+    /** Khóa và bài thi lúc bắt đầu, để vẫn ghi nhận đúng bài đó nếu đề bị gỡ trong lúc đang làm. */
+    private String courseLessonJson(Exam exam) {
+        if (!isCourseExamType(exam.getExamType())) return "{}";
+        CourseExamLink link = CourseExamLink.resolve(exam, lessonRepository);
+        return link.courseId() == null || link.target() == null ? "{}"
+                : "{\"courseId\":" + link.courseId() + ",\"lessonId\":" + link.target().getId() + "}";
+    }
+
+    private void rememberCourseLesson(Attempt attempt, Exam exam) {
+        String current = courseLessonJson(exam);
+        if ("{}".equals(current) || current.equals(attempt.getAnswers())) return;
+        attempt.setAnswers(current);
+        attemptRepository.save(attempt);
+    }
+
+    /** Bài thi đã ghi lúc bắt đầu; null nếu lượt cũ không ghi hoặc bài không còn trong khóa. */
+    private CourseExamLink startedLink(Attempt attempt, Exam exam) {
+        if (attempt == null || attempt.getAnswers() == null || lessonRepository == null
+                || !isCourseExamType(exam.getExamType())) return null;
+        try {
+            var saved = new com.fasterxml.jackson.databind.ObjectMapper().readTree(attempt.getAnswers());
+            long courseId = saved.path("courseId").asLong();
+            long lessonId = saved.path("lessonId").asLong();
+            if (courseId == 0 || lessonId == 0) return null;
+            List<Lesson> lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
+            return lessons.stream().filter(l -> l.getId() == lessonId).findFirst()
+                    .map(l -> new CourseExamLink(courseId, l, lessons)).orElse(null);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return null;
+        }
     }
 
     @Override
@@ -600,16 +634,25 @@ public class ExamServiceImpl implements ExamService {
         Exam exam = examRepository.findById(examId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy đề thi"));
 
-        // DEF-NFR-013 (E02): Block submission to DRAFT / INACTIVE / ARCHIVED exams
-        ensureExamPublishedForLearner(exam);
-
         Attempt activeAttempt = (userId != null && attemptRepository != null)
                 ? attemptRepository.findTopByUserIdAndExamIdAndStatusOrderByStartedAtDesc(userId, examId, "IN_PROGRESS").orElse(null)
                 : null;
-        CourseExamLink link = CourseExamLink.resolve(exam, lessonRepository);
-        if (userId != null) {
+        boolean started = activeAttempt != null && activeAttempt.getStartedAt() != null;
+        // DEF-NFR-013 (E02): Block submission to DRAFT / INACTIVE / ARCHIVED exams,
+        // trừ lượt đã bắt đầu của đề có giới hạn giờ (hết giờ vẫn bị từ chối bên dưới).
+        if (!started || exam.getDurationMinutes() == null || exam.getDurationMinutes() <= 0) {
+            ensureExamPublishedForLearner(exam);
+        }
+        CourseExamLink startedLink = started ? startedLink(activeAttempt, exam) : null;
+        CourseExamLink link = startedLink != null ? startedLink : CourseExamLink.resolve(exam, lessonRepository);
+        if (startedLink != null) {
+            // Điều kiện bài học đã được kiểm tra lúc bắt đầu; gỡ đề có thể làm đổi thứ tự bài.
+            if (!hasEligibleCourseRegistration(userId, link.courseId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn cần đăng ký khóa học này trước khi làm bài thi.");
+            }
+        } else if (userId != null) {
             ExamPrerequisiteResult prereq = checkPrerequisites(exam, userId, link,
-                    activeAttempt != null && activeAttempt.getStartedAt() != null);
+                    started);
             if (prereq != null && !prereq.isUnlocked()) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         prereq.getMessage() != null ? prereq.getMessage() : "Bạn chưa hoàn thành điều kiện tiên quyết để nộp bài thi này.");
