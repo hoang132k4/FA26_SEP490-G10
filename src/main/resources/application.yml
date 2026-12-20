@@ -135,8 +135,9 @@ spring:
       on-profile: supabase
   datasource:
     # Direct host db.<ref>.supabase.co is IPv6-only -> UnknownHostException on IPv4 networks.
-    # Use the Supabase session pooler (IPv4) instead.
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require&tcpKeepAlive=true}
+    # Use the Supabase pooler (IPv4) instead. Port 5432 (session mode) may hang on the SSL handshake,
+    # so use 6543 (transaction mode); prepareThreshold=0 is required there (no server-side prepared statements).
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require&prepareThreshold=0&tcpKeepAlive=true}
     username: ${SPRING_DATASOURCE_USERNAME:postgres.eztcijnvnmcievogjufk}
     password: ${SPRING_DATASOURCE_PASSWORD:Cme85Dpt1b2HwrBQ}
     driver-class-name: org.postgresql.Driver
