@@ -1,5 +1,6 @@
 package com.jeps.modules.manager.courses.repository;
 
+import com.jeps.common.constants.ExamStatusEnum;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -22,10 +23,14 @@ public class CourseExamRepository {
     /** Thông tin tóm tắt một đề thi của khóa học. */
     public record CourseExam(long examId, String examType, String title, String status, long questionCount) {
 
+        public String statusLabel() {
+            return ExamStatusEnum.label(status);
+        }
+
         /** Đề đã xuất bản (học viên làm được). */
         public boolean isPublished() {
             String value = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
-            return "PUBLISHED".equals(value) || "ACTIVE".equals(value);
+            return ExamStatusEnum.isPublished(value);
         }
 
         /** Là đề giữa kỳ. */

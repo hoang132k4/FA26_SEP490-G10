@@ -579,7 +579,7 @@
                                     <select class="form-select mt-1" name="examId" required>
                                         <option value="" disabled selected>-- Chọn đề thi giữa kỳ --</option>
                                         <option th:each="exam : ${availableMidtermExams}" th:value="${exam.examId()}"
-                                                th:text="|${exam.title()} (${exam.questionCount()} câu hỏi · ${exam.status()})|">Đề giữa kỳ</option>
+                                                th:text="|${exam.title()} (${exam.questionCount()} câu hỏi · ${exam.statusLabel()})|">Đề giữa kỳ</option>
                                     </select>
                                 </label>
                             </div>
@@ -617,7 +617,7 @@
                                     <select class="form-select mt-1" name="examId" required>
                                         <option value="" disabled selected>-- Chọn đề thi cuối kỳ --</option>
                                         <option th:each="exam : ${availableFinalExams}" th:value="${exam.examId()}"
-                                                th:text="|${exam.title()} (${exam.questionCount()} câu hỏi · ${exam.status()})|">Đề cuối kỳ</option>
+                                                th:text="|${exam.title()} (${exam.questionCount()} câu hỏi · ${exam.statusLabel()})|">Đề cuối kỳ</option>
                                     </select>
                                 </label>
                             </div>
@@ -729,7 +729,7 @@
                             <th:block th:if="${examChapter.examId() != null}">
                                 <span th:text="|${examChapter.questionCount()} câu hỏi|">0 câu hỏi</span> ·
                                 <span th:classappend="${examChapter.published()} ? 'text-success' : 'text-danger'"
-                                    th:text="${examChapter.published()} ? 'Đã xuất bản' : |Chưa xuất bản (${examChapter.examStatus()})|">DRAFT</span>
+                                    th:text="${examChapter.statusLabel()}">DRAFT</span>
                             </th:block>
                         </div>
                         <div class="small text-muted"

@@ -1,5 +1,6 @@
 package com.jeps.modules.exam.controller;
 
+import com.jeps.common.constants.ExamStatusEnum;
 import com.jeps.common.constants.JlptLevelEnum;
 import com.jeps.common.constants.SkillTypeEnum;
 import com.jeps.modules.exam.dto.AiParaphraseDtos.AiParaphraseBatchPreview;
@@ -9,7 +10,6 @@ import com.jeps.modules.exam.dto.GeneratePreview;
 import com.jeps.modules.exam.dto.ManagerExamForm;
 import com.jeps.modules.exam.service.JlptExamStructure;
 import com.jeps.modules.exam.service.ManagerExamService;
-import com.jeps.modules.exam.service.ExamImportArchive;
 import com.jeps.modules.question.controller.ManagerQuestionController;
 import com.jeps.modules.question.dto.QuestionImportException;
 import com.jeps.modules.question.entity.Question;
@@ -29,7 +29,6 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import jakarta.servlet.http.HttpSession;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -56,6 +55,7 @@ public class ManagerExamController {
                        @RequestParam(defaultValue = "") String status,
                        @RequestParam(defaultValue = "0") int page,
                        Model model) {
+        if ("ACTIVE".equalsIgnoreCase(status)) status = "PUBLISHED";
         model.addAttribute("exams", managerExamService.search(search, examType, jlptLevel, status, page));
         model.addAttribute("pageUrl", PageLinks.of("/manager/exams", "search", search, "examType", examType,
                 "jlptLevel", jlptLevel, "status", status));
@@ -158,6 +158,7 @@ public class ManagerExamController {
         try {
             var exam = managerExamService.findById(examId);
             model.addAttribute("exam", exam);
+            model.addAttribute("examLocked", ExamStatusEnum.isPublished(exam.getStatus()));
             var examQuestions = managerExamService.getExamQuestions(examId);
             var availableQuestions = managerExamService.findAvailableQuestions(examId, exam.getJlptLevel(), skillType, page);
             model.addAttribute("examQuestions", examQuestions);
@@ -402,12 +403,8 @@ public class ManagerExamController {
                                   @RequestParam(value = "audioFiles", required = false) List<MultipartFile> audioFiles,
                                   RedirectAttributes redirectAttributes) {
         try {
-            String filename = file.getOriginalFilename();
             int count;
-            if (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".zip")) {
-                var archive = ExamImportArchive.read(file);
-                count = managerExamService.importQuestions(examId, archive.workbook(), archive.audioFiles());
-            } else if (audioFiles == null || audioFiles.stream().allMatch(audio -> audio == null || audio.isEmpty())) {
+            if (audioFiles == null || audioFiles.stream().allMatch(audio -> audio == null || audio.isEmpty())) {
                 count = managerExamService.importQuestions(examId, file);
             } else {
                 count = managerExamService.importQuestions(examId, file, audioFiles);
@@ -435,7 +432,7 @@ public class ManagerExamController {
                 model.addAttribute("storedDurationMinutes", exam == null ? null : exam.getDurationMinutes());
             }
             boolean examLocked = exam != null
-                    && ("PUBLISHED".equals(exam.getStatus()) || "ACTIVE".equals(exam.getStatus()));
+                    && ExamStatusEnum.isPublished(exam.getStatus());
             model.addAttribute("examLocked", examLocked);
             if (examLocked) model.addAttribute("examLockedMessage", ManagerExamService.lockedEditMessage(exam.getStatus()));
             model.addAttribute("sectionProgress", managerExamService.sectionProgress(examId));

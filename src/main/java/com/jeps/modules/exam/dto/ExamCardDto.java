@@ -19,8 +19,4 @@ public class ExamCardDto {
     private Integer passingScore;
     private String status;
     private boolean ready;
-
-    public boolean isRandomCandidate() {
-        return ready && "PUBLISHED".equalsIgnoreCase(status);
-    }
 }

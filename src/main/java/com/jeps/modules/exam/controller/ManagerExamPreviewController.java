@@ -1,5 +1,6 @@
 package com.jeps.modules.exam.controller;
 
+import com.jeps.common.constants.ExamStatusEnum;
 import com.jeps.modules.exam.dto.QuestionDto;
 import com.jeps.modules.exam.entity.Exam;
 import com.jeps.modules.exam.reader.LearnerQuestionReader;
@@ -33,12 +34,6 @@ public class ManagerExamPreviewController {
             "JLPT_MOCK", "Thi thử JLPT",
             "PLACEMENT_TEST", "Kiểm tra đầu vào");
 
-    private static final Map<String, String> STATUS_LABELS = Map.of(
-            "PUBLISHED", "Đã xuất bản",
-            "ACTIVE", "Đã xuất bản",
-            "DRAFT", "Bản nháp",
-            "ARCHIVED", "Đã lưu trữ");
-
     private final ManagerExamService managerExamService;
     private final LearnerQuestionReader questionReader;
 
@@ -61,8 +56,8 @@ public class ManagerExamPreviewController {
                 .toList();
         model.addAttribute("exam", exam);
         model.addAttribute("examTypeLabel", EXAM_TYPE_LABELS.getOrDefault(exam.getExamType(), exam.getExamType()));
-        model.addAttribute("statusLabel", STATUS_LABELS.getOrDefault(exam.getStatus(), exam.getStatus()));
-        model.addAttribute("published", "PUBLISHED".equals(exam.getStatus()) || "ACTIVE".equals(exam.getStatus()));
+        model.addAttribute("statusLabel", ExamStatusEnum.label(exam.getStatus()));
+        model.addAttribute("published", ExamStatusEnum.isPublished(exam.getStatus()));
         model.addAttribute("questionCount", questions.size());
         model.addAttribute("sections", groupBySection(questions));
         return "pages/manager/exam/preview :: preview";

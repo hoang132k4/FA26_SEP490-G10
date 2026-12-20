@@ -64,6 +64,7 @@ public class ManagerExamService {
 
     private final EntityManager entityManager;
 
+    private static final List<String> WRITABLE_STATUSES = List.of("DRAFT", "PUBLISHED", "ARCHIVED");
     private static final List<String> JLPT_LEVELS = Arrays.stream(JlptLevelEnum.values()).map(Enum::name).toList();
     private static final List<String> LANGUAGE_SKILL_ORDER = List.of(
             SkillTypeEnum.KANJI.name(), SkillTypeEnum.VOCABULARY.name(), SkillTypeEnum.GRAMMAR.name());
@@ -142,7 +143,7 @@ public class ManagerExamService {
         validateSectionCounts(form);
         validatePublishReady(examId, form);
         Exam exam = findById(examId);
-        if ("PUBLISHED".equals(exam.getStatus()) || "ACTIVE".equals(exam.getStatus())) {
+        if (ExamStatusEnum.isPublished(exam.getStatus())) {
             throw new IllegalArgumentException(lockedEditMessage(exam.getStatus()));
         }
         // Đề giữa kỳ/cuối kỳ thuộc một khóa học: giữ nguyên loại đề và cấp độ của khóa học.
@@ -159,7 +160,7 @@ public class ManagerExamService {
             throw new IllegalArgumentException("Không thể đổi cấp độ khi đề thi đã có câu hỏi. Hãy gỡ hết câu hỏi trước.");
         }
         if ("DRAFT".equals(exam.getStatus()) && !levelChanged
-                && !"PUBLISHED".equals(form.getStatus()) && !"ACTIVE".equals(form.getStatus())) {
+                && !ExamStatusEnum.isPublished(form.getStatus())) {
             Map<String, Long> counts = linkedCounts(examId);
             for (String section : SECTIONS) {
                 long linked = counts.getOrDefault(section, 0L);
@@ -190,7 +191,7 @@ public class ManagerExamService {
     }
 
     private List<Long> affectedCourses(List<Exam> exams, String status) {
-        if ("PUBLISHED".equals(status) || "ACTIVE".equals(status)) return List.of();
+        if (ExamStatusEnum.isPublished(status)) return List.of();
         Set<Long> ids = new LinkedHashSet<>();
         for (Exam exam : exams) {
             if (status.equals(exam.getStatus())) continue;
@@ -213,7 +214,7 @@ public class ManagerExamService {
         if (ids == null || ids.isEmpty()) {
             throw new IllegalArgumentException("Vui lòng chọn ít nhất một đề thi.");
         }
-        if (Arrays.stream(ExamStatusEnum.values()).map(Enum::name).noneMatch(newStatus::equals)) {
+        if (newStatus == null || !WRITABLE_STATUSES.contains(newStatus)) {
             throw new IllegalArgumentException("Trạng thái không hợp lệ.");
         }
         List<Exam> exams = examRepository.findAllById(ids);
@@ -222,10 +223,11 @@ public class ManagerExamService {
         }
         List<Long> affected = affectedCourses(exams, newStatus);
         if (!affected.isEmpty()) courseService.prepareExamChange(affected, confirmMaintenance);
-        int updated = 0;
+        List<Exam> updated = new ArrayList<>();
         for (Exam exam : exams) {
-            if (exam.getStatus().equals(newStatus)) continue;
-            if ("PUBLISHED".equals(newStatus) || "ACTIVE".equals(newStatus)) {
+            if (newStatus.equals(exam.getStatus())) continue;
+            if ("PUBLISHED".equals(newStatus)) {
+                if ("ACTIVE".equals(exam.getStatus())) continue;
                 Map<String, Long> counts = linkedCounts(exam.getExamId());
                 for (String section : SECTIONS) {
                     long linked = counts.getOrDefault(section, 0L);
@@ -242,10 +244,10 @@ public class ManagerExamService {
                 }
             }
             exam.setStatus(newStatus);
-            updated++;
+            updated.add(exam);
         }
-        examRepository.saveAll(exams);
-        return updated;
+        if (!updated.isEmpty()) examRepository.saveAll(updated);
+        return updated.size();
     }
 
     @Transactional(readOnly = true)
@@ -253,7 +255,7 @@ public class ManagerExamService {
         return new ManagerExamOptions(
                 Arrays.stream(ExamTypeEnum.values()).map(Enum::name).toList(),
                 JLPT_LEVELS,
-                Arrays.stream(ExamStatusEnum.values()).map(Enum::name).toList());
+                WRITABLE_STATUSES);
     }
 
     /** Number of exams per upper-cased exam type, read in one query. */
@@ -296,7 +298,8 @@ public class ManagerExamService {
             form.setReadingQuestions(requiredQuestions(exam, READING));
             form.setListeningQuestions(requiredQuestions(exam, LISTENING));
         }
-        form.setStatus(exam.getStatus());
+        // ACTIVE là trạng thái cũ, tương đương PUBLISHED.
+        form.setStatus("ACTIVE".equals(exam.getStatus()) ? "PUBLISHED" : exam.getStatus());
         form.setDescription(exam.getDescription());
         return form;
     }
@@ -368,7 +371,15 @@ public class ManagerExamService {
     @Transactional
     @CacheEvict(value = "exams", allEntries = true)
     public void addQuestionsToExam(long examId, ExamQuestionForm form) {
-        addQuestionsToExam(findById(examId), form, null);
+        addQuestionsToExam(editableContent(examId), form, null);
+    }
+
+    private Exam editableContent(long examId) {
+        Exam exam = findById(examId);
+        if (ExamStatusEnum.isPublished(exam.getStatus())) {
+            throw new IllegalArgumentException("Đề thi đang PUBLISHED nên không thể thay đổi câu hỏi. Hãy chuyển đề về DRAFT trước.");
+        }
+        return exam;
     }
 
     private void addQuestionsToExam(Exam exam, ExamQuestionForm form, Map<String, Long> knownCounts) {
@@ -437,6 +448,7 @@ public class ManagerExamService {
 
     @Transactional
     public void reorderSection(long examId, String section, List<Long> orderedQuestionIds) {
+        editableContent(examId);
         if (!SECTIONS.contains(section)) {
             throw new IllegalArgumentException("Phần đề thi không hợp lệ.");
         }
@@ -930,7 +942,13 @@ public class ManagerExamService {
 
     @Transactional
     public int importQuestions(long examId, MultipartFile file, List<MultipartFile> audioFiles) {
-        Exam exam = findById(examId);
+        Exam exam = editableContent(examId);
+        String filename = file.getOriginalFilename();
+        if (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+            var archive = ExamImportArchive.read(file);
+            file = archive.workbook();
+            audioFiles = archive.audioFiles();
+        }
         Map<String, MultipartFile> audioByName = new HashMap<>();
         if (audioFiles != null) {
             for (MultipartFile audio : audioFiles) {
@@ -1013,7 +1031,7 @@ public class ManagerExamService {
             throw new IllegalArgumentException("Câu hỏi này không nằm trong đề thi.");
         }
         String status = findById(examId).getStatus();
-        if ("PUBLISHED".equals(status) || "ACTIVE".equals(status)) {
+        if (ExamStatusEnum.isPublished(status)) {
             throw new IllegalArgumentException("Không thể gỡ câu hỏi khỏi đề thi đang " + status + ". Hãy chuyển đề về DRAFT trước.");
         }
         examQuestionRepository.deleteById(eqId);
@@ -1023,7 +1041,7 @@ public class ManagerExamService {
 
     private void validatePublishReady(Long examId, ManagerExamForm form) {
         String status = form.getStatus();
-        if (!"PUBLISHED".equals(status) && !"ACTIVE".equals(status)) return;
+        if (!ExamStatusEnum.isPublished(status)) return;
         if (examId == null) {
             throw new IllegalArgumentException("Không thể tạo đề thi với trạng thái " + status + ". Hãy tạo ở trạng thái DRAFT trước, gắn câu hỏi, rồi chuyển trạng thái.");
         }
@@ -1092,7 +1110,7 @@ public class ManagerExamService {
         if (form.getJlptLevel() == null || !JLPT_LEVELS.contains(form.getJlptLevel())) {
             throw new IllegalArgumentException("Cấp độ JLPT không hợp lệ.");
         }
-        if (form.getStatus() == null || Arrays.stream(ExamStatusEnum.values()).map(Enum::name).noneMatch(form.getStatus()::equals)) {
+        if (form.getStatus() == null || !WRITABLE_STATUSES.contains(form.getStatus())) {
             throw new IllegalArgumentException("Trạng thái đề thi không hợp lệ.");
         }
     }
@@ -1152,7 +1170,11 @@ public class ManagerExamService {
     private String clean(String v) { return v == null ? "" : v.trim(); }
     private String optional(String v) { return v == null || v.isBlank() ? null : v.trim(); }
 
-    public record ManagerExamOptions(List<String> examTypes, List<String> jlptLevels, List<String> statuses) {}
+    public record ManagerExamOptions(List<String> examTypes, List<String> jlptLevels, List<String> statuses) {
+        public String statusLabel(String status) {
+            return ExamStatusEnum.label(status);
+        }
+    }
 
     public static String lockedEditMessage(String status) {
         return "PUBLISHED".equals(status)

@@ -183,6 +183,35 @@ class ExamServiceTest {
     }
 
     @Test
+    void randomSelectionUsesActiveExamsOnlyWhenNoPublishedExamExists() {
+        section("VOCAB_GRAMMAR", 2, 1);
+        var active = exam(1, "PLACEMENT_TEST", "N3");
+        active.setStatus("ACTIVE");
+        var published = exam(2, "PLACEMENT_TEST", "N3");
+        var draft = exam(3, "PLACEMENT_TEST", "N3");
+        draft.setStatus("DRAFT");
+        var archived = exam(4, "PLACEMENT_TEST", "N3");
+        archived.setStatus("ARCHIVED");
+
+        when(exams.findByExamTypeIgnoreCase("PLACEMENT_TEST")).thenReturn(List.of(active, draft, archived));
+        when(exams.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase("JLPT_MOCK", "N3")).thenReturn(List.of(active, draft, archived));
+        for (int i = 0; i < 20; i++) {
+            assertThat(service.getPlacementExamForTaking("N3").getExamId()).isEqualTo(1L);
+            assertThat(service.getRandomMockExam("N3")).isEqualTo(1L);
+        }
+
+        when(exams.findByExamTypeIgnoreCase("PLACEMENT_TEST")).thenReturn(List.of(active, published));
+        when(exams.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase("JLPT_MOCK", "N3")).thenReturn(List.of(active, published));
+        for (int i = 0; i < 20; i++) {
+            assertThat(service.getPlacementExamForTaking("N3").getExamId()).isEqualTo(2L);
+            assertThat(service.getRandomMockExam("N3")).isEqualTo(2L);
+        }
+
+        when(exams.findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase("JLPT_MOCK", "N3")).thenReturn(List.of(draft, archived));
+        assertThatThrownBy(() -> service.getRandomMockExam("N3")).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
     void placementRejectsEmptyExamAndOtherLevels() {
         when(exams.findByExamTypeIgnoreCase("PLACEMENT_TEST")).thenReturn(List.of(
                 new Exam(1L, "A", "PLACEMENT_TEST", "N5", 60, 10, null, "PUBLISHED", null),

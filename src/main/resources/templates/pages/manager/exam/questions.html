@@ -20,6 +20,8 @@
     </div>
     <div class="alert alert-success" th:if="${examSuccess}" th:text="${examSuccess}"></div>
 
+    <p class="alert alert-info" th:if="${examLocked}">Đề thi đang PUBLISHED. Hãy chuyển đề về DRAFT để sửa câu hỏi.</p>
+
     <!-- Tiến độ theo phần -->
     <div class="row g-3 mb-4">
         <div class="col-md-4" th:each="p : ${sectionProgress}">
@@ -46,7 +48,7 @@
     <div class="kotoba-card overflow-hidden mb-4">
         <div class="px-4 py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="fw-bold" style="color:var(--navy-dark);">Câu hỏi trong đề (<span th:text="${#lists.size(examQuestions)}">0</span>)</span>
-            <span class="small">
+            <span class="small" th:unless="${examLocked}">
                 <span id="reorderStatus" class="me-2"></span>
                 <span class="text-muted"><i class="bi bi-grip-vertical"></i> Kéo thả để sắp xếp thứ tự trong từng phần</span>
             </span>
@@ -76,7 +78,7 @@
                                th:value="${row.questionId}">
                     </td>
                     <td class="text-nowrap">
-                        <i class="bi bi-grip-vertical drag-handle text-muted me-1" title="Kéo để đổi thứ tự"></i>
+                        <i th:unless="${examLocked}" class="bi bi-grip-vertical drag-handle text-muted me-1" title="Kéo để đổi thứ tự"></i>
                         <span class="order-no" th:text="${row.orderIndex}"></span>
                     </td>
                     <td style="min-width:250px;max-width:400px;">
@@ -101,7 +103,7 @@
                                 onclick="showDetail(this.closest('tr').querySelector('[data-full-content]'))" title="Xem chi tiết câu hỏi" aria-label="Xem chi tiết câu hỏi">
                             <i class="bi bi-eye"></i>
                         </button>
-                        <form method="post" th:action="@{/manager/exams/{eid}/questions/{qid}/remove(eid=${exam.examId}, qid=${row.questionId})}"
+                        <form th:unless="${examLocked}" method="post" th:action="@{/manager/exams/{eid}/questions/{qid}/remove(eid=${exam.examId}, qid=${row.questionId})}"
                               onsubmit="return confirm('Gỡ câu hỏi này khỏi đề thi?');" style="display:inline;">
                             <button class="btn btn-sm btn-outline-danger" type="submit" title="Gỡ khỏi đề"><i class="bi bi-x-lg"></i></button>
                         </form>
@@ -114,7 +116,7 @@
                 </th:block>
             </table>
         </div>
-        <form id="reorderForm" class="d-none" method="post"
+        <form th:unless="${examLocked}" id="reorderForm" class="d-none" method="post"
               th:action="@{/manager/exams/{id}/questions/reorder(id=${exam.examId})}"></form>
     </div>
 
@@ -202,6 +204,7 @@
         </form>
     </div>
 
+    <th:block th:unless="${examLocked}">
     <!-- Import câu hỏi và audio -->
     <div class="kotoba-card p-4 mb-4">
         <h5 class="fw-bold mb-3" style="color:var(--navy-dark);">Import đề thi</h5>
@@ -269,6 +272,8 @@
         <div th:replace="~{fragments/components/page-jump :: pageJump(${availableQuestions}, ${pageUrl})}"></div>
     </div>
 
+    </th:block>
+
     <!-- Chi tiết câu hỏi, bài đọc/nghe và đáp án -->
     <div class="modal fade" id="detailModal" tabindex="-1" aria-labelledby="detailModalTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
         <div class="modal-header"><h5 class="modal-title" id="detailModalTitle">Chi tiết câu hỏi</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
@@ -285,7 +290,7 @@
         var parentData = /*[[${parentData}]]*/ {};
         var sampleChildData = /*[[${sampleChildData}]]*/ {};
     </script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
+    <script th:unless="${examLocked}" src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
     <script>
         const selectAllExamMc = document.getElementById('selectAllExamMc');
         if (selectAllExamMc) {
@@ -375,6 +380,7 @@
         (function () {
             var form = document.getElementById('reorderForm');
             var status = document.getElementById('reorderStatus');
+            if (!form || !status || typeof Sortable === 'undefined') return;
             var csrfInput = form.querySelector('input[type="hidden"]');
 
             function showStatus(text, cls) {

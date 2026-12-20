@@ -290,21 +290,25 @@ public class ExamServiceImpl implements ExamService {
         }
 
         var candidates = list.stream()
-                .filter(exam -> "PUBLISHED".equalsIgnoreCase(exam.getStatus()))
+                .filter(this::isPublishedExam)
                 .filter(exam -> assignedLevel == null || assignedLevel.isBlank()
                         || assignedLevel.trim().equalsIgnoreCase(exam.getJlptLevel()))
                 .filter(exam -> questionReader.countQuestionsByExamId(exam.getExamId()) > 0)
                 .toList();
-        return getExamForTaking(randomCandidate(candidates).getExamId());
+        return getExamForTaking(randomCandidate(candidates, Exam::getStatus).getExamId());
     }
 
     @Override
     @Transactional(readOnly = true)
     public long getRandomMockExam(String jlptLevel) {
-        return randomCandidate(getLearnerExams(jlptLevel).stream().filter(ExamCardDto::isRandomCandidate).toList()).getExamId();
+        return randomCandidate(getLearnerExams(jlptLevel).stream().filter(ExamCardDto::isReady).toList(),
+                ExamCardDto::getStatus).getExamId();
     }
 
-    private static <T> T randomCandidate(List<T> candidates) {
+    /** Ưu tiên đề PUBLISHED; không có thì dùng đề ACTIVE (trạng thái cũ, học viên vẫn thi được). */
+    private static <T> T randomCandidate(List<T> available, java.util.function.Function<T, String> status) {
+        List<T> published = available.stream().filter(e -> "PUBLISHED".equalsIgnoreCase(status.apply(e))).toList();
+        List<T> candidates = published.isEmpty() ? available : published;
         if (candidates.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Chưa có đề thi phù hợp với cấp độ đã chọn.");
         }

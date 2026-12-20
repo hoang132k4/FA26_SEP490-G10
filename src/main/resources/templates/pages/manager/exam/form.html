@@ -13,7 +13,7 @@
     <form th:if="${examLocked == true}" method="post" th:action="@{/manager/exams/bulk-status}" data-exam-change="bulk" class="mb-3">
         <input type="hidden" name="ids" th:value="${examForm.examId}">
         <input type="hidden" name="status" value="DRAFT">
-        <button class="btn btn-outline-primary" type="submit">Chuyển về bản nháp</button>
+        <button class="btn btn-outline-primary" type="submit">Chuyển về DRAFT</button>
     </form>
 
     <!-- Tiến độ gắn câu theo phần (chỉ khi sửa) -->
@@ -29,7 +29,7 @@
                 <i class="bi bi-list-check me-1"></i>Quản lý câu hỏi
             </a>
         </div>
-        <small class="text-muted d-block mt-2">Chỉ chuyển sang PUBLISHED/ACTIVE được khi số câu đã gắn khớp đúng số câu của từng phần.</small>
+        <small class="text-muted d-block mt-2">Chỉ chuyển sang PUBLISHED được khi số câu đã gắn khớp đúng số câu của từng phần.</small>
     </div>
 
     <form class="kotoba-card p-4" method="post" th:object="${examForm}"
@@ -57,7 +57,7 @@
             <div class="col-md-4">
                 <label class="form-label">Trạng thái <span class="text-danger">*</span></label>
                 <select class="form-select" th:field="*{status}" required>
-                    <option th:each="item : ${options.statuses}" th:value="${item}" th:text="${item}"></option>
+                    <option th:each="item : ${options.statuses}" th:value="${item}" th:text="${options.statusLabel(item)}"></option>
                 </select>
                 <div class="text-danger small" th:errors="*{status}"></div>
             </div>
