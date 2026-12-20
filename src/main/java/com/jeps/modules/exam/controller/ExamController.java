@@ -9,6 +9,7 @@ import com.jeps.modules.exam.dto.ExamTakeResponse;
 import com.jeps.modules.exam.service.ExamService;
 import com.jeps.modules.exam.service.CourseExamLink;
 import com.jeps.modules.aisupplementary.service.LearnerVisibleLessons;
+import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.user.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -643,6 +644,15 @@ public class ExamController {
             return Map.of("ok", false, "message", "Dịch vụ AI chưa được cấu hình.");
         }
 
+        // Đã có lời giải tiếng Việt (do người khác vừa tạo hoặc tải lại trang) thì dùng lại, không gọi AI.
+        Question question = findQuestionToExplain(req.get("questionId"));
+        if (question != null && isLikelyVietnamese(question.getExplanation())) {
+            String saved = question.getExplanation().trim();
+            boolean byAi = saved.startsWith("[AI]");
+            return Map.of("ok", true, "explanation", byAi ? saved.substring(4).trim() : saved,
+                    "aiGenerated", byAi, "cached", true);
+        }
+
         String content = req.get("content") != null ? String.valueOf(req.get("content")) : "";
         String correctAnswer = req.get("correctAnswer") != null ? String.valueOf(req.get("correctAnswer")) : "";
         String userAnswer = req.get("userAnswer") != null ? String.valueOf(req.get("userAnswer")) : null;
@@ -663,31 +673,33 @@ public class ExamController {
             );
         }
 
-        // Cache lại vào questions.explanation nếu câu hỏi chưa có lời giải hoặc lời giải cũ chưa phải tiếng Việt
-        Object qIdObj = req.get("questionId");
-        if (qIdObj != null && questionRepository != null) {
+        if (question != null) {
             try {
-                Long qId = Long.valueOf(String.valueOf(qIdObj));
-                questionRepository.findById(qId).ifPresent(q -> {
-                    String existing = q.getExplanation();
-                    if (existing == null || existing.isBlank() || !isLikelyVietnamese(existing)) {
-                        String raw = result.explanation().trim();
-                        q.setExplanation(raw.startsWith("[AI]") ? raw : "[AI] " + raw);
-                        questionRepository.save(q);
-                    }
-                });
-            } catch (Exception ignored) {
+                String raw = result.explanation().trim();
+                question.setExplanation(raw.startsWith("[AI]") ? raw : "[AI] " + raw);
+                questionRepository.save(question);
+            } catch (Exception ex) {
+                log.warn("Could not save AI explanation of question {}: {}", question.getId(), ex.getMessage());
             }
         }
 
         return Map.of("ok", true, "explanation", result.explanation(), "aiGenerated", true);
     }
 
+    private Question findQuestionToExplain(Object questionId) {
+        if (questionId == null || questionRepository == null) return null;
+        try {
+            return questionRepository.findById(Long.valueOf(String.valueOf(questionId))).orElse(null);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
     private boolean isLikelyVietnamese(String text) {
         if (text == null || text.isBlank()) {
             return false;
         }
-        return text.matches(".*[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ].*");
+        return text.matches("(?s).*[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ].*");
     }
 
     private String resolveLockedExamRedirect(HttpServletRequest request, Exam exam) {
