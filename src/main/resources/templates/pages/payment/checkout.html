@@ -24,7 +24,8 @@
                     <h5 class="fw-bold mb-3" style="color: var(--navy-dark)">Thông tin khóa học</h5>
 
                     <div th:if="${course != null}" class="d-flex gap-3 align-items-center">
-                        <img th:src="${course.thumbnailUrl != null ? course.thumbnailUrl : '/images/course-default.png'}"
+                        <img th:src="${course.thumbnailUrl != null ? course.thumbnailUrl : 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=800&auto=format&fit=crop'}"
+                             onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=800&auto=format&fit=crop';"
                              alt="Course thumbnail"
                              class="rounded-4 object-fit-cover"
                              style="width: 120px; height: 90px; object-fit: cover;">
