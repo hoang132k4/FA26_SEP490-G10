@@ -39,6 +39,13 @@ public class LessonService {
     private static final int MAX_CONTENT_LENGTH = 50000;
     private static final int MAX_DURATION_MINUTES = 360;
 
+    public static int requireDuration(Integer duration) {
+        if (duration == null || duration < 1 || duration > MAX_DURATION_MINUTES) {
+            throw new IllegalArgumentException("Thời lượng phải là số nguyên từ 1 đến 360 phút.");
+        }
+        return duration;
+    }
+
     private static final String UNASSIGNED_CHAPTER = "Chưa phân chương";
 
     private final LessonRepository lessonRepository;
@@ -856,11 +863,7 @@ public class LessonService {
             throw new IllegalArgumentException("Nội dung bài học tối đa " + MAX_CONTENT_LENGTH + " ký tự.");
         }
 
-        Integer duration = rawInput.durationMinutes();
-        if (duration != null && (duration < 0 || duration > MAX_DURATION_MINUTES)) {
-            throw new IllegalArgumentException(
-                    "Thời lượng phải nằm trong khoảng 0–" + MAX_DURATION_MINUTES + " phút.");
-        }
+        int duration = requireDuration(rawInput.durationMinutes());
 
         Integer order = rawInput.orderIndex();
         if (order != null && order < 1) {

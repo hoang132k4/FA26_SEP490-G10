@@ -60,9 +60,43 @@ class LearnerFlashcardDeckTest {
             Collection<Long> ids = i.getArgument(0);
             return lessonRows.stream().filter(l -> ids.contains(l.getId())).toList();
         });
-        when(lessons.findAll()).thenAnswer(i -> new ArrayList<>(lessonRows));
+        when(cards.findByCreatorIdOrderByFlashcardId(anyLong())).thenAnswer(i -> all.stream()
+                .filter(c -> i.getArgument(0).equals(c.getCreatorId())).toList());
+        when(cards.findForListing(any(), anyLong())).thenAnswer(i -> {
+            Collection<Long> ids = i.getArgument(0);
+            return all.stream().filter(c -> i.getArgument(1).equals(c.getCreatorId())
+                    || c.getLessonId() != null && ids.contains(c.getLessonId())).toList();
+        });
+        when(lessons.findWithCourseByCourseIds(any())).thenAnswer(i -> new ArrayList<>(lessonRows));
         when(progress.findByUserIdAndFlashcardIdIn(anyLong(), any())).thenAnswer(i -> new ArrayList<>(progressRows));
         when(progress.findByUserId(anyLong())).thenAnswer(i -> new ArrayList<>(progressRows));
+    }
+
+    @Test
+    void scopedListsPreserveOwnershipAndAvoidFullScans() {
+        enrolled(10, 1L, "ACTIVE", 2L, "COMPLETED");
+        lesson(11, "A", "N5", 1, null, null);
+        lesson(12, "B", "N5", 2, null, null).setStatus("INACTIVE");
+        lesson(13, "C", "N5", 3, null, null);
+        lesson(14, "D", "N5", 2, null, null).getCourse().setStatus("DRAFT");
+        system(1, 11L, "N5", "一");
+        system(2, 11L, "N5", "二").setCreatorRole("MANAGER");
+        system(3, 12L, "N5", "三");
+        system(4, 13L, "N5", "四");
+        system(5, 14L, "N5", "五");
+        system(6, null, "N5", "六");
+        personal(7, 10L, "A", null, "N5");
+        personal(8, 10L, "A", 13L, "N5");
+        personal(9, 20L, "B", 11L, "N5");
+        personal(10, null, "C", 11L, "N5");
+        var decks = service.getSystemFlashcardDecks(null, null, 10L);
+        assertThat(decks).extracting(FlashcardDeckDto::getLessonId).containsExactly(11L);
+        assertThat(decks.get(0).getCards()).extracting(Flashcard::getFlashcardId).containsExactly(1L, 2L);
+        assertThat(service.getStatistics(10L)).containsEntry("total", 4L);
+        assertThat(service.getUserFlashcardDecks(null, null, 10L)).isNotEmpty();
+        verify(registrations, org.mockito.Mockito.times(2)).findByUserIdWithCourse(10L);
+        verify(cards, never()).findAll();
+        verify(lessons, never()).findAll();
     }
 
     // ---------- fixtures ----------

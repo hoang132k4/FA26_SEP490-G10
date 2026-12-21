@@ -247,6 +247,7 @@ final class CourseViewHelper {
             Long userId,
             Set<Long> unlockedExamIds,
             Map<Long, ExamPrerequisiteResult> examPrereqMap) {
+        if (examPrereqMap.containsKey(examId)) return;
         ExamPrerequisiteResult res = examService.checkExamPrerequisites(examId, userId);
         examPrereqMap.put(examId, res);
         if (res != null && res.isUnlocked()) {

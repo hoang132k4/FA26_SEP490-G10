@@ -342,7 +342,6 @@
                                             </h6>
                                             <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
                                                 <span class="badge" th:classappend="${lesson.typeBadgeClass}" th:text="${lesson.typeDisplayName != null ? lesson.typeDisplayName : lesson.typeLabel}">Lý thuyết</span>
-                                                <span class="small text-muted"><i class="bi bi-clock me-1"></i><span th:text="${(lesson.durationMinutes != null ? lesson.durationMinutes : 30) + ' phút'}">30 phút</span></span>
                                                 <span th:if="${lesson.skillType != null and !lesson.skillType.isBlank()}" class="badge bg-light text-secondary border small" th:text="${lesson.skillType}">NGỮ PHÁP</span>
                                             </div>
                                         </div>

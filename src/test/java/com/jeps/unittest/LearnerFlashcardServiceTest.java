@@ -143,7 +143,7 @@ class LearnerFlashcardServiceTest {
         l12.setCourse(c1);
         Lesson l13 = Fx.lesson(13, "Bài 13");
         l13.setCourse(c2);
-        when(lessons.findAll()).thenReturn(List.of(l12, l13));
+        when(lessons.findWithCourseByCourseIds(any())).thenReturn(List.of(l12, l13));
         when(cards.searchFlashcards(null, null, null)).thenReturn(List.of(
                 card(1, null, null, 12L), card(2, null, null, 13L), card(3, 10L, "Mine", null), card(4, 11L, "Other", null)));
         assertThat(service.getPracticeFlashcards("ALL", null, null, null, 10L))

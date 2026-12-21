@@ -79,9 +79,6 @@
 
                             <span class="badge px-2.5 py-1" style="background-color: var(--navy-dark); color: white;"
                                 th:text="${course != null ? course.level : 'JLPT'}">N4</span>
-                            <span class="text-muted small"><i class="bi bi-clock me-1"></i><span
-                                    th:text="${lesson.durationMinutes != null ? lesson.durationMinutes : 20}">20</span>
-                                phút</span>
                         </div>
                         <span class="text-muted small fw-semibold">
                             Bài <span th:text="${currentLessonIndex}">1</span> / <span
@@ -665,8 +662,6 @@
                                 <i class="bi bi-star-fill lq-intro-star" aria-hidden="true"></i>
                             </h3>
                             <div class="lq-intro-meta">
-                                <span th:if="${lesson.durationMinutes != null}"><i class="bi bi-stopwatch"></i><span
-                                        th:text="|${lesson.durationMinutes} phút|">15 phút</span></span>
                                 <span><i class="bi bi-list-check"></i><span th:text="|${totalQ} câu|">21 câu</span></span>
                             </div>
                             <th:block th:if="${totalQ > 0}">

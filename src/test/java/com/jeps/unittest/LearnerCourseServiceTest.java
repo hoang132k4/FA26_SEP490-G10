@@ -198,7 +198,7 @@ class LearnerCourseServiceTest {
         Course n4 = published(40, "N4 Course", "N4");
         Course n5 = published(50, "N5 Course", "N5");
         when(courses.findByStatusOrderByCreatedAtDesc("PUBLISHED")).thenReturn(List.of(n4, n5));
-        when(registrations.existsEligibleByUserIdAndCourseId(anyLong(), anyLong())).thenReturn(false);
+        when(registrations.findByUserIdWithCourse(10L)).thenReturn(List.of());
         ExamRecommendationDto dto = recommendationService.getRecommendationsFromExamResult(result(85), 10L, "N4", "NO", "N5");
         assertThat(dto.getPrimaryCourse().getCourse()).isSameAs(n4);
     }

@@ -27,6 +27,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.LinkedHashSet;
+import java.util.function.Function;
 
 /**
  * Lưu dữ liệu riêng theo kỹ năng của bài học (lesson_details), dựng dữ liệu form/trang học thử
@@ -604,6 +606,7 @@ public class LessonDetailService {
         List<Map<String, Object>> words = new ArrayList<>();
         Object rawWords = payloadMap.get("words");
         if (rawWords instanceof List<?> list && !list.isEmpty()) {
+            Map<String, String> readings = vocabularyReadings(list);
             for (Object obj : list) {
                 if (obj instanceof Map<?, ?> m) {
                     String w = m.get("word") != null ? m.get("word").toString().trim() : "";
@@ -632,7 +635,7 @@ public class LessonDetailService {
                         } else {
                             pos = formatPartOfSpeech(pos);
                         }
-                        if (hanviet.isEmpty()) hanviet = findHanvietForWord(w);
+                        if (hanviet.isEmpty()) hanviet = joinReadings(w, key -> readings.getOrDefault(key, ""));
                         if (exJp.isEmpty() && dbEntry != null) {
                             exJp = string(dbEntry, "example_sentence");
                         }
@@ -704,15 +707,33 @@ public class LessonDetailService {
     }
 
     /**
+     * Tra một lần âm Hán Việt của mọi chữ Kanji trong các từ chưa có âm.
+     */
+    private Map<String, String> vocabularyReadings(List<?> words) {
+        var characters = new LinkedHashSet<String>();
+        for (Object item : words) {
+            if (item instanceof Map<?, ?> row && string(row, "hanviet").isBlank()) {
+                string(row, "word").chars().filter(c -> c >= 0x4e00 && c <= 0x9fff)
+                        .forEach(c -> characters.add(String.valueOf((char) c)));
+            }
+        }
+        return characters.isEmpty() ? Map.of() : libraryRepository.findHanvietByCharacters(characters);
+    }
+
+    /**
      * Ghép âm Hán Việt cho từng chữ Kanji trong một từ (mỗi chữ lấy âm đầu tiên).
      */
     public String findHanvietForWord(String word) {
+        return joinReadings(word, libraryRepository::findHanvietByCharacter);
+    }
+
+    private String joinReadings(String word, Function<String, String> lookup) {
         if (word == null || word.isBlank()) return "";
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < word.length(); i++) {
             char c = word.charAt(i);
             if (c >= '\u4e00' && c <= '\u9fff') {
-                String hv = libraryRepository.findHanvietByCharacter(String.valueOf(c));
+                String hv = lookup.apply(String.valueOf(c));
                 if (!hv.isBlank()) {
                     if (sb.length() > 0) sb.append(" ");
                     if (hv.contains(",")) hv = hv.split(",")[0].trim();
@@ -902,6 +923,7 @@ public class LessonDetailService {
             Object wordsObj = form.get("words");
             List<Map<String, String>> enrichedWords = new ArrayList<>();
             if (wordsObj instanceof List<?> list && !list.isEmpty()) {
+                Map<String, String> readings = vocabularyReadings(list);
                 for (Object item : list) {
                     if (item instanceof Map<?, ?> m) {
                         String w = string(m, "word");
@@ -929,7 +951,7 @@ public class LessonDetailService {
                                     if (exVi.isBlank()) exVi = string(dbEntry, "example_vi");
                                 }
                             }
-                            if (hanviet.isBlank()) hanviet = findHanvietForWord(w);
+                            if (hanviet.isBlank()) hanviet = joinReadings(w, key -> readings.getOrDefault(key, ""));
                             if (pos.isBlank()) pos = "(N)";
 
                             Map<String, String> row = new LinkedHashMap<>();
@@ -1564,6 +1586,9 @@ public class LessonDetailService {
         }
     }
 
+    /** Câu ví dụ được có dấu câu, chữ số, chữ Latinh; chỉ cần chứa chữ Nhật. */
+    private static final java.util.regex.Pattern HAS_JAPANESE_PATTERN =
+            java.util.regex.Pattern.compile("[\\u3041-\\u3096\\u30A1-\\u30FA\\u4E00-\\u9FAF\\u3400-\\u4DBF]");
     private static final java.util.regex.Pattern JAPANESE_PATTERN =
             java.util.regex.Pattern.compile("^[\\u3040-\\u309F\\u30A0-\\u30FF\\u4E00-\\u9FAF\\u3400-\\u4DBFー\\s\\u3000-\\u303F]+$");
     private static final java.util.regex.Pattern HIRAGANA_PATTERN =
@@ -1591,6 +1616,30 @@ public class LessonDetailService {
      * Kiểm tra dữ liệu bài Từ vựng: cần ít nhất một từ, kiểm tra cách đọc, nghĩa, từ loại và câu ví dụ.
      */
     private void validateVocabulary(MultiValueMap<String, String> params) {
+        // Giữ cùng chỉ số cho mọi cột, kể cả khi từ loại có giá trị mặc định.
+        List<String> fields = List.of("word", "wordReading", "reading", "wordMeaning", "meaning",
+                "hanviet", "wordExample", "example", "wordExampleVi", "exampleVi", "partOfSpeech");
+        int size = fields.stream().mapToInt(key -> params.getOrDefault(key, List.of()).size()).max().orElse(0);
+        List<Integer> kept = new ArrayList<>();
+        for (int i = 0; i < size; i++) {
+            for (String key : fields) {
+                List<String> column = params.get(key);
+                if (!"partOfSpeech".equals(key) && column != null && i < column.size() && !value(column.get(i)).isBlank()) {
+                    kept.add(i);
+                    break;
+                }
+            }
+        }
+        boolean empty = kept.isEmpty();
+        if (empty) kept.add(0);
+        for (String key : fields) {
+            List<String> column = params.getOrDefault(key, List.of());
+            if (params.containsKey(key) || key.equals("word")) {
+                params.put(key, kept.stream().map(i -> i < column.size() ? value(column.get(i)) : "").toList());
+            }
+        }
+        if (empty) throw new IllegalArgumentException("Bài học Từ vựng phải có ít nhất 1 từ vựng.");
+
         List<String> words = params.get("word");
         List<String> readings = params.get("wordReading") != null ? params.get("wordReading") : params.get("reading");
         List<String> meanings = params.get("wordMeaning") != null ? params.get("wordMeaning") : params.get("meaning");
@@ -1598,13 +1647,13 @@ public class LessonDetailService {
         List<String> examples = params.get("wordExample") != null ? params.get("wordExample") : params.get("example");
         List<String> exampleVis = params.get("wordExampleVi") != null ? params.get("wordExampleVi") : params.get("exampleVi");
 
-        boolean hasWord = false;
-        int count = words == null ? 0 : words.size();
+        int count = words.size();
         java.util.Set<String> seenWords = new java.util.HashSet<>();
         for (int i = 0; i < count; i++) {
             String w = words.get(i) == null ? "" : words.get(i).trim();
-            if (w.isBlank()) continue;
-            hasWord = true;
+            if (w.isBlank()) {
+                throw new IllegalArgumentException("Vui lòng nhập từ vựng (dòng #" + (i + 1) + ").");
+            }
             if (w.length() > 50) {
                 throw new IllegalArgumentException("Từ vựng thứ " + (i + 1) + " tối đa 50 ký tự.");
             }
@@ -1637,7 +1686,7 @@ public class LessonDetailService {
             }
             String exJp = examples != null && i < examples.size() ? value(examples.get(i)).trim() : "";
             String exVi = exampleVis != null && i < exampleVis.size() ? value(exampleVis.get(i)).trim() : "";
-            if (!exJp.isBlank() && !JAPANESE_PATTERN.matcher(exJp).matches()) {
+            if (!exJp.isBlank() && !HAS_JAPANESE_PATTERN.matcher(exJp).find()) {
                 throw new IllegalArgumentException("Câu ví dụ tiếng Nhật của từ “" + w + "” phải được viết bằng tiếng Nhật.");
             }
             if (!exJp.isBlank() && exVi.isBlank()) {
@@ -1646,9 +1695,6 @@ public class LessonDetailService {
             if (exJp.isBlank() && !exVi.isBlank()) {
                 throw new IllegalArgumentException("Vui lòng nhập câu ví dụ tiếng Nhật cho ví dụ của từ: “" + w + "”.");
             }
-        }
-        if (!hasWord) {
-            throw new IllegalArgumentException("Bài học Từ vựng phải có ít nhất 1 từ vựng.");
         }
     }
 

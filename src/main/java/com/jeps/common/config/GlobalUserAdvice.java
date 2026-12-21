@@ -6,6 +6,12 @@ import com.jeps.modules.notification.service.NotificationService;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.http.HttpEntity;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -26,8 +32,16 @@ public class GlobalUserAdvice {
         this.notificationService = notificationService;
     }
 
+    private boolean writesResponseBody(HttpServletRequest request) {
+        Object handler = request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE);
+        if (!(handler instanceof HandlerMethod method)) return false;
+        return method.hasMethodAnnotation(ResponseBody.class)
+                || AnnotatedElementUtils.hasAnnotation(method.getBeanType(), ResponseBody.class)
+                || HttpEntity.class.isAssignableFrom(method.getMethod().getReturnType());
+    }
+
     @ModelAttribute
-    public void populateCurrentUser(Model model, Principal principal, HttpSession session) {
+    public void populateCurrentUser(Model model, Principal principal, HttpSession session, HttpServletRequest request) {
         User currentUser = null;
         if (principal != null && principal.getName() != null) {
             String identifier = principal.getName().trim();
@@ -57,7 +71,7 @@ public class GlobalUserAdvice {
                 session.setAttribute("CURRENT_USER_EMAIL", currentUser.getEmail());
             }
 
-            // Populate real-time notification data from database
+            if (writesResponseBody(request)) return;
             try {
                 if (notificationService != null) {
                     List<Notification> notifications = notificationService.getRecentNotifications(currentUser.getId());

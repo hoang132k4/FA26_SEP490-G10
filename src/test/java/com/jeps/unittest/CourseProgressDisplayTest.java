@@ -19,6 +19,27 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.mockito.Mockito.*;
 
 class CourseProgressDisplayTest extends LearnerCourseBase {
+    @ParameterizedTest
+    @ValueSource(strings = {"ACTIVE", "COMPLETED", "PENDING_PAYMENT", "NONE"})
+    void singleRegistrationReadAndNoSeparateCount(String status) {
+        var paths = mock(AiSupplementaryPathRepository.class);
+        var service = new LessonProgressServiceImpl(paths, registrations, lessons, registrationService, new ObjectMapper());
+        reg.setStatus(status);
+        reg.setProgressPercent(50);
+        if ("NONE".equals(status)) reg = null;
+        l14.setSkillType("EXAM");
+        l14.setExamId(null);
+        l14.setStatus("INACTIVE");
+        l14.setSectionName("Kiểm tra cuối kỳ");
+        when(lessons.findByCourseIdOrderByOrderIndexAsc(10L)).thenReturn(List.of(l12, l13, l14));
+        boolean eligible = status.equals("ACTIVE") || status.equals("COMPLETED");
+        assertThat(service.getCompletedLessonIds(10L, 10L)).isEqualTo(eligible ? Set.of(12L) : Set.of());
+        verify(registrations).findByUserIdAndCourseId(10L, 10L);
+        verify(lessons, times(eligible ? 1 : 0)).findByCourseIdOrderByOrderIndexAsc(10L);
+        verify(lessons, never()).countByCourseId(10L);
+        verify(registrationService, never()).isUserEnrolled(10L, 10L);
+    }
+
     @Test
     void viewingRemainingLessonDoesNotCompleteIt() throws Exception {
         reg.setProgressPercent(50);

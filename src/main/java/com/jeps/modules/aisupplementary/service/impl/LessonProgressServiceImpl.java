@@ -383,33 +383,13 @@ public class LessonProgressServiceImpl implements LessonProgressService {
     @Override
     @Transactional(readOnly = true)
     public Set<Long> getCompletedLessonIds(Long userId, Long courseId) {
-        Set<Long> completedIds = new HashSet<>();
-        if (userId == null || courseId == null) {
-            return completedIds;
-        }
-        if (!courseRegistrationService.isUserEnrolled(userId, courseId)) {
-            return completedIds;
-        }
-        List<Lesson> courseLessons = LearnerVisibleLessons.filter(lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId));
-        if (courseLessons.isEmpty()) {
-            return completedIds;
-        }
-
-        LessonProgressMapDto progressDto = getLessonProgress(userId, courseId);
-        Optional<CourseRegistration> regOpt = courseRegistrationRepository.findByUserIdAndCourseId(userId, courseId);
-        int progressPercent = regOpt.map(r -> r.getProgressPercent() != null ? r.getProgressPercent() : 0).orElse(0);
-
-        int legacyCount = resolveLegacyCompletedCount(progressDto, progressPercent, courseLessons.size());
-
-        for (int i = 0; i < courseLessons.size(); i++) {
-            Lesson l = courseLessons.get(i);
-            boolean isCompleted = progressDto.isLessonCompleted(l.getId())
-                    || (legacyCount > 0 && (i + 1) <= legacyCount);
-            if (isCompleted) {
-                completedIds.add(l.getId());
-            }
-        }
-        return completedIds;
+        if (userId == null || courseId == null) return new HashSet<>();
+        CourseRegistration registration = courseRegistrationRepository.findByUserIdAndCourseId(userId, courseId)
+                .orElse(null);
+        if (registration == null || registration.getStatus() == null
+                || !isAccessEligible(registration.getStatus().trim())) return new HashSet<>();
+        return getCompletedLessonIds(userId, courseId,
+                lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId), registration);
     }
 
     /**
