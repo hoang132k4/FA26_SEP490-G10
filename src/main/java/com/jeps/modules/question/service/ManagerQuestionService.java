@@ -495,6 +495,10 @@ public class ManagerQuestionService {
                 && isBlank(form.getAudioUrl())) {
             throw new IllegalArgumentException("Bài nghe ACTIVE phải có file audio.");
         }
+        if ("LISTENING".equals(form.getSkillType()) && !isBlank(form.getAudioUrl())
+                && !QuestionAudioUrl.isValid(form.getAudioUrl())) {
+            throw new IllegalArgumentException(QuestionAudioUrl.INVALID_MESSAGE);
+        }
     }
 
     /** validateDomain has already required options A and B. */

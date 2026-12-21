@@ -95,7 +95,7 @@ class ManagerExamServiceTest {
     final Map<Long, Question> bank = new LinkedHashMap<>();
     final List<Question> available = new ArrayList<>();
     final Set<Long> alreadyLinked = new HashSet<>();
-    final List<Long> inactive = new ArrayList<>();
+    final List<ExamQuestionRepository.PublicationCheck> publicationChecks = new ArrayList<>();
     final List<List<ExamQuestion>> saveAllCalls = new ArrayList<>();
 
     @BeforeEach
@@ -119,7 +119,7 @@ class ManagerExamServiceTest {
                 i.<Collection<Long>>getArgument(1).stream().filter(alreadyLinked::contains).toList());
         when(links.countByExamId(anyLong())).thenAnswer(i -> linked.values().stream().mapToLong(Long::longValue).sum());
         when(links.countByExamIdAndSection(anyLong(), anyString())).thenAnswer(i -> linked.getOrDefault(i.<String>getArgument(1), 0L));
-        when(links.findInactiveQuestionIds(anyLong())).thenAnswer(i -> inactive);
+        when(links.findPublicationChecks(anyLong())).thenAnswer(i -> publicationChecks);
         when(links.saveAll(anyList())).thenAnswer(i -> {
             saveAllCalls.add(new ArrayList<>(i.<List<ExamQuestion>>getArgument(0)));
             return i.getArgument(0);
@@ -235,6 +235,26 @@ class ManagerExamServiceTest {
         verify(exams, never()).save(any());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void bothPublishPathsRejectUnresolvedListeningAudioInOneQuery(boolean bulk) {
+        link(38, 5, 24);
+        var check = org.mockito.Mockito.mock(ExamQuestionRepository.PublicationCheck.class);
+        when(check.getId()).thenReturn(77L);
+        when(check.getStatus()).thenReturn("ACTIVE");
+        when(check.getAudioUrl()).thenReturn("listening-01.mp3");
+        publicationChecks.add(check);
+        assertThatThrownBy(() -> {
+            if (bulk) service.bulkUpdateStatus(List.of(7L), "PUBLISHED", false);
+            else service.update(7L, form("JLPT_MOCK", "N5", "PUBLISHED", 38, 5, 24));
+        }).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("audio").hasMessageContaining("77");
+        assertThat(examById.get(7L).getStatus()).isEqualTo("DRAFT");
+        verify(links).findPublicationChecks(7L);
+        verify(links).countPerSection(7L);
+        verify(exams, never()).save(any());
+        verify(exams, never()).saveAll(any());
+    }
+
     @Test
     @DisplayName("UTC_MES_005 negative reading")
     void UTC_MES_005() {
@@ -340,9 +360,9 @@ class ManagerExamServiceTest {
         assertThat(examById.get(1L).getStatus()).isEqualTo("ACTIVE");
         assertThat(examById.get(2L).getStatus()).isEqualTo("PUBLISHED");
         verify(links, never()).countPerSection(1L);
-        verify(links, never()).findInactiveQuestionIds(1L);
+        verify(links, never()).findPublicationChecks(1L);
         verify(links).countPerSection(2L);
-        verify(links).findInactiveQuestionIds(2L);
+        verify(links).findPublicationChecks(2L);
         verify(exams).saveAll(List.of(examById.get(2L)));
     }
 
