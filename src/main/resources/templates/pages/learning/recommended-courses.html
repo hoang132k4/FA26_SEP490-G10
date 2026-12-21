@@ -21,7 +21,7 @@
                         <div class="d-flex flex-wrap gap-2 mb-2">
                             <span class="badge bg-light text-dark rounded-pill px-3 py-1">Điểm đầu vào: <strong th:text="${examRecommendation.percentage + '%'}">75%</strong></span>
                             <span class="badge bg-light text-dark rounded-pill px-3 py-1">Đánh giá: <strong th:text="${examRecommendation.currentAssessedLevel}">N5</strong> → Mục tiêu: <strong th:text="${examRecommendation.targetLevel}">N4</strong></span>
-                            <span class="badge bg-warning text-dark rounded-pill px-3 py-1">Cần bù đắp: <strong th:text="${examRecommendation.weakestSkill}">Ngữ pháp</strong></span>
+                            <span th:if="${!#strings.isEmpty(examRecommendation.weakestSkill)}" class="badge bg-warning text-dark rounded-pill px-3 py-1">Cần bù đắp: <strong th:text="${examRecommendation.weakestSkill}"></strong></span>
                         </div>
                         <div class="fw-semibold text-white" th:text="${examRecommendation.evaluationTitle}">Đánh giá năng lực</div>
                         <p class="small text-white-50 mb-0" th:text="${examRecommendation.evaluationSummary}">Tóm tắt đánh giá</p>

@@ -31,6 +31,13 @@ public class ExamResultResponse {
 
     private String strongestSkill;
     private String weakestSkill;
+
+    public List<String> weakSkillNames() {
+        if (weakestSkill == null) return List.of();
+        return java.util.Arrays.stream(weakestSkill.split(","))
+                .map(String::trim).filter(name -> !name.isEmpty()).distinct().toList();
+    }
+
     private String aiFeedback;
     private String recommendation;
     private boolean persistentSaved;

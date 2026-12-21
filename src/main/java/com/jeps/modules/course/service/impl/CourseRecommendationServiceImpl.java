@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import static com.jeps.modules.exam.service.AssessmentScoringService.WEAK_THRESHOLD;
 import java.util.List;
 
 @Slf4j
@@ -146,10 +147,9 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
 
         int percentage = (examResult.getPercentage() != null) ? examResult.getPercentage().intValue() : 0;
         boolean isAssessmentOk = percentage >= 60;
-        String weakestSkill = (examResult.getWeakestSkill() != null && !examResult.getWeakestSkill().isBlank()) 
-                ? examResult.getWeakestSkill() : "Ngữ pháp";
-        String strongestSkill = (examResult.getStrongestSkill() != null && !examResult.getStrongestSkill().isBlank()) 
-                ? examResult.getStrongestSkill() : "Từ vựng";
+        List<String> weakNames = examResult.weakSkillNames();
+        String weakestSkill = weakNames.isEmpty() ? null : String.join(", ", weakNames);
+        String strongestSkill = examResult.getStrongestSkill();
 
         // 2. Determine Evaluation Tier & Messaging
         String evalTitle;
@@ -166,13 +166,17 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
             primaryRecommendedLevel = targetLevel;
         } else if (percentage >= 40) {
             evalTitle = "Cần củng cố nền tảng " + assignedLevel + " trước khi bứt phá lên " + targetLevel;
-            evalSummary = "Kết quả bài kiểm tra đạt " + percentage + "%, trong đó kỹ năng " + weakestSkill + " cần được ưu tiên bồi dưỡng. Lộ trình AI sẽ bắt đầu từ " + assignedLevel + " để lấp lỗ hổng trước khi lên " + targetLevel + ".";
+            evalSummary = "Kết quả bài kiểm tra đạt " + percentage + "%."
+                    + (weakestSkill == null ? "" : " Hãy ưu tiên ôn tập " + weakestSkill + ".")
+                    + " Lộ trình AI sẽ bắt đầu từ " + assignedLevel + " trước khi lên " + targetLevel + ".";
             badgeText = percentage >= 60 ? "Đạt chuẩn cơ bản (" + percentage + "%)" : "Cần củng cố thêm (" + percentage + "%)";
             badgeClass = "bg-warning-subtle text-warning-emphasis border border-warning-subtle";
             primaryRecommendedLevel = assignedLevel;
         } else {
             evalTitle = "Khuyến nghị xây dựng lại nền móng vững chắc từ gốc";
-            evalSummary = "Điểm số hiện tại (" + percentage + "%) cho thấy bạn bị hổng khá nhiều kiến thức cơ bản ở phần " + weakestSkill + ". Lộ trình AI sẽ giúp bạn củng cố lại nền móng trước khi tiến lên " + targetLevel + ".";
+            evalSummary = "Điểm số hiện tại (" + percentage + "%) cho thấy bạn cần củng cố kiến thức cơ bản"
+                    + (weakestSkill == null ? "" : " ở phần " + weakestSkill)
+                    + ". Lộ trình AI sẽ giúp bạn củng cố lại nền móng trước khi tiến lên " + targetLevel + ".";
             badgeText = "Chưa đạt chuẩn (" + percentage + "%)";
             badgeClass = "bg-danger-subtle text-danger border border-danger-subtle";
             primaryRecommendedLevel = assignedLevel;
@@ -182,6 +186,16 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
         List<Course> allPublished = courseRepository.findByStatusOrderByCreatedAtDesc("PUBLISHED");
         List<RecommendedCourseItem> recommendations = new ArrayList<>();
         List<Long> addedCourseIds = new ArrayList<>();
+        java.util.Set<Long> enrolledCourseIds = new java.util.HashSet<>();
+        if (userId != null && !allPublished.isEmpty()) {
+            for (CourseRegistration registration : registrationRepository.findByUserIdWithCourse(userId)) {
+                String status = registration.getStatus() == null ? "" : registration.getStatus().trim();
+                if (registration.getCourse() != null && (CourseRegistration.STATUS_ACTIVE.equalsIgnoreCase(status)
+                        || CourseRegistration.STATUS_COMPLETED.equalsIgnoreCase(status))) {
+                    enrolledCourseIds.add(registration.getCourse().getId());
+                }
+            }
+        }
 
         // Tier 1: Primary Course
         Course primaryCourse = findBestCourseForLevel(allPublished, primaryRecommendedLevel, null);
@@ -190,8 +204,7 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
         }
         if (primaryCourse != null) {
             addedCourseIds.add(primaryCourse.getId());
-            boolean enrolled = userId != null
-                    && registrationRepository.existsEligibleByUserIdAndCourseId(userId, primaryCourse.getId());
+            boolean enrolled = enrolledCourseIds.contains(primaryCourse.getId());
             String reason = percentage >= 60 
                     ? "Khóa học mục tiêu trọng tâm giúp bạn chinh phục JLPT " + primaryRecommendedLevel + " theo lộ trình chuẩn."
                     : "Củng cố toàn diện nền móng kiến thức " + primaryRecommendedLevel + " trước khi tiến lên cấp độ cao hơn.";
@@ -214,8 +227,8 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
 
         List<ExamResultResponse.SkillScoreDto> weakSkills = assessedSkills.stream()
                 .filter(s -> s.getTotalQuestions() > 0 && !"NOT_ASSESSED".equalsIgnoreCase(s.getStatus()))
-                .filter(s -> Boolean.TRUE.equals(s.getBelowMinimum()) || (s.getPercentage() != null && s.getPercentage().doubleValue() < 65.0))
-                .sorted(Comparator.comparing(s -> s.getPercentage() != null ? s.getPercentage().doubleValue() : 100.0))
+                .filter(s -> s.getPercentage() != null && s.getPercentage().doubleValue() < WEAK_THRESHOLD)
+                .sorted(Comparator.comparing(ExamResultResponse.SkillScoreDto::getPercentage))
                 .toList();
 
         int skillRecAdded = 0;
@@ -225,8 +238,7 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
             Course gapCourse = findSkillGapCourse(allPublished, primaryRecommendedLevel, assignedLevel, sLabel, addedCourseIds);
             if (gapCourse != null) {
                 addedCourseIds.add(gapCourse.getId());
-                boolean enrolled = userId != null
-                        && registrationRepository.existsEligibleByUserIdAndCourseId(userId, gapCourse.getId());
+                boolean enrolled = enrolledCourseIds.contains(gapCourse.getId());
                 String pctText = ws.getPercentage() != null ? ws.getPercentage().intValue() + "%" : "thấp";
                 recommendations.add(RecommendedCourseItem.builder()
                         .course(gapCourse)
@@ -239,18 +251,20 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
             }
         }
         if (skillRecAdded == 0) {
-            Course skillGapCourse = findSkillGapCourse(allPublished, primaryRecommendedLevel, assignedLevel, weakestSkill, addedCourseIds);
-            if (skillGapCourse != null) {
-                addedCourseIds.add(skillGapCourse.getId());
-                boolean enrolled = userId != null
-                        && registrationRepository.existsEligibleByUserIdAndCourseId(userId, skillGapCourse.getId());
-                recommendations.add(RecommendedCourseItem.builder()
-                        .course(skillGapCourse)
-                        .matchPercentage(88)
-                        .matchReason("Tập trung bồi dưỡng chuyên sâu kỹ năng " + weakestSkill + " để không bị điểm liệt và cân bằng năng lực.")
-                        .tag("Khắc phục điểm yếu")
-                        .isEnrolled(enrolled)
-                        .build());
+            for (String skill : weakNames) {
+                Course skillGapCourse = findSkillGapCourse(allPublished, primaryRecommendedLevel, assignedLevel, skill, addedCourseIds);
+                if (skillGapCourse != null) {
+                    addedCourseIds.add(skillGapCourse.getId());
+                    boolean enrolled = enrolledCourseIds.contains(skillGapCourse.getId());
+                    recommendations.add(RecommendedCourseItem.builder()
+                            .course(skillGapCourse)
+                            .matchPercentage(88)
+                            .matchReason("Tập trung bồi dưỡng chuyên sâu kỹ năng " + skill + " để không bị điểm liệt và cân bằng năng lực.")
+                            .tag("Khắc phục điểm yếu")
+                            .isEnrolled(enrolled)
+                            .build());
+                    break;
+                }
             }
         }
 
@@ -267,8 +281,7 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
                 Course nextStepCourse = findBestCourseForLevel(allPublished, nextLvl, addedCourseIds);
                 if (nextStepCourse != null) {
                     addedCourseIds.add(nextStepCourse.getId());
-                    boolean enrolled = userId != null
-                            && registrationRepository.existsEligibleByUserIdAndCourseId(userId, nextStepCourse.getId());
+                    boolean enrolled = enrolledCourseIds.contains(nextStepCourse.getId());
                     recommendations.add(RecommendedCourseItem.builder()
                             .course(nextStepCourse)
                             .matchPercentage(87)
@@ -283,8 +296,7 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
         Course practiceCourse = findPracticeCourse(allPublished, primaryRecommendedLevel, targetLevel, addedCourseIds);
         if (practiceCourse != null) {
             addedCourseIds.add(practiceCourse.getId());
-            boolean enrolled = userId != null
-                    && registrationRepository.existsEligibleByUserIdAndCourseId(userId, practiceCourse.getId());
+            boolean enrolled = enrolledCourseIds.contains(practiceCourse.getId());
             recommendations.add(RecommendedCourseItem.builder()
                     .course(practiceCourse)
                     .matchPercentage(85)
@@ -300,8 +312,7 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
                 if (!addedCourseIds.contains(c.getId())) {
                     if (targetLevel.equalsIgnoreCase(c.getLevel()) || assignedLevel.equalsIgnoreCase(c.getLevel())) {
                         addedCourseIds.add(c.getId());
-                        boolean enrolled = userId != null
-                                && registrationRepository.existsEligibleByUserIdAndCourseId(userId, c.getId());
+                        boolean enrolled = enrolledCourseIds.contains(c.getId());
                         recommendations.add(RecommendedCourseItem.builder()
                                 .course(c)
                                 .matchPercentage(80)

@@ -141,21 +141,22 @@ public class ManagerExamService {
     public Exam update(long examId, ManagerExamForm form) {
         validateDomainValues(form);
         validateSectionCounts(form);
-        validatePublishReady(examId, form);
         Exam exam = findById(examId);
         if (ExamStatusEnum.isPublished(exam.getStatus())) {
             throw new IllegalArgumentException(lockedEditMessage(exam.getStatus()));
         }
-        // Đề giữa kỳ/cuối kỳ thuộc một khóa học: giữ nguyên loại đề và cấp độ của khóa học.
-        // Đề thường không được đổi thành đề giữa kỳ/cuối kỳ (đề đó không gắn với khóa học nào).
-        if (exam.getCourseId() != null && isCourseExamType(exam.getExamType())) {
-            if (!exam.getExamType().equalsIgnoreCase(form.getExamType()) || !form.getJlptLevel().equals(exam.getJlptLevel())) {
-                throw new IllegalArgumentException("Không thể đổi loại đề hoặc cấp độ của đề giữa kỳ/cuối kỳ thuộc khóa học.");
-            }
-        } else if (isCourseExamType(form.getExamType()) && !form.getExamType().equalsIgnoreCase(exam.getExamType())) {
+        boolean levelChanged = !form.getJlptLevel().equals(exam.getJlptLevel());
+        boolean typeChanged = !form.getExamType().equalsIgnoreCase(exam.getExamType());
+        boolean courseExam = isCourseExamType(exam.getExamType());
+        if (courseExam && (typeChanged || levelChanged)
+                && (exam.getCourseId() != null || !courseService.linkedCourseIds(examId).isEmpty())) {
+            throw new IllegalArgumentException("Đề đang được gắn vào khóa học. Hãy gỡ đề khỏi khóa học trước khi đổi loại đề hoặc cấp độ.");
+        }
+        if (typeChanged && isCourseExamType(form.getExamType())
+                && (!courseExam || !"DRAFT".equals(exam.getStatus()))) {
             throw new IllegalArgumentException("Hãy tạo đề mới để sử dụng cho kỳ thi giữa kỳ hoặc cuối kỳ.");
         }
-        boolean levelChanged = !form.getJlptLevel().equals(exam.getJlptLevel());
+        validatePublishReady(examId, form);
         if (levelChanged && examQuestionRepository.countByExamId(examId) > 0) {
             throw new IllegalArgumentException("Không thể đổi cấp độ khi đề thi đã có câu hỏi. Hãy gỡ hết câu hỏi trước.");
         }

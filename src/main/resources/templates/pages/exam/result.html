@@ -220,9 +220,9 @@
                           class="badge bg-light text-dark border px-3 py-2 rounded-pill small">
                         Đề thi đánh giá: <strong class="text-dark" th:text="'JLPT ' + ${recommendationData != null ? recommendationData.currentAssessedLevel : assignedLevel}">JLPT N4</strong>
                     </span>
-                    <span th:if="${recommendationData != null and recommendationData.weakestSkill != null}" 
+                    <span th:if="${recommendationData != null and !#strings.isEmpty(recommendationData.weakestSkill)}"
                           class="badge bg-light text-danger border px-3 py-2 rounded-pill small">
-                        <i class="bi bi-exclamation-circle me-1"></i>Cần bù đắp: <strong th:text="${recommendationData.weakestSkill}">Kiến thức ngôn ngữ</strong>
+                        <i class="bi bi-exclamation-circle me-1"></i>Cần bù đắp: <strong th:text="${recommendationData.weakestSkill}"></strong>
                     </span>
                     <span th:if="${recommendationData != null}" 
                           th:class="'badge px-3 py-2 rounded-pill small fw-bold ' + ${recommendationData.assessmentBadgeClass}"

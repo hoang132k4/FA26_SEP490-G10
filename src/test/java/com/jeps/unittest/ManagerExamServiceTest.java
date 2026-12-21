@@ -978,4 +978,50 @@ class ManagerExamServiceTest {
         assertThat(service.update(7, form).getDescription()).isEqualTo("Mới");
         verify(exams, never()).findByExamTypeIgnoreCaseAndJlptLevelIgnoreCase(anyString(), anyString());
     }
+
+    private void courseLinks(List<Long> ids) {
+        var courses = org.mockito.Mockito.mock(com.jeps.modules.manager.courses.service.CourseService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "courseService", courses);
+        when(courses.linkedCourseIds(7L)).thenReturn(ids);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"MIDTERM,FINAL,DRAFT", "FINAL,MIDTERM,DRAFT", "MIDTERM,FINAL,PUBLISHED"})
+    void switchesUnlinkedCourseExam(String from, String to, String status) {
+        examById.get(7L).setExamType(from);
+        courseLinks(List.of());
+        link(38, 5, 24);
+        Exam updated = service.update(7L, defaults(to, "N5", status));
+        assertThat(updated.getExamType()).isEqualTo(to);
+        assertThat(updated.getStatus()).isEqualTo(status);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void linkedCourseLocksTypeAndLevel(boolean direct) {
+        Exam exam = examById.get(7L);
+        exam.setExamType("MIDTERM");
+        if (direct) org.springframework.test.util.ReflectionTestUtils.setField(exam, "courseId", 319L);
+        else courseLinks(List.of(319L));
+        String error = "Đề đang được gắn vào khóa học. Hãy gỡ đề khỏi khóa học trước khi đổi loại đề hoặc cấp độ.";
+        fails(() -> service.update(7L, defaults("FINAL", "N5", "DRAFT")), error);
+        fails(() -> service.update(7L, defaults("MIDTERM", "N4", "DRAFT")), error);
+        verify(exams, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"JLPT_MOCK", "PLACEMENT_TEST"})
+    void regularExamCannotBecomeFinal(String type) {
+        examById.get(7L).setExamType(type);
+        fails(() -> service.update(7L, defaults("FINAL", "N5", "DRAFT")),
+                "Hãy tạo đề mới để sử dụng cho kỳ thi giữa kỳ hoặc cuối kỳ.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PUBLISHED", "ACTIVE"})
+    void publishedCourseExamCannotSwitchType(String status) {
+        examById.get(7L).setStatus(status);
+        examById.get(7L).setExamType("FINAL");
+        fails(() -> service.update(7L, defaults("MIDTERM", "N5", "DRAFT")), ManagerExamService.lockedEditMessage(status));
+    }
 }
