@@ -9,19 +9,19 @@ import com.jeps.modules.battle.repository.*;
 import com.jeps.modules.battle.service.BattleService;
 import com.jeps.modules.battle.service.BattleStatus;
 import com.jeps.modules.battle.service.AiBattleService;
-import com.jeps.modules.battle.service.BattleQuestionOptionResolver;
 import com.jeps.modules.battle.service.BattleRoundState;
 import com.jeps.modules.battle.domain.engine.BattleEngine;
 import com.jeps.modules.coin.service.CoinService;
 import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.repository.QuestionRepository;
-import com.jeps.modules.quiz.entity.QuestionOption;
+import com.jeps.modules.battle.service.BattleQuestionSelector;
 import com.jeps.modules.quiz.repository.QuestionOptionRepository;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.hibernate.Session;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -108,24 +108,39 @@ public class BattleServiceImpl implements BattleService {
         }
 
         roomRepository.lockMatchmakingQueue();
+        List<BattleRoom> pending = new ArrayList<>();
         for (BattleRoomPlayer membership : roomPlayerRepository.findByUserIdAndLeftAtIsNull(userId)) {
-            BattleRoom currentRoom = roomRepository.findById(membership.getRoomId()).orElse(null);
-            if (currentRoom == null) continue;
-            if (BattleStatus.Room.WAITING.equals(currentRoom.getRoomStatus())) {
-                if (isMatchmakingRoom(currentRoom)
-                        && mode.equals(currentRoom.getBattleMode())
-                        && maxPlayers == currentRoom.getMaxPlayers()
-                        && level.equals(roomJlptLevel(currentRoom))) {
-                    return currentRoom;
-                }
+            BattleRoom room = roomRepository.findById(membership.getRoomId()).orElse(null);
+            if (room == null) continue;
+            if (BattleStatus.Room.IN_PROGRESS.equals(room.getRoomStatus())) {
+                if (resumeOrCloseMatch(room, userId)) return room;
+            } else if (BattleStatus.Room.WAITING.equals(room.getRoomStatus())) {
+                pending.add(room);
+            }
+        }
+        BattleRoom sameQueue = null;
+        for (BattleRoom room : pending) {
+            entityManager.refresh(room, LockModeType.PESSIMISTIC_WRITE);
+            if (!BattleStatus.Room.WAITING.equals(room.getRoomStatus())) {
+                if (BattleStatus.Room.IN_PROGRESS.equals(room.getRoomStatus())) return room;
+                continue;
+            }
+            Long id = room.getRoomId();
+            var member = activeMember(id, userId);
+            if (member.isEmpty()) continue;
+            if (sameQueue == null && isMatchmakingRoom(room) && mode.equals(room.getBattleMode())
+                    && Objects.equals(maxPlayers, room.getMaxPlayers()) && level.equals(roomJlptLevel(room))) {
+                heartbeat(room, member.get(), now());
+                sameQueue = room;
+                continue;
+            }
+            if (!isMatchmakingRoom(room) && roomPlayerRepository.findByRoomIdAndLeftAtIsNull(id).size() > 1) {
                 throw new ResponseStatusException(CONFLICT,
                         "Bạn đang ở trong một phòng chờ khác. Hãy rời phòng trước khi tìm trận.");
             }
-            if (BattleStatus.Room.IN_PROGRESS.equals(currentRoom.getRoomStatus())) {
-                throw new ResponseStatusException(CONFLICT,
-                        "Bạn đang ở trong một trận đấu. Hãy kết thúc trận trước khi tìm trận mới.");
-            }
+            leaveRoom(userId, id);
         }
+        if (sameQueue != null) return sameQueue;
 
         List<BattleRoom> waitingRooms = roomRepository
                 .findWaitingPublicRoomsForMatchmaking(
@@ -133,7 +148,16 @@ public class BattleServiceImpl implements BattleService {
         for (BattleRoom room : waitingRooms) {
             if (!isMatchmakingRoom(room) || !Objects.equals(room.getMaxPlayers(), maxPlayers)) continue;
             List<BattleRoomPlayer> players = roomPlayerRepository.findByRoomIdAndLeftAtIsNull(room.getRoomId());
-            if (players.size() >= maxPlayers) continue;
+            OffsetDateTime cutoff = now().minusSeconds(90);
+            for (var it = players.iterator(); it.hasNext();) {
+                BattleRoomPlayer waiting = it.next();
+                OffsetDateTime lastSeen = waiting.getReadyAt() != null ? waiting.getReadyAt() : waiting.getJoinedAt();
+                if (lastSeen != null && lastSeen.isBefore(cutoff)) {
+                    leaveRoom(waiting.getUserId(), room.getRoomId());
+                    it.remove();
+                }
+            }
+            if (players.isEmpty() || players.size() >= maxPlayers) continue;
 
             BattleRoomPlayer player = roomPlayerRepository.findByRoomIdAndUserId(room.getRoomId(), userId)
                     .orElseGet(() -> BattleRoomPlayer.builder()
@@ -220,9 +244,66 @@ public class BattleServiceImpl implements BattleService {
         return room;
     }
 
-    @Override @Transactional(readOnly=true)
+    private boolean resumeOrCloseMatch(BattleRoom room, Long userId) {
+        BattleMatch match = matchRepository.findFirstByRoomIdAndMatchStatusOrderByCreatedAtDesc(
+                room.getRoomId(), BattleStatus.Match.IN_PROGRESS).orElse(null);
+        OffsetDateTime time = now();
+        if (match != null) {
+            var player = matchPlayerRepository.findByMatchIdAndUserId(match.getMatchId(), userId);
+            if (player.isEmpty() || BattleStatus.Player.FORFEIT.equals(player.get().getPlayerStatus())) return false;
+            if (!expiredForMatchmaking(match, time)) return true;
+            // Refresh bypasses the persistence context's earlier snapshot. Lock match before room.
+            entityManager.refresh(match, LockModeType.PESSIMISTIC_WRITE);
+            if (!BattleStatus.Match.IN_PROGRESS.equals(match.getMatchStatus())) return false;
+            if (!expiredForMatchmaking(match, time)) return true;
+            match.setMatchStatus(BattleStatus.Match.ABORTED);
+            match.setEndedAt(time);
+        }
+        entityManager.refresh(room, LockModeType.PESSIMISTIC_WRITE);
+        if (BattleStatus.Room.IN_PROGRESS.equals(room.getRoomStatus())) {
+            room.setRoomStatus(BattleStatus.Room.FINISHED);
+            room.setClosedAt(time);
+        }
+        return false;
+    }
+
+    private boolean expiredForMatchmaking(BattleMatch match, OffsetDateTime time) {
+        OffsetDateTime start = match.getStartedAt() != null ? match.getStartedAt() : match.getCreatedAt();
+        return start != null && start.isBefore(time.minusMinutes(30));
+    }
+
+    private Optional<BattleRoomPlayer> activeMember(Long roomId, Long userId) {
+        return roomPlayerRepository.findByRoomIdAndUserId(roomId, userId).filter(p -> p.getLeftAt() == null);
+    }
+
+    // In a WAITING matchmaking room only, readyAt also records the last queue heartbeat.
+    private boolean heartbeatDue(BattleRoomPlayer player, OffsetDateTime time) {
+        return player.getReadyAt() == null || player.getReadyAt().isBefore(time.minusSeconds(20));
+    }
+
+    private void heartbeat(BattleRoom room, BattleRoomPlayer player, OffsetDateTime time) {
+        if (!heartbeatDue(player, time)) return;
+        // Replace in place: the participant order determines team assignment.
+        List<BattleRoomPlayer> participants = new ArrayList<>(room.getParticipantsData());
+        int index = participants.indexOf(player);
+        if (index < 0) return;
+        participants.set(index, BattleRoomPlayer.builder()
+                .roomId(player.getRoomId()).userId(player.getUserId()).playerStatus(player.getPlayerStatus())
+                .joinedAt(player.getJoinedAt()).readyAt(time).leftAt(player.getLeftAt()).build());
+        room.setParticipantsData(participants);
+        roomRepository.save(room);
+    }
+
+    @Override @Transactional
     public Map<String,Object> getRoomState(Long userId, Long roomId) {
         BattleRoom room = getRoom(userId, roomId);
+        if (BattleStatus.Room.WAITING.equals(room.getRoomStatus()) && isMatchmakingRoom(room)
+                && activeMember(roomId, userId).filter(p -> heartbeatDue(p, now())).isPresent()) {
+            entityManager.refresh(room, LockModeType.PESSIMISTIC_WRITE);
+            if (BattleStatus.Room.WAITING.equals(room.getRoomStatus()) && isMatchmakingRoom(room)) {
+                activeMember(roomId, userId).ifPresent(player -> heartbeat(room, player, now()));
+            }
+        }
         Map<String,Object> state = new LinkedHashMap<>();
         state.put("roomId", room.getRoomId());
         state.put("roomCode", room.getRoomCode());
@@ -1735,38 +1816,15 @@ public class BattleServiceImpl implements BattleService {
 
     private void createQuestionSnapshots(BattleMatch match,List<BattleRoomPlayer> players) {
         String level=configuredJlptLevel(match.getMatchConfig());
-        List<Question> candidates = questionRepository
-                .findByStatusAndJlptLevelIgnoreCaseOrderByIdAsc("ACTIVE",level).stream()
-                .filter(q -> q.getParentId() == null)
-                .filter(q -> !"PASSAGE".equalsIgnoreCase(q.getQuestionType()))
-                .filter(q -> q.getContent() != null && !q.getContent().isBlank())
-                .toList();
-        Map<Long,List<QuestionOption>> normalizedOptionsByQuestion=new HashMap<>();
-        if(!candidates.isEmpty()) {
-            List<Long> candidateIds=candidates.stream().map(Question::getId).toList();
-            for(QuestionOption option:optionRepository
-                    .findByQuestionIdInOrderByQuestionIdAscLabelAsc(candidateIds)) {
-                normalizedOptionsByQuestion.computeIfAbsent(option.getQuestionId(),key->new ArrayList<>())
-                        .add(option);
-            }
-        }
-        Map<Long,BattleQuestionOptionResolver.Snapshot> usableOptionsByQuestion=new HashMap<>();
-        for(Question question:candidates) {
-            BattleQuestionOptionResolver.resolve(question,
-                    normalizedOptionsByQuestion.getOrDefault(question.getId(),List.of()))
-                    .ifPresent(snapshot->usableOptionsByQuestion.put(question.getId(),snapshot));
-        }
-        List<Question> questions=candidates.stream()
-                .filter(question->usableOptionsByQuestion.containsKey(question.getId()))
-                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-        Collections.shuffle(questions,new SecureRandom());
+        int configuredCount=match.getQuestionCount()==null?0:match.getQuestionCount();
+        boolean teamMatch="TEAM".equals(match.getBattleMode());
+        int playerCount=teamMatch?players.size():1;
+        var questions=BattleQuestionSelector.select(questionRepository,optionRepository,level,
+                configuredCount*playerCount,Set.of());
         if (questions.isEmpty()) {
             throw new ResponseStatusException(CONFLICT,
                     "Không có câu hỏi trắc nghiệm hợp lệ ở cấp "+level+". Vui lòng liên hệ quản lý nội dung.");
         }
-        int configuredCount=match.getQuestionCount()==null?0:match.getQuestionCount();
-        boolean teamMatch="TEAM".equals(match.getBattleMode());
-        int playerCount=teamMatch?players.size():1;
         int questionCount=Math.min(configuredCount,questions.size()/Math.max(1,playerCount));
         if(questionCount<=0) {
             throw new ResponseStatusException(CONFLICT,
@@ -1776,19 +1834,19 @@ public class BattleServiceImpl implements BattleService {
         Map<String,Object> assignments=new LinkedHashMap<>();
         long snapshotId=1L;
         int nextCandidate=0;
-        List<Long> sharedQuestionIds=new ArrayList<>();
+        List<Long> sharedQuestionIds=null;
         List<BattleQuestion> snapshots=new ArrayList<>();
-        if(!teamMatch) {
-            for(int index=0;index<questionCount;index++) {
-                sharedQuestionIds.add(snapshotId++);
-            }
-        }
         for(BattleRoomPlayer player:players) {
+            if(sharedQuestionIds!=null) {
+                assignments.put(String.valueOf(player.getUserId()),sharedQuestionIds);
+                continue;
+            }
             List<Long> assignedIds=new ArrayList<>();
             for(int index=0;index<questionCount;index++) {
-                Question source=teamMatch?questions.get(nextCandidate++):questions.get(index);
-                BattleQuestionOptionResolver.Snapshot options=usableOptionsByQuestion.get(source.getId());
-                long id=teamMatch?snapshotId++:sharedQuestionIds.get(index);
+                var selected=questions.get(nextCandidate++);
+                Question source=selected.question();
+                var options=selected.options();
+                long id=snapshotId++;
                 assignedIds.add(id);
                 snapshots.add(BattleQuestion.builder()
                         .matchId(match.getMatchId()).battleQuestionId(id).questionId(source.getId())
@@ -1801,6 +1859,7 @@ public class BattleServiceImpl implements BattleService {
                         .points(1).createdAt(now()).build());
             }
             assignments.put(String.valueOf(player.getUserId()),assignedIds);
+            if(!teamMatch) sharedQuestionIds=assignedIds;
         }
         Map<String,Object> config=matchConfigMap(match);
         config.put("playerQuestionIds",assignments);
@@ -2055,8 +2114,7 @@ public class BattleServiceImpl implements BattleService {
     }
 
     private void requireRoomMember(Long roomId,Long userId){
-        if(roomPlayerRepository.findByRoomIdAndUserId(roomId,userId).isEmpty()
-                || roomPlayerRepository.findByRoomIdAndUserId(roomId,userId).get().getLeftAt()!=null){
+        if(activeMember(roomId,userId).isEmpty()){
             throw new ResponseStatusException(FORBIDDEN,"Bạn không thuộc phòng này.");
         }
     }

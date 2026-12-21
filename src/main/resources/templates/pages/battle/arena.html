@@ -965,7 +965,10 @@
                     background: linear-gradient(135deg, #4a3b8f, #693f91);
                 }
                 .battle-match-shell.ai-knockout-match:not(.d-none) .samurai-center-hud {
-                    visibility: hidden !important;
+                    min-width: 6.5rem;
+                }
+                .battle-match-shell.ai-knockout-match:not(.d-none) #matchTimer {
+                    display: none;
                 }
                 .battle-match-shell.ai-knockout-match:not(.d-none) .samurai-fighter-tag {
                     border-color: rgba(209, 220, 255, .36);
@@ -981,7 +984,7 @@
                     color: #ffc0d1;
                 }
                 .battle-match-shell.ai-knockout-match:not(.d-none) .samurai-match-actions {
-                    top: 1rem;
+                    top: 3.6rem;
                     left: 50%;
                     transform: translateX(-50%);
                 }
@@ -1001,8 +1004,10 @@
                     background: linear-gradient(135deg, #a83b58, #733553);
                     transform: translateY(-1px);
                 }
-                .battle-match-shell.ai-knockout-match:not(.d-none) .question-answer-panel {
+                .battle-match-shell.duel-question-layout:not(.d-none) .question-answer-panel {
                     position: absolute;
+                    max-height: calc(100% - 11rem);
+                    overflow-y: auto;
                     z-index: 8;
                     left: 50%;
                     bottom: 1rem;
@@ -1017,7 +1022,7 @@
                     box-shadow: 0 18px 48px rgba(3, 8, 24, .45);
                     backdrop-filter: blur(14px);
                 }
-                .battle-match-shell.ai-knockout-match:not(.d-none) #questionContent {
+                .battle-match-shell.duel-question-layout:not(.d-none) #questionContent {
                     position: static;
                     z-index: auto;
                     width: auto;
@@ -1031,7 +1036,7 @@
                     color: #f5f7ff;
                     box-shadow: none;
                 }
-                .battle-match-shell.ai-knockout-match:not(.d-none) #answerOptions {
+                .battle-match-shell.duel-question-layout:not(.d-none) #answerOptions {
                     position: static;
                     z-index: auto;
                     right: auto;
@@ -1041,7 +1046,7 @@
                     grid-template-columns: repeat(2, minmax(0, 1fr));
                     margin: 0;
                 }
-                .battle-match-shell.ai-knockout-match:not(.d-none) #answerOptions
+                .battle-match-shell.duel-question-layout:not(.d-none) #answerOptions
                     .battle-answer-option:not(.is-selected):not(.is-correct):not(.is-wrong) {
                     border: 1px solid rgba(177, 191, 255, .3);
                     color: #f4f5ff;
@@ -1049,14 +1054,14 @@
                     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07),
                         0 7px 18px rgba(5, 10, 25, .2);
                 }
-                .battle-match-shell.ai-knockout-match:not(.d-none) #answerOptions
+                .battle-match-shell.duel-question-layout:not(.d-none) #answerOptions
                     .battle-answer-option:not(.is-selected):not(.is-correct):not(.is-wrong)
                     .battle-option-key {
                     border-color: rgba(136, 177, 255, .35);
                     color: #b9d8ff;
                     background: rgba(106, 145, 255, .12);
                 }
-                .battle-match-shell.ai-knockout-match:not(.d-none) #answerOptions
+                .battle-match-shell.duel-question-layout:not(.d-none) #answerOptions
                     .battle-answer-option:hover:not(:disabled):not(.is-selected):not(.is-correct):not(.is-wrong) {
                     border-color: #72dcff;
                     color: #fff;
@@ -1064,7 +1069,7 @@
                     box-shadow: 0 0 0 2px rgba(64, 217, 255, .12),
                         0 9px 22px rgba(3, 8, 24, .28);
                 }
-                .battle-match-shell.ai-knockout-match:not(.d-none) #answerFeedback {
+                .battle-match-shell.duel-question-layout:not(.d-none) #answerFeedback {
                     position: static;
                     z-index: auto;
                     width: auto;
@@ -1078,28 +1083,28 @@
                     .ai-duel-center { grid-column: 1 / -1; grid-row: 1; }
                     .ai-duel-fighter { padding: .7rem; }
                     .ai-duel-avatar { flex-basis: 2.8rem; width: 2.8rem; height: 2.8rem; }
-                    .battle-match-shell.ai-knockout-match:not(.d-none) .question-answer-panel {
+                    .battle-match-shell.duel-question-layout:not(.d-none) .question-answer-panel {
                         bottom: max(.5rem, env(safe-area-inset-bottom));
                         width: calc(100% - 1rem);
                         gap: .45rem;
                         padding: .65rem;
                     }
-                    .battle-match-shell.ai-knockout-match:not(.d-none) #questionContent {
+                    .battle-match-shell.duel-question-layout:not(.d-none) #questionContent {
                         max-height: 19vh;
                         padding: .65rem .75rem;
                         font-size: .92rem;
                     }
-                    .battle-match-shell.ai-knockout-match:not(.d-none) #answerOptions {
+                    .battle-match-shell.duel-question-layout:not(.d-none) #answerOptions {
                         grid-auto-rows: minmax(2.7rem, auto);
                         gap: .4rem;
                     }
-                    .battle-match-shell.ai-knockout-match:not(.d-none) #answerOptions .battle-answer-option {
+                    .battle-match-shell.duel-question-layout:not(.d-none) #answerOptions .battle-answer-option {
                         min-height: 2.7rem;
                         padding: .4rem .5rem;
                         gap: .45rem;
                         font-size: .82rem;
                     }
-                    .battle-match-shell.ai-knockout-match:not(.d-none) #answerOptions .battle-option-key {
+                    .battle-match-shell.duel-question-layout:not(.d-none) #answerOptions .battle-option-key {
                         flex-basis: 1.6rem;
                         width: 1.6rem;
                         height: 1.6rem;
@@ -1730,6 +1735,7 @@
         function setRoomUrl() {
             const query = new URLSearchParams();
             if (roomId) query.set('roomId', roomId);
+            if (roomId && roomIsMatchmaking && !matchId) query.set('queue','1');
             if (matchId) query.set('matchId', matchId);
             if (aiMode && matchId) query.set('mode', 'AI');
             history.replaceState(null, '', '/battle' + (query.toString() ? '?' + query.toString() : ''));
@@ -1838,10 +1844,7 @@
                     reconnectTimer=null;
                 }
                 setConnectionState('Realtime đã kết nối','success');
-                if(roomPoll) {
-                    clearInterval(roomPoll);
-                    roomPoll=null;
-                }
+                startRoomPolling();
                 if(statePoll) {
                     clearInterval(statePoll);
                     statePoll=null;
@@ -1849,8 +1852,11 @@
                 if (roomId) {
                     stompClient.subscribe('/topic/battle/room.'+roomId+'.event', message => {
                         const event=JSON.parse(message.body);
+                        if (!roomId || matchId) return;
                         if (event.type==='ROOM_READY_CHANGED' || event.type==='ROOM_PLAYER_JOINED' || event.type==='ROOM_PLAYER_LEFT') loadRoomPlayers();
                         if (event.type==='MATCH_STARTED' && event.matchId) {
+                            // A timed-out queue member may still have a room subscription.
+                            if (roomIsMatchmaking) return loadRoomPlayers();
                             activateMatch(event.matchId);
                             setRoomUrl();
                             loadQuestions();
@@ -1964,23 +1970,35 @@
             document.getElementById('readyButton').disabled=roomState.roomStatus!=='WAITING';
         }
 
+        function expireQueue() {
+            if (roomPoll) clearInterval(roomPoll);
+            roomPoll=null;
+            roomId=null;
+            roomIsMatchmaking=false;
+            location.replace('/battle?queueExpired=1');
+        }
+
         async function loadRoomPlayers() {
-            if (!roomId) return;
+            if (!roomId || matchId) return;
+            const requestedRoom=roomId;
             try {
                 const roomState=await api('/api/battle/rooms/'+roomId+'/state');
+                if (roomId!==requestedRoom || matchId) return;
                 renderRoomState(roomState);
                 if (roomState.matchId && roomState.matchId !== matchId) {
                     activateMatch(roomState.matchId);
                     setRoomUrl();
-                    if (roomPoll) clearInterval(roomPoll);
                     document.getElementById('roomPanel').classList.add('d-none');
                     hideArenaLanding();
-                    await subscribeMatch().catch(()=>{
-                        scheduleQuestionStateRetry(1500);
-                    });
+                    // loadServerQuestion also subscribes when the socket is ready.
                     await loadServerQuestion();
                 }
             } catch (error) {
+                if (roomId!==requestedRoom || matchId) return;
+                if (error.status===403 && roomIsMatchmaking) {
+                    expireQueue();
+                    return;
+                }
                 if (error.status === 401 || error.status === 403) {
                     showBattleMessage('Phiên đăng nhập đã hết hạn hoặc tài khoản không có quyền tham gia. Hãy đăng nhập lại.');
                 }
@@ -1992,7 +2010,9 @@
                 clearInterval(roomPoll);
                 roomPoll=null;
             }
-            if(stompClient && stompClient.connected) return;
+            // A quick match can start before the room subscription is active.
+            if(!roomIsMatchmaking && latestRoomState?.roomId===roomId
+                    && latestRoomState.roomStatus==='WAITING' && stompClient?.connected) return;
             if (roomId && !matchId) roomPoll=setInterval(loadRoomPlayers,2500);
         }
 
@@ -2058,18 +2078,23 @@
                 const maxPlayers=mode==='1V1'?2:Number(document.getElementById('teamMaxPlayers').value);
                 const room=await api('/api/battle/matchmaking','POST',{
                     mode,maxPlayers,jlptLevel:selectedPvpLevel
-                });
+                },30000);
                 roomId=room.roomId;
                 roomHost=Number(room.hostUserId)===Number(currentUserId);
-                roomIsMatchmaking=true;
+                roomIsMatchmaking=room.settings?.matchmaking===true;
                 ready=true;
                 hideArenaLanding();
                 document.getElementById('roomPanel').classList.remove('d-none');
                 setRoomUrl();
-                connectRealtime();
-                await loadRoomPlayers();
                 startRoomPolling();
-                if(!matchId) {
+                try {
+                    connectRealtime();
+                } catch (error) {
+                    realtimeConnecting=false;
+                    setConnectionState('Đang đồng bộ qua HTTP.','warning');
+                }
+                await loadRoomPlayers();
+                if(roomId && !matchId) {
                     showBattleMessage('Đang tìm đối thủ. Trận đấu sẽ tự bắt đầu khi đủ người chơi.','info');
                 }
             } catch(error) {
@@ -2145,9 +2170,9 @@
                     difficulty:selectedAiDifficulty,
                     questionCount:Number(document.getElementById('aiQuestionCount').value)
                 },20000);
-                activateMatch(data.matchId);
                 aiMode=true;
-                document.getElementById('matchPanel').classList.add('ai-knockout-match');
+                activateMatch(data.matchId);
+                document.getElementById('matchPanel').classList.add('ai-knockout-match','duel-question-layout');
                 document.getElementById('matchTimer').classList.add('d-none');
                 setRoomUrl();
                 enterMatchView();
@@ -2437,6 +2462,11 @@
 
         function activateMatch(nextMatchId) {
             if(String(matchId||'')===String(nextMatchId||'')) return;
+            if(roomPoll) {
+                clearInterval(roomPoll);
+                roomPoll=null;
+            }
+            if(roomIsMatchmaking) clearBattleMessage();
             clearMatchSubscriptions();
             matchId=nextMatchId;
             lastAppliedStateVersion=-1;
@@ -2497,8 +2527,7 @@
             }
             displayedMatchRemainingMs=0;
             document.getElementById('questionContent').textContent='Đang đồng bộ câu hỏi của trận...';
-            document.getElementById('questionContent').className='battle-question-card';
-            renderAnswerOptions({},aiMode?'ai':'pvp');
+            renderAnswerOptions({});
             clearAnswerFeedback();
             document.getElementById('matchTimer').textContent='--:--';
             stopExpiredMatchRetry();
@@ -2547,12 +2576,14 @@
             },delay);
         }
 
-        function renderAnswerOptions(question,variant) {
+        function renderAnswerOptions(question) {
+            const duel=aiMode||document.getElementById('matchPanel').classList.contains('duel-question-layout');
+            document.getElementById('questionContent').className='battle-question-card'+(duel?' ai-duel-question':'');
             const options=document.getElementById('answerOptions');
             const fragment=document.createDocumentFragment();
             (question.options||[]).forEach(option=>{
                 const button=document.createElement('button');
-                button.className='btn battle-answer-option'+(variant==='ai'?' ai-duel-option':'');
+                button.className='btn battle-answer-option'+(duel?' ai-duel-option':'');
                 button.dataset.answerLabel=option.label;
                 const key=document.createElement('span');
                 key.className='battle-option-key';
@@ -2668,6 +2699,7 @@
                 aiKnockoutOnly=Boolean(data.knockoutOnly);
                 document.getElementById('matchPanel').classList.toggle(
                     'ai-knockout-match',aiKnockoutOnly);
+                document.getElementById('matchPanel').classList.toggle('duel-question-layout',aiKnockoutOnly);
                 document.getElementById('matchTimer').classList.toggle(
                     'd-none',aiKnockoutOnly);
                 setSamuraiStage('AI','Bạn',retainedProgress.humanScore,
@@ -2682,14 +2714,12 @@
                         data.knockoutOnly
                             ?'Đang chuẩn bị câu hỏi tiếp theo...'
                             :'Bạn đã hoàn thành câu hỏi. Đang chờ đối thủ hoàn thành hoặc trận đấu kết thúc.';
-                    document.getElementById('questionContent').className='battle-question-card ai-duel-question';
-                    renderAnswerOptions({},'ai');
+                    renderAnswerOptions({});
                 } else if(q.battleQuestionId!==displayedAiQuestionId) {
                     clearAnswerFeedback();
                     displayedAiQuestionId=q.battleQuestionId;
                     document.getElementById('questionContent').textContent=(q.prompt&&q.prompt.content)?q.prompt.content:'Đang chờ câu hỏi...';
-                    document.getElementById('questionContent').className='battle-question-card ai-duel-question';
-                    renderAnswerOptions(q,'ai');
+                    renderAnswerOptions(q);
                 }
                 displayedMatchRemainingMs=Math.max(0,Number(data.matchRemainingMs)||0);
                 questionStartMonotonic=performance.now()+Math.max(0,
@@ -2903,7 +2933,10 @@
                 }
                 const roundTripTimeMs=performance.now()-requestStartedAt;
                 enterMatchView();
-                document.getElementById('matchPanel').classList.remove('ai-knockout-match');
+                const panel=document.getElementById('matchPanel');
+                panel.classList.remove('ai-knockout-match');
+                panel.classList.toggle('duel-question-layout',data.battleMode==='1V1');
+                document.getElementById('questionContent').classList.toggle('ai-duel-question',data.battleMode==='1V1');
                 if(!aiMode) document.getElementById('matchTimer').classList.remove('d-none');
                 document.getElementById('roomPanel').classList.add('d-none');
                 document.getElementById('battleSetup').classList.add('d-none');
@@ -2944,16 +2977,14 @@
                     displayedQuestionId=null;
                     document.getElementById('questionContent').textContent=
                         'Bạn đã hoàn thành câu hỏi. Đang chờ đối thủ hoàn thành hoặc trận đấu kết thúc.';
-                    document.getElementById('questionContent').className='battle-question-card';
-                    renderAnswerOptions({},'pvp');
+                    renderAnswerOptions({});
                 } else {
                     if (q.battleQuestionId !== displayedQuestionId) {
                         clearAnswerFeedback();
                         displayedQuestionId=q.battleQuestionId;
                         document.getElementById('questionContent').textContent=(q.prompt && q.prompt.content)
                             ? q.prompt.content : 'Đang tải câu hỏi...';
-                        document.getElementById('questionContent').className='battle-question-card';
-                        renderAnswerOptions(q,'pvp');
+                        renderAnswerOptions(q);
                     }
                     if(data.answeredCurrentQuestion) {
                         acceptedAnswerIds.add(Number(q.battleQuestionId));
@@ -3142,6 +3173,11 @@
         }
 
         async function initializeBattle() {
+            const params=new URLSearchParams(location.search);
+            if (params.get('queueExpired')==='1') {
+                history.replaceState(null,'','/battle');
+                showBattleMessage('Lượt tìm trận đã hết hạn. Hãy bấm Chơi ngay để tìm lại.','warning');
+            }
             loadArenaOverview();
             if (aiMode && matchId) {
                 enterMatchView();
@@ -3168,6 +3204,10 @@
                     }
                     return;
                 } catch (error) {
+                    if (error.status===403 && params.get('queue')==='1' && !matchId) {
+                        expireQueue();
+                        return;
+                    }
                     showBattleMessage(error.message || 'Không thể khôi phục phòng. Có thể phòng đã đóng hoặc bạn đã rời phòng.');
                 }
             }
@@ -3280,7 +3320,7 @@
                 displayedAiQuestionId=null;
                 document.getElementById('questionContent').textContent=
                     'Đang đồng bộ câu hỏi với máy chủ...';
-                renderAnswerOptions({},aiMode?'ai':'pvp');
+                renderAnswerOptions({});
                 clearAnswerFeedback();
                 if(aiMode) await loadAiState();
                 else await loadServerQuestion();
