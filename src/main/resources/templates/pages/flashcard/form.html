@@ -41,7 +41,9 @@
                         <div class="col-md-8">
                             <label for="customDeckName" class="form-label fw-semibold text-dark">Tên gói từ vựng</label>
                             <input type="text" id="customDeckName" th:field="*{customDeckName}"
-                                   class="form-control" placeholder="Ví dụ: Sổ tay N2, Thuật ngữ IT...">
+                                   class="form-control" maxlength="255" th:classappend="${#fields.hasErrors('customDeckName')} ? 'is-invalid' : ''"
+                                   placeholder="Ví dụ: Sổ tay N2, Thuật ngữ IT...">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('customDeckName')}" th:errors="*{customDeckName}"></div>
                         </div>
                         <div class="col-md-4">
                             <label for="jlptLevel" class="form-label fw-semibold text-dark">Cấp độ JLPT</label>
@@ -57,7 +59,7 @@
                             <label for="vocabulary" class="form-label fw-semibold text-dark">
                                 Từ vựng / Kanji <span class="text-danger">*</span>
                             </label>
-                            <input type="text" id="vocabulary" th:field="*{vocabulary}"
+                            <input type="text" id="vocabulary" maxlength="255" th:field="*{vocabulary}"
                                    class="form-control form-control-lg"
                                    th:classappend="${#fields.hasErrors('vocabulary')} ? 'is-invalid' : ''"
                                    placeholder="Ví dụ: 桜, 準備, 先生">
@@ -66,7 +68,9 @@
                         <div class="col-md-6">
                             <label for="reading" class="form-label fw-semibold text-dark">Cách đọc (Furigana)</label>
                             <input type="text" id="reading" th:field="*{reading}"
-                                   class="form-control form-control-lg" placeholder="さくら, じゅんび">
+                                   class="form-control form-control-lg" maxlength="255" th:classappend="${#fields.hasErrors('reading')} ? 'is-invalid' : ''"
+                                   placeholder="さくら, じゅんび">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('reading')}" th:errors="*{reading}"></div>
                         </div>
                         <div class="col-12">
                             <label for="meaning" class="form-label fw-semibold text-dark">
@@ -124,7 +128,7 @@
                         <label for="deckNameGlobal" class="form-label fw-semibold text-dark">
                             Tên gói từ vựng <span class="text-danger">*</span>
                         </label>
-                        <input type="text" id="deckNameGlobal" class="form-control form-control-lg"
+                        <input type="text" id="deckNameGlobal" maxlength="255" class="form-control form-control-lg"
                                th:value="${initialDeckName}"
                                placeholder="Ví dụ: Sổ tay N3 tháng 11, Từ vựng IT, Hay phim Suzume..."
                                oninput="syncDeckName(this.value)">
@@ -341,8 +345,8 @@
             div.className = 'row g-2 mb-2 align-items-center card-row';
             div.id = 'row-' + i;
             div.innerHTML =
-                '<div class="col"><input type="text" class="form-control row-vocab" placeholder="桜"></div>' +
-                '<div class="col"><input type="text" class="form-control row-reading" placeholder="さくら"></div>' +
+                '<div class="col"><input type="text" class="form-control row-vocab" maxlength="255" placeholder="桜"></div>' +
+                '<div class="col"><input type="text" class="form-control row-reading" maxlength="255" placeholder="さくら"></div>' +
                 '<div class="col"><input type="text" class="form-control row-meaning" placeholder="Hoa anh đào"></div>' +
                 '<div class="col"><input type="text" class="form-control row-example" placeholder="Câu ví dụ..."></div>' +
                 '<div style="width:52px;" class="text-center"><button type="button" class="btn btn-outline-danger rounded-circle p-1" onclick="this.closest(\'.card-row\').remove()" title="Xoá dòng"><i class="bi bi-x"></i></button></div>';

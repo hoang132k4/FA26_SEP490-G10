@@ -60,7 +60,7 @@
                         <label for="newDeckName" class="form-label fw-semibold text-dark">
                             Tên gói từ vựng <span class="text-danger">*</span>
                         </label>
-                        <input type="text" id="newDeckName" name="newDeckName" class="form-control form-control-lg"
+                        <input type="text" id="newDeckName" maxlength="255" name="newDeckName" class="form-control form-control-lg"
                                th:value="${deckName}" placeholder="Nhập tên gói từ vựng..." required>
                         <div class="form-text small">Tên gói sẽ được áp dụng cho toàn bộ các thẻ bên dưới.</div>
                     </div>
@@ -151,7 +151,7 @@
                                 <label class="form-label small fw-semibold text-dark mb-1">
                                     Từ vựng / Hán tự <span class="text-danger">*</span>
                                 </label>
-                                <input type="text" class="form-control card-vocab fw-bold"
+                                <input type="text" class="form-control card-vocab fw-bold" maxlength="255"
                                        th:value="${c.vocabulary}"
                                        style="font-family: 'Noto Sans JP', sans-serif;"
                                        placeholder="Ví dụ: 桜, 準備..." required>
@@ -160,7 +160,7 @@
                                 <label class="form-label small fw-semibold text-dark mb-1">
                                     Cách đọc (Furigana / Romaji)
                                 </label>
-                                <input type="text" class="form-control card-reading"
+                                <input type="text" class="form-control card-reading" maxlength="255"
                                        th:value="${c.reading}"
                                        placeholder="Ví dụ: さくら, じゅんび...">
                             </div>
@@ -329,11 +329,11 @@
             '<div class="row g-3">' +
                 '<div class="col-md-3">' +
                     '<label class="form-label small fw-semibold text-dark mb-1">Từ vựng / Hán tự <span class="text-danger">*</span></label>' +
-                    '<input type="text" class="form-control card-vocab fw-bold" value="' + escapeHtml(vocab) + '" style="font-family: \'Noto Sans JP\', sans-serif;" placeholder="Ví dụ: 桜, 準備..." required>' +
+                    '<input type="text" class="form-control card-vocab fw-bold" maxlength="255" value="' + escapeHtml(vocab) + '" style="font-family: \'Noto Sans JP\', sans-serif;" placeholder="Ví dụ: 桜, 準備..." required>' +
                 '</div>' +
                 '<div class="col-md-3">' +
                     '<label class="form-label small fw-semibold text-dark mb-1">Cách đọc (Furigana / Romaji)</label>' +
-                    '<input type="text" class="form-control card-reading" value="' + escapeHtml(reading) + '" placeholder="Ví dụ: さくら, じゅんび...">' +
+                    '<input type="text" class="form-control card-reading" maxlength="255" value="' + escapeHtml(reading) + '" placeholder="Ví dụ: さくら, じゅんび...">' +
                 '</div>' +
                 '<div class="col-md-3">' +
                     '<label class="form-label small fw-semibold text-dark mb-1">Ý nghĩa tiếng Việt <span class="text-danger">*</span></label>' +
@@ -451,6 +451,7 @@
         var items = document.querySelectorAll('#cardsContainer .card-item');
         var cardsList = [];
         var hasInvalid = false;
+        var hasTooLong = false;
 
         items.forEach(function(item) {
             var vInput = item.querySelector('.card-vocab');
@@ -478,6 +479,14 @@
                 return;
             }
 
+            // maxlength không chặn giá trị do "Nhập nhanh hàng loạt" điền sẵn
+            if (vocab.length > 255 || reading.length > 255) {
+                hasTooLong = true;
+                if (vocab.length > 255) vInput.classList.add('is-invalid');
+                if (reading.length > 255) rInput.classList.add('is-invalid');
+                return;
+            }
+
             cardsList.push({
                 flashcardId: isNaN(cardIdVal) ? null : cardIdVal,
                 vocabulary: vocab,
@@ -489,6 +498,11 @@
 
         if (hasInvalid) {
             alert('Một số thẻ còn thiếu Từ vựng hoặc Ý nghĩa. Vui lòng kiểm tra lại các ô viền đỏ.');
+            return;
+        }
+
+        if (hasTooLong) {
+            alert('Từ vựng và cách đọc không được vượt quá 255 ký tự. Vui lòng kiểm tra lại các ô viền đỏ.');
             return;
         }
 
