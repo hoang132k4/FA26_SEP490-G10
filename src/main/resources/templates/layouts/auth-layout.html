@@ -25,5 +25,26 @@
     <!-- Bootstrap JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script th:src="@{/js/main.js}"></script>
+    <!-- Nút con mắt để hiện/ẩn mật khẩu cho mọi ô mật khẩu ở các trang xác thực -->
+    <style>input::-ms-reveal { display: none; }</style>
+    <script>
+        document.querySelectorAll('.input-group > input[type="password"]').forEach(function (input) {
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'input-group-text bg-light text-muted';
+            button.innerHTML = '<i class="bi bi-eye" aria-hidden="true"></i>';
+            function show(visible) {
+                input.type = visible ? 'text' : 'password';
+                button.firstChild.className = visible ? 'bi bi-eye-slash' : 'bi bi-eye';
+                button.title = visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu';
+                button.setAttribute('aria-label', button.title);
+            }
+            button.addEventListener('click', function () { show(input.type === 'password'); });
+            // Trả về dạng mật khẩu khi gửi để trình duyệt không lưu vào gợi ý nhập liệu.
+            if (input.form) input.form.addEventListener('submit', function () { show(false); });
+            show(false);
+            input.after(button);
+        });
+    </script>
 </body>
 </html>

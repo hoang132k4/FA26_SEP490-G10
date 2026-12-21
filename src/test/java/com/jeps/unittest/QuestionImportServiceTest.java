@@ -197,6 +197,18 @@ class QuestionImportServiceTest {
         }
     }
 
+    @Test
+    void rejectsBareListeningFilenameButAcceptsResolvedZipAudio() throws IOException {
+        var row = examChoice("", "LISTENING", "Nghe", "a");
+        row.put("audio_url", "listening-01.mp3");
+        var file = xlsx("Questions", examColumns(), List.of(examChoice("", "READING", "Đọc", "r"), row));
+        assertThat(errorsOf(() -> service.importExamFile(file, "N5", UnaryOperator.identity())))
+                .anySatisfy(error -> assertThat(error).contains("Dòng 3", "audio", "ZIP"));
+        verify(questions, never()).save(any(Question.class));
+        String url = "/audio/questions/12345678-1234-1234-1234-123456789abc";
+        assertThat(service.importExamFile(file, "N5", name -> url).get(1).question().getAudioUrl()).isEqualTo(url);
+    }
+
     private static List<String> examColumns() {
         List<String> cols = new ArrayList<>(BASE);
         cols.addAll(QuestionImportService.EXAM_COLUMNS);

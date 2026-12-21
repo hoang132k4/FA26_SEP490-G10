@@ -76,10 +76,24 @@ public class QuestionImportService {
         Set<String> failedGroups = new HashSet<>();
         Set<BankKey> seenQuestions = new HashSet<>();
         Set<String> contents = new HashSet<>();
+        Map<String, String> resolvedAudio = new HashMap<>();
         for (var row : rows) {
+            String source = row.get("audio_url");
+            if (source != null && !source.isBlank() && !resolvedAudio.containsKey(source)) {
+                try {
+                    String url = audioUrlResolver.apply(source);
+                    if ("LISTENING".equals(upper(row.get("skill_type"))) && !QuestionAudioUrl.isValid(url)) {
+                        throw new IllegalArgumentException(QuestionAudioUrl.INVALID_MESSAGE);
+                    }
+                    resolvedAudio.put(source, url);
+                } catch (IllegalArgumentException ex) {
+                    errors.add("Dòng " + row.get("_row") + ": " + ex.getMessage());
+                }
+            }
             String content = row.getOrDefault("content", "").trim().toLowerCase(Locale.ROOT);
             if (!content.isEmpty()) contents.add(content);
         }
+        if (!errors.isEmpty()) throw new QuestionImportException(errors);
         if (!contents.isEmpty()) {
             for (var key : questionRepository.findImportedKeys(contents)) {
                 seenQuestions.add(BankKey.of(key));
@@ -95,7 +109,7 @@ public class QuestionImportService {
                 ManagerQuestionForm form = toForm(row, forcedStatus);
                 String audioUrl = form.getAudioUrl();
                 if (audioUrl != null && !audioUrl.isBlank()) {
-                    form.setAudioUrl(audioUrlResolver.apply(audioUrl));
+                    form.setAudioUrl(resolvedAudio.get(audioUrl));
                 }
                 Question parent = null;
                 if (!group.isEmpty()) {

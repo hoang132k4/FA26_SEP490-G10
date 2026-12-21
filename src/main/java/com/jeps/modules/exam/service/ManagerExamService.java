@@ -21,6 +21,7 @@ import com.jeps.modules.question.dto.QuestionImportException;
 import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.repository.QuestionRepository;
 import com.jeps.modules.question.service.QuestionImportService;
+import com.jeps.modules.question.service.QuestionAudioUrl;
 import com.jeps.modules.question.service.QuestionAudioDatabaseService;
 import com.jeps.modules.question.service.QuestionPicker;
 import jakarta.persistence.EntityManager;
@@ -238,7 +239,7 @@ public class ManagerExamService {
                                 + ": số câu chưa khớp cấu trúc. Không thể chuyển sang " + newStatus + ".");
                     }
                 }
-                List<Long> inactive = examQuestionRepository.findInactiveQuestionIds(exam.getExamId());
+                List<Long> inactive = validateListeningAndFindInactive(exam.getExamId());
                 if (!inactive.isEmpty()) {
                     throw new IllegalArgumentException("Đề thi #" + exam.getExamId()
                             + " còn câu hỏi không ACTIVE. Không thể chuyển sang " + newStatus + ".");
@@ -1040,6 +1041,24 @@ public class ManagerExamService {
 
     // ── Private helpers ──
 
+    private List<Long> validateListeningAndFindInactive(long examId) {
+        List<Long> inactive = new ArrayList<>();
+        List<Long> missingAudio = new ArrayList<>();
+        for (var question : examQuestionRepository.findPublicationChecks(examId)) {
+            if (!"ACTIVE".equals(question.getStatus())) {
+                inactive.add(question.getId());
+            } else if (!QuestionAudioUrl.isValid(question.getAudioUrl())) {
+                missingAudio.add(question.getId());
+            }
+        }
+        if (inactive.isEmpty() && !missingAudio.isEmpty()) {
+            throw new IllegalArgumentException("Không thể xuất bản đề #" + examId
+                    + ". Các câu nghe thiếu audio hoặc có đường dẫn không hợp lệ: " + idList(missingAudio)
+                    + ". Hãy bổ sung file nghe trước khi xuất bản.");
+        }
+        return inactive;
+    }
+
     private void validatePublishReady(Long examId, ManagerExamForm form) {
         String status = form.getStatus();
         if (!ExamStatusEnum.isPublished(status)) return;
@@ -1060,7 +1079,7 @@ public class ManagerExamService {
                     + String.join(", ", mismatched) + "). Hãy gắn đủ câu hoặc chỉnh lại số câu từng phần.");
         }
         // A question used only by DRAFT exams may be archived, so re-check before learners can see the exam.
-        List<Long> inactive = examQuestionRepository.findInactiveQuestionIds(examId);
+        List<Long> inactive = validateListeningAndFindInactive(examId);
         if (!inactive.isEmpty()) {
             throw new IllegalArgumentException("Không thể chuyển sang " + status + ": đề còn câu hỏi không ở trạng thái ACTIVE ("
                     + idList(inactive) + "). Hãy gỡ các câu này khỏi đề hoặc kích hoạt lại trước.");
