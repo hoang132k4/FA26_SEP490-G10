@@ -644,13 +644,13 @@ class ExamControllerFlowTest {
         Question q = Fx.mcq(101, "N4", "VOCABULARY");
         q.setExplanation("Because B is polite.");
         when(questions.findById(101L)).thenReturn(Optional.of(q));
-        when(ai.explainAnswer(anyString(), anyList(), anyString(), any(), anyString(), anyString()))
+        when(ai.explainAnswer(anyString(), anyList(), anyString(), anyString(), anyString()))
                 .thenReturn(new ExplainAnswerResult(true, "[AI] B lịch sự hơn.", null));
         mvc.perform(post("/exams/ai-explain").contentType(MediaType.APPLICATION_JSON).principal(learner)
                         .content("{\"questionId\":101,\"content\":\"問題\",\"options\":[\"A\",\"B\"],\"correctAnswer\":\"B\"}"))
                 .andExpect(jsonPath("$.ok").value(true)).andExpect(jsonPath("$.explanation").value("[AI] B lịch sự hơn."));
         assertThat(q.getExplanation()).isEqualTo("[AI] B lịch sự hơn.");
-        verify(ai).explainAnswer("問題", List.of("A", "B"), "B", null, "N5", "VOCABULARY");
+        verify(ai).explainAnswer("問題", List.of("A", "B"), "B", "N5", "VOCABULARY");
     }
 
     // @G explainQuestionWithAi(Map req, HttpSession, Principal)
@@ -661,7 +661,7 @@ class ExamControllerFlowTest {
     @Test
     @DisplayName("UTC_EXAMC_027 AI error message and bad question id")
     void UTC_EXAMC_027() throws Exception {
-        when(ai.explainAnswer(any(), anyList(), any(), any(), any(), any()))
+        when(ai.explainAnswer(any(), anyList(), any(), any(), any()))
                 .thenReturn(new ExplainAnswerResult(true, " ", "Hết hạn mức"))
                 .thenReturn(new ExplainAnswerResult(true, "Giải thích", null));
         mvc.perform(post("/exams/ai-explain").contentType(MediaType.APPLICATION_JSON).principal(learner).content("{\"content\":\"問題\"}"))
@@ -681,7 +681,7 @@ class ExamControllerFlowTest {
                         .content("{\"questionId\":101,\"content\":\"問題\"}"))
                 .andExpect(jsonPath("$.ok").value(true)).andExpect(jsonPath("$.cached").value(true))
                 .andExpect(jsonPath("$.explanation").value("- Nghĩa câu: Tôi học.\n- Đáp án đúng (B): vì lịch sự."));
-        verify(ai, never()).explainAnswer(any(), any(), any(), any(), any(), any());
+        verify(ai, never()).explainAnswer(any(), any(), any(), any(), any());
         verify(questions, never()).save(any());
     }
 
@@ -692,7 +692,12 @@ class ExamControllerFlowTest {
         org.springframework.test.util.ReflectionTestUtils.setField(client, "aiEngine", engine);
         when(engine.generateJsonWithLlm(anyString(), org.mockito.ArgumentMatchers.anyDouble(),
                 org.mockito.ArgumentMatchers.anyInt())).thenReturn("{\"explanation\": \"- Nghĩa");
-        assertThat(client.explainAnswer("問題", List.of("A"), "A", null, "N5", "GRAMMAR").explanation()).isNull();
+        assertThat(client.explainAnswer("問題", List.of("A"), "A", "N5", "GRAMMAR").explanation()).isNull();
+        // Lời giải lưu dùng chung nên prompt chỉ được nói về đáp án đúng.
+        var prompt = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(engine).generateJsonWithLlm(prompt.capture(), org.mockito.ArgumentMatchers.anyDouble(),
+                org.mockito.ArgumentMatchers.anyInt());
+        assertThat(prompt.getValue()).contains("Đáp án đúng (A)").doesNotContain("Chưa đúng");
     }
 
     @Test

@@ -1051,13 +1051,7 @@
             var entryId = libraryPick.dataset.entryId;
             var existingRow = vocabRows.querySelector('[data-library-entry="' + entryId + '"]');
             if (existingRow) {
-                existingRow.remove();
-                libraryPick.classList.remove('is-selected');
-                libraryPick.setAttribute('aria-pressed', 'false');
-                if (vocabRows.querySelectorAll('.lesson-word-grid').length === 0) {
-                    var emptyFrag = vocabTemplate.content.cloneNode(true);
-                    vocabRows.appendChild(emptyFrag);
-                }
+                removeWordRow(existingRow);
             } else {
                 pruneWordRows(vocabRows, false);
 
@@ -1127,6 +1121,10 @@
             if (row && row.classList.contains('lesson-grammar-card')
                 && container.querySelectorAll('.lesson-grammar-card').length <= 1) return;
             if (!row) row = removeButton.parentElement;
+            if (container && row && row.classList.contains('lesson-word-grid')) {
+                removeWordRow(row);
+                return;
+            }
             if (container && row) {
                 container.removeChild(row);
                 updateListeningQuestionCount(container);
@@ -1194,6 +1192,21 @@
     function clearFieldFeedback(field) {
         if (!field) return;
         field.classList.remove('is-invalid');
+    }
+
+    /* Xoá một dòng từ vựng, bỏ chọn từ đó trong thư viện và luôn giữ lại ít nhất một dòng để nhập. */
+    function removeWordRow(row) {
+        var container = row.closest('[data-repeat="words"]');
+        var entryId = row.dataset.libraryEntry;
+        row.remove();
+        var pick = entryId && document.querySelector('.lesson-library-pick[data-entry-id="' + entryId + '"]');
+        if (pick) {
+            pick.classList.remove('is-selected');
+            pick.setAttribute('aria-pressed', 'false');
+        }
+        if (!container.querySelector('.lesson-word-grid')) {
+            container.appendChild(document.getElementById('wordRowTemplate').content.cloneNode(true));
+        }
     }
 
     function pruneWordRows(container, keepOne) {

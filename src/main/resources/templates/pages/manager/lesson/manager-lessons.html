@@ -630,9 +630,6 @@
                     </div>
                 </div>
             </div>
-            <div class="alert alert-info small py-2 mb-0" role="status" th:if="${midtermWarning != null}">
-                <i class="bi bi-info-circle me-1"></i><span th:text="${midtermWarning}">Cảnh báo</span>
-            </div>
             <p class="manager-no-course-lessons" th:if="${#lists.isEmpty(chapterGroups)}">Khóa học này hiện chưa có bài
                 học trong database. Tạo chương rồi thêm bài học vào chương đó.</p>
             <article class="manager-chapter" th:each="chapter, chapterStat : ${chapterGroups}"
@@ -1854,7 +1851,7 @@
                                             <div class="lesson-word-grid lesson-word-head" aria-hidden="true">
                                                 <span>Từ</span><span>Cách đọc</span><span>Từ loại</span><span>Hán
                                                     Việt</span><span>Nghĩa</span><span>Ví dụ (Nhật)</span><span>Ví dụ
-                                                    (Việt)</span>
+                                                    (Việt)</span><span></span>
                                             </div>
                                             <div class="lesson-repeat" data-repeat="words">
                                                 <div class="lesson-word-grid" th:each="row : ${form['words']}">
@@ -1881,6 +1878,8 @@
                                                     <input class="lesson-field" name="wordExampleVi" type="text"
                                                         th:value="${row['wordExampleVi'] != null and !#strings.isEmpty(row['wordExampleVi']) ? row['wordExampleVi'] : row['exampleVi']}"
                                                         aria-label="Ví dụ (Việt)" placeholder="Ví dụ (Việt)">
+                                                    <button type="button" class="lesson-remove-row"
+                                                        aria-label="Xoá từ" title="Xoá từ"><i class="bi bi-x-circle"></i></button>
                                                 </div>
                                             </div>
                                         </div>
@@ -2258,6 +2257,8 @@
                         placeholder="Ví dụ (Nhật)">
                     <input class="lesson-field" name="wordExampleVi" type="text" aria-label="Ví dụ (Việt)"
                         placeholder="Ví dụ (Việt)">
+                    <button type="button" class="lesson-remove-row" aria-label="Xoá từ" title="Xoá từ"><i
+                            class="bi bi-x-circle"></i></button>
                 </div>
             </template>
             <template id="compoundRowTemplate">
