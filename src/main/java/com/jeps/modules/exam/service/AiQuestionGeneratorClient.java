@@ -236,8 +236,9 @@ public class AiQuestionGeneratorClient {
         return results;
     }
 
+    /** Lời giải được lưu dùng chung cho mọi học viên, nên không được dựa vào đáp án của người đang xem. */
     public ExplainAnswerResult explainAnswer(String content, List<String> options,
-            String correctAnswer, String userAnswer,
+            String correctAnswer,
             String jlptLevel, String skillType) {
         if (content == null || content.isBlank()) {
             return new ExplainAnswerResult(true, null, "Câu hỏi không có nội dung để giải thích.");
@@ -250,34 +251,28 @@ public class AiQuestionGeneratorClient {
             case "LISTENING" -> "Nghe hiểu";
             default -> "Tiếng Nhật";
         };
-        String userAnsNote = (userAnswer != null && !userAnswer.isBlank())
-                ? "Đáp án học viên đã chọn: " + userAnswer
-                : "Học viên chưa chọn đáp án.";
 
         String prompt = """
                 Bạn là giáo viên tiếng Nhật JLPT %s (kỹ năng %s).
-                Hãy giải thích THẬT NGẮN GỌN, SÚC TÍCH (tối đa 3 dòng, tổng cộng dưới 70 từ) câu hỏi sau bằng TIẾNG VIỆT:
+                Hãy giải thích THẬT NGẮN GỌN, SÚC TÍCH (đúng 2 dòng, tổng cộng dưới 70 từ) câu hỏi sau bằng TIẾNG VIỆT:
 
                 Câu hỏi: %s
                 Các lựa chọn: %s
                 Đáp án đúng: %s
-                %s
 
                 Yêu cầu bắt buộc:
                 1. Chỉ dùng TIẾNG VIỆT tự nhiên (KHÔNG tiếng Anh, KHÔNG tiếng Trung). Chỉ giữ nguyên từ khóa tiếng Nhật khi minh họa.
                 2. Trình bày đúng cấu trúc ngắn gọn sau (dùng \\n để xuống dòng):
                 - Nghĩa câu: <dịch ngắn 1 câu>
                 - Đáp án đúng (%s): <1 câu ngắn giải thích vì sao đúng>
-                - Nếu học viên chọn sai thì thêm đúng 1 dòng: "- Chưa đúng (%s): <1 câu ngắn vì sao sai>".
+                KHÔNG giải thích các đáp án sai và KHÔNG nhắc đến lựa chọn của học viên.
                 3. Trả về JSON hợp lệ: {"explanation": "..."}
                 """
                 .formatted(
                         jlptLevel != null ? jlptLevel : "N5", skillVi,
                         content, toJsonSafe(options != null ? options : List.of()),
                         correctAnswer != null ? correctAnswer : "",
-                        userAnsNote,
-                        correctAnswer != null ? correctAnswer : "",
-                        userAnswer != null ? userAnswer : "");
+                        correctAnswer != null ? correctAnswer : "");
 
         try {
             String rawText = aiEngine.generateJsonWithLlm(prompt, 0.3, 200);
@@ -674,7 +669,6 @@ public class AiQuestionGeneratorClient {
             m.put("covered_skills", s.getOrDefault("covered_skills", ""));
             m.put("description", s.getOrDefault("description", ""));
             m.put("lesson_count", s.get("lessonCount"));
-            m.put("estimated_weeks", s.get("estimatedWeeks"));
             m.put("match_score", matchScoreByCourse.getOrDefault(cid, 85));
             m.put("focus_lessons", focusLessonsByCourse.getOrDefault(cid, List.of()).stream().map(RoadmapFocusLesson::title).toList());
             return m;
@@ -694,7 +688,6 @@ public class AiQuestionGeneratorClient {
                 HỒ SƠ HỌC VIÊN:
                 - Kết quả đánh giá gần nhất: %s
                 - Trình độ hiện tại: %s -> Mục tiêu mong muốn: %s
-                - Quỹ thời gian học: %.1f giờ/ngày
                 - Kỹ năng yếu cần ưu tiên: %s
                 - Kỹ năng thế mạnh: %s
                 - Các câu hỏi học viên vừa làm sai:
@@ -709,26 +702,26 @@ public class AiQuestionGeneratorClient {
                 3. Phải trích dẫn đúng tên khóa học thật, kỹ năng bao phủ và tên bài trọng tâm trong `focus_lessons` của từng chặng; liên hệ trực tiếp với lỗi sai/kỹ năng yếu của học viên thay vì viết câu khuôn mẫu lặp lại giữa các chặng.
                 4. Trả về ĐÚNG cấu trúc JSON hợp lệ sau (không bọc markdown ```json):
                 {
-                  "roadmap_summary": "<2-3 câu phân tích rõ điểm yếu cốt lõi từ kết quả đánh giá/câu sai và giải thích vì sao chuỗi chặng từ %s tới %s giúp học viên lấp lỗ hổng đúng tiến độ %.1f giờ/ngày>",
+                  "roadmap_summary": "<2-3 câu phân tích rõ điểm yếu cốt lõi từ kết quả đánh giá/câu sai và giải thích vì sao chuỗi chặng từ %s tới %s giúp học viên lấp lỗ hổng>",
                   "ai_milestone_goal": "<1-2 câu mục tiêu đầu ra định lượng rõ ràng sau khi hoàn thành toàn bộ lộ trình %s>",
                   "stage_explanations": [
                     {
                       "course_id": <số nguyên course_id khớp y hệt danh sách đầu vào>,
                       "reason": "<2-3 câu phân tích chi tiết: (1) chặng này đóng vai trò gì trong lộ trình từ %s lên %s, (2) khóa học này bù đắp cụ thể kỹ năng yếu hoặc dạng lỗi sai nào của học viên>",
-                      "focus_tip": "<2-3 câu chiến lược học cụ thể với %.1f giờ/ngày: ưu tiên học kỹ năng nào trước, chú ý kỹ bài nào trong focus_lessons, và cách kết hợp làm Quiz/ôn tập để không quên kiến thức>"
+                      "focus_tip": "<2-3 câu chiến lược học cụ thể: ưu tiên học kỹ năng nào trước, chú ý kỹ bài nào trong focus_lessons, và cách kết hợp làm Quiz/ôn tập để không quên kiến thức>"
                     }
                   ]
                 }
                 5. Mảng "stage_explanations" PHẢI có đủ đúng số phần tử cho mọi `course_id` trong danh sách chặng đầu vào.
+                6. KHÔNG nhắc tới số giờ học mỗi ngày hay số tuần hoàn thành.
                 """.formatted(
-                placementNote, curLvl, tgtLvl, dailyHours, weakText,
+                placementNote, curLvl, tgtLvl, weakText,
                 (strongestSkill != null && !strongestSkill.isBlank()) ? strongestSkill : "Đang đánh giá",
                 wrongListText, toJsonSafe(stagesForPrompt),
                 curLvl, tgtLvl,
-                curLvl, tgtLvl, dailyHours,
-                tgtLvl,
                 curLvl, tgtLvl,
-                dailyHours
+                tgtLvl,
+                curLvl, tgtLvl
         );
 
         String roadmapSummary = "";
@@ -762,8 +755,7 @@ public class AiQuestionGeneratorClient {
         }
 
         if (roadmapSummary.isBlank()) {
-            roadmapSummary = "Lộ trình từ " + curLvl + " đến " + tgtLvl + " được xây dựng theo tiến độ " + String.format(Locale.US, "%.1f", dailyHours)
-                    + " giờ/ngày, ưu tiên củng cố nền tảng ở các kỹ năng còn yếu (" + weakText + ") trước khi nâng cấp độ.";
+            roadmapSummary = "Lộ trình từ " + curLvl + " đến " + tgtLvl + " ưu tiên củng cố nền tảng ở các kỹ năng còn yếu (" + weakText + ") trước khi nâng cấp độ.";
         }
         if (aiMilestoneGoal.isBlank()) {
             aiMilestoneGoal = "Hoàn thành các bài học trọng tâm, cải thiện rõ rệt nhóm kỹ năng yếu (" + weakText + ") và đạt chuẩn năng lực JLPT " + tgtLvl + ".";
@@ -789,8 +781,7 @@ public class AiQuestionGeneratorClient {
                             + " và trực tiếp lấp lỗ hổng ở nhóm kỹ năng cần cải thiện (" + weakText + ").";
             String focusTip = (exp != null && exp.get("focus_tip") != null && !String.valueOf(exp.get("focus_tip")).trim().isEmpty())
                     ? String.valueOf(exp.get("focus_tip")).trim()
-                    : "Với quỹ thời gian " + String.format(Locale.US, "%.1f", dailyHours)
-                            + " giờ/ngày, nên ưu tiên học kỹ bài \"" + topLesson
+                    : "Nên ưu tiên học kỹ bài \"" + topLesson
                             + "\" kết hợp làm Quiz luyện tập ngay sau mỗi bài để ghi nhớ chắc kiến thức.";
 
             stageExplanations.add(new RoadmapStageExplanation(cid, reason, focusTip, matchScore, fls));

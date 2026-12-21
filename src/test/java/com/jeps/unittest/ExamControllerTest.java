@@ -177,7 +177,7 @@ class ExamControllerTest {
         Question q = Fx.mcq(101, "N4", "VOCABULARY");
         q.setExplanation(null);
         when(questions.findById(101L)).thenReturn(Optional.of(q));
-        when(ai.explainAnswer(anyString(), anyList(), eq("B"), eq("A"), anyString(), anyString()))
+        when(ai.explainAnswer(anyString(), anyList(), eq("B"), anyString(), anyString()))
                 .thenReturn(new ExplainAnswerResult(true, "Đáp án B đúng vì ...", null));
         explain(true).andExpect(jsonPath("$.ok").value(true)).andExpect(jsonPath("$.explanation").value("Đáp án B đúng vì ..."))
                 .andExpect(jsonPath("$.aiGenerated").value(true));

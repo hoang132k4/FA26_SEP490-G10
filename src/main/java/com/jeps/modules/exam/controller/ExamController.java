@@ -655,7 +655,6 @@ public class ExamController {
 
         String content = req.get("content") != null ? String.valueOf(req.get("content")) : "";
         String correctAnswer = req.get("correctAnswer") != null ? String.valueOf(req.get("correctAnswer")) : "";
-        String userAnswer = req.get("userAnswer") != null ? String.valueOf(req.get("userAnswer")) : null;
         String jlptLevel = req.get("jlptLevel") != null ? String.valueOf(req.get("jlptLevel")) : "N5";
         String skillType = req.get("skillType") != null ? String.valueOf(req.get("skillType")) : "VOCABULARY";
         @SuppressWarnings("unchecked")
@@ -664,7 +663,7 @@ public class ExamController {
                 : List.of();
 
         var result = aiQuestionGeneratorClient.explainAnswer(
-                content, options, correctAnswer, userAnswer, jlptLevel, skillType);
+                content, options, correctAnswer, jlptLevel, skillType);
 
         if (!result.aiReachable() || result.explanation() == null || result.explanation().isBlank()) {
             return Map.of(
