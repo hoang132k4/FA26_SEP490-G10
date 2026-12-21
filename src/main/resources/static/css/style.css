@@ -2463,7 +2463,7 @@ textarea.lesson-field {
 
 .lesson-word-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) 75px minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.6fr) minmax(0, 1.6fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) 75px minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.6fr) minmax(0, 1.6fr) 20px;
   gap: 8px;
   align-items: center;
 }
