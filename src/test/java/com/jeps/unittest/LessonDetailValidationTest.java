@@ -206,7 +206,7 @@ class LessonDetailValidationTest {
     // @E Exception: IllegalArgumentException("Bài học Từ vựng phải có ít nhất 1 từ vựng.")
     @Test
     @DisplayName("UTC_MLS_102 vocabulary lesson without words")
-    void UTC_MLS_102() { rejected(SkillTypeEnum.VOCABULARY, vocab("word", " "), "Bài học Từ vựng phải có ít nhất 1 từ vựng."); }
+    void UTC_MLS_102() { rejected(SkillTypeEnum.VOCABULARY, params("word", " ", "partOfSpeech", "(N)"), "Bài học Từ vựng phải có ít nhất 1 từ vựng."); }
 
     // @G validateDetail(VOCABULARY, params)
     // @T Boundary
@@ -847,5 +847,16 @@ class LessonDetailValidationTest {
     void UTC_MLS_159() {
         existing(lessonRow("Ngữ pháp 2", null, "{\"pattern\":\"〜ている\"}"), lessonRow("Bài ôn tập", null, null));
         assertThatCode(() -> service.validateUniqueContent(1L, 5L, SkillTypeEnum.GRAMMAR, grammar())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void vocabularyKeepsPartialRowsForValidation() {
+        rejected(SkillTypeEnum.VOCABULARY, vocab("word", " "), "Vui lòng nhập từ vựng (dòng #1).");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"バスで行きますか？", "間一髪！危ない。", "もう２、３ページ読む。", "CDを10枚買った。"})
+    void vocabularyExampleAllowsPunctuationDigitsAndLatin(String example) {
+        ok(SkillTypeEnum.VOCABULARY, vocab("wordExample", example));
     }
 }

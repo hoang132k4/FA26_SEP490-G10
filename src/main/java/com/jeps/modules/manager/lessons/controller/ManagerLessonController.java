@@ -724,7 +724,7 @@ public class ManagerLessonController {
                 }
                 LessonInput input = new LessonInput(title, sectionName, null,
                         HtmlSanitizer.sanitize(params.getFirst("content")), null, LessonStatusEnum.INACTIVE.name(), null,
-                        integerValue(params, "durationMinutes"), booleanValue(params, "freePreview"));
+                        durationMinutes(params), booleanValue(params, "freePreview"));
                 createdLessonId = lessonService.createOther(courseId, input);
                 redirectAttributes.addFlashAttribute("lessonSuccess", "Đã lưu bài học “" + trimmed(title) + "” vào cột Khác.");
             } catch (IllegalArgumentException exception) {
@@ -749,6 +749,7 @@ public class ManagerLessonController {
 
         long createdLessonId = 0;
         try {
+            int duration = durationMinutes(params);
             lessonDetailService.validateDetail(skill, params);
             if (skill == SkillTypeEnum.LISTENING) lessonAudioStorageService.applyQuestionAudioFiles(params, questionAudioFiles);
             lessonDetailService.validateUniqueContent(courseId, null, skill, params);
@@ -768,7 +769,7 @@ public class ManagerLessonController {
                     skill.getValue(),
                     LessonStatusEnum.INACTIVE.name(),
                     null,
-                    integerValue(params, "durationMinutes"),
+                    duration,
                     booleanValue(params, "freePreview"));
 
             createdLessonId = lessonService.create(courseId, input);
@@ -820,7 +821,7 @@ public class ManagerLessonController {
                         ? existing.sectionName() : rawSectionName;
                 LessonInput otherInput = new LessonInput(title, sectionName, existing.description(),
                         HtmlSanitizer.sanitize(params.getFirst("content")), null, existing.status().name(), null,
-                        integerValue(params, "durationMinutes"), booleanValue(params, "freePreview"));
+                        durationMinutes(params), booleanValue(params, "freePreview"));
                 lessonService.updateOther(lessonId, otherInput);
                 redirectAttributes.addFlashAttribute("lessonSuccess", "Đã lưu bài học “" + trimmed(title) + "”.");
                 if (courseId != null) redirectAttributes.addAttribute("courseId", courseId);
@@ -835,6 +836,7 @@ public class ManagerLessonController {
             }
 
             String title = params.getFirst("title");
+            int duration = durationMinutes(params);
             lessonDetailService.validateDetail(resolvedSkill, params);
             if (resolvedSkill == SkillTypeEnum.LISTENING) lessonAudioStorageService.applyQuestionAudioFiles(params, questionAudioFiles);
             if (courseId != null) {
@@ -852,7 +854,7 @@ public class ManagerLessonController {
                     resolvedSkill.getValue(),
                     params.getFirst("status") == null ? existing.status().name() : params.getFirst("status"),
                     null,
-                    integerValue(params, "durationMinutes"),
+                    duration,
                     booleanValue(params, "freePreview"));
 
             SkillTypeEnum detailSkill = resolvedSkill;
@@ -1357,6 +1359,13 @@ public class ManagerLessonController {
         } catch (NumberFormatException exception) {
             return null;
         }
+    }
+
+    /** Đọc thời lượng bài học (form gửi ẩn): bắt buộc là số nguyên từ 1 đến 360. */
+    private int durationMinutes(MultiValueMap<String, String> params) {
+        String raw = params.getFirst("durationMinutes");
+        return LessonService.requireDuration(raw != null && raw.matches("[0-9]+")
+                ? integerValue(params, "durationMinutes") : null);
     }
 
     /**

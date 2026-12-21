@@ -6,13 +6,12 @@ import com.jeps.modules.battle.repository.*;
 import com.jeps.modules.battle.service.AiBattleService;
 import com.jeps.modules.battle.service.AiOpponentStrategy;
 import com.jeps.modules.battle.service.BattleStatus;
-import com.jeps.modules.battle.service.BattleQuestionOptionResolver;
 import com.jeps.modules.battle.service.BattleRoundState;
 import com.jeps.modules.battle.domain.engine.BattleEngine;
 import com.jeps.modules.coin.service.CoinService;
 import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.repository.QuestionRepository;
-import com.jeps.modules.quiz.entity.QuestionOption;
+import com.jeps.modules.battle.service.BattleQuestionSelector;
 import com.jeps.modules.quiz.repository.QuestionOptionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,7 +29,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.security.SecureRandom;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -977,19 +975,13 @@ public class AiBattleServiceImpl implements AiBattleService {
 
     private List<BattleQuestion> createQuestionSnapshots(BattleMatch match,String level,int count,
                                                           Long userId,Long aiParticipantId){
-        List<Question> candidates=eligibleQuestions(level);
-        Map<Long,BattleQuestionOptionResolver.Snapshot> optionsByQuestion=
-                resolveQuestionOptions(candidates);
-        List<Question> selectedQuestions=candidates.stream()
-                .filter(question -> optionsByQuestion.containsKey(question.getId()))
-                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-        Collections.shuffle(selectedQuestions,new SecureRandom());
-        selectedQuestions=selectedQuestions.stream().limit(count).toList();
+        var selectedQuestions=BattleQuestionSelector.select(questionRepository,optionRepository,level,count,Set.of());
         int order=1;
         List<Long> questionIds=new ArrayList<>();
         List<BattleQuestion> snapshots=new ArrayList<>();
-        for(Question q:selectedQuestions){
-            BattleQuestionOptionResolver.Snapshot options=optionsByQuestion.get(q.getId());
+        for(var selected:selectedQuestions){
+            Question q=selected.question();
+            var options=selected.options();
             long questionId=order;
             questionIds.add(questionId);
             snapshots.add(BattleQuestion.builder()
@@ -1046,17 +1038,8 @@ public class AiBattleServiceImpl implements AiBattleService {
                 .filter(Objects::nonNull)
                 .collect(java.util.stream.Collectors.toSet());
 
-        List<Question> candidates=eligibleQuestions(ai.getJlptLevel());
-        Map<Long,BattleQuestionOptionResolver.Snapshot> optionsByQuestion=
-                resolveQuestionOptions(candidates);
-        List<Question> randomizedCandidates=candidates.stream()
-                .filter(question->optionsByQuestion.containsKey(question.getId())
-                        && !usedQuestionIds.contains(question.getId()))
-                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-        Collections.shuffle(randomizedCandidates,new SecureRandom());
-        List<Question> selectedQuestions=randomizedCandidates.stream()
-                .limit(batchSize)
-                .toList();
+        var selectedQuestions=BattleQuestionSelector.select(questionRepository,optionRepository,
+                ai.getJlptLevel(),batchSize,usedQuestionIds);
         if(selectedQuestions.isEmpty()) return false;
 
         List<BattleQuestion> addedQuestions=new ArrayList<>();
@@ -1064,8 +1047,9 @@ public class AiBattleServiceImpl implements AiBattleService {
         int nextOrder=currentCount+1;
         for(int index=0;index<selectedQuestions.size();index++) {
             long questionId=(long)nextOrder+index;
-            Question source=selectedQuestions.get(index);
-            BattleQuestionOptionResolver.Snapshot options=optionsByQuestion.get(source.getId());
+            var selected=selectedQuestions.get(index);
+            Question source=selected.question();
+            var options=selected.options();
             BattleQuestion snapshot=BattleQuestion.builder()
                     .matchId(matchId).battleQuestionId(questionId)
                     .questionId(source.getId()).legacyQuestionId(source.getId())
@@ -1127,47 +1111,14 @@ public class AiBattleServiceImpl implements AiBattleService {
         assignments.put(playerKey,updatedIds);
     }
 
-    private List<Question> eligibleQuestions(String level) {
-        return questionRepository
-                .findByStatusAndJlptLevelIgnoreCaseOrderByIdAsc("ACTIVE",level).stream()
-                .filter(question->question.getParentId()==null
-                        && !"PASSAGE".equalsIgnoreCase(question.getQuestionType()))
-                .filter(question->question.getContent()!=null&&!question.getContent().isBlank())
-                .toList();
-    }
-
     private boolean hasMoreQuestions(BattleAiParticipant ai,
                                      List<BattleQuestion> assignedQuestions) {
         Set<Long> usedQuestionIds=assignedQuestions.stream()
                 .map(BattleQuestion::getQuestionId)
                 .filter(Objects::nonNull)
                 .collect(java.util.stream.Collectors.toSet());
-        List<Question> candidates=eligibleQuestions(ai.getJlptLevel());
-        Map<Long,BattleQuestionOptionResolver.Snapshot> optionsByQuestion=
-                resolveQuestionOptions(candidates);
-        return candidates.stream().anyMatch(question->
-                !usedQuestionIds.contains(question.getId())
-                        && optionsByQuestion.containsKey(question.getId()));
-    }
-
-    private Map<Long,BattleQuestionOptionResolver.Snapshot> resolveQuestionOptions(
-            List<Question> candidates) {
-        Map<Long,List<QuestionOption>> optionsByQuestion=new HashMap<>();
-        if(!candidates.isEmpty()) {
-            List<Long> candidateIds=candidates.stream().map(Question::getId).toList();
-            for(QuestionOption option:optionRepository
-                    .findByQuestionIdInOrderByQuestionIdAscLabelAsc(candidateIds)) {
-                optionsByQuestion.computeIfAbsent(option.getQuestionId(),key->new ArrayList<>())
-                        .add(option);
-            }
-        }
-        Map<Long,BattleQuestionOptionResolver.Snapshot> resolved=new HashMap<>();
-        for(Question question:candidates) {
-            BattleQuestionOptionResolver.resolve(question,
-                    optionsByQuestion.getOrDefault(question.getId(),List.of()))
-                    .ifPresent(snapshot->resolved.put(question.getId(),snapshot));
-        }
-        return resolved;
+        return !BattleQuestionSelector.select(questionRepository,optionRepository,
+                ai.getJlptLevel(),1,usedQuestionIds).isEmpty();
     }
 
     private void requireHuman(Long matchId,Long userId){

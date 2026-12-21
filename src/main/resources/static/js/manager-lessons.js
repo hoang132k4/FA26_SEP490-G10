@@ -1059,19 +1059,7 @@
                     vocabRows.appendChild(emptyFrag);
                 }
             } else {
-                // Xóa các ô từ vựng trống trước khi thêm từ từ thư viện
-                var existingWordRows = vocabRows.querySelectorAll('.lesson-word-grid');
-                existingWordRows.forEach(function (wRow) {
-                    var wordVal = (wRow.querySelector('[name="word"]') && wRow.querySelector('[name="word"]').value.trim()) || '';
-                    var readingVal = (wRow.querySelector('[name="wordReading"]') && wRow.querySelector('[name="wordReading"]').value.trim()) || '';
-                    var meaningVal = (wRow.querySelector('[name="wordMeaning"]') && wRow.querySelector('[name="wordMeaning"]').value.trim()) || '';
-                    var hanvietVal = (wRow.querySelector('[name="hanviet"]') && wRow.querySelector('[name="hanviet"]').value.trim()) || '';
-                    var exampleVal = (wRow.querySelector('[name="wordExample"]') && wRow.querySelector('[name="wordExample"]').value.trim()) || '';
-                    var exampleViVal = (wRow.querySelector('[name="wordExampleVi"]') && wRow.querySelector('[name="wordExampleVi"]').value.trim()) || '';
-                    if (!wordVal && !readingVal && !meaningVal && !hanvietVal && !exampleVal && !exampleViVal) {
-                        wRow.remove();
-                    }
-                });
+                pruneWordRows(vocabRows, false);
 
                 var fragment = vocabTemplate.content.cloneNode(true);
                 var row = fragment.querySelector('.lesson-word-grid');
@@ -1191,6 +1179,8 @@
 
     /* ------------------------------------------------------- unsaved-changes guard & validation */
     var JAPANESE_REGEX = /^[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF\u3400-\u4DBFー\s\u3000-\u303F]+$/;
+    // Câu ví dụ được có dấu câu, chữ số, chữ Latinh; chỉ cần chứa chữ Nhật.
+    var HAS_JAPANESE_REGEX = /[\u3041-\u3096\u30A1-\u30FA\u4E00-\u9FAF\u3400-\u4DBF]/;
     var HIRAGANA_REGEX = /^[\u3040-\u309Fー\s]+$/;
     var KANJI_REGEX = /^[\u4E00-\u9FAF\u3400-\u4DBF]+$/;
     // Âm On/Kun: kana kèm dấu tách okurigana (. ・), dấu ngăn cách (, 、 ;), gạch nối, ngoặc — giống validator phía server.
@@ -1204,6 +1194,28 @@
     function clearFieldFeedback(field) {
         if (!field) return;
         field.classList.remove('is-invalid');
+    }
+
+    function pruneWordRows(container, keepOne) {
+        var rows = Array.from(container.querySelectorAll('.lesson-word-grid:not(.lesson-word-head)'));
+        var filled = rows.filter(function (row) {
+            return Array.from(row.querySelectorAll('input:not([name="partOfSpeech"])')).some(function (input) {
+                return input.value.trim() !== '';
+            });
+        });
+        rows.forEach(function (row, index) {
+            if (filled.includes(row)) return;
+            if (row.dataset.libraryEntry) {
+                var pick = document.querySelector('.lesson-library-pick[data-entry-id="' + row.dataset.libraryEntry + '"]');
+                if (pick) {
+                    pick.classList.remove('is-selected');
+                    pick.setAttribute('aria-pressed', 'false');
+                }
+                delete row.dataset.libraryEntry;
+            }
+            if (!keepOne || filled.length || index > 0) row.remove();
+        });
+        return filled;
     }
 
     function showFieldError(field) {
@@ -1464,15 +1476,6 @@
                 }
             }
 
-            // 3. Validate Thời lượng ước tính (0 - 360 phút)
-            var durationInput = editorForm.querySelector('#lessonDuration, input[name="durationMinutes"]');
-            if (durationInput && durationInput.value.trim() !== '') {
-                var durVal = Number(durationInput.value.trim());
-                if (isNaN(durVal) || durVal < 0 || durVal > 360) {
-                    flagError(durationInput, 'Thời lượng ước tính phải từ 0 đến 360 phút.');
-                }
-            }
-
             // 4. Validate Nội dung bài học khác (tối đa 50.000 ký tự)
             var otherContent = editorForm.querySelector('#otherLessonContent, textarea[name="content"], [data-rich-value][name="content"]');
             if (otherContent && otherContent.value && otherContent.value.length > 50000) {
@@ -1482,10 +1485,9 @@
             // 5. Validate Kỹ năng Từ vựng (VOCABULARY)
             var wordRepeat = editorForm.querySelector('[data-repeat="words"]');
             if (wordRepeat) {
-                var wordRows = wordRepeat.querySelectorAll('.lesson-word-grid:not(.lesson-word-head)');
+                var wordRows = pruneWordRows(wordRepeat, true);
                 if (wordRows.length === 0) {
-                    var addWordBtn = editorForm.querySelector('[data-add-row="wordRowTemplate"]');
-                    flagError(addWordBtn || wordRepeat, 'Bài học Từ vựng phải có ít nhất 1 từ vựng.');
+                    flagError(wordRepeat.querySelector('[name="word"]') || wordRepeat, 'Bài học Từ vựng phải có ít nhất 1 từ vựng.');
                 } else {
                     var seenWords = new Set();
                     wordRows.forEach(function (row, idx) {
@@ -1541,7 +1543,7 @@
                             }
                         }
 
-                        if (jpVal && !JAPANESE_REGEX.test(jpVal)) {
+                        if (jpVal && !HAS_JAPANESE_REGEX.test(jpVal)) {
                             flagError(exJpInput, 'Câu ví dụ tiếng Nhật của từ “' + (wVal || '') + '” phải được viết bằng tiếng Nhật.');
                         }
                         if (jpVal && !viVal) {

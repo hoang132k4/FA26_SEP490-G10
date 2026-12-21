@@ -16,6 +16,14 @@ import java.util.Set;
 @Repository
 public interface QuestionRepository extends JpaRepository<Question, Long> {
 
+    @Query("""
+            select q.id from Question q
+            where q.status = 'ACTIVE' and upper(q.jlptLevel) = upper(:level)
+              and q.parentId is null and (q.questionType is null or upper(q.questionType) <> 'PASSAGE')
+            order by q.id
+            """)
+    List<Long> findBattleCandidateIds(@Param("level") String level);
+
     interface ImportedKey {
         Long getId();
         String getContent();
@@ -71,7 +79,6 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
 
     List<Question> findByParentIdOrderById(Long parentId);
     List<Question> findByStatusOrderByIdAsc(String status);
-    List<Question> findByStatusAndJlptLevelIgnoreCaseOrderByIdAsc(String status, String jlptLevel);
 
     @Query("select count(q) from Question q where q.parentId is null")
     long countTopLevel();

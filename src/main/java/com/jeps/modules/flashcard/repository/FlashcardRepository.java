@@ -11,6 +11,11 @@ import java.util.List;
 @Repository
 public interface FlashcardRepository extends JpaRepository<Flashcard, Long> {
 
+    List<Flashcard> findByCreatorIdOrderByFlashcardId(Long creatorId);
+
+    @Query("SELECT f FROM Flashcard f WHERE f.lessonId IN :ids OR f.creatorId = :userId ORDER BY f.flashcardId")
+    List<Flashcard> findForListing(@Param("ids") java.util.Set<Long> ids, @Param("userId") Long userId);
+
     List<Flashcard> findByLessonId(Long lessonId);
 
     List<Flashcard> findByCustomDeckName(String customDeckName);

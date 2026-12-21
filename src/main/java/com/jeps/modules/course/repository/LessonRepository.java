@@ -13,6 +13,9 @@ import java.util.List;
 public interface LessonRepository extends JpaRepository<Lesson, Long> {
     @Query("SELECT l FROM Lesson l WHERE l.course.id = :courseId ORDER BY l.orderIndex, l.id")
     List<Lesson> findByCourseIdOrderByOrderIndexAsc(@Param("courseId") Long courseId);
+    @Query("SELECT l FROM Lesson l JOIN FETCH l.course WHERE l.course.id IN :ids ORDER BY l.orderIndex, l.id")
+    List<Lesson> findWithCourseByCourseIds(@Param("ids") Collection<Long> ids);
+
     List<Lesson> findByExamId(Long examId);
     @Query("""
             SELECT COUNT(l) FROM Lesson l WHERE l.course.id = :courseId AND NOT (

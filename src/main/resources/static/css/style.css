@@ -2463,7 +2463,7 @@ textarea.lesson-field {
 
 .lesson-word-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) 75px minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.6fr) minmax(0, 1.6fr) 28px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) 75px minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.6fr) minmax(0, 1.6fr);
   gap: 8px;
   align-items: center;
 }
@@ -2704,7 +2704,6 @@ textarea.lesson-field {
 .manager-skill-lesson-content strong { font-size:.85rem; }
 .manager-skill-tags { display:flex; flex-wrap:wrap; gap:.3rem; }
 .manager-skill-lesson-meta { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; min-width:0; }
-.manager-skill-lesson-duration { display:inline-flex; align-items:center; gap:.25rem; color:#718096; font-size:.72rem; white-space:nowrap; }
 .manager-skill-lesson-content small { color:#64748b; font-size:.75rem; }
 .manager-skill-lesson-content span { color:#64748b; font-size:.72rem; }
 .manager-skill-lesson-actions { display:flex; align-items:center; gap:.25rem; flex:none; }

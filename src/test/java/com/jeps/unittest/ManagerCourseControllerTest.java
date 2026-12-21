@@ -257,4 +257,12 @@ class ManagerCourseControllerTest {
                 .andExpect(flash().attribute("courseError", "Vui lòng chọn trạng thái khóa học hợp lệ."));
     }
 
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void courseListShowsNewestFirst() throws Exception {
+        when(courseService.findCourses()).thenReturn(List.of(option(2), option(5), option(1)));
+        var courses = (List<java.util.Map<String, Object>>) mvc.perform(get("/manager/courses")).andReturn().getModelAndView().getModel().get("courses");
+        org.assertj.core.api.Assertions.assertThat(courses.stream().map(c -> c.get("id")).toList()).isEqualTo(List.of(5L, 2L, 1L));
+    }
 }

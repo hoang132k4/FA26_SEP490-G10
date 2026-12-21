@@ -119,7 +119,7 @@ class ManagerLessonControllerFlowTest {
         row(12, "Hán tự", "Chapter 1", "KANJI");
         doThrow(new IllegalArgumentException("Trùng nội dung")).when(detailService)
                 .validateUniqueContent(eq(1L), eq(12L), eq(SkillTypeEnum.KANJI), any());
-        mvc.perform(post("/manager/lessons/12").param("courseId", "2").param("title", "Hán tự"))
+        mvc.perform(post("/manager/lessons/12").param("durationMinutes", "30").param("courseId", "2").param("title", "Hán tự"))
                 .andExpect(flash().attribute("lessonError", "Trùng nội dung"))
                 .andExpect(redirectedUrl("/manager/lessons?edit=12&courseId=1&skill=KANJI"));
         verify(lessonService, never()).update(anyLong(), any());
@@ -130,7 +130,7 @@ class ManagerLessonControllerFlowTest {
         row(12, "Hán tự", "Chapter 1", "KANJI");
         when(courseService.findCourse(2L)).thenReturn(Optional.of(new CourseOption(
                 2L, "N2 Course", "N2", "N2", "PUBLISHED", 1, null, null, null, 0.0, null, 90, null, false)));
-        mvc.perform(post("/manager/lessons/12").param("courseId", "2").param("title", "Hán tự")
+        mvc.perform(post("/manager/lessons/12").param("durationMinutes", "30").param("courseId", "2").param("title", "Hán tự")
                         .param("saveToLibrary", "true"))
                 .andExpect(redirectedUrl("/manager/lessons?courseId=1&skill=KANJI"));
         verify(detailService).save(eq(12L), eq(SkillTypeEnum.KANJI), any(), any(), eq(true), eq("N5"));
@@ -255,7 +255,7 @@ class ManagerLessonControllerFlowTest {
     @DisplayName("UTC_MLC_034 Other lesson rejected")
     void UTC_MLC_034() throws Exception {
         when(lessonService.createOther(anyLong(), any())).thenThrow(new IllegalArgumentException("Tiêu đề bài học không hợp lệ."));
-        MvcResult r = mvc.perform(post("/manager/lessons").param("courseId", "1").param("skillType", "OTHER").param("title", " ")
+        MvcResult r = mvc.perform(post("/manager/lessons").param("durationMinutes", "30").param("courseId", "1").param("skillType", "OTHER").param("title", " ")
                         .param("sectionName", "Chapter 1"))
                 .andExpect(redirectedUrl("/manager/lessons?modal=new&courseId=1&skill=OTHER"))
                 .andExpect(flash().attribute("lessonError", "Tiêu đề bài học không hợp lệ.")).andReturn();
@@ -273,7 +273,7 @@ class ManagerLessonControllerFlowTest {
     @DisplayName("UTC_MLC_035 Other lesson database error without message")
     void UTC_MLC_035() throws Exception {
         when(lessonService.createOther(anyLong(), any())).thenThrow(new DataAccessResourceFailureException(null));
-        mvc.perform(post("/manager/lessons").param("courseId", "1").param("skillType", "OTHER").param("title", "Ôn tập"))
+        mvc.perform(post("/manager/lessons").param("durationMinutes", "30").param("courseId", "1").param("skillType", "OTHER").param("title", "Ôn tập"))
                 .andExpect(redirectedUrl("/manager/lessons?modal=new&courseId=1&skill=OTHER"))
                 .andExpect(flash().attribute("lessonError", "Không lưu được bài học: database từ chối dữ liệu."));
     }
@@ -384,7 +384,7 @@ class ManagerLessonControllerFlowTest {
     void UTC_MLC_041() throws Exception {
         row(10, "Bài 1", "Chưa phân chương", "VOCABULARY");
         row(11, "Bài 2", "Chapter 2", "GRAMMAR");
-        mvc.perform(post("/manager/lessons").param("courseId", "1").param("title", "Từ vựng 2").param("sectionName", " ")
+        mvc.perform(post("/manager/lessons").param("durationMinutes", "30").param("courseId", "1").param("title", "Từ vựng 2").param("sectionName", " ")
                 .param("skillType", "VOCABULARY")).andExpect(redirectedUrl("/manager/lessons?courseId=1&skill=VOCABULARY"));
         assertThat(createdInput().sectionName()).isEqualTo("Chapter 2");
     }
@@ -567,7 +567,7 @@ class ManagerLessonControllerFlowTest {
     @DisplayName("UTC_MLC_053 update keeps stored skill and course")
     void UTC_MLC_053() throws Exception {
         row(12, "Hán tự", "Chapter 1", "KANJI");
-        mvc.perform(post("/manager/lessons/12").param("title", "Hán tự sửa"))
+        mvc.perform(post("/manager/lessons/12").param("durationMinutes", "30").param("title", "Hán tự sửa"))
                 .andExpect(redirectedUrl("/manager/lessons?courseId=1&skill=KANJI"))
                 .andExpect(flash().attribute("lessonSuccess", "Đã lưu bài học “Hán tự sửa”."));
         verify(detailService).validateUniqueContent(eq(1L), eq(12L), eq(SkillTypeEnum.KANJI), any());
@@ -587,7 +587,7 @@ class ManagerLessonControllerFlowTest {
     @DisplayName("UTC_MLC_054 update lesson with unknown stored skill")
     void UTC_MLC_054() throws Exception {
         row(14, "Bài cũ", "Chapter 1", "WRITING");
-        mvc.perform(post("/manager/lessons/14").param("courseId", "1").param("title", "Bài cũ").param("status", "ACTIVE"))
+        mvc.perform(post("/manager/lessons/14").param("durationMinutes", "30").param("courseId", "1").param("title", "Bài cũ").param("status", "ACTIVE"))
                 .andExpect(redirectedUrl("/manager/lessons?courseId=1&skill=VOCABULARY"));
         ArgumentCaptor<LessonInput> captor = ArgumentCaptor.forClass(LessonInput.class);
         verify(lessonService).update(eq(14L), captor.capture());
@@ -1471,5 +1471,33 @@ class ManagerLessonControllerFlowTest {
         assertThat(form.getPassingScore()).isEqualTo(80);
         assertThat(model(r)).containsEntry("lessonGroups", Map.of()).containsEntry("statuses", List.of("DRAFT", "PUBLISHED", "ARCHIVED"))
                 .containsEntry("isEdit", false);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "0", "-5", "1.5", "1e2", "abc", "361", "1", "360"})
+    void durationOnCreateAndEditForBothForms(String raw) throws Exception {
+        row(10, "Từ", "Chapter 1", "VOCABULARY");
+        row(13, "Ôn tập", "Chapter 1", null);
+        boolean valid = raw.equals("1") || raw.equals("360");
+        for (String skill : List.of("VOCABULARY", "OTHER")) {
+            String path = skill.equals("OTHER") ? "/13" : "/10";
+            for (String suffix : List.of("", path)) {
+                MvcResult result = mvc.perform(post("/manager/lessons" + suffix)
+                        .param("courseId", "1").param("skillType", skill).param("title", "Ôn bài")
+                        .param("sectionName", "Chapter 1").param("word", "学生").param("durationMinutes", raw))
+                        .andReturn();
+                if (valid) {
+                    assertThat((Map<String, Object>) result.getFlashMap()).containsKey("lessonSuccess");
+                } else {
+                    assertThat((Map<String, Object>) result.getFlashMap()).containsEntry("lessonError", "Thời lượng phải là số nguyên từ 1 đến 360 phút.");
+                    assertThat(retained(result)).containsEntry("durationMinutes", raw).containsEntry("title", "Ôn bài");
+                }
+            }
+        }
+        var mode = org.mockito.Mockito.times(valid ? 1 : 0);
+        verify(lessonService, mode).create(anyLong(), any());
+        verify(lessonService, mode).update(anyLong(), any());
+        verify(lessonService, mode).createOther(anyLong(), any());
+        verify(lessonService, mode).updateOther(anyLong(), any());
     }
 }

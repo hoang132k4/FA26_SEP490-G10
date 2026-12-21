@@ -511,17 +511,17 @@ public class FlashcardController {
      * otherwise only lessons that belong to the user's accessible system decks.
      */
     private List<Lesson> getAllowedLessons(Long currentUserId) {
-        List<Lesson> lessons = lessonRepository.findAll();
         if (currentUserId == null) {
-            return lessons;
+            return lessonRepository.findAll();
         }
         java.util.Set<Long> allowedLessonIds = flashcardService.getSystemFlashcardDecks(null, null, currentUserId)
                 .stream()
                 .map(FlashcardDeckDto::getLessonId)
                 .filter(java.util.Objects::nonNull)
                 .collect(java.util.stream.Collectors.toSet());
-        return lessons.stream()
-                .filter(l -> l != null && allowedLessonIds.contains(l.getId()))
+        if (allowedLessonIds.isEmpty()) return List.of();
+        return lessonRepository.findAllById(allowedLessonIds).stream()
+                .sorted(java.util.Comparator.comparing(Lesson::getId))
                 .toList();
     }
 

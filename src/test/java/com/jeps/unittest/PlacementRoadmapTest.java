@@ -4,6 +4,8 @@ import com.jeps.modules.aisupplementary.controller.AiSupplementaryController;
 import com.jeps.modules.aisupplementary.service.AiSupplementaryService;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.exam.dto.ExamHistoryDto;
+import com.jeps.modules.exam.service.AiQuestionGeneratorClient;
+import com.jeps.unittest.support.Fx;
 import com.jeps.modules.exam.dto.ExamResultResponse;
 import com.jeps.unittest.support.LearnerCourseBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +33,32 @@ class PlacementRoadmapTest extends LearnerCourseBase {
         ReflectionTestUtils.setField(roadmap, "userRepository", users);
         ReflectionTestUtils.setField(roadmap, "examService", examService);
         when(users.save(learner)).thenReturn(learner);
+    }
+
+    @Test
+    void singleLessonQueryPreservesCourseAndLessonOrderInAiInput() {
+        var courses = mock(CourseRepository.class);
+        var ai = mock(AiQuestionGeneratorClient.class);
+        ReflectionTestUtils.setField(roadmap, "courseRepository", courses);
+        ReflectionTestUtils.setField(roadmap, "lessonRepository", lessons);
+        ReflectionTestUtils.setField(roadmap, "aiQuestionGeneratorClient", ai);
+        when(examService.getLearnerExamHistory(10L)).thenReturn(List.of(entry(2L, "PLACEMENT_TEST")));
+        when(examService.getHistoricalResult(2L, 10L)).thenReturn(ExamResultResponse.builder().resultId(2L)
+                .examType("PLACEMENT_TEST").jlptLevel("N5").percentage(BigDecimal.TEN).build());
+        var other = Fx.course(20, "N5", "N5", "PUBLISHED");
+        l14.setCourse(other);
+        when(courses.findAll()).thenReturn(List.of(other, course, Fx.course(30, "N5", "N5", "DRAFT")));
+        when(lessons.findWithCourseByCourseIds(java.util.Set.of(10L, 20L))).thenReturn(List.of(l12, l13, l14));
+        when(ai.generateRoadmap(any(), any(), anyDouble(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new com.jeps.modules.exam.dto.AiParaphraseDtos.RoadmapResult(false, "", "", List.of(), List.of(), null));
+        roadmap.generateAiRoadmap(auth, null, Map.of());
+        verify(lessons).findWithCourseByCourseIds(java.util.Set.of(10L, 20L));
+        verify(lessons, never()).findByCourseIdOrderByOrderIndexAsc(anyLong());
+        verify(ai).generateRoadmap(any(), any(), anyDouble(), any(), any(), any(), any(), any(), any(),
+                argThat(stages -> stages.size() == 2 && stages.get(0).get("courseId").equals(20L)
+                        && stages.get(1).get("courseId").equals(10L)
+                        && stages.get(1).get("lesson_titles").equals(List.of(
+                                Map.of("id", 12L, "title", l12.getTitle()), Map.of("id", 13L, "title", l13.getTitle())))));
     }
 
     private ExamHistoryDto entry(long id, String type) {

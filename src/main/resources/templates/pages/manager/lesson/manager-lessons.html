@@ -387,11 +387,6 @@
                     <span>Học thử miễn phí: <strong class="text-dark"
                             th:text="${lessonStats.freePreviewCount}">0</strong> bài</span>
                 </span>
-                <span class="lesson-stat-pill" title="Tổng thời lượng ước tính">
-                    <i class="bi bi-clock-history text-secondary"></i>
-                    <span>Tổng thời lượng: <strong class="text-dark" th:text="${lessonStats.formattedDuration()}">0
-                            phút</strong></span>
-                </span>
                 <span class="lesson-stat-pill" title="Số lượng chương trong khóa">
                     <i class="bi bi-folder2 text-secondary"></i>
                     <span>Chương học: <strong class="text-dark" th:text="${lessonStats.chapterCount}">0</strong>
@@ -819,9 +814,6 @@
                                                     th:text="${tag}">VOCABULARY</span>
                                             </th:block>
                                         </div>
-                                        <span class="manager-skill-lesson-duration"><i class="bi bi-clock"></i><span
-                                                th:text="|${item.durationMinutes != null ? item.durationMinutes : 0} phút|">20
-                                                phút</span></span>
                                         <small class="manager-free-preview" th:if="${item.freePreview}">Miễn phí</small>
                                         <div class="manager-skill-lesson-actions">
                                             <a class="manager-lesson-icon-btn js-lesson-detail-btn"
@@ -946,9 +938,6 @@
                                     <div class="manager-lesson-detail-badges">
                                         <span class="badge bg-primary" th:text="${studyView.skillLabel}">Ngữ pháp</span>
                                         <span class="badge text-bg-light border" th:text="${courseLevel}">N5</span>
-                                        <span class="text-muted small"><i class="bi bi-clock me-1"></i><span
-                                                th:text="${detailLesson.durationMinutes != null ? detailLesson.durationMinutes : 20}">20</span>
-                                            phút</span>
                                         <span class="manager-free-preview" th:if="${detailLesson.freePreview}">Miễn
                                             phí</span>
                                     </div>
@@ -1865,7 +1854,7 @@
                                             <div class="lesson-word-grid lesson-word-head" aria-hidden="true">
                                                 <span>Từ</span><span>Cách đọc</span><span>Từ loại</span><span>Hán
                                                     Việt</span><span>Nghĩa</span><span>Ví dụ (Nhật)</span><span>Ví dụ
-                                                    (Việt)</span><span></span>
+                                                    (Việt)</span>
                                             </div>
                                             <div class="lesson-repeat" data-repeat="words">
                                                 <div class="lesson-word-grid" th:each="row : ${form['words']}">
@@ -1892,9 +1881,6 @@
                                                     <input class="lesson-field" name="wordExampleVi" type="text"
                                                         th:value="${row['wordExampleVi'] != null and !#strings.isEmpty(row['wordExampleVi']) ? row['wordExampleVi'] : row['exampleVi']}"
                                                         aria-label="Ví dụ (Việt)" placeholder="Ví dụ (Việt)">
-                                                    <button type="button" class="lesson-remove-row" aria-label="Xoá từ">
-                                                        <i class="bi bi-x-circle"></i>
-                                                    </button>
                                                 </div>
                                             </div>
                                         </div>
@@ -2198,15 +2184,8 @@
                                     </th:block>
 
                                     <div class="lesson-modal-row">
-                                        <div class="lesson-duration-field">
-                                            <label class="lesson-field-label" for="lessonDuration">Thời lượng</label>
-                                            <div class="lesson-field-unit">
-                                                <input class="lesson-field" id="lessonDuration" name="durationMinutes"
-                                                    type="number" min="0" max="360"
-                                                    th:value="${form['durationMinutes']}">
-                                                <span class="lesson-unit">phút</span>
-                                            </div>
-                                        </div>
+                                        <input type="hidden" name="durationMinutes"
+                                            th:value="${#strings.isEmpty(form['durationMinutes']) ? 20 : form['durationMinutes']}">
                                         <label class="lesson-check">
                                             <input type="checkbox" name="freePreview" value="true"
                                                 th:checked="${form['freePreview']}">
@@ -2279,8 +2258,6 @@
                         placeholder="Ví dụ (Nhật)">
                     <input class="lesson-field" name="wordExampleVi" type="text" aria-label="Ví dụ (Việt)"
                         placeholder="Ví dụ (Việt)">
-                    <button type="button" class="lesson-remove-row" aria-label="Xoá từ"><i
-                            class="bi bi-x-circle"></i></button>
                 </div>
             </template>
             <template id="compoundRowTemplate">
@@ -2468,9 +2445,8 @@
                                     data-rich-editor style="min-height:10rem" th:utext="${form['content']}"></div>
                                 <textarea class="reading-rich-value" name="content" data-rich-value
                                     th:text="${form['content']}"></textarea>
-                                <label class="lesson-field-label" for="otherLessonDuration">Thời lượng (phút)</label>
-                                <input class="lesson-field" id="otherLessonDuration" name="durationMinutes"
-                                    type="number" min="0" max="360" th:value="${form['durationMinutes']}">
+                                <input type="hidden" name="durationMinutes"
+                                    th:value="${#strings.isEmpty(form['durationMinutes']) ? 20 : form['durationMinutes']}">
                                 <label class="lesson-check mt-3">
                                     <input type="checkbox" name="freePreview" value="true"
                                         th:checked="${form['freePreview']}">

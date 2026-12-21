@@ -499,4 +499,34 @@ class ExamServiceTest {
         assertThat(list).extracting(ExamCardDto::getTotalQuestions).containsExactly(107, 67);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "2,0,0,'Đọc hiểu, Nghe hiểu, Kiến thức ngôn ngữ',",
+            "0,0,0,'Kiến thức ngôn ngữ, Đọc hiểu, Nghe hiểu',",
+            "30,80,60,Kiến thức ngôn ngữ,Đọc hiểu",
+            "49,50,70,Kiến thức ngôn ngữ,Nghe hiểu",
+            "60,55,50,,Kiến thức ngôn ngữ",
+            "100,100,100,,'Kiến thức ngôn ngữ, Đọc hiểu, Nghe hiểu'"
+    })
+    void submissionAndHistoryRankAllAssessedSkills(int language, int reading, int listening, String weak, String best) {
+        exam(8, "JLPT_MOCK", "N3");
+        section("VOCAB_GRAMMAR", 100, language);
+        section("READING", 100, reading);
+        section("LISTENING", 100, listening);
+        var submitted = evaluate(8);
+        stored();
+        Map<Long, String> selected = new HashMap<>();
+        answers.forEach((key, value) -> selected.put(Long.valueOf(key.substring(2)), value));
+        when(resultReader.findSelectedOptionsByResultId(301L)).thenReturn(selected);
+        var history = service.getHistoricalResult(301L, 10L);
+        for (var result : List.of(submitted, history)) {
+            assertThat(result.getWeakestSkill()).isEqualTo(weak);
+            assertThat(result.getStrongestSkill()).isEqualTo(best);
+            if (weak != null) {
+                assertThat(result.getAiFeedback()).contains(weak);
+                assertThat(result.getRecommendation()).contains(weak);
+            }
+            if (best == null) assertThat(result.getAiFeedback()).contains("chưa có kỹ năng nổi bật");
+        }
+    }
 }

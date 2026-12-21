@@ -287,12 +287,31 @@ class LearnerCourseFlowTest {
         assertThat(registrationService.getRegistrationById(null, 1L)).isNull();
     }
 
+    @Test
+    void enrollmentLoadedOnceForAllRecommendations() {
+        Course first = published(1, "N4", "N4");
+        Course second = published(2, "N4", "N4");
+        Course third = published(3, "N4", "N4");
+        when(courses.findByStatusOrderByCreatedAtDesc("PUBLISHED")).thenReturn(List.of(first, second, third));
+        when(registrations.findByUserIdWithCourse(10L)).thenReturn(List.of(
+                Fx.registration(user, first, " completed "), Fx.registration(user, second, "PENDING_PAYMENT"),
+                Fx.registration(user, third, "ACTIVE")));
+        var result = ExamResultResponse.builder().percentage(BigDecimal.valueOf(60)).jlptLevel("N4").build();
+        var dto = recommendationService.getRecommendationsFromExamResult(result, 10L, "N4", "NO", "N4");
+        assertThat(dto.getAllRecommendations()).hasSizeGreaterThanOrEqualTo(2)
+                .allSatisfy(item -> assertThat(item.isEnrolled()).isEqualTo(!item.getCourse().getId().equals(2L)));
+        var guest = recommendationService.getRecommendationsFromExamResult(result, null, "N4", "NO", "N4");
+        assertThat(guest.getAllRecommendations()).noneMatch(RecommendedCourseItem::isEnrolled);
+        verify(registrations).findByUserIdWithCourse(10L);
+        verify(registrations, never()).existsEligibleByUserIdAndCourseId(anyLong(), anyLong());
+    }
+
     // ---------- recommendations from exam result ----------
 
     // @G getRecommendationsFromExamResult(ExamResultResponse examResult, Long userId, String targetLevel, String hasStudied, String assignedLevel)
     // @T Normal
     // @P Published courses: #1 "N3 Cơ bản", #2 "N3 Toàn diện", #3 "N3 Nổi bật" (featured), #4 "Kanji N3 chuyên sâu", #5 "Nghe hiểu N3", #6 "N2 Toàn diện", #7 "Luyện đề N3 thực chiến"; learner #10 is enrolled in #2
-    // @I result 85 %, level N4, canonical skills Kanji 40 %, Nghe 50 % below minimum, Ngữ pháp 90 %, Đọc 0 questions; userId=10, targetLevel=null, hasStudied="NO", assignedLevel=null
+    // @I result 85 %, level N4, canonical skills Kanji 40 %, Nghe 45 % below minimum, Ngữ pháp 90 %, Đọc 0 questions; userId=10, targetLevel=null, hasStudied="NO", assignedLevel=null
     // @E Return: target N3, assessed N4; title "Nền tảng N4 vững chắc (85%), sẵn sàng bứt phá lên N3"; badge "bg-success text-white shadow-sm"; recommendations #2 (primary, enrolled, 98 %), #4 (Chuyên sâu Kanji, 89 %), #5 (Chuyên sâu Nghe, 87 %), #6 (next level N2), #7 (practice); assessment OK
     @Test
     @DisplayName("UTC_LCS_018 recommendation for strong result")
@@ -304,9 +323,10 @@ class LearnerCourseFlowTest {
         when(courses.findByStatusOrderByCreatedAtDesc("PUBLISHED")).thenReturn(List.of(published(1, "N3 Cơ bản", "N3"),
                 published(2, "N3 Toàn diện", "N3"), featured, kanji, published(5, "Nghe hiểu N3", "N3"),
                 published(6, "N2 Toàn diện", "N2"), published(7, "Luyện đề N3 thực chiến", "N3")));
-        when(registrations.existsEligibleByUserIdAndCourseId(10L, 2L)).thenReturn(true);
+        when(registrations.findByUserIdWithCourse(10L)).thenReturn(List.of(
+                Fx.registration(user, published(2, "N3", "N3"), " ACTIVE ")));
         ExamResultResponse result = ExamResultResponse.builder().percentage(BigDecimal.valueOf(85)).jlptLevel("n4")
-                .canonicalSkills(List.of(skill("Kanji", 10, 40, false, "ASSESSED"), skill("Nghe", 10, 50, true, "ASSESSED"),
+                .canonicalSkills(List.of(skill("Kanji", 10, 40, false, "ASSESSED"), skill("Nghe", 10, 45, true, "ASSESSED"),
                         skill("Ngữ pháp", 10, 90, false, "ASSESSED"), skill("Đọc", 0, 0, false, "ASSESSED"))).build();
         ExamRecommendationDto dto = recommendationService.getRecommendationsFromExamResult(result, 10L, null, "NO", null);
         assertThat(dto.getTargetLevel()).isEqualTo("N3");
@@ -378,7 +398,7 @@ class LearnerCourseFlowTest {
     // @G getRecommendationsFromExamResult(ExamResultResponse examResult, Long userId, String targetLevel, String hasStudied, String assignedLevel)
     // @T Normal
     // @P Published courses: #31 "Từ vựng N4" (N4), #32 "Đọc hiểu N4" (N4), #33 "N4 Toàn diện" (N4)
-    // @I result 70 %, level N4, target "N4", canonical skills: Từ vựng 60 %, Đọc 55 %, Nghe (no name, group "Listening") 20 %
+    // @I result 70 %, level N4, target "N4", canonical skills: Từ vựng 40 %, Đọc 35 %, Nghe (no name, group "Listening") 20 %
     // @E Return: primary #33 "Lộ trình tối ưu" (95 %); skill gap courses ordered by weakest first: no listening course, then #32 for Đọc (89 %), #31 for Từ vựng (87 %)
     @Test
     @DisplayName("UTC_LCS_021 recommendation per weak skill")
@@ -389,7 +409,7 @@ class LearnerCourseFlowTest {
         listening.setSkillName(" ");
         listening.setSkillGroup("Listening");
         ExamResultResponse result = ExamResultResponse.builder().percentage(BigDecimal.valueOf(70)).jlptLevel("N4")
-                .canonicalSkills(Arrays.asList(skill("Từ vựng", 10, 60, null, "ASSESSED"), skill("Đọc", 10, 55, false, "ASSESSED"), listening))
+                .canonicalSkills(Arrays.asList(skill("Từ vựng", 10, 40, null, "ASSESSED"), skill("Đọc", 10, 35, false, "ASSESSED"), listening))
                 .build();
         ExamRecommendationDto dto = recommendationService.getRecommendationsFromExamResult(result, null, "N4", "NO", null);
         assertThat(ids(dto)).containsExactly(33L, 32L, 31L);
@@ -454,5 +474,44 @@ class LearnerCourseFlowTest {
         assertThat(courseService.getOtherCourses(1L, "N4", 0)).isEmpty();
         assertThat(courseService.getCourseLessons(null)).isEmpty();
         assertThat(courseService.groupLessonsBySection(List.of())).isEmpty();
+    }
+
+    @Test
+    void courseGapUsesFirstAvailableWeakSkillAndNamesOnlyThatSkill() {
+        when(courses.findByStatusOrderByCreatedAtDesc("PUBLISHED")).thenReturn(List.of(
+                published(31, "Từ vựng N4", "N4"), published(32, "Đọc hiểu N4", "N4"), published(33, "N4 Toàn diện", "N4")));
+        var result = ExamResultResponse.builder().percentage(BigDecimal.valueOf(42)).jlptLevel("N4")
+                .weakestSkill("Nghe hiểu, Đọc hiểu, Kiến thức ngôn ngữ, Đọc hiểu").build();
+        assertThat(result.weakSkillNames()).containsExactly("Nghe hiểu", "Đọc hiểu", "Kiến thức ngôn ngữ");
+        var dto = recommendationService.getRecommendationsFromExamResult(result, null, "N4", "NO", "N4");
+        var gap = dto.getAllRecommendations().get(1);
+        assertThat(gap.getCourse().getId()).isEqualTo(32L);
+        assertThat(gap.getMatchReason()).contains("Đọc hiểu").doesNotContain("Nghe hiểu", "Kiến thức ngôn ngữ");
+    }
+
+    @Test
+    void noWeakSkillHidesGapBadgeAndAvoidsInventedNames() throws Exception {
+        when(courses.findByStatusOrderByCreatedAtDesc("PUBLISHED")).thenReturn(List.of(
+                published(32, "Đọc hiểu N4", "N4"), published(33, "N4 Toàn diện", "N4")));
+        var result = ExamResultResponse.builder().percentage(BigDecimal.valueOf(55)).jlptLevel("N4")
+                .canonicalSkills(List.of(skill("Đọc hiểu", 10, 50, false, "ASSESSED"))).build();
+        var dto = recommendationService.getRecommendationsFromExamResult(result, null, "N4", "NO", "N4");
+        assertThat(dto.getWeakestSkill()).isNull();
+        assertThat(dto.getStrongestSkill()).isNull();
+        assertThat(dto.getEvaluationSummary()).doesNotContain("null", "Ngữ pháp");
+        assertThat(dto.getAllRecommendations()).extracting(RecommendedCourseItem::getTag)
+                .doesNotContain("Chuyên sâu Đọc hiểu", "Khắc phục điểm yếu");
+        var engine = new org.thymeleaf.spring6.SpringTemplateEngine();
+        engine.setTemplateResolver(new org.thymeleaf.templateresolver.StringTemplateResolver());
+        var context = new org.thymeleaf.context.Context();
+        context.setVariable("recommendationData", dto);
+        context.setVariable("examRecommendation", dto);
+        for (String page : List.of("exam/result", "learning/recommended-courses")) {
+            String html = new org.springframework.core.io.ClassPathResource("templates/pages/" + page + ".html")
+                    .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            int label = html.indexOf("Cần bù đắp");
+            String badge = html.substring(html.lastIndexOf("<span", label), html.indexOf("</span>", label) + 7);
+            assertThat(engine.process(badge, context)).doesNotContain("Cần bù đắp");
+        }
     }
 }

@@ -21,6 +21,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.text.NumberFormat;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -58,7 +59,10 @@ public class ManagerCourseController {
     public String courses(Model model) {
         List<Map<String, Object>> courses;
         try {
-            courses = courseService.findCourses().stream().map(this::toCourseView).toList();
+            // ID tăng dần theo lúc tạo nên ID lớn nhất là khóa mới nhất.
+            courses = courseService.findCourses().stream()
+                    .sorted(Comparator.comparingLong(CourseOption::id).reversed())
+                    .map(this::toCourseView).toList();
         } catch (DataAccessException | TransactionException exception) {
             courses = List.of();
             model.addAttribute("courseError", "Không kết nối được Supabase. Kiểm tra file .env và thông tin Session Pooler rồi tải lại.");

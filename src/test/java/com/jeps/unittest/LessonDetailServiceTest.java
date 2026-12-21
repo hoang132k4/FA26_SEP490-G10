@@ -72,6 +72,18 @@ class LessonDetailServiceTest {
         when(library.findVocabularyInfo(anyString())).thenReturn(Map.of());
     }
 
+    @Test
+    void batchesMissingReadingsWithoutReplacingProvidedValues() {
+        detail(81, "VOCABULARY", null, null, null, """
+                {"words":[{"word":"一一"},{"word":"一月"},{"word":"かな"},{"word":"山","hanviet":"SƠN"}]}
+                """);
+        when(library.findHanvietByCharacters(java.util.Set.of("一", "月"))).thenReturn(Map.of("一", "nhất, nhứt"));
+        var words = list(service.findVocabDetail(lesson(81, "Từ", "VOCABULARY")).get("words"));
+        assertThat(words).extracting(w -> w.get("hanviet")).containsExactly("NHẤT NHẤT", "NHẤT", "", "SƠN");
+        verify(library).findHanvietByCharacters(any());
+        verify(library, never()).findHanvietByCharacter(anyString());
+    }
+
     static LessonRow lesson(long id, String title, String skill) {
         return new LessonRow(id, 1L, 1, title, "Mô tả bài", "Nội dung bài", "Chương 1", 30, false, LessonStatusEnum.ACTIVE, skill);
     }
@@ -493,8 +505,7 @@ class LessonDetailServiceTest {
         detail(18, "VOCABULARY", null, null, null, "{\"words\":[{\"word\":\"先生\"}]}");
         when(library.findVocabularyByWord("先生")).thenReturn(Optional.of(entry("reading", "せんせい", "meaning", "giáo viên",
                 "part_of_speech", "n", "example_sentence", "先生です", "example_vi", "Là giáo viên")));
-        when(library.findHanvietByCharacter("先")).thenReturn("TIÊN");
-        when(library.findHanvietByCharacter("生")).thenReturn("SINH, SANH");
+        when(library.findHanvietByCharacters(any())).thenReturn(Map.of("先", "TIÊN", "生", "SINH, SANH"));
         Map<String, Object> word = list(service.findVocabDetail(lesson(18, "Từ vựng", "VOCABULARY")).get("words")).get(0);
         assertThat(word).containsEntry("reading", "せんせい").containsEntry("meaning", "giáo viên").containsEntry("partOfSpeech", "(N)")
                 .containsEntry("hanviet", "TIÊN SINH").containsEntry("examples", List.of(Map.of("jp", "先生です", "vi", "Là giáo viên")));
@@ -752,8 +763,7 @@ class LessonDetailServiceTest {
     void UTC_MLS_072() {
         when(library.findVocabularyByWord("先生")).thenReturn(Optional.of(entry("reading", "せんせい", "meaning", "giáo viên",
                 "part_of_speech", "n", "example_sentence", "先生です", "example_vi", "Là giáo viên")));
-        when(library.findHanvietByCharacter("先")).thenReturn("TIÊN");
-        when(library.findHanvietByCharacter("生")).thenReturn("SINH");
+        when(library.findHanvietByCharacters(any())).thenReturn(Map.of("先", "TIÊN", "生", "SINH"));
         LessonDetail d = new LessonDetail(35, "VOCABULARY", null, null, null, "{\"words\":[{\"word\":\"先生\"}]}");
         Map<String, Object> word = list(service.buildForm(SkillTypeEnum.VOCABULARY, null, lesson(35, "Từ vựng", "VOCABULARY"), d).get("words")).get(0);
         assertThat(word).containsEntry("word", "先生").containsEntry("wordReading", "せんせい").containsEntry("reading", "せんせい")
@@ -1085,5 +1095,28 @@ class LessonDetailServiceTest {
         detail(40, "READING", null, null, "本文", null);
         assertThat(service.findDetail(40)).hasValueSatisfying(d -> assertThat(d.body()).isEqualTo("本文"));
         assertThat(service.findDetail(41)).isEmpty();
+    }
+
+    @Test
+    void emptyMiddleRowDoesNotShiftVocabularyColumns() throws Exception {
+        var form = params("word", "学生", "wordReading", "がくせい", "partOfSpeech", "(N)", "wordMeaning", "học sinh",
+                "hanviet", "", "wordExample", "", "wordExampleVi", "");
+        form.keySet().forEach(key -> form.add(key, key.equals("partOfSpeech") ? "(N)" : " "));
+        form.add("word", "青い");
+        form.add("wordReading", "あおい");
+        form.add("wordMeaning", "xanh");
+        form.add("partOfSpeech", "(Adj)");
+        form.add("hanviet", "Thanh");
+        form.add("wordExample", "青い空");
+        form.add("wordExampleVi", "Bầu trời xanh");
+        service.save(1, SkillTypeEnum.VOCABULARY, null, form, false, "N5");
+        var payload = savedPayload(1, "VOCABULARY", null, "", "");
+        assertThat(payload.get("word")).isEqualTo(List.of("学生", "青い"));
+        var words = list(payload.get("words"));
+        assertThat(words).hasSize(2);
+        assertThat(words.get(1)).containsEntry("word", "青い").containsEntry("wordReading", "あおい")
+                .containsEntry("wordMeaning", "xanh").containsEntry("partOfSpeech", "(Adj)")
+                .containsEntry("hanviet", "Thanh").containsEntry("wordExample", "青い空")
+                .containsEntry("wordExampleVi", "Bầu trời xanh");
     }
 }

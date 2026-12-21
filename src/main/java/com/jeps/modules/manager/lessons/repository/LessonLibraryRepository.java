@@ -8,6 +8,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.HashMap;
+import java.util.Collections;
 
 /**
  * Các thư viện nội dung mà popup thêm/sửa bài học lấy dữ liệu: mẫu ngữ pháp, từ vựng và Kanji.
@@ -17,6 +20,22 @@ import java.util.Optional;
 public class LessonLibraryRepository {
 
     private final JdbcTemplate jdbcTemplate;
+
+    public Map<String, String> findHanvietByCharacters(Set<String> characters) {
+        if (characters.isEmpty()) return Map.of();
+        Map<String, String> readings = new HashMap<>();
+        String placeholders = String.join(",", Collections.nCopies(characters.size(), "?"));
+        try {
+            jdbcTemplate.query("SELECT character, hanviet FROM kanji_entries WHERE character IN (" + placeholders + ")",
+                    rs -> {
+                        String value = rs.getString("hanviet");
+                        readings.put(rs.getString("character"), value == null ? "" : value.trim());
+                    }, characters.toArray());
+            return readings;
+        } catch (Exception ignored) {
+            return Map.of();
+        }
+    }
 
     /**
      * Khởi tạo repository với JdbcTemplate.

@@ -1008,15 +1008,17 @@ public class ExamServiceImpl implements ExamService {
 
     private String generateRecommendation(String examType, boolean passed, String weakest) {
         if ("PLACEMENT_TEST".equalsIgnoreCase(examType)) {
-            return "Xem lộ trình học tập gợi ý dựa trên kết quả đánh giá năng lực.";
+            return "Xem lộ trình học tập gợi ý dựa trên kết quả đánh giá năng lực."
+                    + (weakest == null ? "" : " Ưu tiên ôn tập " + weakest + ".");
         }
         if (passed) {
-            return "Tiếp tục duy trì phong độ và luyện tập thêm các đề thi cấp độ cao hơn.";
+            return weakest == null ? "Tiếp tục duy trì phong độ và luyện tập thêm các đề thi cấp độ cao hơn."
+                    : "Hãy củng cố " + weakest + " trước khi luyện đề cấp độ cao hơn.";
         }
         if (weakest != null) {
             return "Tập trung ôn luyện thêm kỹ năng " + weakest + " trước khi thi lại.";
         }
-        return "Ôn tập lại các phần kiến thức chưa đạt và thử sức lại với đề thi này.";
+        return "Hãy xem lại các câu trả lời sai và thử sức lại với đề thi này.";
     }
 
     private String generateConstructiveFeedback(String examType, boolean passed, BigDecimal percentage,
@@ -1050,8 +1052,7 @@ public class ExamServiceImpl implements ExamService {
                 sb.append("Tổng điểm của bạn đạt ").append(score).append("/180 (đủ điểm đỗ ").append(passingScore)
                         .append("), nhưng phần ").append(failedMinSection).append(" chỉ đạt ")
                         .append(failedMinEarned).append(" điểm, chưa đạt mức tối thiểu ")
-                        .append(failedMinRequired).append(" điểm.");
-                return sb.toString();
+                        .append(failedMinRequired).append(" điểm. ");
             } else {
                 sb.append("Bạn chưa đạt điểm sàn bài thi ").append(level != null ? level : "").append(" lần này. ");
                 sb.append("Điểm số của bạn đạt ").append(percentage).append("% tổng điểm. ");
@@ -1071,35 +1072,20 @@ public class ExamServiceImpl implements ExamService {
     }
 
     private SkillAnalysisResult analyzeSkills(List<ExamResultResponse.SkillScoreDto> skills) {
-        var targetList = skills.stream().filter(skill -> skill.getPercentage() != null).toList();
-        if (targetList.isEmpty()) {
-            return new SkillAnalysisResult(null, null);
-        }
+        var assessed = skills.stream()
+                .filter(skill -> skill.getTotalQuestions() > 0 && skill.getPercentage() != null)
+                .sorted(java.util.Comparator.comparing(ExamResultResponse.SkillScoreDto::getPercentage))
+                .toList();
+        if (assessed.isEmpty()) return new SkillAnalysisResult(null, null);
 
-        // So sánh tỷ lệ đúng giữa các nhóm đã được đánh giá.
-        BigDecimal maxPct = BigDecimal.ZERO;
-        BigDecimal minPct = BigDecimal.valueOf(101);
-        for (ExamResultResponse.SkillScoreDto skill : targetList) {
-            BigDecimal p = skill.getPercentage();
-            if (p.compareTo(maxPct) > 0) {
-                maxPct = p;
-            }
-            if (p.compareTo(minPct) < 0) {
-                minPct = p;
-            }
-        }
-
-        // Chỉ xếp hạng các nhóm có câu hỏi. Các nhóm đồng điểm dùng ngưỡng 50% và 70%.
-        String weakestSkill = null;
-        if (minPct.doubleValue() < AssessmentScoringService.WEAK_THRESHOLD) {
-            weakestSkill = namesAtPercentage(targetList, minPct);
-        }
-        String strongestSkill = null;
-        if (maxPct.doubleValue() >= AssessmentScoringService.STRONG_THRESHOLD
-                || (maxPct.compareTo(minPct) > 0 && maxPct.signum() > 0)) {
-            strongestSkill = namesAtPercentage(targetList, maxPct);
-        }
-        return new SkillAnalysisResult(strongestSkill, weakestSkill);
+        BigDecimal threshold = BigDecimal.valueOf(AssessmentScoringService.WEAK_THRESHOLD);
+        BigDecimal best = assessed.get(assessed.size() - 1).getPercentage();
+        String strongest = best.compareTo(threshold) >= 0 ? namesAtPercentage(assessed, best) : null;
+        String weak = String.join(", ", assessed.stream()
+                .filter(skill -> skill.getPercentage().compareTo(threshold) < 0)
+                .map(ExamResultResponse.SkillScoreDto::getSkillName)
+                .toList());
+        return new SkillAnalysisResult(strongest, weak.isEmpty() ? null : weak);
     }
 
     private String namesAtPercentage(List<ExamResultResponse.SkillScoreDto> skills, BigDecimal percentage) {

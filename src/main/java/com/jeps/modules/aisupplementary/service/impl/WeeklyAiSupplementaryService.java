@@ -267,13 +267,16 @@ public class WeeklyAiSupplementaryService {
             studyMode = "PLACEMENT_COLD_START";
             dataSourceLabel = "Nguồn phân tích: Bài đánh giá đầu vào (Chế độ Khởi động)";
 
+            for (String name : placementResult.weakSkillNames()) {
+                if (!weakSkills.contains(name)) weakSkills.add(name);
+            }
             if (skillScores.isEmpty()) {
                 var breakdown = (placementResult.getCanonicalSkills() != null && !placementResult.getCanonicalSkills().isEmpty())
                         ? placementResult.getCanonicalSkills()
                         : placementResult.getSkillBreakdown();
                 if (breakdown != null) {
                     for (var sk : breakdown) {
-                        if (sk != null && sk.getPercentage() != null) {
+                        if (sk != null && sk.getTotalQuestions() > 0 && sk.getPercentage() != null) {
                             String sName = sk.getSkillName() != null && !sk.getSkillName().isBlank()
                                     ? sk.getSkillName().trim() : sk.getSkillGroup();
                             if (sName != null && !sName.isBlank()) {
@@ -285,10 +288,6 @@ public class WeeklyAiSupplementaryService {
                         }
                     }
                 }
-            }
-            if (placementResult.getWeakestSkill() != null && !placementResult.getWeakestSkill().isBlank()
-                    && !weakSkills.contains(placementResult.getWeakestSkill().trim())) {
-                weakSkills.add(placementResult.getWeakestSkill().trim());
             }
             if (placementResult.getQuestions() != null) {
                 for (var q : placementResult.getQuestions()) {

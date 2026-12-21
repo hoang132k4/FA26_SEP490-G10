@@ -275,15 +275,13 @@ public class AiSupplementaryController {
                     ? placementResult.getPercentage().doubleValue()
                     : 0.0;
             strongestSkill = placementResult.getStrongestSkill();
-            if (placementResult.getWeakestSkill() != null && !placementResult.getWeakestSkill().isBlank()) {
-                weakSkillSet.add(placementResult.getWeakestSkill().trim());
-            }
+            weakSkillSet.addAll(placementResult.weakSkillNames());
             var breakdown = (placementResult.getCanonicalSkills() != null && !placementResult.getCanonicalSkills().isEmpty())
                     ? placementResult.getCanonicalSkills()
                     : placementResult.getSkillBreakdown();
             if (breakdown != null) {
                 for (var sk : breakdown) {
-                    if (sk != null && sk.getPercentage() != null) {
+                    if (sk != null && sk.getTotalQuestions() > 0 && sk.getPercentage() != null) {
                         double spct = sk.getPercentage().doubleValue();
                         String sName = sk.getSkillName() != null && !sk.getSkillName().isBlank()
                                 ? sk.getSkillName().trim()
@@ -360,7 +358,8 @@ public class AiSupplementaryController {
                 .filter(c -> c != null && "PUBLISHED".equalsIgnoreCase(c.getStatus()))
                 .toList();
 
-        List<Map<String, Object>> candidateStages = new ArrayList<>();
+        Map<String, List<Course>> coursesByLevel = new LinkedHashMap<>();
+        Set<Long> matchedIds = new LinkedHashSet<>();
         for (String lvl : stageLevels) {
             List<Course> matched = publishedCourses.stream()
                     .filter(c -> {
@@ -370,12 +369,21 @@ public class AiSupplementaryController {
                     })
                     .toList();
 
-            for (var c : matched) {
+            coursesByLevel.put(lvl, matched);
+            matched.forEach(c -> matchedIds.add(c.getId()));
+        }
+        Map<Long, List<Lesson>> lessonsByCourse = lessonRepository == null || matchedIds.isEmpty()
+                ? Map.of() : lessonRepository.findWithCourseByCourseIds(matchedIds).stream()
+                        .collect(Collectors.groupingBy(l -> l.getCourse().getId()));
+
+        List<Map<String, Object>> candidateStages = new ArrayList<>();
+        for (String lvl : stageLevels) {
+            for (var c : coursesByLevel.get(lvl)) {
                 int lessonCount = 0;
                 int totalMinutes = 0;
                 List<Map<String, Object>> lessonTitlesForAi = new ArrayList<>();
                 if (lessonRepository != null) {
-                    var lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(c.getId());
+                    var lessons = lessonsByCourse.getOrDefault(c.getId(), List.of());
                     lessonCount = lessons != null ? lessons.size() : 0;
                     if (lessons != null) {
                         for (var l : lessons) {

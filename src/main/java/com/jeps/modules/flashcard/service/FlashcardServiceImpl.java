@@ -207,7 +207,10 @@ public class FlashcardServiceImpl implements FlashcardService {
     @Override
     public List<Flashcard> accessibleCards(List<Flashcard> cards, Long userId) {
         if (cards.isEmpty()) return List.of();
-        Set<Long> allowed = resolveEnrolledLessonIds(userId);
+        return accessibleCards(cards, userId, resolveEnrolledLessonIds(userId));
+    }
+
+    private List<Flashcard> accessibleCards(List<Flashcard> cards, Long userId, Set<Long> allowed) {
         return cards.stream().filter(c -> c != null && c.isVisibleTo(userId))
                 .filter(c -> c.isPersonalCard() || c.getLessonId() == null
                         || allowed == null || allowed.contains(c.getLessonId()))
@@ -223,7 +226,22 @@ public class FlashcardServiceImpl implements FlashcardService {
 
     /** Thẻ đưa vào danh sách: thẻ chính thức không gắn bài vẫn mở trực tiếp được nhưng không liệt kê. */
     private List<Flashcard> listedCards(List<Flashcard> cards, Long userId) {
-        return accessibleCards(cards, userId).stream()
+        return listedCards(cards, userId, resolveEnrolledLessonIds(userId));
+    }
+
+    private List<Flashcard> listedCards(Long userId) {
+        if (userId == null || courseRegistrationRepository == null) {
+            return listedCards(flashcardRepository.findAll(), userId);
+        }
+        Set<Long> allowed = resolveEnrolledLessonIds(userId);
+        List<Flashcard> cards = allowed.isEmpty()
+                ? flashcardRepository.findByCreatorIdOrderByFlashcardId(userId)
+                : flashcardRepository.findForListing(allowed, userId);
+        return listedCards(cards, userId, allowed);
+    }
+
+    private List<Flashcard> listedCards(List<Flashcard> cards, Long userId, Set<Long> allowed) {
+        return accessibleCards(cards, userId, allowed).stream()
                 .filter(c -> c.isPersonalCard() || c.getLessonId() != null
                         || userId == null || courseRegistrationRepository == null)
                 .toList();
@@ -309,7 +327,7 @@ public class FlashcardServiceImpl implements FlashcardService {
         long masteredCount = 0;
         long total = 0;
 
-        List<Flashcard> visibleCards = listedCards(flashcardRepository.findAll(), currentUserId);
+        List<Flashcard> visibleCards = listedCards(currentUserId);
         applyUserReviewStatuses(visibleCards, currentUserId);
 
         for (Flashcard c : visibleCards) {
@@ -340,7 +358,7 @@ public class FlashcardServiceImpl implements FlashcardService {
     @Override
     @Transactional(readOnly = true)
     public List<FlashcardDeckDto> getSystemFlashcardDecks(String keyword, String level, Long currentUserId) {
-        List<Flashcard> systemCards = listedCards(flashcardRepository.findAll(), currentUserId).stream()
+        List<Flashcard> systemCards = listedCards(currentUserId).stream()
                 .filter(c -> !c.isPersonalCard()).toList();
         applyUserReviewStatuses(systemCards, currentUserId);
 
@@ -365,7 +383,7 @@ public class FlashcardServiceImpl implements FlashcardService {
         if (enrolledCourseIds.isEmpty()) {
             return Collections.emptySet();
         }
-        return lessonRepository.findAll().stream()
+        return lessonRepository.findWithCourseByCourseIds(enrolledCourseIds).stream()
                 .filter(l -> l != null && l.getId() != null && l.getCourse() != null
                         && enrolledCourseIds.contains(l.getCourse().getId()))
                 .filter(com.jeps.modules.aisupplementary.service.LearnerVisibleLessons::isVisible)
@@ -377,7 +395,9 @@ public class FlashcardServiceImpl implements FlashcardService {
     @Override
     @Transactional(readOnly = true)
     public List<FlashcardDeckDto> getUserFlashcardDecks(String keyword, String level, Long currentUserId) {
-        List<Flashcard> allCards = flashcardRepository.findAll();
+        if (currentUserId == null) return List.of();
+        List<Flashcard> allCards = courseRegistrationRepository == null ? flashcardRepository.findAll()
+                : flashcardRepository.findByCreatorIdOrderByFlashcardId(currentUserId);
         List<Flashcard> userCards = allCards.stream()
                 .filter(c -> c.isPersonalCard()
                         && currentUserId != null
