@@ -128,7 +128,7 @@ public class FlashcardController {
             RedirectAttributes redirectAttributes
     ) {
         if (bindingResult.hasErrors()) {
-            model.addAttribute("lessons", lessonRepository.findAll());
+            model.addAttribute("lessons", getAllowedLessons(getCurrentUserId(authentication)));
             model.addAttribute("isEdit", false);
             return "pages/flashcard/form";
         }
@@ -138,6 +138,10 @@ public class FlashcardController {
         redirectAttributes.addFlashAttribute("successMessage",
                 "Tạo thẻ Flashcard mới '" + created.getVocabulary() + "' thành công!");
         return "redirect:/flashcards?tab=user";
+    }
+
+    private static boolean isTooLong(String value) {
+        return value != null && value.trim().length() > FlashcardRequest.MAX_TEXT_LENGTH;
     }
 
     private Flashcard requireOwnedCustomFlashcard(Long id, org.springframework.security.core.Authentication authentication) {
@@ -200,7 +204,7 @@ public class FlashcardController {
         requireOwnedCustomFlashcard(id, authentication);
         if (bindingResult.hasErrors()) {
             model.addAttribute("flashcardId", id);
-            model.addAttribute("lessons", lessonRepository.findAll());
+            model.addAttribute("lessons", getAllowedLessons(getCurrentUserId(authentication)));
             model.addAttribute("isEdit", true);
             return "pages/flashcard/form";
         }
@@ -338,6 +342,11 @@ public class FlashcardController {
             return "redirect:/flashcards/create";
         }
 
+        if (isTooLong(customDeckName)) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Tên gói từ vựng không được vượt quá 255 ký tự.");
+            return "redirect:/flashcards/create";
+        }
+
         Long creatorId = getCurrentUserId(authentication);
         int successCount = 0;
         int failCount = 0;
@@ -456,6 +465,15 @@ public class FlashcardController {
             } catch (Exception e) {
                 log.error("Failed to parse cardsPayload: {}", e.getMessage());
             }
+        }
+
+        String lengthError = isTooLong(newDeckName) ? "Tên gói từ vựng không được vượt quá 255 ký tự."
+                : cardsList.stream().anyMatch(c -> isTooLong(c.getVocabulary()) || isTooLong(c.getReading()))
+                ? "Từ vựng và cách đọc của mỗi thẻ không được vượt quá 255 ký tự." : null;
+        if (lengthError != null) {
+            redirectAttributes.addFlashAttribute("errorMessage", lengthError);
+            redirectAttributes.addAttribute("deckName", oldDeckName);
+            return "redirect:/flashcards/deck-edit";
         }
 
         List<Long> deletedIds = new ArrayList<>();

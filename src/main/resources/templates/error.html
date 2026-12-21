@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:with="code=${status} ?: 500,
+               heading=${code == 404 ? 'Không tìm thấy trang'
+                      : (code == 403 ? 'Bạn không có quyền truy cập'
+                      : (code == 401 ? 'Bạn cần đăng nhập'
+                      : (code >= 400 and code < 500 ? 'Yêu cầu không hợp lệ'
+                      : 'Hệ thống đang gặp sự cố')))},
+               detail=${code == 404 ? 'Nội dung này không tồn tại hoặc đã được gỡ.'
+                     : (code == 403 ? 'Tài khoản của bạn không được phép xem trang này, hoặc phiên làm việc đã hết hạn.'
+                     : (code == 401 ? 'Hãy đăng nhập rồi thử lại.'
+                     : (code >= 400 and code < 500 ? 'Đường dẫn hoặc dữ liệu gửi lên không đúng. Hãy quay lại và kiểm tra.'
+                     : 'Hãy thử lại sau ít phút.')))}">
+<head th:replace="~{layouts/base :: head(${heading})}"></head>
+<body class="d-flex flex-column min-vh-100 bg-light justify-content-center align-items-center py-5">
+    <main class="container text-center" style="max-width: 480px;">
+        <div class="card kotoba-card p-4 p-md-5 shadow-sm">
+            <p class="fw-bold mb-2" style="color: var(--sakura-accent); font-size: 3rem; line-height: 1;" th:text="${code}">404</p>
+            <h1 class="h4 fw-bold" style="color: var(--navy-dark)" th:text="${heading}">Không tìm thấy trang</h1>
+            <p class="text-muted mb-4" th:text="${detail}">Nội dung này không tồn tại hoặc đã được gỡ.</p>
+            <div class="d-flex flex-wrap justify-content-center gap-2">
+                <button type="button" class="btn btn-outline-secondary px-4" onclick="history.back()">Quay lại</button>
+                <a th:if="${code == 401}" th:href="@{/auth/login}" class="btn btn-sakura px-4">Đăng nhập</a>
+                <a th:unless="${code == 401}" th:href="@{/}" class="btn btn-sakura px-4">Về trang chủ</a>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

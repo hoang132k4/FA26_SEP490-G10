@@ -7,6 +7,7 @@ import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.boot.web.servlet.error.ErrorController;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.http.HttpEntity;
 import org.springframework.web.bind.annotation.ResponseBody;
@@ -42,6 +43,10 @@ public class GlobalUserAdvice {
 
     @ModelAttribute
     public void populateCurrentUser(Model model, Principal principal, HttpSession session, HttpServletRequest request) {
+        // Trang lỗi không dùng các thuộc tính này; bỏ qua để vẫn hiện được khi database đang lỗi.
+        if (request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE) instanceof HandlerMethod method
+                && ErrorController.class.isAssignableFrom(method.getBeanType())) return;
+
         User currentUser = null;
         if (principal != null && principal.getName() != null) {
             String identifier = principal.getName().trim();

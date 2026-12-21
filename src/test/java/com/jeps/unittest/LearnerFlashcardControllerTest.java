@@ -292,4 +292,37 @@ class LearnerFlashcardControllerTest {
         mvc.perform(form(post("/flashcards/deck-edit"), "oldDeckName", "A", "newDeckName", "B"))
                 .andExpect(redirectedUrl("/auth/login?continue=/flashcards"));
     }
+
+    @Test
+    @DisplayName("too long vocabulary, reading and deck name are reported on the form instead of failing in the database")
+    void rejectsTooLongFieldsOnForm() throws Exception {
+        String tooLong = "a".repeat(256);
+        for (String url : List.of("/flashcards/create", "/flashcards/5/edit")) {
+            mvc.perform(form(post(url), "vocabulary", tooLong, "reading", tooLong, "customDeckName", tooLong, "meaning", "ok")
+                            .principal(learner))
+                    .andExpect(view().name("pages/flashcard/form"))
+                    .andExpect(model().attributeHasFieldErrors("flashcardRequest", "vocabulary", "reading", "customDeckName"));
+        }
+        verify(service, never()).createFlashcard(any(), any());
+        verify(service, never()).updateFlashcard(anyLong(), any(), any());
+        verify(lessons, never()).findAll();
+    }
+
+    @Test
+    @DisplayName("too long deck name or card is rejected when saving a deck")
+    void rejectsTooLongDeck() throws Exception {
+        String tooLong = "a".repeat(256);
+        mvc.perform(form(post("/flashcards/deck-edit"), "oldDeckName", "A", "newDeckName", tooLong).principal(learner))
+                .andExpect(redirectedUrl("/flashcards/deck-edit?deckName=A"))
+                .andExpect(flash().attribute("errorMessage", "Tên gói từ vựng không được vượt quá 255 ký tự."));
+        mvc.perform(form(post("/flashcards/deck-edit"), "oldDeckName", "A", "newDeckName", "B",
+                        "cardsPayload", "[{\"vocabulary\":\"" + tooLong + "\",\"meaning\":\"x\"}]").principal(learner))
+                .andExpect(redirectedUrl("/flashcards/deck-edit?deckName=A"))
+                .andExpect(flash().attribute("errorMessage", "Từ vựng và cách đọc của mỗi thẻ không được vượt quá 255 ký tự."));
+        mvc.perform(form(post("/flashcards/import-bulk"), "payload", PAYLOAD, "customDeckName", tooLong).principal(learner))
+                .andExpect(redirectedUrl("/flashcards/create"));
+        verify(service, never()).saveFullDeck(any(), any(), any(), any(), any(), any(), any());
+        verify(service, never()).updateDeckInfo(any(), any(), any(), any());
+        verify(service, never()).createFlashcard(any(), any());
+    }
 }

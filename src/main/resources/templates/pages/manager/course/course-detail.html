@@ -24,6 +24,7 @@
                 <h3 class="h6 fw-bold mb-3" style="color:var(--navy-dark);">Ảnh thu nhỏ khóa học</h3>
                 <img th:if="${thumbnailUrl != null}"
                      th:src="${thumbnailUrl}" alt="Ảnh thumbnail khóa học"
+                     onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=800&auto=format&fit=crop';"
                      class="img-fluid rounded-3 w-100 mb-3" style="max-height:320px;object-fit:cover;">
                 <div th:unless="${thumbnailUrl != null}"
                      class="rounded-3 bg-light d-flex align-items-center justify-content-center mb-3 text-muted"
